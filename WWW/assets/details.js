@@ -1,0 +1,558 @@
+(function () {
+    const REFRESH_INTERVAL = 10_000;
+    const hardwareFormatter = new Intl.NumberFormat('pl-PL', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+    });
+
+    const ready = (fn) => {
+        if (document.readyState !== 'loading') {
+            fn();
+        } else {
+            document.addEventListener('DOMContentLoaded', fn, { once: true });
+        }
+    };
+
+    const pad = (value) => value.toString().padStart(2, '0');
+
+    const formatDateTime = (isoString) => {
+        if (!isoString) {
+            return null;
+        }
+
+        const date = new Date(isoString);
+        if (Number.isNaN(date.getTime())) {
+            return null;
+        }
+
+        return `${pad(date.getDate())}.${pad(date.getMonth() + 1)}.${date.getFullYear()} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+    };
+
+    const diffForHumans = (isoString) => {
+        if (!isoString) {
+            return null;
+        }
+
+        const target = new Date(isoString);
+        if (Number.isNaN(target.getTime())) {
+            return null;
+        }
+
+        let seconds = Math.max(0, Math.floor((Date.now() - target.getTime()) / 1000));
+        const units = [
+            { size: 86400, suffix: 'd' },
+            { size: 3600, suffix: 'h' },
+            { size: 60, suffix: 'm' },
+        ];
+
+        const parts = [];
+        for (const unit of units) {
+            if (seconds >= unit.size) {
+                const value = Math.floor(seconds / unit.size);
+                parts.push(`${value}${unit.suffix}`);
+                seconds -= value * unit.size;
+            }
+        }
+
+        if (parts.length < 3 && seconds > 0) {
+            parts.push(`${seconds}s`);
+        }
+
+        if (parts.length === 0) {
+            parts.push('0s');
+        }
+
+        return parts.slice(0, 3).join(' ');
+    };
+
+    const ensureDataElement = (parent, dataAttr, options = {}) => {
+        if (!parent) {
+            return null;
+        }
+
+        const selector = `[${dataAttr}]`;
+        let element = parent.querySelector(selector);
+        if (!element) {
+            element = document.createElement(options.tagName || 'span');
+            element.setAttribute(dataAttr, '');
+            if (options.className) {
+                element.className = options.className;
+            }
+            if (options.prepend) {
+                parent.prepend(element);
+            } else {
+                parent.appendChild(element);
+            }
+        }
+
+        return element;
+    };
+
+    const setVisible = (element, visible) => {
+        if (!element) {
+            return;
+        }
+        element.classList.toggle('is-hidden', !visible);
+    };
+
+    const setText = (element, text) => {
+        if (element) {
+            element.textContent = text || '';
+        }
+    };
+
+    const setRelative = (element, isoString, { prefix = '', suffix = '' } = {}) => {
+        if (!element) {
+            return;
+        }
+
+        if (prefix) {
+            element.setAttribute('data-relative-prefix', prefix);
+        } else {
+            element.removeAttribute('data-relative-prefix');
+        }
+
+        if (suffix) {
+            element.setAttribute('data-relative-suffix', suffix);
+        } else {
+            element.removeAttribute('data-relative-suffix');
+        }
+
+        if (isoString) {
+            element.setAttribute('data-relative', isoString);
+            const diff = diffForHumans(isoString);
+            if (diff) {
+                element.textContent = `${prefix}${diff}${suffix}`;
+                element.classList.remove('is-hidden');
+                return;
+            }
+        } else {
+            element.removeAttribute('data-relative');
+        }
+
+        element.textContent = '';
+        element.classList.add('is-hidden');
+    };
+
+    const updateRelativeElements = () => {
+        document.querySelectorAll('[data-relative]').forEach((element) => {
+            const iso = element.getAttribute('data-relative');
+            if (!iso) {
+                return;
+            }
+            const diff = diffForHumans(iso);
+            if (!diff) {
+                return;
+            }
+            const prefix = element.getAttribute('data-relative-prefix') || '';
+            const suffix = element.getAttribute('data-relative-suffix') || '';
+            element.textContent = `${prefix}${diff}${suffix}`;
+        });
+    };
+
+    const updateTopbar = (computer) => {
+        const displayNameEl = document.querySelector('[data-display-name]');
+        if (displayNameEl && computer.display_name) {
+            displayNameEl.textContent = computer.display_name;
+        }
+
+        const aliasEl = document.querySelector('[data-system-name]');
+        if (aliasEl) {
+            if (computer.custom_display_name && computer.base_name) {
+                aliasEl.textContent = `Nazwa systemowa: ${computer.base_name}`;
+                aliasEl.classList.remove('is-hidden');
+            } else {
+                aliasEl.textContent = '';
+                aliasEl.classList.add('is-hidden');
+            }
+        }
+    };
+
+    const updateStatusCard = (status) => {
+        const card = document.querySelector('[data-status-card]');
+        if (!card) {
+            return;
+        }
+
+        const state = (status.state || 'unknown').toLowerCase();
+        const chip = card.querySelector('[data-status-chip]');
+        if (chip) {
+            chip.textContent = status.label || 'Brak danych';
+            chip.className = `status-chip status-chip--${state}`;
+        }
+
+        const baseline = card.querySelector('[data-status-last]');
+        if (baseline) {
+            const valueEl = ensureDataElement(baseline, 'data-status-last-value');
+            const diffEl = ensureDataElement(baseline, 'data-status-last-diff', { className: 'muted' });
+            setText(valueEl, status.last_status || 'nieznany');
+            setRelative(diffEl, status.status_changed_at, { prefix: '(', suffix: ' temu)' });
+        }
+
+        const heartbeatWrapper = card.querySelector('[data-status-heartbeat]');
+        if (heartbeatWrapper) {
+            const heartbeatLocal = status.last_heartbeat_local || formatDateTime(status.last_heartbeat);
+
+            const valueEl = ensureDataElement(heartbeatWrapper, 'data-status-heartbeat-value');
+            const diffEl = ensureDataElement(heartbeatWrapper, 'data-status-heartbeat-diff', { className: 'muted' });
+            const emptyEl = ensureDataElement(heartbeatWrapper, 'data-status-heartbeat-empty', { className: 'muted' });
+
+            if (heartbeatLocal) {
+                setText(valueEl, heartbeatLocal);
+                setVisible(valueEl, true);
+                setRelative(diffEl, status.last_heartbeat, { prefix: '(', suffix: ' temu)' });
+                setVisible(emptyEl, false);
+            } else {
+                setVisible(valueEl, false);
+                setRelative(diffEl, null, { prefix: '(', suffix: ' temu)' });
+                setVisible(emptyEl, true);
+            }
+        }
+
+        const changedWrapper = card.querySelector('[data-status-changed]');
+        if (changedWrapper) {
+            const changedText = formatDateTime(status.status_changed_at);
+            const valueEl = ensureDataElement(changedWrapper, 'data-status-changed-value');
+            const diffEl = ensureDataElement(changedWrapper, 'data-status-changed-diff', { className: 'muted' });
+            const emptyEl = ensureDataElement(changedWrapper, 'data-status-changed-empty', { className: 'muted' });
+
+            if (changedText) {
+                setText(valueEl, changedText);
+                setVisible(valueEl, true);
+                setRelative(diffEl, status.status_changed_at, { prefix: '(', suffix: ' temu)' });
+                setVisible(emptyEl, false);
+            } else {
+                setVisible(valueEl, false);
+                setRelative(diffEl, null, { prefix: '(', suffix: ' temu)' });
+                setVisible(emptyEl, true);
+            }
+        }
+    };
+
+    const updateLocation = (computer) => {
+        const location = computer.location || {};
+
+        const labelWrap = document.querySelector('[data-location-label]');
+        if (labelWrap) {
+            const valueEl = ensureDataElement(labelWrap, 'data-location-label-value');
+            const emptyEl = ensureDataElement(labelWrap, 'data-location-label-empty', { className: 'muted' });
+            if (location.label) {
+                setText(valueEl, location.label);
+                setVisible(valueEl, true);
+                setVisible(emptyEl, false);
+            } else {
+                setVisible(valueEl, false);
+                setVisible(emptyEl, true);
+            }
+        }
+
+        const timezoneWrap = document.querySelector('[data-timezone]');
+        if (timezoneWrap) {
+            const valueEl = ensureDataElement(timezoneWrap, 'data-timezone-value');
+            const emptyEl = ensureDataElement(timezoneWrap, 'data-timezone-empty', { className: 'muted' });
+            if (computer.timezone) {
+                setText(valueEl, computer.timezone);
+                setVisible(valueEl, true);
+                setVisible(emptyEl, false);
+            } else {
+                setVisible(valueEl, false);
+                setVisible(emptyEl, true);
+            }
+        }
+
+        const coordsWrap = document.querySelector('[data-location-coordinates]');
+        if (coordsWrap) {
+            const valueEl = ensureDataElement(coordsWrap, 'data-location-coordinates-value');
+            const emptyEl = ensureDataElement(coordsWrap, 'data-location-coordinates-empty', { className: 'muted' });
+            if (location.latitude && location.longitude) {
+                setText(valueEl, `${location.latitude}, ${location.longitude}`);
+                setVisible(valueEl, true);
+                setVisible(emptyEl, false);
+            } else {
+                setVisible(valueEl, false);
+                setVisible(emptyEl, true);
+            }
+        }
+
+        const ipWrap = document.querySelector('[data-ip-address]');
+        if (ipWrap) {
+            const valueEl = ensureDataElement(ipWrap, 'data-ip-address-value');
+            const emptyEl = ensureDataElement(ipWrap, 'data-ip-address-empty', { className: 'muted' });
+            if (location.ip) {
+                setText(valueEl, location.ip);
+                setVisible(valueEl, true);
+                setVisible(emptyEl, false);
+            } else {
+                setVisible(valueEl, false);
+                setVisible(emptyEl, true);
+            }
+        }
+    };
+
+    const updateMap = (computer) => {
+        const mapContainer = document.querySelector('.panel__map');
+        if (!mapContainer) {
+            return;
+        }
+
+        const location = computer.location || {};
+        const mapUrl = computer.map_url || null;
+
+        if (!mapUrl) {
+            return;
+        }
+
+        let frame = mapContainer.querySelector('[data-map-frame]');
+        if (!frame) {
+            const placeholder = mapContainer.querySelector('.panel__map-placeholder');
+            if (placeholder) {
+                placeholder.remove();
+            }
+
+            const frameWrapper = document.createElement('div');
+            frameWrapper.className = 'panel__map-frame';
+            frame = document.createElement('iframe');
+            frame.setAttribute('data-map-frame', '');
+            frame.loading = 'lazy';
+            frame.allowFullscreen = true;
+            frame.referrerPolicy = 'no-referrer-when-downgrade';
+            frameWrapper.appendChild(frame);
+            mapContainer.prepend(frameWrapper);
+
+            const footer = document.createElement('div');
+            footer.className = 'panel__map-footer';
+            const paragraph = document.createElement('p');
+            const strong = document.createElement('strong');
+            strong.textContent = 'Przybliżona lokalizacja';
+            paragraph.appendChild(strong);
+            paragraph.appendChild(document.createTextNode(' '));
+            const ipTextWrapper = document.createElement('span');
+            ipTextWrapper.setAttribute('data-map-ip-wrapper', '');
+            paragraph.appendChild(ipTextWrapper);
+            footer.appendChild(paragraph);
+
+            const link = document.createElement('a');
+            link.className = 'btn btn--ghost btn--small';
+            link.target = '_blank';
+            link.rel = 'noopener';
+            link.textContent = 'Otwórz w Mapach Google';
+            link.setAttribute('data-map-link', '');
+            footer.appendChild(link);
+
+            mapContainer.appendChild(footer);
+        }
+
+        frame.src = `${mapUrl}&output=embed`;
+
+        const linkEl = mapContainer.querySelector('[data-map-link]');
+        if (linkEl) {
+            linkEl.href = mapUrl;
+        }
+
+        const paragraph = mapContainer.querySelector('.panel__map-footer p');
+        if (paragraph) {
+            let ipSpan = paragraph.querySelector('[data-map-ip]');
+            if (!ipSpan) {
+                ipSpan = document.createElement('span');
+                ipSpan.setAttribute('data-map-ip', '');
+            }
+
+            let wrapper = paragraph.querySelector('[data-map-ip-wrapper]');
+            if (!wrapper) {
+                wrapper = document.createElement('span');
+                wrapper.setAttribute('data-map-ip-wrapper', '');
+                paragraph.appendChild(wrapper);
+            }
+
+            if (location.ip) {
+                ipSpan.textContent = location.ip;
+                wrapper.textContent = ' na podstawie adresu IP ';
+                wrapper.appendChild(ipSpan);
+                if (!paragraph.textContent.trim().endsWith('.')) {
+                    paragraph.appendChild(document.createTextNode('.'));
+                }
+            } else {
+                wrapper.textContent = '';
+            }
+        }
+    };
+
+    const formatRam = (value) => {
+        if (value === null || typeof value === 'undefined') {
+            return null;
+        }
+        const numeric = Number(value);
+        if (!Number.isFinite(numeric)) {
+            return null;
+        }
+        const gb = numeric / 1024;
+        if (!Number.isFinite(gb)) {
+            return null;
+        }
+        return `${hardwareFormatter.format(gb)} GB`;
+    };
+
+    const updateHardware = (computer) => {
+        const container = document.querySelector('[data-hardware-body]');
+        const empty = document.querySelector('[data-hardware-empty]');
+        if (!container) {
+            return;
+        }
+
+        const hardware = computer.hardware || {};
+        const rows = [];
+
+        if (hardware.cpu) {
+            rows.push(['Procesor', hardware.cpu]);
+        }
+        if (hardware.gpu) {
+            rows.push(['Grafika', hardware.gpu]);
+        }
+        if (hardware.ram_mb !== null && typeof hardware.ram_mb !== 'undefined') {
+            const formattedRam = formatRam(hardware.ram_mb);
+            if (formattedRam) {
+                rows.push(['Pamięć RAM', formattedRam]);
+            }
+        }
+        if (hardware.os) {
+            rows.push(['System operacyjny', hardware.os]);
+        }
+        if (hardware.agent_version) {
+            rows.push(['Wersja agenta', hardware.agent_version]);
+        }
+
+        container.innerHTML = '';
+
+        if (rows.length) {
+            rows.forEach(([label, value]) => {
+                const wrapper = document.createElement('div');
+                wrapper.setAttribute('data-hardware-item', '');
+
+                const labelEl = document.createElement('span');
+                labelEl.className = 'panel__label';
+                labelEl.setAttribute('data-hardware-item-label', '');
+                labelEl.textContent = label;
+
+                const valueEl = document.createElement('p');
+                valueEl.className = 'panel__value';
+                valueEl.setAttribute('data-hardware-item-value', '');
+                valueEl.textContent = value;
+
+                wrapper.appendChild(labelEl);
+                wrapper.appendChild(valueEl);
+                container.appendChild(wrapper);
+            });
+
+            container.classList.remove('is-empty');
+            if (empty) {
+                empty.classList.add('is-hidden');
+            }
+        } else {
+            container.classList.add('is-empty');
+            if (empty) {
+                empty.classList.remove('is-hidden');
+            }
+        }
+    };
+
+    const updateTimestamp = (generatedAt) => {
+        const target = document.querySelector('[data-live-updated-at]');
+        if (target) {
+            const formatted = formatDateTime(generatedAt) || formatDateTime(new Date().toISOString());
+            if (formatted) {
+                target.textContent = formatted;
+            }
+            if (generatedAt) {
+                target.setAttribute('data-live-updated-iso', generatedAt);
+            } else {
+                target.removeAttribute('data-live-updated-iso');
+            }
+        }
+        const diffEl = document.querySelector('[data-live-updated-diff]');
+        setRelative(diffEl, generatedAt, { prefix: '(', suffix: ' temu)' });
+    };
+
+    const fetchAndUpdate = async () => {
+        const body = document.body;
+        const refreshUrl = body.getAttribute('data-refresh-url');
+        if (!refreshUrl) {
+            return;
+        }
+
+        try {
+            const response = await fetch(`${refreshUrl}&_=${Date.now()}`, {
+                headers: {
+                    'Accept': 'application/json',
+                },
+                cache: 'no-store',
+            });
+            if (!response.ok) {
+                return;
+            }
+
+            const payload = await response.json();
+            if (!payload || payload.success === false) {
+                return;
+            }
+
+            const computer = payload.computer || {};
+            const status = payload.status || computer.status || {};
+
+            updateTopbar(computer);
+            updateStatusCard(status);
+            updateLocation(computer);
+            updateMap(computer);
+            updateHardware(computer);
+            updateTimestamp(payload.generated_at);
+            updateRelativeElements();
+        } catch (error) {
+            console.warn('Nie można odświeżyć danych komputera:', error);
+        }
+    };
+
+    ready(() => {
+        document.querySelectorAll('[data-copy-text]').forEach((button) => {
+            button.addEventListener('click', async () => {
+                const text = button.getAttribute('data-copy-text') || '';
+                if (!text) {
+                    return;
+                }
+                try {
+                    await navigator.clipboard.writeText(text);
+                    button.classList.add('is-success');
+                    button.textContent = 'Skopiowano!';
+                    setTimeout(() => {
+                        button.classList.remove('is-success');
+                        button.textContent = 'Skopiuj';
+                    }, 2000);
+                } catch (error) {
+                    button.textContent = 'Błąd kopiowania';
+                    button.classList.add('is-error');
+                    setTimeout(() => {
+                        button.classList.remove('is-error');
+                        button.textContent = 'Skopiuj';
+                    }, 2500);
+                }
+            });
+        });
+
+        document.querySelectorAll('button[data-confirm]').forEach((button) => {
+            button.addEventListener('click', (event) => {
+                const message = button.getAttribute('data-confirm');
+                if (!message) {
+                    return;
+                }
+                if (!window.confirm(message)) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                }
+            });
+        });
+
+        updateRelativeElements();
+        setInterval(updateRelativeElements, 1_000);
+
+        fetchAndUpdate();
+        setInterval(fetchAndUpdate, REFRESH_INTERVAL);
+    });
+})();

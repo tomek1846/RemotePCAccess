@@ -1,0 +1,82 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * Resolve shared PDO instance for the Systeminfo web layer.
+ */
+function systeminfo_pdo(): PDO
+{
+    static $pdo = null;
+
+    if ($pdo instanceof PDO) {
+        return $pdo;
+    }
+
+    $candidates = [];
+    $apiBootstrap = __DIR__ . '/API/db.php';
+    if (is_file($apiBootstrap)) {
+        $candidates[] = static function () use ($apiBootstrap) {
+            return require_once $apiBootstrap;
+        };
+    }
+
+    $candidates[] = static function () {
+        return $GLOBALS['pdo'] ?? null;
+    };
+
+    foreach (['getPdo', 'getPDO', 'getDb', 'getDbConnection', 'db'] as $factory) {
+        if (function_exists($factory)) {
+            $candidates[] = static function () use ($factory) {
+                return $factory();
+            };
+        }
+    }
+
+    $candidates[] = static function () {
+        $dsn = getenv('SYSTEMINFO_DB_DSN') ?: getenv('DB_DSN');
+        $user = getenv('SYSTEMINFO_DB_USER') ?: getenv('DB_USER');
+        $password = getenv('SYSTEMINFO_DB_PASSWORD') ?: getenv('DB_PASSWORD');
+
+        if ($dsn) {
+            return new PDO($dsn, $user ?: null, $password ?: null, [
+                PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+                PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+            ]);
+        }
+
+        return null;
+    };
+
+    $resolved = null;
+    foreach ($candidates as $resolver) {
+        try {
+            $result = $resolver();
+            if ($result instanceof PDO) {
+                $resolved = $result;
+                break;
+            }
+
+            if (isset($result['pdo']) && $result['pdo'] instanceof PDO) {
+                $resolved = $result['pdo'];
+                break;
+            }
+        } catch (Throwable $e) {
+            // Try next resolver.
+        }
+
+        if (isset($GLOBALS['pdo']) && $GLOBALS['pdo'] instanceof PDO) {
+            $resolved = $GLOBALS['pdo'];
+            break;
+        }
+    }
+
+    if (!$resolved instanceof PDO) {
+        throw new RuntimeException('Nie można połączyć się z bazą danych. Uzupełnij konfigurację db.php lub zmienne środowiskowe.');
+    }
+
+    $resolved->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+    $resolved->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+    $pdo = $resolved;
+
+    return $pdo;
+}

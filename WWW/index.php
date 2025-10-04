@@ -1,0 +1,170 @@
+<?php
+declare(strict_types=1);
+ini_set('display_errors', '1');
+ini_set('display_startup_errors', '1');
+error_reporting(E_ALL);
+
+require_once __DIR__ . '/bootstrap.php';
+require_once __DIR__ . '/lib/computers.php';
+require_once __DIR__ . '/lib/utils.php';
+
+$pdoError = null;
+try {
+    $pdo = systeminfo_pdo();
+    $computers = fetch_computers($pdo);
+    $summary = summarize_statuses($computers);
+} catch (Throwable $exception) {
+    $pdoError = $exception;
+    $computers = [];
+    $summary = [
+        'total' => 0,
+        'online' => 0,
+        'offline' => 0,
+        'unknown' => 0,
+    ];
+}
+
+$now = new DateTimeImmutable('now');
+$stylesVersion = @filemtime(__DIR__ . '/assets/styles.css') ?: time();
+$scriptsVersion = @filemtime(__DIR__ . '/assets/app.js') ?: time();
+?>
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Systeminfo – panel główny</title>
+    <link rel="stylesheet" href="assets/styles.css?v=<?= urlencode((string) $stylesVersion) ?>">
+    <script defer src="assets/app.js?v=<?= urlencode((string) $scriptsVersion) ?>"></script>
+</head>
+<body class="layout" data-refresh-url="API/COMPUTERS.php">
+<header class="topbar">
+    <div class="topbar__brand">
+        <div class="topbar__logo">SI</div>
+        <div>
+            <h1>Systeminfo</h1>
+            <p>Centrum dowodzenia flotą komputerów</p>
+        </div>
+    </div>
+    <div class="topbar__meta">
+        <span>Aktualizacja: <strong data-live-updated-at><?= $now->format('d.m.Y H:i:s') ?></strong></span>
+    </div>
+</header>
+<main class="container">
+    <section class="summary">
+        <article class="summary__card">
+            <span class="summary__label">Wszystkie</span>
+            <span class="summary__value" data-summary="total"><?= $summary['total'] ?></span>
+        </article>
+        <article class="summary__card summary__card--online">
+            <span class="summary__label">Online</span>
+            <span class="summary__value" data-summary="online"><?= $summary['online'] ?></span>
+        </article>
+        <article class="summary__card summary__card--offline">
+            <span class="summary__label">Offline</span>
+            <span class="summary__value" data-summary="offline"><?= $summary['offline'] ?></span>
+        </article>
+        <article class="summary__card summary__card--unknown">
+            <span class="summary__label">Brak danych</span>
+            <span class="summary__value" data-summary="unknown"><?= $summary['unknown'] ?></span>
+        </article>
+    </section>
+
+    <section class="board">
+        <div class="board__controls">
+            <div class="board__search">
+                <label for="search" class="sr-only">Wyszukaj komputer</label>
+                <input type="search" id="search" name="search" placeholder="Szukaj po nazwie, hoście, lokalizacji..." data-search-input />
+            </div>
+            <div class="board__filters" role="group" aria-label="Filtr statusu">
+                <button type="button" class="is-active" data-filter="all">Wszystkie</button>
+                <button type="button" data-filter="online">Online</button>
+                <button type="button" data-filter="offline">Offline</button>
+                <button type="button" data-filter="unknown">Brak danych</button>
+            </div>
+        </div>
+        <div class="board__grid" data-grid>
+            <?php if ($pdoError): ?>
+                <div class="alert alert--error">
+                    <strong>Brak połączenia z bazą danych.</strong>
+                    <span><?= htmlspecialchars($pdoError->getMessage()) ?></span>
+                </div>
+            <?php endif; ?>
+            <?php if (!$computers): ?>
+                <p class="empty-state">Brak zarejestrowanych komputerów.</p>
+            <?php endif; ?>
+            <?php foreach ($computers as $computer): ?>
+                <?php
+                $status = $computer['status_summary'];
+                $timezone = $computer['timezone'] ?? null;
+                $lastHeartbeat = format_datetime($status['last_heartbeat'] ?? null, $timezone);
+                $lastHeartbeatDiff = diff_for_humans($status['last_heartbeat'] ?? null);
+                [$lat, $lng] = explode_loc($computer['loc'] ?? $computer['location'] ?? null);
+                $locationParts = array_filter([
+                    $computer['city'] ?? null,
+                    $computer['region'] ?? null,
+                    $computer['country'] ?? null,
+                ]);
+                $location = $locationParts ? implode(', ', $locationParts) : null;
+                $state = $status['state'];
+                $baseName = $computer['computer_name'] ?? $computer['hostname'] ?? 'Nieznany komputer';
+                $customName = $computer['custom_display_name'] ?? null;
+                $displayName = $customName ? $customName . ' (' . $baseName . ')' : $baseName;
+                ?>
+                <article class="computer-card computer-card--<?= htmlspecialchars($state) ?>" data-status="<?= htmlspecialchars($state) ?>" data-app-id="<?= htmlspecialchars($computer['application_id']) ?>" data-search="<?= htmlspecialchars($computer['search_index']) ?>">
+                    <header class="computer-card__header">
+                        <div>
+                            <span class="status-dot status-dot--<?= htmlspecialchars($state) ?>" aria-hidden="true" data-status-dot></span>
+                            <h2 data-display-name><?= htmlspecialchars($displayName) ?></h2>
+                            <p class="computer-card__subtitle">ID: <?= htmlspecialchars($computer['application_id'] ?? 'brak') ?></p>
+                        </div>
+                        <span class="computer-card__hostname<?= empty($computer['hostname']) ? ' is-hidden' : '' ?>" data-hostname><?= !empty($computer['hostname']) ? htmlspecialchars($computer['hostname']) : '' ?></span>
+                    </header>
+                    <dl class="computer-card__meta">
+                        <div>
+                            <dt>Status</dt>
+                            <dd data-status-label><?= htmlspecialchars($status['label']) ?></dd>
+                        </div>
+                        <div>
+                            <dt>Ostatni heartbeat</dt>
+                            <dd data-heartbeat>
+                                <span data-heartbeat-value class="<?= $lastHeartbeat ? '' : 'is-hidden' ?>"><?= $lastHeartbeat ? htmlspecialchars($lastHeartbeat) : '' ?></span>
+                                <span class="muted <?= ($lastHeartbeat && $lastHeartbeatDiff) ? '' : 'is-hidden' ?>" data-heartbeat-diff><?= ($lastHeartbeat && $lastHeartbeatDiff) ? '(' . htmlspecialchars($lastHeartbeatDiff) . ' temu)' : '' ?></span>
+                                <span class="muted <?= $lastHeartbeat ? 'is-hidden' : '' ?>" data-heartbeat-empty>brak danych</span>
+                            </dd>
+                        </div>
+                        <div>
+                            <dt>Lokalizacja</dt>
+                            <dd data-location>
+                                <span data-location-value class="<?= $location ? '' : 'is-hidden' ?>"><?= $location ? htmlspecialchars($location) : '' ?></span>
+                                <span class="muted <?= $location ? 'is-hidden' : '' ?>" data-location-empty>brak danych</span>
+                                <span class="muted<?= ($lat && $lng) ? '' : ' is-hidden' ?>" data-location-coords><?= ($lat && $lng) ? htmlspecialchars($lat) . ', ' . htmlspecialchars($lng) : '' ?></span>
+                            </dd>
+                        </div>
+                        <?php if (!empty($computer['cpu_name'] ?? $computer['cpu'])): ?>
+                            <div>
+                                <dt>CPU</dt>
+                                <dd><?= htmlspecialchars($computer['cpu_name'] ?? $computer['cpu']) ?></dd>
+                            </div>
+                        <?php endif; ?>
+                        <?php if (!empty($computer['gpu_name'] ?? $computer['gpu'])): ?>
+                            <div>
+                                <dt>GPU</dt>
+                                <dd><?= htmlspecialchars($computer['gpu_name'] ?? $computer['gpu']) ?></dd>
+                            </div>
+                        <?php endif; ?>
+                    </dl>
+                    <footer class="computer-card__footer">
+                        <a class="btn" href="computer.php?application_id=<?= urlencode($computer['application_id']) ?>">Szczegóły</a>
+                        <a class="btn btn--ghost" href="Komunikaty/?application_id=<?= urlencode($computer['application_id']) ?>" target="_blank" rel="noopener">Komunikaty</a>
+                    </footer>
+                </article>
+            <?php endforeach; ?>
+        </div>
+    </section>
+</main>
+<footer class="footer">
+    <small>&copy; <?= date('Y') ?> Systeminfo. Wszelkie prawa zastrzeżone.</small>
+</footer>
+</body>
+</html>

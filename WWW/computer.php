@@ -1,0 +1,535 @@
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/bootstrap.php';
+require_once __DIR__ . '/lib/computers.php';
+require_once __DIR__ . '/lib/utils.php';
+
+if (!function_exists('redirect_to_computer')) {
+    function redirect_to_computer(string $applicationId, array $params = []): void
+    {
+        $query = array_merge(['application_id' => $applicationId], $params);
+        header('Location: computer.php?' . http_build_query($query));
+        exit;
+    }
+}
+
+$applicationId = isset($_GET['application_id']) ? trim((string) $_GET['application_id']) : '';
+if ($applicationId === '') {
+    http_response_code(400);
+    echo '<p>Brak parametru application_id.</p>';
+    exit;
+}
+
+$pdo = null;
+$pdoError = null;
+try {
+    $pdo = systeminfo_pdo();
+} catch (Throwable $exception) {
+    $pdoError = $exception;
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if ($pdoError || !$pdo) {
+        redirect_to_computer($applicationId, ['error' => 'db']);
+    }
+
+    $formAction = $_POST['form_action'] ?? '';
+    if ($formAction === 'save_custom_name') {
+        $customName = isset($_POST['custom_display_name']) ? trim((string) $_POST['custom_display_name']) : null;
+        if ($customName !== null && $customName !== '' && function_exists('mb_strlen') && mb_strlen($customName) > 120) {
+            redirect_to_computer($applicationId, ['error' => 'name-too-long']);
+        }
+
+        try {
+            save_custom_display_name($pdo, $applicationId, $customName);
+            redirect_to_computer($applicationId, ['notice' => 'name-saved']);
+        } catch (Throwable $e) {
+            redirect_to_computer($applicationId, ['error' => 'name-save-failed']);
+        }
+    } elseif ($formAction === 'send_command') {
+        $command = strtolower(trim((string) ($_POST['command'] ?? '')));
+        $commandMap = [
+            'restart' => 'RESTART',
+            'shutdown' => 'SHUTDOWN',
+        ];
+
+        if (!isset($commandMap[$command])) {
+            redirect_to_computer($applicationId, ['error' => 'invalid-command']);
+        }
+
+        try {
+            queue_remote_action(
+                $pdo,
+                $applicationId,
+                $commandMap[$command],
+                [
+                    'source' => 'dashboard',
+                    'queued_at' => gmdate('c'),
+                ],
+                'panel'
+            );
+            redirect_to_computer($applicationId, ['notice' => 'command-queued', 'command' => $command]);
+        } catch (Throwable $e) {
+            redirect_to_computer($applicationId, ['error' => 'command-failed', 'command' => $command]);
+        }
+    } else {
+        redirect_to_computer($applicationId, ['error' => 'unknown-form']);
+    }
+}
+
+$computer = null;
+if ($pdo) {
+    try {
+        $computer = fetch_computer($pdo, $applicationId);
+    } catch (Throwable $exception) {
+        $pdoError = $exception;
+    }
+}
+
+if (!$computer) {
+    $computer = [
+        'application_id' => $applicationId,
+        'computer_name' => 'Nieznany komputer',
+        'status_summary' => [
+            'state' => 'unknown',
+            'label' => 'Brak danych',
+            'last_status' => null,
+            'last_heartbeat' => null,
+            'status_changed_at' => null,
+            'is_stale' => false,
+            'threshold' => 180,
+        ],
+    ];
+}
+
+$status = $computer['status_summary'];
+$timezone = $computer['timezone'] ?? null;
+$lastHeartbeat = format_datetime($status['last_heartbeat'], $timezone);
+$lastHeartbeatAgo = diff_for_humans($status['last_heartbeat']);
+$lastHeartbeatIso = isset($status['last_heartbeat']) && $status['last_heartbeat'] instanceof DateTimeImmutable
+    ? $status['last_heartbeat']->setTimezone(new DateTimeZone('UTC'))->format(DATE_ATOM)
+    : null;
+$statusChangedAt = format_datetime($status['status_changed_at'], $timezone);
+$statusChangedAtIso = isset($status['status_changed_at']) && $status['status_changed_at'] instanceof DateTimeImmutable
+    ? $status['status_changed_at']->setTimezone(new DateTimeZone('UTC'))->format(DATE_ATOM)
+    : null;
+$statusChangedAgo = diff_for_humans($status['status_changed_at']);
+[$lat, $lng] = explode_loc($computer['loc'] ?? $computer['location'] ?? null);
+$ipAddress = $computer['ip'] ?? $computer['ip_address'] ?? $computer['public_ip'] ?? null;
+$geoApprox = null;
+
+if ((!$lat || !$lng) && $ipAddress) {
+    $geoApprox = approximate_location_from_ip($ipAddress);
+    if ($geoApprox) {
+        $lat = $lat ?: ($geoApprox['latitude'] ?? null);
+        $lng = $lng ?: ($geoApprox['longitude'] ?? null);
+    }
+}
+
+$locationParts = array_filter([
+    $computer['city'] ?? null,
+    $computer['region'] ?? null,
+    $computer['country'] ?? null,
+]);
+
+if (!$locationParts && $geoApprox) {
+    $locationParts = array_filter([
+        $geoApprox['city'] ?? null,
+        $geoApprox['region'] ?? null,
+        $geoApprox['country'] ?? null,
+    ]);
+}
+
+$locationLabel = $locationParts ? implode(', ', $locationParts) : null;
+$mapBaseUrl = ($lat && $lng) ? 'https://www.google.com/maps?q=' . rawurlencode($lat . ',' . $lng) : null;
+
+$hardware = [];
+if (!empty($computer['cpu_name'] ?? $computer['cpu'])) {
+    $hardware['Procesor'] = $computer['cpu_name'] ?? $computer['cpu'];
+}
+if (!empty($computer['gpu_name'] ?? $computer['gpu'])) {
+    $hardware['Grafika'] = $computer['gpu_name'] ?? $computer['gpu'];
+}
+if (!empty($computer['ram_mb'])) {
+    $hardware['Pamięć RAM'] = number_format((float) $computer['ram_mb'] / 1024, 2, ',', ' ') . ' GB';
+}
+if (!empty($computer['os_name'] ?? $computer['os'])) {
+    $hardware['System operacyjny'] = trim(($computer['os_name'] ?? $computer['os']) . ' ' . ($computer['os_version'] ?? ''));
+}
+if (!empty($computer['agent_version'])) {
+    $hardware['Wersja agenta'] = $computer['agent_version'];
+}
+
+$exposedMeta = $computer;
+unset($exposedMeta['status'], $exposedMeta['status_summary'], $exposedMeta['search_index']);
+
+$metaRows = [];
+$skipMetaKeys = [
+    'token','id','custom_display_name','computer_name','application_id','status','status_summary',
+    'loc','location','latitude','longitude','city','region','country',
+    'ip','ip_address','public_ip','timezone',
+    'cpu','cpu_name','gpu','gpu_name','ram_mb','os','os_name','os_version','agent_version','map_url',
+];
+$skipMetaLabels = array_map('mb_strtolower', [
+    'Lokalizacja','Strefa czasowa','Współrzędne','Adres IP',
+    'Procesor','Grafika','Pamięć RAM','System operacyjny','Wersja agenta','Hostname','Id',
+]);
+
+$addMetaRow = static function (string $label, string $value) use (&$metaRows, $skipMetaLabels): void {
+    $label = trim($label);
+    $value = trim($value);
+    if ($label === '' || $value === '') {
+        return;
+    }
+    $normalized = mb_strtolower($label);
+    if (in_array($normalized, $skipMetaLabels, true)) {
+        return;
+    }
+    foreach ($metaRows as $row) {
+        if (mb_strtolower((string) $row['label']) === $normalized) {
+            return;
+        }
+    }
+    $metaRows[] = ['label' => $label, 'value' => $value];
+};
+
+foreach ($exposedMeta as $key => $value) {
+    if (in_array($key, $skipMetaKeys, true)) {
+        continue;
+    }
+
+    if (is_string($key) && str_ends_with($key, '_json') && is_string($value)) {
+        try {
+            $decoded = json_decode($value, true, 512, JSON_THROW_ON_ERROR);
+        } catch (Throwable) {
+            $decoded = null;
+        }
+        if (is_array($decoded)) {
+            foreach (flatten_metadata_array($decoded) as $label => $flatValue) {
+                if (in_array(mb_strtolower($label), $skipMetaLabels, true)) {
+                    continue;
+                }
+                $addMetaRow(ucwords($label), (string) $flatValue);
+            }
+        }
+        continue;
+    }
+
+    if (is_array($value)) {
+        foreach (flatten_metadata_array($value) as $label => $flatValue) {
+            $addMetaRow(ucwords($label), (string) $flatValue);
+        }
+        continue;
+    }
+
+    if ($value === null || $value === '') {
+        continue;
+    }
+
+    $addMetaRow(ucwords(str_replace(['_', '-'], ' ', (string) $key)), (string) $value);
+}
+
+$customName = $computer['custom_display_name'] ?? null;
+$baseName = $computer['computer_name'] ?? $computer['hostname'] ?? 'Komputer';
+$displayName = $customName ? $customName . ' (' . $baseName . ')' : $baseName;
+
+$noticeKey = $_GET['notice'] ?? null;
+$errorKey = $_GET['error'] ?? null;
+$flash = null;
+
+if ($noticeKey) {
+    switch ($noticeKey) {
+        case 'name-saved':
+            $flash = ['type' => 'success', 'message' => 'Zapisano własną nazwę komputera.'];
+            break;
+        case 'command-queued':
+            $command = $_GET['command'] ?? '';
+            $flash = ['type' => 'success', 'message' => $command === 'shutdown'
+                ? 'Polecenie wyłączenia komputera zostało wysłane. Agent wykona je po odebraniu.'
+                : 'Polecenie ponownego uruchomienia zostało wysłane. Agent wykona je po odebraniu.'];
+            break;
+    }
+}
+
+if ($errorKey) {
+    $flash = match ($errorKey) {
+        'db' => ['type' => 'error', 'message' => 'Brak połączenia z bazą danych. Spróbuj ponownie później.'],
+        'name-too-long' => ['type' => 'error', 'message' => 'Własna nazwa może mieć maksymalnie 120 znaków.'],
+        'name-save-failed' => ['type' => 'error', 'message' => 'Nie udało się zapisać własnej nazwy.'],
+        'invalid-command' => ['type' => 'error', 'message' => 'Nieprawidłowe polecenie.'],
+        'command-failed' => ['type' => 'error', 'message' => 'Nie udało się dodać polecenia do kolejki.'],
+        default => ['type' => 'error', 'message' => 'Wystąpił nieoczekiwany błąd.'],
+    };
+}
+
+$stylesVersion = @filemtime(__DIR__ . '/assets/styles.css') ?: time();
+$detailsVersion = @filemtime(__DIR__ . '/assets/details.js') ?: time();
+$generatedAt = new DateTimeImmutable('now');
+$generatedAtIso = $generatedAt->setTimezone(new DateTimeZone('UTC'))->format(DATE_ATOM);
+$generatedAtDiff = diff_for_humans($generatedAt);
+?>
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title><?= htmlspecialchars($displayName) ?> – Systeminfo</title>
+    <link rel="stylesheet" href="assets/styles.css?v=<?= urlencode((string) $stylesVersion) ?>">
+    <script defer src="assets/details.js?v=<?= urlencode((string) $detailsVersion) ?>"></script>
+</head>
+<body class="layout layout--details"
+      data-application-id="<?= htmlspecialchars($computer['application_id']) ?>"
+      data-refresh-url="API/COMPUTERS.php?application_id=<?= urlencode($computer['application_id']) ?>">
+<header class="topbar">
+    <div class="topbar__brand">
+        <div class="topbar__logo">SI</div>
+        <div>
+            <h1 data-display-name><?= htmlspecialchars($displayName) ?></h1>
+            <p>ID: <span data-application-id><?= htmlspecialchars($computer['application_id']) ?></span></p>
+            <p class="topbar__alias<?= $customName ? '' : ' is-hidden' ?>" data-system-name>
+                <?= $customName ? 'Nazwa systemowa: ' . htmlspecialchars($baseName) : '' ?>
+            </p>
+        </div>
+    </div>
+    <div class="topbar__meta">
+        <span>
+            Aktualizacja:
+            <strong data-live-updated-at data-live-updated-iso="<?= htmlspecialchars($generatedAtIso) ?>"><?= htmlspecialchars($generatedAt->format('d.m.Y H:i:s')) ?></strong>
+            <span class="muted" data-live-updated-diff data-relative="<?= htmlspecialchars($generatedAtIso) ?>" data-relative-prefix="(" data-relative-suffix=" temu)">(<?= htmlspecialchars($generatedAtDiff ?? '0s') ?> temu)</span>
+        </span>
+    </div>
+    <nav class="topbar__actions">
+        <a class="btn btn--ghost" href="index.php">&larr; Powrót do listy</a>
+        <a class="btn" href="Komunikaty/?application_id=<?= urlencode($computer['application_id']) ?>" target="_blank" rel="noopener">Panel komunikatów</a>
+    </nav>
+</header>
+<main class="details">
+    <?php if ($flash): ?>
+        <div class="alert alert--<?= htmlspecialchars($flash['type']) ?>">
+            <?= htmlspecialchars($flash['message']) ?>
+        </div>
+    <?php endif; ?>
+    <?php if ($pdoError): ?>
+        <div class="alert alert--error">
+            <strong>Brak połączenia z bazą danych.</strong>
+            <span><?= htmlspecialchars($pdoError->getMessage()) ?></span>
+        </div>
+    <?php endif; ?>
+    <section class="details__primary">
+        <article class="panel" data-status-card>
+            <header class="panel__header">
+                <h2>Status systemu</h2>
+                <span class="status-chip status-chip--<?= htmlspecialchars($status['state']) ?>" data-status-chip><?= htmlspecialchars($status['label']) ?></span>
+            </header>
+            <div class="panel__body panel__body--grid">
+                <div>
+                    <span class="panel__label">Ostatni heartbeat</span>
+                    <p class="panel__value" data-status-heartbeat>
+                        <span data-status-heartbeat-value class="<?= $lastHeartbeat ? '' : 'is-hidden' ?>">
+                            <?= $lastHeartbeat ? htmlspecialchars($lastHeartbeat) : '' ?>
+                        </span>
+                        <span class="muted <?= ($lastHeartbeat && $lastHeartbeatAgo) ? '' : 'is-hidden' ?>" data-status-heartbeat-diff<?= $lastHeartbeatIso ? ' data-relative="' . htmlspecialchars($lastHeartbeatIso) . '" data-relative-prefix="(" data-relative-suffix=" temu)"' : '' ?>>
+                            <?= ($lastHeartbeat && $lastHeartbeatAgo) ? '(' . htmlspecialchars($lastHeartbeatAgo) . ' temu)' : '' ?>
+                        </span>
+                        <span class="muted <?= $lastHeartbeat ? 'is-hidden' : '' ?>" data-status-heartbeat-empty>brak danych</span>
+                    </p>
+                </div>
+                <div>
+                    <span class="panel__label">Zmiana statusu</span>
+                    <p class="panel__value" data-status-changed>
+                        <span data-status-changed-value class="<?= $statusChangedAt ? '' : 'is-hidden' ?>">
+                            <?= $statusChangedAt ? htmlspecialchars($statusChangedAt) : '' ?>
+                        </span>
+                        <span class="muted <?= ($statusChangedAt && $statusChangedAgo) ? '' : 'is-hidden' ?>" data-status-changed-diff<?= $statusChangedAtIso ? ' data-relative="' . htmlspecialchars($statusChangedAtIso) . '" data-relative-prefix="(" data-relative-suffix=" temu)"' : '' ?>>
+                            <?= ($statusChangedAt && $statusChangedAgo) ? '(' . htmlspecialchars($statusChangedAgo) . ' temu)' : '' ?>
+                        </span>
+                        <span class="muted <?= $statusChangedAt ? 'is-hidden' : '' ?>" data-status-changed-empty>brak danych</span>
+                    </p>
+                </div>
+                <div>
+                    <span class="panel__label">Próg offline</span>
+                    <p class="panel__value"><?= (int) $status['threshold'] ?> s</p>
+                </div>
+                <div>
+                    <span class="panel__label">Stan bazowy</span>
+                    <p class="panel__value" data-status-last>
+                        <span data-status-last-value><?= htmlspecialchars($status['last_status'] ?? 'nieznany') ?></span>
+                        <span class="muted <?= ($statusChangedAt && $statusChangedAgo) ? '' : 'is-hidden' ?>" data-status-last-diff<?= $statusChangedAtIso ? ' data-relative="' . htmlspecialchars($statusChangedAtIso) . '" data-relative-prefix="(" data-relative-suffix=" temu)"' : '' ?>>
+                            <?= ($statusChangedAt && $statusChangedAgo) ? '(' . htmlspecialchars($statusChangedAgo) . ' temu)' : '' ?>
+                        </span>
+                    </p>
+                </div>
+            </div>
+        </article>
+
+        <article class="panel">
+            <header class="panel__header">
+                <h2>Informacje o lokalizacji</h2>
+            </header>
+            <div class="panel__body panel__body--grid">
+                <div>
+                    <span class="panel__label">Lokalizacja</span>
+                    <p class="panel__value" data-location-label>
+                        <span data-location-label-value class="<?= $locationLabel ? '' : 'is-hidden' ?>"><?= $locationLabel ? htmlspecialchars($locationLabel) : '' ?></span>
+                        <span class="muted <?= $locationLabel ? 'is-hidden' : '' ?>" data-location-label-empty>brak danych</span>
+                    </p>
+                </div>
+                <div>
+                    <span class="panel__label">Strefa czasowa</span>
+                    <p class="panel__value" data-timezone>
+                        <span data-timezone-value class="<?= !empty($computer['timezone']) ? '' : 'is-hidden' ?>"><?= !empty($computer['timezone']) ? htmlspecialchars($computer['timezone']) : '' ?></span>
+                        <span class="muted <?= !empty($computer['timezone']) ? 'is-hidden' : '' ?>" data-timezone-empty>brak danych</span>
+                    </p>
+                </div>
+                <div>
+                    <span class="panel__label">Współrzędne</span>
+                    <p class="panel__value" data-location-coordinates>
+                        <span data-location-coordinates-value class="<?= ($lat && $lng) ? '' : 'is-hidden' ?>"><?= ($lat && $lng) ? htmlspecialchars($lat) . ', ' . htmlspecialchars($lng) : '' ?></span>
+                        <span class="muted <?= ($lat && $lng) ? 'is-hidden' : '' ?>" data-location-coordinates-empty>brak danych</span>
+                    </p>
+                </div>
+                <div>
+                    <span class="panel__label">Adres IP</span>
+                    <p class="panel__value" data-ip-address>
+                        <span data-ip-address-value class="<?= $ipAddress ? '' : 'is-hidden' ?>"><?= $ipAddress ? htmlspecialchars($ipAddress) : '' ?></span>
+                        <span class="muted <?= $ipAddress ? 'is-hidden' : '' ?>" data-ip-address-empty>brak danych</span>
+                    </p>
+                </div>
+            </div>
+            <div class="panel__map">
+                <?php if ($mapBaseUrl): ?>
+                    <div class="panel__map-frame">
+                        <iframe src="<?= htmlspecialchars($mapBaseUrl . '&output=embed') ?>" loading="lazy" allowfullscreen referrerpolicy="no-referrer-when-downgrade" data-map-frame></iframe>
+                    </div>
+                    <div class="panel__map-footer">
+                        <p><strong>Przybliżona lokalizacja</strong><span data-map-ip-wrapper><?= $ipAddress ? ' na podstawie adresu IP <span data-map-ip>' . htmlspecialchars($ipAddress) . '</span>' : '' ?></span>.</p>
+                        <a class="btn btn--ghost btn--small" href="<?= htmlspecialchars($mapBaseUrl) ?>" target="_blank" rel="noopener" data-map-link>Otwórz w Mapach Google</a>
+                    </div>
+                <?php else: ?>
+                    <div class="panel__map-placeholder">
+                        <div class="panel__map-grid">
+                            <div class="panel__map-cta">
+                                <h3>Brak danych lokalizacyjnych</h3>
+                                <p>Gdy agent przekaże współrzędne lub publiczny adres IP, w tym miejscu pojawi się mapa.</p>
+                            </div>
+                        </div>
+                    </div>
+                <?php endif; ?>
+            </div>
+        </article>
+
+        <article class="panel panel--actions">
+            <header class="panel__header">
+                <h2>Zarządzanie urządzeniem</h2>
+            </header>
+            <div class="panel__body panel__body--stack">
+                <form method="post" class="form form--inline" data-remote-actions>
+                    <input type="hidden" name="form_action" value="send_command">
+                    <p class="form__label">Polecenia zdalne</p>
+                    <div class="form__actions form__actions--grid">
+                        <button type="submit" name="command" value="restart" class="btn btn--primary" data-confirm="Czy na pewno chcesz zrestartować ten komputer?">
+                            <span class="form__icon" aria-hidden="true">&#x21bb;</span>
+                            Uruchom ponownie
+                        </button>
+                        <button type="submit" name="command" value="shutdown" class="btn btn--danger" data-confirm="Czy na pewno chcesz wyłączyć ten komputer?">
+                            <span class="form__icon" aria-hidden="true">&#x2716;</span>
+                            Wyłącz komputer
+                        </button>
+                    </div>
+                </form>
+                <p class="form__hint">Polecenia są dodawane do kolejki i zostaną wykonane po odebraniu przez agenta.</p>
+            </div>
+            <div class="panel__body panel__body--stack">
+                <form method="post" class="form">
+                    <input type="hidden" name="form_action" value="save_custom_name">
+                    <label class="form__label" for="custom_display_name">Własna nazwa komputera</label>
+                    <input type="text" id="custom_display_name" name="custom_display_name" maxlength="120" value="<?= htmlspecialchars($customName ?? '') ?>" placeholder="Podaj nazwę widoczną w panelu" />
+                    <p class="form__hint">Zostaw puste pole, aby usunąć własną nazwę. Bieżąca nazwa systemowa: <?= htmlspecialchars($baseName) ?>.</p>
+                    <div class="form__actions">
+                        <button type="submit" class="btn">Zapisz nazwę</button>
+                    </div>
+                </form>
+            </div>
+        </article>
+
+        <article class="panel">
+            <header class="panel__header">
+                <h2>Sprzęt i oprogramowanie</h2>
+            </header>
+            <div class="panel__body panel__body--grid" data-hardware-body>
+                <?php if ($hardware): ?>
+                    <?php foreach ($hardware as $label => $value): ?>
+                        <div data-hardware-item>
+                            <span class="panel__label" data-hardware-item-label><?= htmlspecialchars($label) ?></span>
+                            <p class="panel__value" data-hardware-item-value><?= htmlspecialchars($value) ?></p>
+                        </div>
+                    <?php endforeach; ?>
+                <?php endif; ?>
+            </div>
+            <p class="muted<?= $hardware ? ' is-hidden' : '' ?>" data-hardware-empty>Brak szczegółów sprzętowych.</p>
+        </article>
+    </section>
+
+    <aside class="details__sidebar">
+        <article class="panel">
+            <header class="panel__header">
+                <h2>Panel komunikatów</h2>
+            </header>
+            <div class="panel__body panel__body--compact">
+                <p>Aktualny panel komunikatów jest dostępny pod przyciskiem poniżej. Zostanie otwarty w nowej karcie, aby umożliwić niezależną pracę.</p>
+                <a class="btn btn--full" href="Komunikaty/?application_id=<?= urlencode($computer['application_id']) ?>" target="_blank" rel="noopener">Otwórz komunikaty</a>
+            </div>
+        </article>
+
+        <article class="panel">
+            <header class="panel__header">
+                <h2>Strefa multimediów</h2>
+            </header>
+            <div class="panel__body panel__body--compact">
+                <p>Dedykowane miejsce na stream z pulpitu, zrzuty ekranu lub inne multimedia. Można tu w przyszłości osadzić np. moduł WebRTC.</p>
+                <div class="media-placeholder">
+                    <span class="media-placeholder__badge">W przygotowaniu</span>
+                </div>
+            </div>
+        </article>
+
+        <?php if (!empty($computer['token'])): ?>
+            <article class="panel">
+                <header class="panel__header">
+                    <h2>Dane uwierzytelniające</h2>
+                </header>
+                <div class="panel__body panel__body--compact">
+                    <details>
+                        <summary>Pokaż token</summary>
+                        <div class="token-wrapper">
+                            <code class="token" data-copy-source><?= htmlspecialchars($computer['token']) ?></code>
+                            <button type="button" class="btn btn--ghost btn--small" data-copy-text="<?= htmlspecialchars($computer['token']) ?>">Skopiuj</button>
+                        </div>
+                    </details>
+                </div>
+            </article>
+        <?php endif; ?>
+
+        <?php if ($metaRows): ?>
+            <article class="panel">
+                <header class="panel__header">
+                    <h2>Meta dane</h2>
+                </header>
+                <div class="panel__body panel__body--grid">
+                    <?php foreach ($metaRows as $row): ?>
+                        <div>
+                            <span class="panel__label"><?= htmlspecialchars($row['label']) ?></span>
+                            <p class="panel__value"><?= htmlspecialchars((string) $row['value']) ?></p>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+            </article>
+        <?php endif; ?>
+    </aside>
+</main>
+<footer class="footer">
+    <small>&copy; <?= date('Y') ?> Systeminfo</small>
+</footer>
+</body>
+</html>

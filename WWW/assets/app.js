@@ -1,0 +1,371 @@
+(function () {
+    const REFRESH_INTERVAL = 10_000;
+
+    const ready = (fn) => {
+        if (document.readyState !== 'loading') {
+            fn();
+        } else {
+            document.addEventListener('DOMContentLoaded', fn, { once: true });
+        }
+    };
+
+    const pad = (value) => value.toString().padStart(2, '0');
+
+    const formatDateTime = (isoString) => {
+        if (!isoString) {
+            return null;
+        }
+
+        const date = new Date(isoString);
+        if (Number.isNaN(date.getTime())) {
+            return null;
+        }
+
+        return `${pad(date.getDate())}.${pad(date.getMonth() + 1)}.${date.getFullYear()} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+    };
+
+    const diffForHumans = (isoString) => {
+        if (!isoString) {
+            return null;
+        }
+
+        const target = new Date(isoString);
+        if (Number.isNaN(target.getTime())) {
+            return null;
+        }
+
+        let seconds = Math.max(0, Math.floor((Date.now() - target.getTime()) / 1000));
+        const units = [
+            { size: 86400, suffix: 'd' },
+            { size: 3600, suffix: 'h' },
+            { size: 60, suffix: 'm' },
+        ];
+
+        const parts = [];
+        for (const unit of units) {
+            if (seconds >= unit.size) {
+                const value = Math.floor(seconds / unit.size);
+                parts.push(`${value}${unit.suffix}`);
+                seconds -= value * unit.size;
+            }
+        }
+
+        if (parts.length < 3 && seconds > 0) {
+            parts.push(`${seconds}s`);
+        }
+
+        if (!parts.length) {
+            parts.push('0s');
+        }
+
+        return parts.slice(0, 3).join(' ');
+    };
+
+    const ensureDataElement = (parent, dataAttr, options = {}) => {
+        if (!parent) {
+            return null;
+        }
+
+        const selector = `[${dataAttr}]`;
+        let element = parent.querySelector(selector);
+        if (!element) {
+            element = document.createElement(options.tagName || 'span');
+            element.setAttribute(dataAttr, '');
+            if (options.className) {
+                element.className = options.className;
+            }
+            if (options.prepend) {
+                parent.prepend(element);
+            } else {
+                parent.appendChild(element);
+            }
+        }
+
+        return element;
+    };
+
+    const setVisible = (element, visible) => {
+        if (element) {
+            element.classList.toggle('is-hidden', !visible);
+        }
+    };
+
+    const setText = (element, text) => {
+        if (element) {
+            element.textContent = text || '';
+        }
+    };
+
+    const setRelative = (element, isoString, { prefix = '', suffix = '' } = {}) => {
+        if (!element) {
+            return;
+        }
+
+        if (prefix) {
+            element.setAttribute('data-relative-prefix', prefix);
+        } else {
+            element.removeAttribute('data-relative-prefix');
+        }
+
+        if (suffix) {
+            element.setAttribute('data-relative-suffix', suffix);
+        } else {
+            element.removeAttribute('data-relative-suffix');
+        }
+
+        if (isoString) {
+            element.setAttribute('data-relative', isoString);
+            const diff = diffForHumans(isoString);
+            if (diff) {
+                element.textContent = `${prefix}${diff}${suffix}`;
+                element.classList.remove('is-hidden');
+                return;
+            }
+        } else {
+            element.removeAttribute('data-relative');
+        }
+
+        element.textContent = '';
+        element.classList.add('is-hidden');
+    };
+
+    const updateRelativeElements = () => {
+        document.querySelectorAll('[data-relative]').forEach((element) => {
+            const iso = element.getAttribute('data-relative');
+            if (!iso) {
+                return;
+            }
+            const diff = diffForHumans(iso);
+            if (!diff) {
+                return;
+            }
+            const prefix = element.getAttribute('data-relative-prefix') || '';
+            const suffix = element.getAttribute('data-relative-suffix') || '';
+            element.textContent = `${prefix}${diff}${suffix}`;
+        });
+    };
+
+    ready(() => {
+        const searchInput = document.querySelector('[data-search-input]');
+        const filterButtons = document.querySelectorAll('[data-filter]');
+        const cardMap = new Map();
+        document.querySelectorAll('.computer-card').forEach((card) => {
+            const appId = card.getAttribute('data-app-id');
+            if (appId) {
+                cardMap.set(appId, card);
+            }
+        });
+
+        const applyFilters = () => {
+            const cards = Array.from(cardMap.values());
+            const query = (searchInput?.value || '').toLowerCase().trim();
+            const activeButton = document.querySelector('[data-filter].is-active');
+            const activeFilter = activeButton ? activeButton.getAttribute('data-filter') : 'all';
+
+            let visibleCount = 0;
+            cards.forEach((card) => {
+                const haystack = card.getAttribute('data-search') || '';
+                const matchesSearch = !query || haystack.includes(query);
+                const status = card.getAttribute('data-status');
+                const matchesFilter = activeFilter === 'all' || status === activeFilter;
+                const shouldShow = matchesSearch && matchesFilter;
+                card.style.display = shouldShow ? '' : 'none';
+                if (shouldShow) {
+                    visibleCount += 1;
+                }
+            });
+
+            document.documentElement.style.setProperty('--visible-computers', String(visibleCount));
+        };
+
+        filterButtons.forEach((btn) => {
+            btn.addEventListener('click', () => {
+                filterButtons.forEach((other) => other.classList.remove('is-active'));
+                btn.classList.add('is-active');
+                applyFilters();
+            });
+        });
+
+        searchInput?.addEventListener('input', () => {
+            window.requestAnimationFrame(applyFilters);
+        });
+
+        applyFilters();
+        updateRelativeElements();
+        setInterval(updateRelativeElements, 1_000);
+
+        const updateSummary = (summary) => {
+            if (!summary) {
+                return;
+            }
+            document.querySelectorAll('[data-summary]').forEach((node) => {
+                const key = node.getAttribute('data-summary');
+                if (key && typeof summary[key] !== 'undefined') {
+                    node.textContent = summary[key];
+                }
+            });
+        };
+
+        const updateCard = (card, computer) => {
+            const status = computer.status || {};
+            const location = computer.location || {};
+
+            card.setAttribute('data-search', (computer.search_index || '').toLowerCase());
+
+            const state = (status.state || 'unknown').toLowerCase();
+            card.setAttribute('data-status', state);
+            card.classList.remove('computer-card--online', 'computer-card--offline', 'computer-card--unknown');
+            card.classList.add(`computer-card--${state}`);
+
+            const dot = card.querySelector('[data-status-dot]');
+            if (dot) {
+                dot.className = `status-dot status-dot--${state}`;
+            }
+
+            const statusLabel = card.querySelector('[data-status-label]');
+            if (statusLabel) {
+                statusLabel.textContent = status.label || 'Brak danych';
+            }
+
+            const heartbeatWrap = card.querySelector('[data-heartbeat]');
+            if (heartbeatWrap) {
+                const heartbeatLocal = status.last_heartbeat_local || formatDateTime(status.last_heartbeat);
+                const valueEl = ensureDataElement(heartbeatWrap, 'data-heartbeat-value');
+                const diffEl = ensureDataElement(heartbeatWrap, 'data-heartbeat-diff', { className: 'muted' });
+                const emptyEl = ensureDataElement(heartbeatWrap, 'data-heartbeat-empty', { className: 'muted' });
+
+                if (heartbeatLocal) {
+                    setText(valueEl, heartbeatLocal);
+                    setVisible(valueEl, true);
+                    setRelative(diffEl, status.last_heartbeat, { prefix: '(', suffix: ' temu)' });
+                    setVisible(emptyEl, false);
+                } else {
+                    setVisible(valueEl, false);
+                    setRelative(diffEl, null, { prefix: '(', suffix: ' temu)' });
+                    setVisible(emptyEl, true);
+                }
+            }
+
+            const displayName = card.querySelector('[data-display-name]');
+            if (displayName && computer.display_name) {
+                displayName.textContent = computer.display_name;
+            }
+
+            const hostname = card.querySelector('[data-hostname]');
+            if (hostname) {
+                if (computer.hostname) {
+                    hostname.textContent = computer.hostname;
+                    hostname.classList.remove('is-hidden');
+                } else {
+                    hostname.textContent = '';
+                    hostname.classList.add('is-hidden');
+                }
+            }
+
+            const locationWrap = card.querySelector('[data-location]');
+            if (locationWrap) {
+                const valueEl = ensureDataElement(locationWrap, 'data-location-value');
+                const emptyEl = ensureDataElement(locationWrap, 'data-location-empty', { className: 'muted' });
+                const coordsEl = ensureDataElement(locationWrap, 'data-location-coords', { className: 'muted' });
+
+                if (location.label) {
+                    setText(valueEl, location.label);
+                    setVisible(valueEl, true);
+                    setVisible(emptyEl, false);
+                } else {
+                    setVisible(valueEl, false);
+                    setVisible(emptyEl, true);
+                }
+
+                if (location.latitude && location.longitude) {
+                    setText(coordsEl, `${location.latitude}, ${location.longitude}`);
+                    setVisible(coordsEl, true);
+                } else {
+                    setVisible(coordsEl, false);
+                }
+            }
+
+            const updateMetaItem = (key, value) => {
+                const wrapper = card.querySelector(`[data-meta-${key}]`);
+                if (!wrapper) {
+                    return;
+                }
+                const valueEl = wrapper.querySelector(`[data-meta-${key}-value]`);
+                if (value) {
+                    if (valueEl) {
+                        setText(valueEl, value);
+                    }
+                    wrapper.classList.remove('is-hidden');
+                } else {
+                    if (valueEl) {
+                        setText(valueEl, '');
+                    }
+                    wrapper.classList.add('is-hidden');
+                }
+            };
+
+            const hardware = computer.hardware || {};
+            updateMetaItem('cpu', hardware.cpu || computer.cpu_name || computer.cpu || null);
+            updateMetaItem('gpu', hardware.gpu || computer.gpu_name || computer.gpu || null);
+        };
+
+        const updateTimestamp = (generatedAt) => {
+            const target = document.querySelector('[data-live-updated-at]');
+            if (!target) {
+                return;
+            }
+            const formatted = formatDateTime(generatedAt) || formatDateTime(new Date().toISOString());
+            if (formatted) {
+                target.textContent = formatted;
+            }
+            if (generatedAt) {
+                target.setAttribute('data-live-updated-iso', generatedAt);
+            } else {
+                target.removeAttribute('data-live-updated-iso');
+            }
+            const diffEl = document.querySelector('[data-live-updated-diff]');
+            setRelative(diffEl, generatedAt, { prefix: '(', suffix: ' temu)' });
+        };
+
+        const refreshDashboard = async () => {
+            const refreshUrl = document.body.getAttribute('data-refresh-url');
+            if (!refreshUrl) {
+                return;
+            }
+
+            try {
+                const response = await fetch(`${refreshUrl}?_=${Date.now()}`, {
+                    headers: {
+                        'Accept': 'application/json',
+                    },
+                    cache: 'no-store',
+                });
+                if (!response.ok) {
+                    return;
+                }
+
+                const payload = await response.json();
+                if (!payload || payload.success === false) {
+                    return;
+                }
+
+                updateSummary(payload.summary);
+                const computers = payload.computers || [];
+                computers.forEach((computer) => {
+                    const card = cardMap.get(computer.application_id);
+                    if (card) {
+                        updateCard(card, computer);
+                    }
+                });
+                updateTimestamp(payload.generated_at);
+                applyFilters();
+                updateRelativeElements();
+            } catch (error) {
+                console.warn('Nie można odświeżyć listy komputerów:', error);
+            }
+        };
+
+        refreshDashboard();
+        setInterval(refreshDashboard, REFRESH_INTERVAL);
+    });
+})();
