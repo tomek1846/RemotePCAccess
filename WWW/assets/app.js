@@ -221,7 +221,7 @@
         });
 
         applyFilters();
-        const RELATIVE_UPDATE_INTERVAL = 30_000;
+        const RELATIVE_UPDATE_INTERVAL = 1_000;
         let relativeTimerId = null;
         const startRelativeClock = () => {
             if (relativeTimerId) {

@@ -215,27 +215,31 @@
     };
 
     const updateStatusCard = (status) => {
+        const mergedStatus = {
+            ...(lastKnownStatus || {}),
+            ...(status || {}),
+        };
         const card = document.querySelector('[data-status-card]');
         if (!card) {
             return;
         }
 
-        const state = (status.state || 'unknown').toLowerCase();
+        const state = (mergedStatus.state || 'unknown').toLowerCase();
         const chip = card.querySelector('[data-status-chip]');
         if (chip) {
-            chip.textContent = status.label || 'Brak danych';
+            chip.textContent = mergedStatus.label || 'Brak danych';
             chip.className = `status-chip status-chip--${state}`;
         }
 
         const baseline = card.querySelector('[data-status-last]');
         if (baseline) {
             const valueEl = ensureDataElement(baseline, 'data-status-last-value');
-            setText(valueEl, status.last_status || 'nieznany');
+            setText(valueEl, mergedStatus.last_status || 'nieznany');
         }
 
         const heartbeatWrapper = card.querySelector('[data-status-heartbeat]');
         if (heartbeatWrapper) {
-            const heartbeatLocal = status.last_heartbeat_local || formatDateTime(status.last_heartbeat);
+            const heartbeatLocal = mergedStatus.last_heartbeat_local || formatDateTime(mergedStatus.last_heartbeat);
 
             const valueEl = ensureDataElement(heartbeatWrapper, 'data-status-heartbeat-value');
             const diffEl = ensureDataElement(heartbeatWrapper, 'data-status-heartbeat-diff', { className: 'muted' });
@@ -244,7 +248,7 @@
             if (heartbeatLocal) {
                 setText(valueEl, heartbeatLocal);
                 setVisible(valueEl, true);
-                setRelative(diffEl, status.last_heartbeat, { prefix: ' ', suffix: ' temu' });
+                setRelative(diffEl, mergedStatus.last_heartbeat, { prefix: ' ', suffix: ' temu' });
                 setVisible(emptyEl, false);
             } else {
                 setVisible(valueEl, false);
@@ -255,7 +259,7 @@
 
         const changedWrapper = card.querySelector('[data-status-changed]');
         if (changedWrapper) {
-            const changedText = formatDateTime(status.status_changed_at);
+            const changedText = formatDateTime(mergedStatus.status_changed_at);
             const valueEl = ensureDataElement(changedWrapper, 'data-status-changed-value');
             const emptyEl = ensureDataElement(changedWrapper, 'data-status-changed-empty', { className: 'muted' });
 
@@ -268,6 +272,10 @@
                 setVisible(emptyEl, true);
             }
         }
+
+        lastKnownStatus = mergedStatus;
+        lastKnownStatus.state = state;
+        setStatusState(state);
     };
 
     const updateLocation = (computer) => {
@@ -330,7 +338,16 @@
         }
     };
 
-    const updateMap = (computer) => {
+    const makeMapSignature = (mapUrl, ip) => {
+        if (!mapUrl) {
+            return null;
+        }
+        return `${mapUrl}||${ip || ''}`;
+    };
+
+    let lastMapSignature = null;
+
+    const updateMap = (computer, { allowFrameUpdate = true } = {}) => {
         const mapContainer = document.querySelector('.panel__map');
         if (!mapContainer) {
             return;
@@ -338,8 +355,10 @@
 
         const location = computer.location || {};
         const mapUrl = computer.map_url || null;
+        const signature = makeMapSignature(mapUrl, location.ip);
 
         if (!mapUrl) {
+            lastMapSignature = null;
             return;
         }
 
@@ -384,10 +403,16 @@
         }
 
         const nextSrc = `${mapUrl}&output=embed`;
-        if (frame.getAttribute('data-map-src') !== nextSrc) {
-            frame.src = nextSrc;
-            frame.setAttribute('data-map-src', nextSrc);
+        const shouldSkipFrameUpdate = !allowFrameUpdate
+            && signature !== null
+            && signature === lastMapSignature;
+
+        if (!shouldSkipFrameUpdate) {
+            if (frame.getAttribute('data-map-src') !== nextSrc) {
+                frame.src = nextSrc;
+            }
         }
+        frame.setAttribute('data-map-src', nextSrc);
 
         const linkEl = mapContainer.querySelector('[data-map-link]');
         if (linkEl) {
@@ -422,6 +447,8 @@
                 wrapper.textContent = '';
             }
         }
+
+        lastMapSignature = signature;
     };
 
     const updateHardware = (computer) => {
@@ -506,7 +533,7 @@
         }
     };
 
-    const fetchAndUpdate = async () => {
+    const fetchAndUpdate = async ({ allowMapUpdate = false, markOfflineOnFailure = false } = {}) => {
         const body = document.body;
         const refreshUrl = body.getAttribute('data-refresh-url');
         if (!refreshUrl) {
@@ -521,11 +548,17 @@
                 cache: 'no-store',
             });
             if (!response.ok) {
+                if (markOfflineOnFailure) {
+                    markAgentOffline();
+                }
                 return false;
             }
 
             const payload = await response.json();
             if (!payload || payload.success === false) {
+                if (markOfflineOnFailure) {
+                    markAgentOffline();
+                }
                 return false;
             }
 
@@ -535,13 +568,16 @@
             updateTopbar(computer);
             updateStatusCard(status);
             updateLocation(computer);
-            updateMap(computer);
+            updateMap(computer, { allowFrameUpdate: allowMapUpdate });
             updateHardware(computer);
             updateTimestamp(payload.generated_at);
             updateRelativeElements();
             return true;
         } catch (error) {
             console.warn('Nie można odświeżyć danych komputera:', error);
+            if (markOfflineOnFailure) {
+                markAgentOffline();
+            }
             return false;
         }
     };
@@ -580,8 +616,73 @@
         }
     };
 
+    let currentStatusState = 'unknown';
+    let isStatusRefreshing = false;
+    let lastKnownStatus = null;
+
+    const otherRefreshButtons = [];
+    const remoteActionButtons = [];
+
+    const setButtonsDisabled = (buttons, disabled) => {
+        buttons.forEach((button) => {
+            if (!button) {
+                return;
+            }
+            button.disabled = disabled;
+        });
+    };
+
+    const updateRefreshLocks = () => {
+        const shouldLockRefresh = isStatusRefreshing || currentStatusState === 'offline';
+        setButtonsDisabled(otherRefreshButtons, shouldLockRefresh);
+        const shouldDisableRemoteActions = currentStatusState === 'offline';
+        setButtonsDisabled(remoteActionButtons, shouldDisableRemoteActions);
+    };
+
+    const setStatusState = (state) => {
+        if (!state) {
+            return;
+        }
+        const normalized = String(state).toLowerCase();
+        if (normalized === currentStatusState) {
+            updateRefreshLocks();
+            return;
+        }
+        currentStatusState = normalized;
+        updateRefreshLocks();
+    };
+
+    const markAgentOffline = () => {
+        const fallback = lastKnownStatus || {};
+        updateStatusCard({
+            ...fallback,
+            state: 'offline',
+            label: 'Offline',
+            last_status: 'OFFLINE',
+        });
+    };
+
     ready(() => {
-        startLiveClock()
+        startLiveClock();
+        const statusChip = document.querySelector('[data-status-chip]');
+        if (statusChip) {
+            const match = statusChip.className.match(/status-chip--(\w+)/);
+            currentStatusState = match ? match[1].toLowerCase() : currentStatusState;
+        }
+
+        document.querySelectorAll('[data-refresh-location]').forEach((button) => otherRefreshButtons.push(button));
+        document.querySelectorAll('[data-refresh-hardware]').forEach((button) => otherRefreshButtons.push(button));
+        document.querySelectorAll('[data-refresh-now]').forEach((button) => otherRefreshButtons.push(button));
+        document.querySelectorAll('[data-remote-actions] button').forEach((button) => remoteActionButtons.push(button));
+
+        const initialMapLink = document.querySelector('[data-map-link]');
+        const initialMapIp = document.querySelector('[data-map-ip]');
+        lastMapSignature = makeMapSignature(
+            initialMapLink ? initialMapLink.getAttribute('href') : null,
+            initialMapIp ? initialMapIp.textContent.trim() : null,
+        );
+
+        updateRefreshLocks();
         document.querySelectorAll('[data-copy-text]').forEach((button) => {
             button.addEventListener('click', async () => {
                 const text = button.getAttribute('data-copy-text') || '';
@@ -620,7 +721,7 @@
             });
         });
 
-        const RELATIVE_UPDATE_INTERVAL = 30_000;
+        const RELATIVE_UPDATE_INTERVAL = 1_000;
         let relativeTimerId = null;
         const startRelativeClock = () => {
             if (relativeTimerId) {
@@ -654,7 +755,7 @@
                 window.clearTimeout(refreshTimerId);
             }
             const run = async () => {
-                await fetchAndUpdate();
+                await fetchAndUpdate({ allowMapUpdate: false, markOfflineOnFailure: true });
                 if (!document.hidden) {
                     refreshTimerId = window.setTimeout(run, REFRESH_INTERVAL);
                 } else {
@@ -674,7 +775,7 @@
 
         const manualRefresh = async () => {
             stopRefresh();
-            await fetchAndUpdate();
+            await fetchAndUpdate({ allowMapUpdate: true, markOfflineOnFailure: true });
             scheduleRefresh();
         };
 
@@ -691,19 +792,31 @@
                         return;
                     }
                     const originalText = button.textContent;
+                    const isStatusButton = kind === 'status';
                     button.disabled = true;
                     button.textContent = 'Odświeżanie...';
+                    if (isStatusButton) {
+                        isStatusRefreshing = true;
+                        updateRefreshLocks();
+                    }
                     const queued = await requestAgentRefresh(kind);
-                    if (!queued && kind === 'status') {
-                        updateStatusCard({ state: 'offline', label: 'Offline', last_status: 'OFFLINE' });
+                    if (!queued) {
+                        markAgentOffline();
                     }
                     await delay(1200);
-                    const success = await fetchAndUpdate();
-                    if (!success && kind === 'status') {
-                        updateStatusCard({ state: 'offline', label: 'Offline', last_status: 'OFFLINE' });
+                    const success = await fetchAndUpdate({
+                        allowMapUpdate: kind === 'location',
+                        markOfflineOnFailure: true,
+                    });
+                    if (!success) {
+                        markAgentOffline();
                     }
                     button.textContent = originalText;
                     button.disabled = false;
+                    if (isStatusButton) {
+                        isStatusRefreshing = false;
+                        updateRefreshLocks();
+                    }
                 });
             });
         };
