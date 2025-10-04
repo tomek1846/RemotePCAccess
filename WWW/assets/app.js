@@ -61,6 +61,20 @@
         return parts.slice(0, 3).join(' ');
     };
 
+    const updateClockElements = () => {
+        const now = new Date();
+        const formatted = `${pad(now.getDate())}.${pad(now.getMonth() + 1)}.${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+        document.querySelectorAll('[data-live-clock]').forEach((node) => {
+            node.textContent = formatted;
+            node.setAttribute('data-live-clock-iso', now.toISOString());
+        });
+    };
+
+    const startLiveClock = () => {
+        updateClockElements();
+        window.setInterval(updateClockElements, 1000);
+    };
+
     const ensureDataElement = (parent, dataAttr, options = {}) => {
         if (!parent) {
             return null;
@@ -146,6 +160,7 @@
     };
 
     ready(() => {
+        startLiveClock()
         const searchInput = document.querySelector('[data-search-input]');
         const filterButtons = document.querySelectorAll('[data-filter]');
         const cardMap = new Map();

@@ -60,6 +60,42 @@
         return parts.slice(0, 3).join(' ');
     };
 
+    const formatRam = (ramMb) => {
+        if (ramMb === null || typeof ramMb === 'undefined') {
+            return null;
+        }
+
+        const numeric = Number(ramMb);
+        if (!Number.isFinite(numeric) || numeric <= 0) {
+            return null;
+        }
+
+        const gb = numeric / 1024;
+        if (gb >= 1) {
+            const fractionDigits = gb >= 100 ? 0 : 1;
+            return `${new Intl.NumberFormat('pl-PL', {
+                minimumFractionDigits: fractionDigits,
+                maximumFractionDigits: fractionDigits,
+            }).format(gb)} GB`;
+        }
+
+        return `${new Intl.NumberFormat('pl-PL', { maximumFractionDigits: 0 }).format(numeric)} MB`;
+    };
+
+    const updateClockElements = () => {
+        const now = new Date();
+        const formatted = `${pad(now.getDate())}.${pad(now.getMonth() + 1)}.${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+        document.querySelectorAll('[data-live-clock]').forEach((node) => {
+            node.textContent = formatted;
+            node.setAttribute('data-live-clock-iso', now.toISOString());
+        });
+    };
+
+    const startLiveClock = () => {
+        updateClockElements();
+        window.setInterval(updateClockElements, 1000);
+    };
+
     const ensureDataElement = (parent, dataAttr, options = {}) => {
         if (!parent) {
             return null;
@@ -383,6 +419,10 @@
         if (hardware.gpu) {
             rows.push(['Grafika', hardware.gpu]);
         }
+        const ramLabel = hardware.ram || formatRam(hardware.ram_mb);
+        if (ramLabel) {
+            rows.push(['RAM', ramLabel]);
+        }
         const osLabel = hardware.os || [hardware.os_name, hardware.os_version].filter(Boolean).join(' ');
         if (osLabel) {
             rows.push(['System operacyjny', osLabel]);
@@ -423,17 +463,9 @@
     };
 
     const updateTimestamp = (generatedAt) => {
-        const target = document.querySelector('[data-live-updated-at]');
-        if (target) {
-            const formatted = formatDateTime(generatedAt) || formatDateTime(new Date().toISOString());
-            if (formatted) {
-                target.textContent = formatted;
-            }
-            if (generatedAt) {
-                target.setAttribute('data-live-updated-iso', generatedAt);
-            } else {
-                target.removeAttribute('data-live-updated-iso');
-            }
+        const target = document.querySelector('[data-live-clock]');
+        if (target && generatedAt) {
+            target.setAttribute('data-live-updated-iso', generatedAt);
         }
     };
 
@@ -441,7 +473,7 @@
         const body = document.body;
         const refreshUrl = body.getAttribute('data-refresh-url');
         if (!refreshUrl) {
-            return;
+            return false;
         }
 
         try {
@@ -452,12 +484,12 @@
                 cache: 'no-store',
             });
             if (!response.ok) {
-                return;
+                return false;
             }
 
             const payload = await response.json();
             if (!payload || payload.success === false) {
-                return;
+                return false;
             }
 
             const computer = payload.computer || {};
@@ -470,12 +502,48 @@
             updateHardware(computer);
             updateTimestamp(payload.generated_at);
             updateRelativeElements();
+            return true;
         } catch (error) {
             console.warn('Nie można odświeżyć danych komputera:', error);
+            return false;
+        }
+    };
+
+    const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+    const requestAgentRefresh = async (kind) => {
+        const appId = document.body.getAttribute('data-application-id');
+        if (!appId) {
+            return false;
+        }
+
+        try {
+            const response = await fetch('API/agent_refresh.php', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                },
+                body: JSON.stringify({
+                    application_id: appId,
+                    kind,
+                }),
+            });
+
+            if (!response.ok) {
+                return false;
+            }
+
+            const payload = await response.json();
+            return payload && payload.success !== false;
+        } catch (error) {
+            console.warn('Nie udało się wysłać żądania odświeżenia:', error);
+            return false;
         }
     };
 
     ready(() => {
+        startLiveClock()
         document.querySelectorAll('[data-copy-text]').forEach((button) => {
             button.addEventListener('click', async () => {
                 const text = button.getAttribute('data-copy-text') || '';
@@ -577,6 +645,34 @@
                 manualRefresh();
             });
         });
+
+        const bindSectionRefresh = (selector, kind) => {
+            document.querySelectorAll(selector).forEach((button) => {
+                button.addEventListener('click', async () => {
+                    if (button.disabled) {
+                        return;
+                    }
+                    const originalText = button.textContent;
+                    button.disabled = true;
+                    button.textContent = 'Odświeżanie...';
+                    const queued = await requestAgentRefresh(kind);
+                    if (!queued && kind === 'status') {
+                        updateStatusCard({ state: 'offline', label: 'Offline', last_status: 'OFFLINE' });
+                    }
+                    await delay(1200);
+                    const success = await fetchAndUpdate();
+                    if (!success && kind === 'status') {
+                        updateStatusCard({ state: 'offline', label: 'Offline', last_status: 'OFFLINE' });
+                    }
+                    button.textContent = originalText;
+                    button.disabled = false;
+                });
+            });
+        };
+
+        bindSectionRefresh('[data-refresh-status]', 'status');
+        bindSectionRefresh('[data-refresh-location]', 'location');
+        bindSectionRefresh('[data-refresh-hardware]', 'hardware');
 
         document.addEventListener('visibilitychange', () => {
             if (document.hidden) {

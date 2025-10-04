@@ -80,6 +80,28 @@ function diff_for_humans(?DateTimeImmutable $from, ?DateTimeImmutable $to = null
     return implode(' ', array_slice($parts, 0, 3));
 }
 
+function format_ram_mb($ramMb): ?string
+{
+    if ($ramMb === null) {
+        return null;
+    }
+
+    $value = (float) $ramMb;
+    if ($value <= 0) {
+        return null;
+    }
+
+    $gb = $value / 1024;
+    if ($gb >= 1) {
+        $precision = $gb >= 100 ? 0 : 1;
+        $formatted = number_format($gb, $precision, ',', ' ');
+        return $formatted . ' GB';
+    }
+
+    return number_format($value, 0, ',', ' ') . ' MB';
+}
+
+
 function determine_status(array $computer, int $thresholdSeconds = 180): array
 {
     $status = normalize_array_keys_lower($computer['status'] ?? []);

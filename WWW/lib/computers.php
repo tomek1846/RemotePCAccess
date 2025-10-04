@@ -327,6 +327,8 @@ function serialize_computer_payload(array $computer, ?string $preferredTimezone 
         'hardware' => [
             'cpu' => $computer['cpu_name'] ?? null,
             'gpu' => $computer['gpu_name'] ?? null,
+            'ram_mb' => isset($computer['ram_mb']) ? (float) $computer['ram_mb'] : null,
+            'ram' => format_ram_mb($computer['ram_mb'] ?? null),
             'os_name' => $computer['os_name'] ?? null,
             'os_version' => $computer['os_version'] ?? null,
             'os' => trim(implode(' ', array_filter([

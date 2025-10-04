@@ -47,10 +47,7 @@ $scriptsVersion = @filemtime(__DIR__ . '/assets/app.js') ?: time();
         </div>
     </div>
     <div class="topbar__meta">
-        <span>Aktualizacja: <strong data-live-updated-at><?= $now->format('d.m.Y H:i:s') ?></strong></span>
-    </div>
-        <div class="topbar__actions">
-        <button type="button" class="btn btn--ghost" data-refresh-now title="Odśwież dane">🔄</button>
+        <span>Godzina i Data: <strong data-live-clock><?= $now->format('d.m.Y H:i:s') ?></strong></span>
     </div>
 </header>
 <main class="container">

@@ -153,6 +153,10 @@ $gpuName = $computer['gpu_name'] ?? $computer['gpu'] ?? null;
 if (!empty($gpuName)) {
     $hardware['Grafika'] = $gpuName;
 }
+$ramLabel = format_ram_mb($computer['ram_mb'] ?? null);
+if ($ramLabel) {
+    $hardware['RAM'] = $ramLabel;
+}
 $osParts = array_filter([
     $computer['os_name'] ?? null,
     $computer['os_version'] ?? null,
@@ -266,8 +270,6 @@ if ($errorKey) {
 $stylesVersion = @filemtime(__DIR__ . '/assets/styles.css') ?: time();
 $detailsVersion = @filemtime(__DIR__ . '/assets/details.js') ?: time();
 $generatedAt = new DateTimeImmutable('now');
-$generatedAtIso = $generatedAt->setTimezone(new DateTimeZone('UTC'))->format(DATE_ATOM);
-$generatedAtDiff = diff_for_humans($generatedAt);
 ?>
 <!DOCTYPE html>
 <html lang="pl">
@@ -293,10 +295,7 @@ $generatedAtDiff = diff_for_humans($generatedAt);
         </div>
     </div>
     <div class="topbar__meta">
-        <span>
-            Aktualizacja:
-            <strong data-live-updated-at data-live-updated-iso="<?= htmlspecialchars($generatedAtIso) ?>"><?= htmlspecialchars($generatedAt->format('d.m.Y H:i:s')) ?></strong>
-        </span>
+        <span>Godzina i Data: <strong data-live-clock><?= htmlspecialchars($generatedAt->format('d.m.Y H:i:s')) ?></strong></span>
     </div>
     <nav class="topbar__actions">
         <button type="button" class="btn btn--ghost" data-refresh-now title="Odśwież dane">🔄</button>
@@ -320,7 +319,10 @@ $generatedAtDiff = diff_for_humans($generatedAt);
         <article class="panel" data-status-card>
             <header class="panel__header">
                 <h2>Status systemu</h2>
-                <span class="status-chip status-chip--<?= htmlspecialchars($status['state']) ?>" data-status-chip><?= htmlspecialchars($status['label']) ?></span>
+                    <div class="panel__header-actions">
+                        <span class="status-chip status-chip--<?= htmlspecialchars($status['state']) ?>" data-status-chip><?= htmlspecialchars($status['label']) ?></span>
+                        <button type="button" class="btn btn--ghost btn--small" data-refresh-status>Odśwież status</button>
+                    </div>
             </header>
             <div class="panel__body panel__body--grid">
                 <div>
@@ -357,9 +359,12 @@ $generatedAtDiff = diff_for_humans($generatedAt);
             </div>
         </article>
 
-        <article class="panel">
+        <article class="panel" data-location-panel>
             <header class="panel__header">
                 <h2>Informacje o lokalizacji</h2>
+                    <div class="panel__header-actions">
+                        <button type="button" class="btn btn--ghost btn--small" data-refresh-location>Odśwież lokalizację</button>
+                    </div>
             </header>
             <div class="panel__body panel__body--grid">
                 <div>
@@ -447,9 +452,12 @@ $generatedAtDiff = diff_for_humans($generatedAt);
             </div>
         </article>
 
-        <article class="panel">
+        <article class="panel" data-hardware-panel>
             <header class="panel__header">
                 <h2>Sprzęt i oprogramowanie</h2>
+                    <div class="panel__header-actions">
+                        <button type="button" class="btn btn--ghost btn--small" data-refresh-hardware>Odśwież sprzęt</button>
+                    </div>
             </header>
             <div class="panel__body panel__body--grid" data-hardware-body>
                 <?php if ($hardware): ?>
