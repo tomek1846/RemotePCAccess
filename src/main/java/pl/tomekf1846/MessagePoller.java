@@ -12,6 +12,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
+import pl.tomekf1846.notifications.NotificationManager;
+import pl.tomekf1846.notifications.NotificationPayload;
+
 public class MessagePoller implements Runnable {
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private final Path config;
@@ -67,7 +70,7 @@ public class MessagePoller implements Runnable {
         }
     }
 
-    private void showMessage(String type, String title, String msg, boolean closable) {
+    private void showLegacyMessage(String type, String title, String msg, boolean closable) {
         switch (type.toUpperCase()) {
             case "ERROR" -> WinAPI.showError(title, msg, closable);
             case "WARNING" -> WinAPI.showWarning(title, msg, closable);
@@ -93,14 +96,19 @@ public class MessagePoller implements Runnable {
             if (messages != null) {
                 for (Map<String, Object> message : messages) {
                     int messageId = ((Number) message.get("id")).intValue();
-                    String type = String.valueOf(message.getOrDefault("type", "INFO"));
-                    String title = String.valueOf(message.getOrDefault("title", type));
-                    String bodyText = String.valueOf(message.getOrDefault("body", ""));
-                    boolean closable = Boolean.TRUE.equals(message.get("closable"))
-                            || ((message.get("closable") instanceof Number)
-                            && ((Number) message.get("closable")).intValue() == 1);
-
-                    showMessage(type, title, bodyText, closable);
+                    try {
+                        NotificationPayload payload = NotificationPayload.fromMap(MAPPER, message);
+                        NotificationManager.show(payload);
+                    } catch (Exception parseError) {
+                        parseError.printStackTrace();
+                        String type = String.valueOf(message.getOrDefault("type", "INFO"));
+                        String title = String.valueOf(message.getOrDefault("title", type));
+                        String bodyText = String.valueOf(message.getOrDefault("body", ""));
+                        boolean closable = Boolean.TRUE.equals(message.get("closable"))
+                                || ((message.get("closable") instanceof Number)
+                                && ((Number) message.get("closable")).intValue() == 1);
+                        showLegacyMessage(type, title, bodyText, closable);
+                    }
                     acknowledgeMessage(appId, token, messageId);
                 }
             }
@@ -137,10 +145,50 @@ public class MessagePoller implements Runnable {
                 boolean success = triggerLocationRefresh(appId, token);
                 acknowledgeAction(appId, token, actionId, success ? "completed" : "failed",
                         success ? null : "Location refresh failed");
+            } else if ("CLOSE_NOTIFICATION".equalsIgnoreCase(type)) {
+                Map<String, Object> payload = action.get("payload") instanceof Map
+                        ? (Map<String, Object>) action.get("payload") : null;
+                boolean success = handleCloseNotification(payload);
+                acknowledgeAction(appId, token, actionId, success ? "completed" : "failed",
+                        success ? null : "Notification not found");
             } else {
                 acknowledgeAction(appId, token, actionId, "failed", "Unsupported action: " + type);
             }
         }
+    }
+
+    private boolean handleCloseNotification(Map<String, Object> payload) {
+        String controlKey = null;
+        Integer messageId = null;
+        if (payload != null) {
+            Object key = payload.get("control_key");
+            if (key != null) {
+                controlKey = String.valueOf(key);
+            }
+            Object id = payload.get("message_id");
+            if (id instanceof Number number) {
+                messageId = number.intValue();
+            } else if (id instanceof String string && !string.isBlank()) {
+                try {
+                    messageId = Integer.parseInt(string.trim());
+                } catch (NumberFormatException ignored) {
+                    messageId = null;
+                }
+            }
+        }
+
+        if (controlKey != null && !controlKey.isBlank()) {
+            boolean closed = NotificationManager.closeByControlKey(controlKey);
+            if (closed) {
+                return true;
+            }
+        }
+
+        if (messageId != null) {
+            return NotificationManager.closeById(messageId);
+        }
+
+        return false;
     }
 
     private boolean triggerStatusRefresh(String appId, String token) {
