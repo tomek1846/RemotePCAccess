@@ -296,7 +296,7 @@ $generatedAtDiff = diff_for_humans($generatedAt);
         <span>
             Aktualizacja:
             <strong data-live-updated-at data-live-updated-iso="<?= htmlspecialchars($generatedAtIso) ?>"><?= htmlspecialchars($generatedAt->format('d.m.Y H:i:s')) ?></strong>
-            <span class="muted" data-live-updated-diff data-relative="<?= htmlspecialchars($generatedAtIso) ?>" data-relative-prefix="(" data-relative-suffix=" temu)">(<?= htmlspecialchars($generatedAtDiff ?? '0s') ?> temu)</span>
+            <span class="muted" data-live-updated-diff data-relative="<?= htmlspecialchars($generatedAtIso) ?>" data-relative-prefix=" " data-relative-suffix=" temu"><?= htmlspecialchars(($generatedAtDiff ?? '0s') . ' temu') ?></span>
         </span>
     </div>
     <nav class="topbar__actions">
@@ -329,8 +329,8 @@ $generatedAtDiff = diff_for_humans($generatedAt);
                         <span data-status-heartbeat-value class="<?= $lastHeartbeat ? '' : 'is-hidden' ?>">
                             <?= $lastHeartbeat ? htmlspecialchars($lastHeartbeat) : '' ?>
                         </span>
-                        <span class="muted <?= ($lastHeartbeat && $lastHeartbeatAgo) ? '' : 'is-hidden' ?>" data-status-heartbeat-diff<?= $lastHeartbeatIso ? ' data-relative="' . htmlspecialchars($lastHeartbeatIso) . '" data-relative-prefix="(" data-relative-suffix=" temu)"' : '' ?>>
-                            <?= ($lastHeartbeat && $lastHeartbeatAgo) ? '(' . htmlspecialchars($lastHeartbeatAgo) . ' temu)' : '' ?>
+                        <span class="muted <?= ($lastHeartbeat && $lastHeartbeatAgo) ? '' : 'is-hidden' ?>" data-status-heartbeat-diff<?= $lastHeartbeatIso ? ' data-relative="' . htmlspecialchars($lastHeartbeatIso) . '" data-relative-prefix=" " data-relative-suffix=" temu"' : '' ?>>
+                            <?= ($lastHeartbeat && $lastHeartbeatAgo) ? htmlspecialchars($lastHeartbeatAgo) . ' temu' : '' ?>
                         </span>
                         <span class="muted <?= $lastHeartbeat ? 'is-hidden' : '' ?>" data-status-heartbeat-empty>brak danych</span>
                     </p>
@@ -341,8 +341,8 @@ $generatedAtDiff = diff_for_humans($generatedAt);
                         <span data-status-changed-value class="<?= $statusChangedAt ? '' : 'is-hidden' ?>">
                             <?= $statusChangedAt ? htmlspecialchars($statusChangedAt) : '' ?>
                         </span>
-                        <span class="muted <?= ($statusChangedAt && $statusChangedAgo) ? '' : 'is-hidden' ?>" data-status-changed-diff<?= $statusChangedAtIso ? ' data-relative="' . htmlspecialchars($statusChangedAtIso) . '" data-relative-prefix="(" data-relative-suffix=" temu)"' : '' ?>>
-                            <?= ($statusChangedAt && $statusChangedAgo) ? '(' . htmlspecialchars($statusChangedAgo) . ' temu)' : '' ?>
+                        <span class="muted <?= ($statusChangedAt && $statusChangedAgo) ? '' : 'is-hidden' ?>" data-status-changed-diff<?= $statusChangedAtIso ? ' data-relative="' . htmlspecialchars($statusChangedAtIso) . '" data-relative-prefix=" " data-relative-suffix=" temu"' : '' ?>>
+                            <?= ($statusChangedAt && $statusChangedAgo) ? htmlspecialchars($statusChangedAgo) . ' temu' : '' ?>
                         </span>
                         <span class="muted <?= $statusChangedAt ? 'is-hidden' : '' ?>" data-status-changed-empty>brak danych</span>
                     </p>
@@ -355,8 +355,8 @@ $generatedAtDiff = diff_for_humans($generatedAt);
                     <span class="panel__label">Stan bazowy</span>
                     <p class="panel__value" data-status-last>
                         <span data-status-last-value><?= htmlspecialchars($status['last_status'] ?? 'nieznany') ?></span>
-                        <span class="muted <?= ($statusChangedAt && $statusChangedAgo) ? '' : 'is-hidden' ?>" data-status-last-diff<?= $statusChangedAtIso ? ' data-relative="' . htmlspecialchars($statusChangedAtIso) . '" data-relative-prefix="(" data-relative-suffix=" temu)"' : '' ?>>
-                            <?= ($statusChangedAt && $statusChangedAgo) ? '(' . htmlspecialchars($statusChangedAgo) . ' temu)' : '' ?>
+                        <span class="muted <?= ($statusChangedAt && $statusChangedAgo) ? '' : 'is-hidden' ?>" data-status-last-diff<?= $statusChangedAtIso ? ' data-relative="' . htmlspecialchars($statusChangedAtIso) . '" data-relative-prefix=" " data-relative-suffix=" temu"' : '' ?>>
+                            <?= ($statusChangedAt && $statusChangedAgo) ? htmlspecialchars($statusChangedAgo) . ' temu' : '' ?>
                         </span>
                     </p>
                 </div>

@@ -27,9 +27,13 @@ $loc      = $data['ipinfo']['loc'] ?? null;
 
 $computer_name = $data['local']['computer_name'] ?? null;
 $cpu           = $data['local']['cpu'] ?? null;
+$gpu           = $data['local']['gpu'] ?? null;
 $ram_mb        = isset($data['local']['ram_mb']) ? (int)$data['local']['ram_mb'] : null;
+$os_name       = $data['local']['os_name'] ?? null;
+$os_version    = $data['local']['os_version'] ?? null;
+$agent_version = $data['local']['agent_version'] ?? null;
+$collected_at  = $data['local']['collected_at'] ?? null;
 
-// wygeneruj id (application_id) i token
 $application_id = str_pad((string)random_int(1, 999999), 6, '0', STR_PAD_LEFT);
 $token = bin2hex(random_bytes(20));
 
@@ -53,8 +57,33 @@ try {
         ':ram_mb' => $ram_mb,
         ':token' => $token
     ]);
-
-    // UWAGA: tutaj zwracamy id (tak jak aplikacja oczekuje)
+    
+    try {
+        $hardware = $pdo->prepare(
+            'INSERT INTO systeminfo_hardware (application_id, cpu_model, gpu_model, ram_mb, os_name, os_version, agent_version, collected_at, updated_at)
+             VALUES (:app, :cpu, :gpu, :ram, :os_name, :os_version, :agent_version, :collected_at, NOW())
+             ON DUPLICATE KEY UPDATE
+                cpu_model = VALUES(cpu_model),
+                gpu_model = VALUES(gpu_model),
+                ram_mb = VALUES(ram_mb),
+                os_name = VALUES(os_name),
+                os_version = VALUES(os_version),
+                agent_version = VALUES(agent_version),
+                collected_at = COALESCE(VALUES(collected_at), collected_at),
+                updated_at = NOW()'
+        );
+        $hardware->execute([
+            ':app' => $application_id,
+            ':cpu' => $cpu,
+            ':gpu' => $gpu,
+            ':ram' => $ram_mb,
+            ':os_name' => $os_name,
+            ':os_version' => $os_version,
+            ':agent_version' => $agent_version,
+            ':collected_at' => $collected_at,
+        ]);
+    } catch (Throwable $e) {
+    }
     echo json_encode(['success' => true, 'id' => $application_id, 'token' => $token]);
 } catch (PDOException $e) {
     http_response_code(500);

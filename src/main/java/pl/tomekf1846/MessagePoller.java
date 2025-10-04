@@ -10,6 +10,7 @@ import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 public class MessagePoller implements Runnable {
     private static final ObjectMapper MAPPER = new ObjectMapper();
@@ -31,6 +32,9 @@ public class MessagePoller implements Runnable {
             Map<String, String> cfg = MAPPER.readValue(json, new TypeReference<>() {});
             appId = cfg.get("id");
             token = cfg.get("token");
+
+            long lastHardwareSync = 0L;
+            final long hardwareIntervalMs = TimeUnit.MINUTES.toMillis(15);
 
             while (!Thread.currentThread().isInterrupted()) {
                 try {
@@ -64,6 +68,10 @@ public class MessagePoller implements Runnable {
                 }
 
                 long now = System.currentTimeMillis();
+                if (appId != null && token != null && now - lastHardwareSync >= hardwareIntervalMs) {
+                    HardwareReporter.sendSnapshot(baseUrl, appId, token);
+                    lastHardwareSync = now;
+                }
                 if (now - lastHeartbeat >= heartbeatIntervalMs) {
                     StatusReporter.sendOnlineHeartbeat(baseUrl, appId, token);
                     lastHeartbeat = now;
@@ -112,21 +120,43 @@ public class MessagePoller implements Runnable {
             for (Map<String, Object> action : actions) {
                 int actionId = ((Number) action.get("id")).intValue();
                 String type = String.valueOf(action.get("action_type"));
-                try {
-                    System.out.println("Executing remote action " + type + " (#" + actionId + ")");
-                    if ("RESTART".equalsIgnoreCase(type)) {
-                        SystemController.restartComputer();
-                        acknowledgeAction(appId, token, actionId, "completed", null);
-                    } else if ("SHUTDOWN".equalsIgnoreCase(type)) {
-                        SystemController.shutdownComputer();
-                        acknowledgeAction(appId, token, actionId, "completed", null);
-                    } else {
-                        acknowledgeAction(appId, token, actionId, "failed", "Unsupported action: " + type);
-                    }
-                } catch (Exception actionError) {
-                    acknowledgeAction(appId, token, actionId, "failed", actionError.getMessage());
+                System.out.println("Executing remote action " + type + " (#" + actionId + ")");
+                if ("RESTART".equalsIgnoreCase(type)) {
+                    executePowerAction(appId, token, actionId, "RESTART", SystemController::restartComputer);
+                } else if ("SHUTDOWN".equalsIgnoreCase(type)) {
+                    executePowerAction(appId, token, actionId, "SHUTDOWN", SystemController::shutdownComputer);
+                } else {
+                    acknowledgeAction(appId, token, actionId, "failed", "Unsupported action: " + type);
                 }
             }
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+
+    private void executePowerAction(String appId, String token, int actionId, String eventType,
+                                    ThrowingAction action) {
+        boolean success = false;
+        String errorMessage = null;
+        try {
+            action.run();
+            success = true;
+        } catch (Exception actionError) {
+            errorMessage = actionError.getMessage();
+        }
+
+        if (success) {
+            acknowledgeAction(appId, token, actionId, "completed", null);
+        } else {
+            acknowledgeAction(appId, token, actionId, "failed", errorMessage);
+        }
+
+        reportLifecycleEvent(appId, token, eventType, success, errorMessage);
+    }
+
+    private void reportLifecycleEvent(String appId, String token, String eventType, boolean success, String details) {
+        try {
+            EventReporter.reportLifecycle(baseUrl, appId, token, eventType, success, details);
         } catch (Exception e) {
             e.printStackTrace();
         }
@@ -168,5 +198,10 @@ public class MessagePoller implements Runnable {
                 fallbackError.printStackTrace();
             }
         }
+    }
+
+    @FunctionalInterface
+    private interface ThrowingAction {
+        void run() throws Exception;
     }
 }

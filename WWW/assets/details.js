@@ -186,7 +186,7 @@
             const valueEl = ensureDataElement(baseline, 'data-status-last-value');
             const diffEl = ensureDataElement(baseline, 'data-status-last-diff', { className: 'muted' });
             setText(valueEl, status.last_status || 'nieznany');
-            setRelative(diffEl, status.status_changed_at, { prefix: '(', suffix: ' temu)' });
+            setRelative(diffEl, status.status_changed_at, { prefix: ' ', suffix: ' temu' });
         }
 
         const heartbeatWrapper = card.querySelector('[data-status-heartbeat]');
@@ -200,11 +200,11 @@
             if (heartbeatLocal) {
                 setText(valueEl, heartbeatLocal);
                 setVisible(valueEl, true);
-                setRelative(diffEl, status.last_heartbeat, { prefix: '(', suffix: ' temu)' });
+                setRelative(diffEl, status.last_heartbeat, { prefix: ' ', suffix: ' temu' });
                 setVisible(emptyEl, false);
             } else {
                 setVisible(valueEl, false);
-                setRelative(diffEl, null, { prefix: '(', suffix: ' temu)' });
+                setRelative(diffEl, null, { prefix: ' ', suffix: ' temu' });
                 setVisible(emptyEl, true);
             }
         }
@@ -219,11 +219,11 @@
             if (changedText) {
                 setText(valueEl, changedText);
                 setVisible(valueEl, true);
-                setRelative(diffEl, status.status_changed_at, { prefix: '(', suffix: ' temu)' });
+                setRelative(diffEl, status.status_changed_at, { prefix: ' ', suffix: ' temu' });
                 setVisible(emptyEl, false);
             } else {
                 setVisible(valueEl, false);
-                setRelative(diffEl, null, { prefix: '(', suffix: ' temu)' });
+                setRelative(diffEl, null, { prefix: ' ', suffix: ' temu' });
                 setVisible(emptyEl, true);
             }
         }
@@ -469,7 +469,7 @@
             }
         }
         const diffEl = document.querySelector('[data-live-updated-diff]');
-        setRelative(diffEl, generatedAt, { prefix: '(', suffix: ' temu)' });
+        setRelative(diffEl, generatedAt, { prefix: ' ', suffix: ' temu' });
     };
 
     const fetchAndUpdate = async () => {
@@ -549,10 +549,71 @@
             });
         });
 
-        updateRelativeElements();
-        setInterval(updateRelativeElements, 1_000);
+        const RELATIVE_UPDATE_INTERVAL = 30_000;
+        let relativeTimerId = null;
+        const startRelativeClock = () => {
+            if (relativeTimerId) {
+                window.clearTimeout(relativeTimerId);
+            }
+            const tick = () => {
+                updateRelativeElements();
+                relativeTimerId = window.setTimeout(() => {
+                    if (!document.hidden) {
+                        tick();
+                    } else {
+                        relativeTimerId = null;
+                    }
+                }, RELATIVE_UPDATE_INTERVAL);
+            };
+            tick();
+        };
+        const stopRelativeClock = () => {
+            if (relativeTimerId) {
+                window.clearTimeout(relativeTimerId);
+                relativeTimerId = null;
+            }
+        };
 
-        fetchAndUpdate();
-        setInterval(fetchAndUpdate, REFRESH_INTERVAL);
+        updateRelativeElements();
+        startRelativeClock();
+
+        let refreshTimerId = null;
+        const scheduleRefresh = () => {
+            if (refreshTimerId) {
+                window.clearTimeout(refreshTimerId);
+            }
+            const run = async () => {
+                await fetchAndUpdate();
+                if (!document.hidden) {
+                    refreshTimerId = window.setTimeout(run, REFRESH_INTERVAL);
+                } else {
+                    refreshTimerId = null;
+                }
+            };
+            run();
+        };
+        const stopRefresh = () => {
+            if (refreshTimerId) {
+                window.clearTimeout(refreshTimerId);
+                refreshTimerId = null;
+            }
+        };
+
+        scheduleRefresh();
+
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) {
+                stopRelativeClock();
+                stopRefresh();
+            } else {
+                updateRelativeElements();
+                if (!relativeTimerId) {
+                    startRelativeClock();
+                }
+                if (!refreshTimerId) {
+                    scheduleRefresh();
+                }
+            }
+        });
     });
 })();

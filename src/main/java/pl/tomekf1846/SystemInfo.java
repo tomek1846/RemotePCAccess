@@ -7,12 +7,16 @@ import java.io.InputStreamReader;
 import java.lang.management.ManagementFactory;
 import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 public class SystemInfo {
+    private static final DateTimeFormatter ISO_FORMATTER = DateTimeFormatter.ISO_OFFSET_DATE_TIME;
+
     public static Map<String, Object> collect() {
         Map<String, Object> map = new HashMap<>();
 
@@ -28,13 +32,63 @@ public class SystemInfo {
         String cpu = readCpuModelWindows();
         String gpu = readGpuModelWindows();
         long ram = totalRamMb();
+        String osName = System.getProperty("os.name", "UNKNOWN");
+        String osVersion = System.getProperty("os.version", "");
+        String osArch = System.getProperty("os.arch", "");
+        String agentVersion = determineAgentVersion();
 
         map.put("computer_name", computerName);
         map.put("cpu", cpu);
         map.put("gpu", gpu);
         map.put("ram_mb", ram);
+        map.put("os_name", osName);
+        map.put("os_version", composeOsVersion(osVersion, osArch));
+        map.put("os", buildOsDisplay(osName, osVersion, osArch));
+        map.put("agent_version", agentVersion);
+        map.put("collected_at", ZonedDateTime.now().format(ISO_FORMATTER));
 
         return map;
+    }
+
+    private static String buildOsDisplay(String name, String version, String arch) {
+        StringBuilder builder = new StringBuilder();
+        if (name != null && !name.isBlank()) {
+            builder.append(name.trim());
+        }
+        String composed = composeOsVersion(version, arch);
+        if (!composed.isBlank()) {
+            if (builder.length() > 0) {
+                builder.append(' ');
+            }
+            builder.append(composed);
+        }
+        return builder.toString().trim();
+    }
+
+    private static String composeOsVersion(String version, String arch) {
+        StringBuilder builder = new StringBuilder();
+        if (version != null && !version.isBlank()) {
+            builder.append(version.trim());
+        }
+        if (arch != null && !arch.isBlank()) {
+            if (builder.length() > 0) {
+                builder.append(' ');
+            }
+            builder.append('(').append(arch.trim()).append(')');
+        }
+        return builder.toString();
+    }
+
+    private static String determineAgentVersion() {
+        Package pkg = SystemInfo.class.getPackage();
+        if (pkg != null && pkg.getImplementationVersion() != null) {
+            return pkg.getImplementationVersion();
+        }
+        String envVersion = System.getenv("SYSTEMINFO_AGENT_VERSION");
+        if (envVersion != null && !envVersion.isBlank()) {
+            return envVersion.trim();
+        }
+        return "dev";
     }
 
     private static String readCpuModelWindows() {

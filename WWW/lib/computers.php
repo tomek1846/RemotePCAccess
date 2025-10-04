@@ -4,6 +4,53 @@ declare(strict_types=1);
 require_once __DIR__ . '/../bootstrap.php';
 require_once __DIR__ . '/utils.php';
 
+function apply_hardware_data(array &$computer, array $hardware): void
+{
+    $normalize = static function ($value): ?string {
+        if ($value === null) {
+            return null;
+        }
+
+        $string = trim((string) $value);
+        return $string === '' ? null : $string;
+    };
+
+    $cpu = $normalize($hardware['cpu_model'] ?? $hardware['cpu'] ?? null);
+    if ($cpu !== null) {
+        $computer['cpu_name'] = $cpu;
+    }
+
+    $gpu = $normalize($hardware['gpu_model'] ?? $hardware['gpu'] ?? null);
+    if ($gpu !== null) {
+        $computer['gpu_name'] = $gpu;
+    }
+
+    if (isset($hardware['ram_mb']) && $hardware['ram_mb'] !== null && $hardware['ram_mb'] !== '') {
+        $computer['ram_mb'] = (float) $hardware['ram_mb'];
+    }
+
+    $osName = $normalize($hardware['os_name'] ?? null);
+    $osVersion = $normalize($hardware['os_version'] ?? null);
+    if ($osName !== null) {
+        $computer['os_name'] = $osName;
+    }
+    if ($osVersion !== null) {
+        $computer['os_version'] = $osVersion;
+    }
+    if ($osName !== null || $osVersion !== null) {
+        $computer['os'] = trim(implode(' ', array_filter([$osName, $osVersion], static fn($part) => $part !== null)));
+    }
+
+    $agentVersion = $normalize($hardware['agent_version'] ?? null);
+    if ($agentVersion !== null) {
+        $computer['agent_version'] = $agentVersion;
+    }
+
+    if (isset($hardware['collected_at']) && $hardware['collected_at'] !== null) {
+        $computer['hardware_collected_at'] = $hardware['collected_at'];
+    }
+}
+
 function fetch_computers(PDO $pdo): array
 {
     $computers = [];
@@ -39,6 +86,23 @@ function fetch_computers(PDO $pdo): array
         }
     } catch (Throwable $e) {
         // tabela z etykietami może nie istnieć
+    }
+
+    try {
+        $hardwareStmt = $pdo->query('SELECT application_id, cpu_model, gpu_model, ram_mb, os_name, os_version, agent_version, collected_at FROM systeminfo_hardware');
+        while ($hardware = $hardwareStmt->fetch(PDO::FETCH_ASSOC)) {
+            $hardware = normalize_array_keys_lower($hardware);
+            $id = $hardware['application_id'] ?? null;
+            if (!$id) {
+                continue;
+            }
+            if (!isset($computers[$id])) {
+                $computers[$id] = ['application_id' => $id];
+            }
+            apply_hardware_data($computers[$id], $hardware);
+        }
+    } catch (Throwable $e) {
+        // tabela sprzętowa może nie istnieć
     }
 
     try {
@@ -90,6 +154,16 @@ function fetch_computer(PDO $pdo, string $applicationId): ?array
         }
     } catch (Throwable $e) {
         // tabela z etykietami może nie istnieć
+    }
+
+    try {
+        $hardwareStmt = $pdo->prepare('SELECT cpu_model, gpu_model, ram_mb, os_name, os_version, agent_version, collected_at FROM systeminfo_hardware WHERE application_id = :app LIMIT 1');
+        $hardwareStmt->execute([':app' => $applicationId]);
+        if ($hardware = $hardwareStmt->fetch(PDO::FETCH_ASSOC)) {
+            apply_hardware_data($computer, normalize_array_keys_lower($hardware));
+        }
+    } catch (Throwable $e) {
+        // tabela sprzętowa może nie istnieć
     }
 
     try {
@@ -243,6 +317,7 @@ function serialize_computer_payload(array $computer, ?string $preferredTimezone 
             'ram_mb' => isset($computer['ram_mb']) ? (float) $computer['ram_mb'] : null,
             'os' => trim(($computer['os_name'] ?? $computer['os'] ?? '') . ' ' . ($computer['os_version'] ?? '')) ?: null,
             'agent_version' => $computer['agent_version'] ?? null,
+            'collected_at' => $computer['hardware_collected_at'] ?? null,
         ],
         'search_index' => $computer['search_index'] ?? build_search_index($computer),
         'map_url' => ($lat && $lng) ? 'https://www.google.com/maps?q=' . rawurlencode($lat . ',' . $lng) : null,

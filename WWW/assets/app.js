@@ -191,8 +191,32 @@
         });
 
         applyFilters();
+        const RELATIVE_UPDATE_INTERVAL = 30_000;
+        let relativeTimerId = null;
+        const startRelativeClock = () => {
+            if (relativeTimerId) {
+                window.clearTimeout(relativeTimerId);
+            }
+            const tick = () => {
+                updateRelativeElements();
+                relativeTimerId = window.setTimeout(() => {
+                    if (!document.hidden) {
+                        tick();
+                    } else {
+                        relativeTimerId = null;
+                    }
+                }, RELATIVE_UPDATE_INTERVAL);
+            };
+            tick();
+        };
+        const stopRelativeClock = () => {
+            if (relativeTimerId) {
+                window.clearTimeout(relativeTimerId);
+                relativeTimerId = null;
+            }
+        };
         updateRelativeElements();
-        setInterval(updateRelativeElements, 1_000);
+        startRelativeClock();
 
         const updateSummary = (summary) => {
             if (!summary) {
@@ -237,11 +261,11 @@
                 if (heartbeatLocal) {
                     setText(valueEl, heartbeatLocal);
                     setVisible(valueEl, true);
-                    setRelative(diffEl, status.last_heartbeat, { prefix: '(', suffix: ' temu)' });
+                    setRelative(diffEl, status.last_heartbeat, { prefix: ' ', suffix: ' temu' });
                     setVisible(emptyEl, false);
                 } else {
                     setVisible(valueEl, false);
-                    setRelative(diffEl, null, { prefix: '(', suffix: ' temu)' });
+                    setRelative(diffEl, null, { prefix: ' ', suffix: ' temu' });
                     setVisible(emptyEl, true);
                 }
             }
@@ -324,7 +348,7 @@
                 target.removeAttribute('data-live-updated-iso');
             }
             const diffEl = document.querySelector('[data-live-updated-diff]');
-            setRelative(diffEl, generatedAt, { prefix: '(', suffix: ' temu)' });
+            setRelative(diffEl, generatedAt, { prefix: ' ', suffix: ' temu' });
         };
 
         const refreshDashboard = async () => {
@@ -365,7 +389,43 @@
             }
         };
 
-        refreshDashboard();
-        setInterval(refreshDashboard, REFRESH_INTERVAL);
+        let refreshTimerId = null;
+        const scheduleRefresh = () => {
+            if (refreshTimerId) {
+                window.clearTimeout(refreshTimerId);
+            }
+            const run = async () => {
+                await refreshDashboard();
+                if (!document.hidden) {
+                    refreshTimerId = window.setTimeout(run, REFRESH_INTERVAL);
+                } else {
+                    refreshTimerId = null;
+                }
+            };
+            run();
+        };
+        const stopRefresh = () => {
+            if (refreshTimerId) {
+                window.clearTimeout(refreshTimerId);
+                refreshTimerId = null;
+            }
+        };
+
+        scheduleRefresh();
+
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) {
+                stopRelativeClock();
+                stopRefresh();
+            } else {
+                updateRelativeElements();
+                if (!relativeTimerId) {
+                    startRelativeClock();
+                }
+                if (!refreshTimerId) {
+                    scheduleRefresh();
+                }
+            }
+        });
     });
 })();

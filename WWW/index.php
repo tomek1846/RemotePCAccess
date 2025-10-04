@@ -97,8 +97,12 @@ $scriptsVersion = @filemtime(__DIR__ . '/assets/app.js') ?: time();
                 <?php
                 $status = $computer['status_summary'];
                 $timezone = $computer['timezone'] ?? null;
-                $lastHeartbeat = format_datetime($status['last_heartbeat'] ?? null, $timezone);
-                $lastHeartbeatDiff = diff_for_humans($status['last_heartbeat'] ?? null);
+                $lastHeartbeatDt = $status['last_heartbeat'] ?? null;
+                $lastHeartbeat = format_datetime($lastHeartbeatDt, $timezone);
+                $lastHeartbeatDiff = diff_for_humans($lastHeartbeatDt);
+                $lastHeartbeatIso = $lastHeartbeatDt instanceof DateTimeImmutable
+                    ? $lastHeartbeatDt->setTimezone(new DateTimeZone('UTC'))->format(DATE_ATOM)
+                    : null;
                 [$lat, $lng] = explode_loc($computer['loc'] ?? $computer['location'] ?? null);
                 $locationParts = array_filter([
                     $computer['city'] ?? null,
@@ -129,7 +133,7 @@ $scriptsVersion = @filemtime(__DIR__ . '/assets/app.js') ?: time();
                             <dt>Ostatni heartbeat</dt>
                             <dd data-heartbeat>
                                 <span data-heartbeat-value class="<?= $lastHeartbeat ? '' : 'is-hidden' ?>"><?= $lastHeartbeat ? htmlspecialchars($lastHeartbeat) : '' ?></span>
-                                <span class="muted <?= ($lastHeartbeat && $lastHeartbeatDiff) ? '' : 'is-hidden' ?>" data-heartbeat-diff><?= ($lastHeartbeat && $lastHeartbeatDiff) ? '(' . htmlspecialchars($lastHeartbeatDiff) . ' temu)' : '' ?></span>
+                                <span class="muted <?= ($lastHeartbeat && $lastHeartbeatDiff) ? '' : 'is-hidden' ?>" data-heartbeat-diff<?= $lastHeartbeatIso ? ' data-relative="' . htmlspecialchars($lastHeartbeatIso) . '" data-relative-prefix=" " data-relative-suffix=" temu"' : '' ?>><?= ($lastHeartbeat && $lastHeartbeatDiff) ? htmlspecialchars($lastHeartbeatDiff) . ' temu' : '' ?></span>
                                 <span class="muted <?= $lastHeartbeat ? 'is-hidden' : '' ?>" data-heartbeat-empty>brak danych</span>
                             </dd>
                         </div>
