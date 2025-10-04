@@ -44,8 +44,9 @@ public class MessagePoller implements Runnable {
 
                 long now = System.currentTimeMillis();
                 if (appId != null && token != null && now - lastHardwareSync >= hardwareIntervalMs) {
-                    HardwareReporter.sendSnapshot(baseUrl, appId, token);
-                    lastHardwareSync = now;
+                    if (HardwareReporter.sendSnapshot(baseUrl, appId, token)) {
+                        lastHardwareSync = now;
+                    }
                 }
                 if (now - lastHeartbeat >= heartbeatIntervalMs) {
                     StatusReporter.sendOnlineHeartbeat(baseUrl, appId, token, (int) (heartbeatIntervalMs / 1000));
@@ -118,9 +119,55 @@ public class MessagePoller implements Runnable {
                 executePowerAction(appId, token, actionId, "RESTART", SystemController::restartComputer);
             } else if ("SHUTDOWN".equalsIgnoreCase(type)) {
                 executePowerAction(appId, token, actionId, "SHUTDOWN", SystemController::shutdownComputer);
+            } else if ("REFRESH_STATUS".equalsIgnoreCase(type)) {
+                boolean success = triggerStatusRefresh(appId, token);
+                acknowledgeAction(appId, token, actionId, success ? "completed" : "failed",
+                        success ? null : "Heartbeat refresh failed");
+            } else if ("REFRESH_HARDWARE".equalsIgnoreCase(type)) {
+                boolean success = triggerHardwareRefresh(appId, token);
+                acknowledgeAction(appId, token, actionId, success ? "completed" : "failed",
+                        success ? null : "Hardware refresh failed");
+            } else if ("REFRESH_LOCATION".equalsIgnoreCase(type)) {
+                boolean success = triggerLocationRefresh(appId, token);
+                acknowledgeAction(appId, token, actionId, success ? "completed" : "failed",
+                        success ? null : "Location refresh failed");
             } else {
                 acknowledgeAction(appId, token, actionId, "failed", "Unsupported action: " + type);
             }
+        }
+    }
+
+    private boolean triggerStatusRefresh(String appId, String token) {
+        try {
+            System.out.println("[MessagePoller] Triggering status refresh");
+            StatusReporter.sendOnlineHeartbeat(baseUrl, appId, token, 30);
+            return true;
+        } catch (Exception e) {
+            System.out.println("[MessagePoller] Status refresh failed: " + e.getMessage());
+            e.printStackTrace();
+            return false;
+        }
+    }
+
+    private boolean triggerHardwareRefresh(String appId, String token) {
+        try {
+            System.out.println("[MessagePoller] Triggering hardware refresh");
+            return HardwareReporter.sendSnapshot(baseUrl, appId, token);
+        } catch (Exception e) {
+            System.out.println("[MessagePoller] Hardware refresh failed: " + e.getMessage());
+            e.printStackTrace();
+            return false;
+        }
+    }
+
+    private boolean triggerLocationRefresh(String appId, String token) {
+        try {
+            System.out.println("[MessagePoller] Triggering location refresh");
+            return LocationReporter.sendSnapshot(baseUrl, appId, token);
+        } catch (Exception e) {
+            System.out.println("[MessagePoller] Location refresh failed: " + e.getMessage());
+            e.printStackTrace();
+            return false;
         }
     }
 

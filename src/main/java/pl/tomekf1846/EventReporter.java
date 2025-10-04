@@ -31,8 +31,11 @@ public final class EventReporter {
 
         try {
             String json = MAPPER.writeValueAsString(payload);
+            System.out.println("[EventReporter] Sending event: " + json);
             HttpUtil.postJson(baseUrl + "/events.php", json);
+            System.out.println("[EventReporter] Event sent.");
         } catch (Exception e) {
+            System.out.println("[EventReporter] Failed to send event: " + e.getMessage());
             e.printStackTrace();
         }
     }

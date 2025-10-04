@@ -10,9 +10,10 @@ public final class HardwareReporter {
 
     private HardwareReporter() {}
 
-    public static void sendSnapshot(String baseUrl, String applicationId, String token) {
+    public static boolean sendSnapshot(String baseUrl, String applicationId, String token) {
         if (applicationId == null || applicationId.isBlank() || token == null || token.isBlank()) {
-            return;
+            System.out.println("[HardwareReporter] Skipping snapshot – brak applicationId lub tokenu");
+            return false;
         }
 
         Map<String, Object> hardware = SystemInfo.collect();
@@ -24,9 +25,14 @@ public final class HardwareReporter {
 
         try {
             String json = MAPPER.writeValueAsString(payload);
+            System.out.println("[HardwareReporter] Sending hardware snapshot: " + json);
             HttpUtil.postJson(baseUrl + "/hardware.php", json);
+            System.out.println("[HardwareReporter] Hardware snapshot sent.");
+            return true;
         } catch (Exception e) {
+            System.out.println("[HardwareReporter] Failed to send hardware snapshot: " + e.getMessage());
             e.printStackTrace();
+            return false;
         }
     }
 }

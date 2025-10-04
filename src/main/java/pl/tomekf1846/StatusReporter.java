@@ -36,8 +36,11 @@ public final class StatusReporter {
             }
 
             String json = MAPPER.writeValueAsString(payload);
+            System.out.println("[StatusReporter] Sending status update: " + json);
             HttpUtil.postJson(baseUrl + "/status.php", json);
+            System.out.println("[StatusReporter] Status update sent.");
         } catch (Exception e) {
+            System.out.println("[StatusReporter] Failed to send status update: " + e.getMessage());
             e.printStackTrace();
         }
     }

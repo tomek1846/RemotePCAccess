@@ -1,6 +1,7 @@
 package pl.tomekf1846;
 
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 
 public final class AgentTimestamps {
@@ -11,6 +12,6 @@ public final class AgentTimestamps {
     }
 
     public static String now() {
-        return LocalDateTime.now().format(MYSQL_DATETIME_FORMATTER);
+        return LocalDateTime.now(ZoneOffset.UTC).format(MYSQL_DATETIME_FORMATTER);
     }
 }

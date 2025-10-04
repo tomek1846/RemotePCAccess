@@ -15,6 +15,7 @@ import java.util.Map;
 public class SystemInfo {
 
     public static Map<String, Object> collect() {
+        System.out.println("[SystemInfo] Collecting local hardware information");
         Map<String, Object> map = new HashMap<>();
 
         String computerName = System.getenv("COMPUTERNAME");
@@ -43,6 +44,12 @@ public class SystemInfo {
         map.put("os", buildOsDisplay(osName, osVersion, osArch));
         map.put("agent_version", agentVersion);
         map.put("collected_at", AgentTimestamps.now());
+
+        System.out.println("[SystemInfo] Snapshot -> computer=" + computerName
+                + ", cpu=" + cpu
+                + ", gpu=" + gpu
+                + ", ram_mb=" + ram
+                + ", os=" + map.get("os"));
 
         return map;
     }
