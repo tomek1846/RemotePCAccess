@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 
 public class SystemInfo {
+    private static final String UNKNOWN_LABEL = "Nieokreślono";
 
     public static Map<String, Object> collect() {
         System.out.println("[SystemInfo] Collecting local hardware information");
@@ -23,24 +24,27 @@ public class SystemInfo {
             try {
                 computerName = InetAddress.getLocalHost().getHostName();
             } catch (Exception e) {
-                computerName = "UNKNOWN";
+                computerName = UNKNOWN_LABEL;
             }
         }
 
-        String cpu = readCpuModelWindows();
-        String gpu = readGpuModelWindows();
+        computerName = normalizeValue(computerName);
+
+        String cpu = normalizeValue(readCpuModelWindows());
+        String gpu = normalizeValue(readGpuModelWindows());
         long ram = totalRamMb();
-        String osName = System.getProperty("os.name", "UNKNOWN");
+        String osName = normalizeValue(System.getProperty("os.name", UNKNOWN_LABEL));
         String osVersion = System.getProperty("os.version", "");
         String osArch = System.getProperty("os.arch", "");
-        String agentVersion = determineAgentVersion();
+        String agentVersion = normalizeVersion(determineAgentVersion());
 
         map.put("computer_name", computerName);
         map.put("cpu", cpu);
         map.put("gpu", gpu);
         map.put("ram_mb", ram);
         map.put("os_name", osName);
-        map.put("os_version", composeOsVersion(osVersion, osArch));
+        String composedVersion = composeOsVersion(osVersion, osArch);
+        map.put("os_version", composedVersion.isBlank() ? UNKNOWN_LABEL : composedVersion);
         map.put("os", buildOsDisplay(osName, osVersion, osArch));
         map.put("agent_version", agentVersion);
         map.put("collected_at", AgentTimestamps.now());
@@ -56,8 +60,9 @@ public class SystemInfo {
 
     private static String buildOsDisplay(String name, String version, String arch) {
         StringBuilder builder = new StringBuilder();
-        if (name != null && !name.isBlank()) {
-            builder.append(name.trim());
+        String sanitizedName = sanitizeComponent(name);
+        if (sanitizedName != null) {
+            builder.append(sanitizedName);
         }
         String composed = composeOsVersion(version, arch);
         if (!composed.isBlank()) {
@@ -66,24 +71,33 @@ public class SystemInfo {
             }
             builder.append(composed);
         }
+        if (builder.length() == 0) {
+            return UNKNOWN_LABEL;
+        }
         return builder.toString().trim();
     }
 
     private static String composeOsVersion(String version, String arch) {
         StringBuilder builder = new StringBuilder();
-        if (version != null && !version.isBlank()) {
-            builder.append(version.trim());
+        String sanitizedVersion = sanitizeComponent(version);
+        String sanitizedArch = sanitizeComponent(arch);
+        if (sanitizedVersion != null) {
+            builder.append(sanitizedVersion);
         }
-        if (arch != null && !arch.isBlank()) {
+        if (sanitizedArch != null) {
             if (builder.length() > 0) {
                 builder.append(' ');
             }
-            builder.append('(').append(arch.trim()).append(')');
+            builder.append('(').append(sanitizedArch).append(')');
         }
         return builder.toString();
     }
 
     private static String determineAgentVersion() {
+        String configured = System.getProperty("systeminfo.agent.version");
+        if (configured != null && !configured.isBlank()) {
+            return configured.trim();
+        }
         Package pkg = SystemInfo.class.getPackage();
         if (pkg != null && pkg.getImplementationVersion() != null) {
             return pkg.getImplementationVersion();
@@ -92,7 +106,7 @@ public class SystemInfo {
         if (envVersion != null && !envVersion.isBlank()) {
             return envVersion.trim();
         }
-        return "dev";
+        return Main.AGENT_VERSION;
     }
 
     private static String readCpuModelWindows() {
@@ -104,7 +118,7 @@ public class SystemInfo {
                 if (line != null && !line.isBlank()) return line.trim();
             }
         } catch (Exception ignored) {}
-        return "UNKNOWN";
+        return UNKNOWN_LABEL;
     }
 
     private static String readGpuModelWindows() {
@@ -125,7 +139,38 @@ public class SystemInfo {
                 }
             }
         } catch (Exception ignored) {}
-        return "UNKNOWN";
+        return UNKNOWN_LABEL;
+    }
+
+    private static String normalizeValue(String value) {
+        if (value == null) {
+            return UNKNOWN_LABEL;
+        }
+        String trimmed = value.trim();
+        if (trimmed.isEmpty() || trimmed.equalsIgnoreCase("unknown") || trimmed.equalsIgnoreCase("null")) {
+            return UNKNOWN_LABEL;
+        }
+        return trimmed;
+    }
+
+    private static String normalizeVersion(String value) {
+        String normalized = normalizeValue(value);
+        return UNKNOWN_LABEL.equals(normalized) ? Main.AGENT_VERSION : normalized;
+    }
+
+    private static String sanitizeComponent(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        if (trimmed.equalsIgnoreCase(UNKNOWN_LABEL) || trimmed.equalsIgnoreCase("unknown")
+                || trimmed.equalsIgnoreCase("null")) {
+            return null;
+        }
+        return trimmed;
     }
 
     private static long totalRamMb() {

@@ -4,6 +4,8 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.io.FileWriter;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
@@ -12,26 +14,45 @@ import java.time.format.DateTimeFormatter;
 import java.util.Map;
 
 public class Main {
+    static final String API_BASE_URL = "https://api.tomekf1846.com.pl/Systeminfo/API";
+    static final String AGENT_VERSION = "1.0.0";
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     public static void main(String[] args) throws Exception {
-        Path appDirForInstall = Path.of("C:", "Users", System.getProperty("user.name"), "AppData", "Roaming", "SysInfo");
-        Path installLog = appDirForInstall.resolve("diagnostic.log");
 
         Path appDir = Path.of(System.getenv().getOrDefault("APPDATA", "."), "SysInfo");
         Files.createDirectories(appDir);
         Path cfg = appDir.resolve("sysinfo_client.json");
         Path log = appDir.resolve("diagnostic.log");
 
+        System.setProperty("systeminfo.agent.version", AGENT_VERSION);
+
         if (Files.exists(cfg)) {
             String content = Files.readString(cfg);
             System.out.println("Plik konfiguracyjny znaleziony: " + cfg);
             System.out.println(content);
-            appendLog(log, "Config found. Starting MessagePoller.");
-            startAndWaitPoller(cfg, log);
-            return;
-        }
+            Map<String, String> cfgMap = MAPPER.readValue(content, new TypeReference<>() {});
+            String storedId = cfgMap.get("id");
+            String storedToken = cfgMap.get("token");
 
+            if (storedId != null && !storedId.isBlank() && storedToken != null && !storedToken.isBlank()) {
+                appendLog(log, "Config found. Validating stored registration.");
+                if (validateRegistration(storedId, storedToken, log)) {
+                    appendLog(log, "Stored credentials accepted. Starting MessagePoller.");
+                    startAndWaitPoller(cfg, log);
+                    return;
+                }
+
+                appendLog(log, "Stored credentials rejected. Re-registering agent.");
+                System.out.println("[Main] Stored credentials are no longer valid – starting re-registration.");
+            } else {
+                appendLog(log, "Config file missing id/token. Performing fresh registration.");
+            }
+        }
+        registerAndStart(cfg, log);
+    }
+
+    private static void registerAndStart(Path cfg, Path log) throws Exception {
         Map<String, Object> local = SystemInfo.collect();
         String ipinfoRaw = HttpUtil.get("https://ipinfo.io/json");
         Map<String, Object> ipinfo = MAPPER.readValue(ipinfoRaw, new TypeReference<>() {});
@@ -48,7 +69,7 @@ public class Main {
             fw.write(json);
         }
 
-        String resp = HttpUtil.postJson("https://api.tomekf1846.com.pl/Systeminfo/API/register.php", json);
+        String resp = HttpUtil.postJson(API_BASE_URL + "/register.php", json);
         System.out.println("Odpowiedź serwera: " + resp);
         appendLog(log, "Server response:\n" + resp);
 
@@ -67,6 +88,73 @@ public class Main {
             System.out.println("Brak id/token w odpowiedzi.");
             appendLog(log, "No id/token in server response.");
         }
+    }
+
+    private static boolean validateRegistration(String applicationId, String token, Path log) {
+        boolean registrationExists = checkAgentPresence(applicationId, log);
+        boolean tokenAccepted = registrationExists && checkTokenValidity(applicationId, token, log);
+
+        if (!registrationExists) {
+            appendLog(log, "Agent not found on server. Re-registration required.");
+        } else if (!tokenAccepted) {
+            appendLog(log, "Stored token rejected by server. Re-registration required.");
+        }
+
+        return registrationExists && tokenAccepted;
+    }
+
+    private static boolean checkAgentPresence(String applicationId, Path log) {
+        try {
+            String url = API_BASE_URL + "/inventory.php?application_id=" + URLEncoder.encode(applicationId, StandardCharsets.UTF_8);
+            System.out.println("[Main] Verifying agent presence: " + url);
+            String body = HttpUtil.get(url);
+            Map<String, Object> response = MAPPER.readValue(body, new TypeReference<>() {});
+            if (Boolean.TRUE.equals(response.get("success"))) {
+                return true;
+            }
+            String error = String.valueOf(response.getOrDefault("error", ""));
+            if ("not_found".equalsIgnoreCase(error) || "agent_not_found".equalsIgnoreCase(error)) {
+                return false;
+            }
+        } catch (Exception e) {
+            appendLog(log, "Agent presence verification failed: " + e.getMessage());
+            System.out.println("[Main] Agent presence verification failed: " + e.getMessage());
+        }
+        return true;
+    }
+
+    private static boolean checkTokenValidity(String applicationId, String token, Path log) {
+        try {
+            String url = API_BASE_URL + "/requests.php?application_id="
+                    + URLEncoder.encode(applicationId, StandardCharsets.UTF_8)
+                    + "&token=" + URLEncoder.encode(token, StandardCharsets.UTF_8);
+            System.out.println("[Main] Validating agent token: " + url);
+            String body = HttpUtil.get(url);
+            Map<String, Object> response = MAPPER.readValue(body, new TypeReference<>() {});
+            if (Boolean.TRUE.equals(response.get("success"))) {
+                return true;
+            }
+
+            String error = String.valueOf(response.getOrDefault("error", ""));
+            if (isAuthError(error)) {
+                return false;
+            }
+        } catch (Exception e) {
+            appendLog(log, "Token validation failed: " + e.getMessage());
+            System.out.println("[Main] Token validation failed: " + e.getMessage());
+        }
+        return true;
+    }
+
+    private static boolean isAuthError(String errorCode) {
+        if (errorCode == null) {
+            return false;
+        }
+        String normalized = errorCode.trim().toLowerCase();
+        return normalized.contains("invalid_token")
+                || normalized.contains("unauthorized")
+                || normalized.contains("auth")
+                || normalized.contains("not_found");
     }
 
     private static void startAndWaitPoller(Path cfg, Path log) {

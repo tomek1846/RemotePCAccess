@@ -15,7 +15,7 @@ import java.util.concurrent.TimeUnit;
 public class MessagePoller implements Runnable {
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private final Path config;
-    private final String baseUrl = "https://api.tomekf1846.com.pl/Systeminfo/API";
+    private final String baseUrl = Main.API_BASE_URL;
 
     public MessagePoller(Path config) {
         this.config = config;
@@ -83,6 +83,10 @@ public class MessagePoller implements Runnable {
 
             Map<String, Object> parsed = MAPPER.readValue(body, new TypeReference<>() {});
             if (!Boolean.TRUE.equals(parsed.get("success"))) {
+                if (isAuthFailure(parsed)) {
+                    System.out.println("[MessagePoller] Server rejected stored credentials: "
+                            + parsed.getOrDefault("error", "unknown_error"));
+                }
                 return;
             }
             List<Map<String, Object>> messages = (List<Map<String, Object>>) parsed.get("messages");
@@ -231,6 +235,18 @@ public class MessagePoller implements Runnable {
         } catch (Exception e) {
             e.printStackTrace();
         }
+    }
+
+    private boolean isAuthFailure(Map<String, Object> payload) {
+        Object error = payload.get("error");
+        if (error == null) {
+            return false;
+        }
+        String code = error.toString().toLowerCase();
+        return code.contains("invalid_token")
+                || code.contains("unauthorized")
+                || code.contains("auth")
+                || code.contains("not_found");
     }
 
     @FunctionalInterface
