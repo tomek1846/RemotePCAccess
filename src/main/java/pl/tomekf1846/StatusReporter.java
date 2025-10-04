@@ -13,15 +13,15 @@ public final class StatusReporter {
 
     private StatusReporter() {}
 
-    public static void sendOnlineHeartbeat(String baseUrl, String applicationId, String token) {
-        sendStatus(baseUrl, applicationId, token, "ONLINE");
+    public static void sendOnlineHeartbeat(String baseUrl, String applicationId, String token, int heartbeatIntervalSeconds) {
+        sendStatus(baseUrl, applicationId, token, "ONLINE", heartbeatIntervalSeconds);
     }
 
     public static void sendOffline(String baseUrl, String applicationId, String token) {
-        sendStatus(baseUrl, applicationId, token, "OFFLINE");
+        sendStatus(baseUrl, applicationId, token, "OFFLINE", null);
     }
 
-    private static void sendStatus(String baseUrl, String applicationId, String token, String status) {
+    private static void sendStatus(String baseUrl, String applicationId, String token, String status, Integer heartbeatInterval) {
         if (applicationId == null || token == null) {
             return;
         }
@@ -30,10 +30,16 @@ public final class StatusReporter {
             payload.put("application_id", applicationId);
             payload.put("token", token);
             payload.put("status", status);
-            payload.put("timestamp", ZonedDateTime.now().format(ISO_FORMATTER));
+
+            String timestamp = ZonedDateTime.now().format(ISO_FORMATTER);
+            payload.put("timestamp", timestamp);
+            payload.put("heartbeat_at", timestamp);
+            if (heartbeatInterval != null) {
+                payload.put("heartbeat_interval", heartbeatInterval);
+            }
 
             String json = MAPPER.writeValueAsString(payload);
-            HttpUtil.postJson(baseUrl + "/UPDATESTATUS.php", json);
+            HttpUtil.postJson(baseUrl + "/status.php", json);
         } catch (Exception e) {
             e.printStackTrace();
         }

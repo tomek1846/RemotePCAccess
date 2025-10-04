@@ -27,7 +27,7 @@ public final class HardwareReporter {
 
         try {
             String json = MAPPER.writeValueAsString(payload);
-            HttpUtil.postJson(baseUrl + "/HARDWARE.php", json);
+            HttpUtil.postJson(baseUrl + "/hardware.php", json);
         } catch (Exception e) {
             e.printStackTrace();
         }

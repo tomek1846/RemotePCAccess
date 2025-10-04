@@ -4,6 +4,31 @@ declare(strict_types=1);
 require_once __DIR__ . '/../bootstrap.php';
 require_once __DIR__ . '/utils.php';
 
+/**
+ * Resolve agent database row by application identifier.
+ */
+function fetch_agent_row(PDO $pdo, string $applicationId): ?array
+{
+    $stmt = $pdo->prepare('SELECT * FROM agents WHERE application_id = :app LIMIT 1');
+    $stmt->execute([':app' => $applicationId]);
+    $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+    return $row ? normalize_array_keys_lower($row) : null;
+}
+
+/**
+ * Resolve internal agent identifier.
+ */
+function resolve_agent_id(PDO $pdo, string $applicationId): ?int
+{
+    $agent = fetch_agent_row($pdo, $applicationId);
+    if (!$agent) {
+        return null;
+    }
+
+    return isset($agent['id']) ? (int) $agent['id'] : null;
+}
+
 function apply_hardware_data(array &$computer, array $hardware): void
 {
     $normalize = static function ($value): ?string {
@@ -46,82 +71,87 @@ function apply_hardware_data(array &$computer, array $hardware): void
         $computer['agent_version'] = $agentVersion;
     }
 
-    if (isset($hardware['collected_at']) && $hardware['collected_at'] !== null) {
+    if (!empty($hardware['collected_at'])) {
         $computer['hardware_collected_at'] = $hardware['collected_at'];
     }
 }
 
+function hydrate_location(array &$computer): void
+{
+    $latitude = $computer['latitude'] ?? null;
+    $longitude = $computer['longitude'] ?? null;
+
+    if ((!$latitude || !$longitude) && !empty($computer['loc'])) {
+        [$lat, $lng] = explode_loc($computer['loc']);
+        $latitude = $latitude ?: $lat;
+        $longitude = $longitude ?: $lng;
+    }
+
+    $computer['latitude'] = $latitude ? (string) $latitude : null;
+    $computer['longitude'] = $longitude ? (string) $longitude : null;
+}
+
 function fetch_computers(PDO $pdo): array
 {
-    $computers = [];
+    $sql = <<<SQL
+        SELECT
+            a.id,
+            a.application_id,
+            a.computer_name,
+            a.hostname,
+            a.display_timezone,
+            a.country_code,
+            a.country_name,
+            a.region,
+            a.city,
+            a.latitude,
+            a.longitude,
+            a.ip_address,
+            a.last_seen_at,
+            a.created_at,
+            lbl.display_name AS custom_display_name,
+            st.last_status,
+            st.last_heartbeat_at,
+            st.status_changed_at,
+            st.heartbeat_interval_seconds,
+            hw.cpu_model,
+            hw.gpu_model,
+            hw.ram_mb,
+            hw.os_name,
+            hw.os_version,
+            hw.agent_version,
+            hw.collected_at
+        FROM agents a
+        LEFT JOIN agent_labels lbl ON lbl.agent_id = a.id
+        LEFT JOIN agent_status st ON st.agent_id = a.id
+        LEFT JOIN agent_hardware hw ON hw.agent_id = a.id
+        ORDER BY a.application_id ASC
+    SQL;
 
-    try {
-        $stmt = $pdo->query('SELECT * FROM systeminfo ORDER BY application_id ASC');
-    } catch (Throwable $e) {
-        try {
-            $stmt = $pdo->query('SELECT * FROM systeminfo_computers ORDER BY application_id ASC');
-        } catch (Throwable $inner) {
-            return [];
-        }
-    }
+    $stmt = $pdo->query($sql);
+    $computers = [];
 
     while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
         $row = normalize_array_keys_lower($row);
+        hydrate_location($row);
         $id = $row['application_id'] ?? null;
         if (!$id) {
-            $id = uniqid('unknown_', true);
+            $id = uniqid('agent_', true);
         }
         $computers[$id] = $row;
     }
 
-    try {
-        $labelsStmt = $pdo->query('SELECT application_id, display_name FROM systeminfo_computer_labels');
-        while ($label = $labelsStmt->fetch(PDO::FETCH_ASSOC)) {
-            $label = normalize_array_keys_lower($label);
-            $id = $label['application_id'] ?? null;
-            if (!$id) {
-                continue;
-            }
-            $computers[$id]['custom_display_name'] = trim((string) ($label['display_name'] ?? '')) ?: null;
-        }
-    } catch (Throwable $e) {
-        // tabela z etykietami może nie istnieć
-    }
-
-    try {
-        $hardwareStmt = $pdo->query('SELECT application_id, cpu_model, gpu_model, ram_mb, os_name, os_version, agent_version, collected_at FROM systeminfo_hardware');
-        while ($hardware = $hardwareStmt->fetch(PDO::FETCH_ASSOC)) {
-            $hardware = normalize_array_keys_lower($hardware);
-            $id = $hardware['application_id'] ?? null;
-            if (!$id) {
-                continue;
-            }
-            if (!isset($computers[$id])) {
-                $computers[$id] = ['application_id' => $id];
-            }
-            apply_hardware_data($computers[$id], $hardware);
-        }
-    } catch (Throwable $e) {
-        // tabela sprzętowa może nie istnieć
-    }
-
-    try {
-        $statusStmt = $pdo->query('SELECT application_id, last_status, last_heartbeat_at, status_changed_at FROM systeminfo_status');
-        while ($status = $statusStmt->fetch(PDO::FETCH_ASSOC)) {
-            $status = normalize_array_keys_lower($status);
-            $id = $status['application_id'] ?? null;
-            if (!$id) {
-                continue;
-            }
-            $computers[$id]['status'] = $status;
-        }
-    } catch (Throwable $e) {
-        // brak tabeli statusów – kontynuuj z samą listą komputerów
-    }
-
     foreach ($computers as &$computer) {
+        apply_hardware_data($computer, $computer);
+        $status = [
+            'application_id' => $computer['application_id'] ?? null,
+            'last_status' => $computer['last_status'] ?? null,
+            'last_heartbeat_at' => $computer['last_heartbeat_at'] ?? null,
+            'status_changed_at' => $computer['status_changed_at'] ?? null,
+        ];
+        $computer['status'] = $status;
         $computer['search_index'] = build_search_index($computer);
-        $computer['status_summary'] = determine_status($computer);
+        $computer['status_summary'] = determine_status($computer, (int) ($computer['heartbeat_interval_seconds'] ?? 180));
     }
 
     usort($computers, static function (array $a, array $b) {
@@ -133,53 +163,43 @@ function fetch_computers(PDO $pdo): array
 
 function fetch_computer(PDO $pdo, string $applicationId): ?array
 {
-    $computer = null;
-    try {
-        $stmt = $pdo->prepare('SELECT * FROM systeminfo WHERE application_id = :app LIMIT 1');
-        $stmt->execute([':app' => $applicationId]);
-        if ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
-            $computer = normalize_array_keys_lower($row);
-        } else {
-            $computer = ['application_id' => $applicationId];
-        }
-    } catch (Throwable $e) {
-        $computer = ['application_id' => $applicationId];
-    }
+    $agent = fetch_agent_row($pdo, $applicationId) ?: ['application_id' => $applicationId];
+    hydrate_location($agent);
 
     try {
-        $labelsStmt = $pdo->prepare('SELECT display_name FROM systeminfo_computer_labels WHERE application_id = :app LIMIT 1');
-        $labelsStmt->execute([':app' => $applicationId]);
+        $labelsStmt = $pdo->prepare('SELECT display_name FROM agent_labels WHERE agent_id = :id LIMIT 1');
+        $labelsStmt->execute([':id' => $agent['id'] ?? 0]);
         if ($label = $labelsStmt->fetch(PDO::FETCH_ASSOC)) {
-            $computer['custom_display_name'] = trim((string) ($label['display_name'] ?? '')) ?: null;
+            $agent['custom_display_name'] = trim((string) ($label['display_name'] ?? '')) ?: null;
         }
-    } catch (Throwable $e) {
-        // tabela z etykietami może nie istnieć
+    } catch (Throwable) {
+        // labels table missing – ignore
     }
 
     try {
-        $hardwareStmt = $pdo->prepare('SELECT cpu_model, gpu_model, ram_mb, os_name, os_version, agent_version, collected_at FROM systeminfo_hardware WHERE application_id = :app LIMIT 1');
-        $hardwareStmt->execute([':app' => $applicationId]);
+        $hardwareStmt = $pdo->prepare('SELECT cpu_model, gpu_model, ram_mb, os_name, os_version, agent_version, collected_at FROM agent_hardware WHERE agent_id = :id LIMIT 1');
+        $hardwareStmt->execute([':id' => $agent['id'] ?? 0]);
         if ($hardware = $hardwareStmt->fetch(PDO::FETCH_ASSOC)) {
-            apply_hardware_data($computer, normalize_array_keys_lower($hardware));
+            apply_hardware_data($agent, normalize_array_keys_lower($hardware));
         }
-    } catch (Throwable $e) {
-        // tabela sprzętowa może nie istnieć
+    } catch (Throwable) {
+        // hardware table missing – ignore
     }
 
     try {
-        $statusStmt = $pdo->prepare('SELECT application_id, last_status, last_heartbeat_at, status_changed_at FROM systeminfo_status WHERE application_id = :app');
-        $statusStmt->execute([':app' => $applicationId]);
+        $statusStmt = $pdo->prepare('SELECT last_status, last_heartbeat_at, status_changed_at, heartbeat_interval_seconds FROM agent_status WHERE agent_id = :id LIMIT 1');
+        $statusStmt->execute([':id' => $agent['id'] ?? 0]);
         if ($status = $statusStmt->fetch(PDO::FETCH_ASSOC)) {
-            $computer['status'] = normalize_array_keys_lower($status);
+            $agent['status'] = normalize_array_keys_lower($status);
         }
-    } catch (Throwable $e) {
-        // status table missing
+    } catch (Throwable) {
+        // status table missing – ignore
     }
 
-    $computer['search_index'] = build_search_index($computer);
-    $computer['status_summary'] = determine_status($computer);
+    $agent['search_index'] = build_search_index($agent);
+    $agent['status_summary'] = determine_status($agent, (int) ($agent['status']['heartbeat_interval_seconds'] ?? 180));
 
-    return $computer;
+    return $agent;
 }
 
 function summarize_statuses(array $computers): array
@@ -205,18 +225,23 @@ function summarize_statuses(array $computers): array
 
 function save_custom_display_name(PDO $pdo, string $applicationId, ?string $displayName): void
 {
+    $agentId = resolve_agent_id($pdo, $applicationId);
+    if ($agentId === null) {
+        throw new RuntimeException('Agent not found.');
+    }
+
     $displayName = $displayName !== null ? trim($displayName) : null;
 
     $pdo->beginTransaction();
     try {
         if ($displayName === null || $displayName === '') {
-            $delete = $pdo->prepare('DELETE FROM systeminfo_computer_labels WHERE application_id = :app');
-            $delete->execute([':app' => $applicationId]);
+            $delete = $pdo->prepare('DELETE FROM agent_labels WHERE agent_id = :id');
+            $delete->execute([':id' => $agentId]);
         } else {
-            $upsert = $pdo->prepare('INSERT INTO systeminfo_computer_labels (application_id, display_name, updated_at)
-                VALUES (:app, :name, NOW())
+            $upsert = $pdo->prepare('INSERT INTO agent_labels (agent_id, display_name, updated_at)
+                VALUES (:id, :name, NOW())
                 ON DUPLICATE KEY UPDATE display_name = VALUES(display_name), updated_at = VALUES(updated_at)');
-            $upsert->execute([':app' => $applicationId, ':name' => $displayName]);
+            $upsert->execute([':id' => $agentId, ':name' => $displayName]);
         }
 
         $pdo->commit();
@@ -228,14 +253,19 @@ function save_custom_display_name(PDO $pdo, string $applicationId, ?string $disp
 
 function queue_remote_action(PDO $pdo, string $applicationId, string $actionType, array $payload = [], ?string $requestedBy = null): int
 {
+    $agentId = resolve_agent_id($pdo, $applicationId);
+    if ($agentId === null) {
+        throw new RuntimeException('Agent not found.');
+    }
+
     $actionType = strtoupper(trim($actionType));
     $requestedBy = $requestedBy !== null ? trim($requestedBy) : null;
 
-    $stmt = $pdo->prepare('INSERT INTO systeminfo_remote_actions (application_id, action_type, payload, status, requested_by)
-        VALUES (:app, :type, :payload, :status, :requested_by)');
+    $stmt = $pdo->prepare('INSERT INTO agent_actions (agent_id, action_type, payload, status, requested_by)
+        VALUES (:agent_id, :type, :payload, :status, :requested_by)');
 
     $stmt->execute([
-        ':app' => $applicationId,
+        ':agent_id' => $agentId,
         ':type' => $actionType,
         ':payload' => $payload ? json_encode($payload, JSON_THROW_ON_ERROR) : null,
         ':status' => 'pending',
@@ -245,24 +275,6 @@ function queue_remote_action(PDO $pdo, string $applicationId, string $actionType
     return (int) $pdo->lastInsertId();
 }
 
-function verify_computer_token(PDO $pdo, string $applicationId, string $token): bool
-{
-    try {
-        $stmt = $pdo->prepare('SELECT token FROM systeminfo_computers WHERE application_id = :app LIMIT 1');
-        $stmt->execute([':app' => $applicationId]);
-    } catch (Throwable $e) {
-        return false;
-    }
-
-    $stored = $stmt->fetchColumn();
-
-    if ($stored === false) {
-        return false;
-    }
-
-    return hash_equals((string) $stored, $token);
-}
-
 function serialize_computer_payload(array $computer, ?string $preferredTimezone = null): array
 {
     $summary = $computer['status_summary'] ?? determine_status($computer);
@@ -270,7 +282,7 @@ function serialize_computer_payload(array $computer, ?string $preferredTimezone 
     $customName = $computer['custom_display_name'] ?? null;
     $displayName = $customName ? $customName . ' (' . $baseName . ')' : $baseName;
 
-    [$lat, $lng] = explode_loc($computer['loc'] ?? $computer['location'] ?? null);
+    [$lat, $lng] = explode_loc($computer['loc'] ?? null);
     if ((!$lat || !$lng) && !empty($computer['latitude']) && !empty($computer['longitude'])) {
         $lat = $lat ?: (string) $computer['latitude'];
         $lng = $lng ?: (string) $computer['longitude'];
@@ -279,12 +291,11 @@ function serialize_computer_payload(array $computer, ?string $preferredTimezone 
     $locationParts = array_filter([
         $computer['city'] ?? null,
         $computer['region'] ?? null,
-        $computer['country'] ?? null,
+        $computer['country_name'] ?? $computer['country'] ?? null,
     ]);
     $locationLabel = $locationParts ? implode(', ', $locationParts) : null;
 
     $lastHeartbeat = $summary['last_heartbeat'] ?? null;
-    $statusChangedAt = $summary['status_changed_at'] ?? null;
 
     return [
         'application_id' => $computer['application_id'] ?? null,
@@ -298,24 +309,30 @@ function serialize_computer_payload(array $computer, ?string $preferredTimezone 
             'last_status' => $summary['last_status'] ?? null,
             'last_heartbeat' => $lastHeartbeat instanceof DateTimeImmutable ? $lastHeartbeat->format(DATE_ATOM) : null,
             'last_heartbeat_local' => $lastHeartbeat instanceof DateTimeImmutable ? format_datetime($lastHeartbeat, $preferredTimezone) : null,
-            'last_heartbeat_diff' => diff_for_humans($lastHeartbeat),
-            'status_changed_at' => $statusChangedAt instanceof DateTimeImmutable ? $statusChangedAt->format(DATE_ATOM) : null,
+            'status_changed_at' => isset($summary['status_changed_at']) && $summary['status_changed_at'] instanceof DateTimeImmutable
+                ? $summary['status_changed_at']->format(DATE_ATOM)
+                : null,
         ],
-        'timezone' => $computer['timezone'] ?? null,
+        'timezone' => $computer['display_timezone'] ?? $computer['timezone'] ?? null,
         'location' => [
             'label' => $locationLabel,
             'city' => $computer['city'] ?? null,
             'region' => $computer['region'] ?? null,
-            'country' => $computer['country'] ?? null,
+            'country' => $computer['country_name'] ?? $computer['country'] ?? null,
+            'country_code' => $computer['country_code'] ?? null,
             'latitude' => $lat,
             'longitude' => $lng,
-            'ip' => $computer['ip'] ?? $computer['ip_address'] ?? $computer['public_ip'] ?? null,
+            'ip' => $computer['ip_address'] ?? null,
         ],
         'hardware' => [
-            'cpu' => $computer['cpu_name'] ?? $computer['cpu'] ?? null,
-            'gpu' => $computer['gpu_name'] ?? $computer['gpu'] ?? null,
-            'ram_mb' => isset($computer['ram_mb']) ? (float) $computer['ram_mb'] : null,
-            'os' => trim(($computer['os_name'] ?? $computer['os'] ?? '') . ' ' . ($computer['os_version'] ?? '')) ?: null,
+            'cpu' => $computer['cpu_name'] ?? null,
+            'gpu' => $computer['gpu_name'] ?? null,
+            'os_name' => $computer['os_name'] ?? null,
+            'os_version' => $computer['os_version'] ?? null,
+            'os' => trim(implode(' ', array_filter([
+                $computer['os_name'] ?? null,
+                $computer['os_version'] ?? null,
+            ]))) ?: null,
             'agent_version' => $computer['agent_version'] ?? null,
             'collected_at' => $computer['hardware_collected_at'] ?? null,
         ],

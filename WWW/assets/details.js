@@ -1,10 +1,5 @@
 (function () {
     const REFRESH_INTERVAL = 10_000;
-    const hardwareFormatter = new Intl.NumberFormat('pl-PL', {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-    });
-
     const ready = (fn) => {
         if (document.readyState !== 'loading') {
             fn();
@@ -184,9 +179,7 @@
         const baseline = card.querySelector('[data-status-last]');
         if (baseline) {
             const valueEl = ensureDataElement(baseline, 'data-status-last-value');
-            const diffEl = ensureDataElement(baseline, 'data-status-last-diff', { className: 'muted' });
             setText(valueEl, status.last_status || 'nieznany');
-            setRelative(diffEl, status.status_changed_at, { prefix: ' ', suffix: ' temu' });
         }
 
         const heartbeatWrapper = card.querySelector('[data-status-heartbeat]');
@@ -213,17 +206,14 @@
         if (changedWrapper) {
             const changedText = formatDateTime(status.status_changed_at);
             const valueEl = ensureDataElement(changedWrapper, 'data-status-changed-value');
-            const diffEl = ensureDataElement(changedWrapper, 'data-status-changed-diff', { className: 'muted' });
             const emptyEl = ensureDataElement(changedWrapper, 'data-status-changed-empty', { className: 'muted' });
 
             if (changedText) {
                 setText(valueEl, changedText);
                 setVisible(valueEl, true);
-                setRelative(diffEl, status.status_changed_at, { prefix: ' ', suffix: ' temu' });
                 setVisible(emptyEl, false);
             } else {
                 setVisible(valueEl, false);
-                setRelative(diffEl, null, { prefix: ' ', suffix: ' temu' });
                 setVisible(emptyEl, true);
             }
         }
@@ -377,21 +367,6 @@
         }
     };
 
-    const formatRam = (value) => {
-        if (value === null || typeof value === 'undefined') {
-            return null;
-        }
-        const numeric = Number(value);
-        if (!Number.isFinite(numeric)) {
-            return null;
-        }
-        const gb = numeric / 1024;
-        if (!Number.isFinite(gb)) {
-            return null;
-        }
-        return `${hardwareFormatter.format(gb)} GB`;
-    };
-
     const updateHardware = (computer) => {
         const container = document.querySelector('[data-hardware-body]');
         const empty = document.querySelector('[data-hardware-empty]');
@@ -408,17 +383,9 @@
         if (hardware.gpu) {
             rows.push(['Grafika', hardware.gpu]);
         }
-        if (hardware.ram_mb !== null && typeof hardware.ram_mb !== 'undefined') {
-            const formattedRam = formatRam(hardware.ram_mb);
-            if (formattedRam) {
-                rows.push(['Pamięć RAM', formattedRam]);
-            }
-        }
-        if (hardware.os) {
-            rows.push(['System operacyjny', hardware.os]);
-        }
-        if (hardware.agent_version) {
-            rows.push(['Wersja agenta', hardware.agent_version]);
+        const osLabel = hardware.os || [hardware.os_name, hardware.os_version].filter(Boolean).join(' ');
+        if (osLabel) {
+            rows.push(['System operacyjny', osLabel]);
         }
 
         container.innerHTML = '';
@@ -468,8 +435,6 @@
                 target.removeAttribute('data-live-updated-iso');
             }
         }
-        const diffEl = document.querySelector('[data-live-updated-diff]');
-        setRelative(diffEl, generatedAt, { prefix: ' ', suffix: ' temu' });
     };
 
     const fetchAndUpdate = async () => {
@@ -600,6 +565,18 @@
         };
 
         scheduleRefresh();
+
+        const manualRefresh = async () => {
+            stopRefresh();
+            await fetchAndUpdate();
+            scheduleRefresh();
+        };
+
+        document.querySelectorAll('[data-refresh-now]').forEach((button) => {
+            button.addEventListener('click', () => {
+                manualRefresh();
+            });
+        });
 
         document.addEventListener('visibilitychange', () => {
             if (document.hidden) {

@@ -347,8 +347,6 @@
             } else {
                 target.removeAttribute('data-live-updated-iso');
             }
-            const diffEl = document.querySelector('[data-live-updated-diff]');
-            setRelative(diffEl, generatedAt, { prefix: ' ', suffix: ' temu' });
         };
 
         const refreshDashboard = async () => {
@@ -412,6 +410,18 @@
         };
 
         scheduleRefresh();
+
+        const manualRefresh = async () => {
+            stopRefresh();
+            await refreshDashboard();
+            scheduleRefresh();
+        };
+
+        document.querySelectorAll('[data-refresh-now]').forEach((button) => {
+            button.addEventListener('click', () => {
+                manualRefresh();
+            });
+        });
 
         document.addEventListener('visibilitychange', () => {
             if (document.hidden) {

@@ -37,34 +37,9 @@ public class MessagePoller implements Runnable {
             final long hardwareIntervalMs = TimeUnit.MINUTES.toMillis(15);
 
             while (!Thread.currentThread().isInterrupted()) {
-                try {
-                    String url = baseUrl + "/GETKOMUNIKATY.php?application_id=" + appId
-                            + "&token=" + token + "&format=json";
-                    String body = HttpUtil.get(url);
-
-                    Map<String, Object> parsed = MAPPER.readValue(body, new TypeReference<>(){});
-                    if (parsed.containsKey("actions")) {
-                        List<Map<String,Object>> actions = (List<Map<String,Object>>) parsed.get("actions");
-                        for (Map<String,Object> act : actions) {
-                            int actionId = (int) act.get("actionid");
-                            String type = (String) act.get("type");
-                            String title = (String) act.get("title");
-                            String msg = (String) act.get("message");
-                            boolean closable = ((Number) act.get("closable")).intValue() == 1;
-
-                            showMessage(type, title, msg, closable);
-
-                            String ack = HttpUtil.get(baseUrl + "/SUCCESSACTION.php?application_id=" + appId
-                                    + "&token=" + token + "&actionid=" + actionId);
-                            System.out.println("ACK: " + ack);
-                        }
-                    }
-                } catch (Exception e) {
-                    e.printStackTrace();
-                }
 
                 if (appId != null && token != null) {
-                    processRemoteActions(appId, token);
+                    fetchAndProcessRequests(appId, token);
                 }
 
                 long now = System.currentTimeMillis();
@@ -73,7 +48,7 @@ public class MessagePoller implements Runnable {
                     lastHardwareSync = now;
                 }
                 if (now - lastHeartbeat >= heartbeatIntervalMs) {
-                    StatusReporter.sendOnlineHeartbeat(baseUrl, appId, token);
+                    StatusReporter.sendOnlineHeartbeat(baseUrl, appId, token, (int) (heartbeatIntervalMs / 1000));
                     lastHeartbeat = now;
                 }
 
@@ -99,38 +74,53 @@ public class MessagePoller implements Runnable {
         }
     }
 
-    private void processRemoteActions(String appId, String token) {
+    private void fetchAndProcessRequests(String appId, String token) {
         try {
             String query = "?application_id=" + URLEncoder.encode(appId, StandardCharsets.UTF_8)
                     + "&token=" + URLEncoder.encode(token, StandardCharsets.UTF_8);
-            String url = baseUrl + "/ACTIONS.php" + query;
-            String body = HttpUtil.get(url);
+            String body = HttpUtil.get(baseUrl + "/requests.php" + query);
 
             Map<String, Object> parsed = MAPPER.readValue(body, new TypeReference<>() {});
-            boolean success = Boolean.TRUE.equals(parsed.get("success"));
-            if (!success) {
+            if (!Boolean.TRUE.equals(parsed.get("success"))) {
                 return;
             }
+            List<Map<String, Object>> messages = (List<Map<String, Object>>) parsed.get("messages");
+            if (messages != null) {
+                for (Map<String, Object> message : messages) {
+                    int messageId = ((Number) message.get("id")).intValue();
+                    String type = String.valueOf(message.getOrDefault("type", "INFO"));
+                    String title = String.valueOf(message.getOrDefault("title", type));
+                    String bodyText = String.valueOf(message.getOrDefault("body", ""));
+                    boolean closable = Boolean.TRUE.equals(message.get("closable"))
+                            || ((message.get("closable") instanceof Number)
+                            && ((Number) message.get("closable")).intValue() == 1);
 
-            List<Map<String, Object>> actions = (List<Map<String, Object>>) parsed.get("actions");
-            if (actions == null) {
-                return;
-            }
-
-            for (Map<String, Object> action : actions) {
-                int actionId = ((Number) action.get("id")).intValue();
-                String type = String.valueOf(action.get("action_type"));
-                System.out.println("Executing remote action " + type + " (#" + actionId + ")");
-                if ("RESTART".equalsIgnoreCase(type)) {
-                    executePowerAction(appId, token, actionId, "RESTART", SystemController::restartComputer);
-                } else if ("SHUTDOWN".equalsIgnoreCase(type)) {
-                    executePowerAction(appId, token, actionId, "SHUTDOWN", SystemController::shutdownComputer);
-                } else {
-                    acknowledgeAction(appId, token, actionId, "failed", "Unsupported action: " + type);
+                    showMessage(type, title, bodyText, closable);
+                    acknowledgeMessage(appId, token, messageId);
                 }
+            }
+
+            List<Map<String, Object>> commands = (List<Map<String, Object>>) parsed.get("commands");
+            if (commands != null) {
+                processRemoteCommands(appId, token, commands);
             }
         } catch (Exception e) {
             e.printStackTrace();
+        }
+    }
+
+    private void processRemoteCommands(String appId, String token, List<Map<String, Object>> commands) {
+        for (Map<String, Object> action : commands) {
+            int actionId = ((Number) action.get("id")).intValue();
+            String type = String.valueOf(action.get("type"));
+            System.out.println("Executing remote action " + type + " (#" + actionId + ")");
+            if ("RESTART".equalsIgnoreCase(type)) {
+                executePowerAction(appId, token, actionId, "RESTART", SystemController::restartComputer);
+            } else if ("SHUTDOWN".equalsIgnoreCase(type)) {
+                executePowerAction(appId, token, actionId, "SHUTDOWN", SystemController::shutdownComputer);
+            } else {
+                acknowledgeAction(appId, token, actionId, "failed", "Unsupported action: " + type);
+            }
         }
     }
 
@@ -164,10 +154,10 @@ public class MessagePoller implements Runnable {
 
     private void acknowledgeAction(String appId, String token, int actionId, String status, String message) {
         Map<String, Object> payload = new HashMap<>();
-        payload.put("operation", "ack");
         payload.put("application_id", appId);
         payload.put("token", token);
-        payload.put("action_id", actionId);
+        payload.put("kind", "command");
+        payload.put("id", actionId);
         payload.put("status", status);
         if (message != null && !message.isBlank()) {
             payload.put("message", message);
@@ -175,28 +165,24 @@ public class MessagePoller implements Runnable {
 
         try {
             String json = MAPPER.writeValueAsString(payload);
-            HttpUtil.postJson(baseUrl + "/ACTIONS.php", json);
-        } catch (Exception primaryError) {
-            primaryError.printStackTrace();
-            try {
-                StringBuilder url = new StringBuilder(baseUrl)
-                        .append("/ACTIONS.php?operation=ack&application_id=")
-                        .append(URLEncoder.encode(appId, StandardCharsets.UTF_8))
-                        .append("&token=")
-                        .append(URLEncoder.encode(token, StandardCharsets.UTF_8))
-                        .append("&action_id=")
-                        .append(actionId)
-                        .append("&status=")
-                        .append(URLEncoder.encode(status, StandardCharsets.UTF_8));
-                if (message != null && !message.isBlank()) {
-                    url.append("&message=")
-                            .append(URLEncoder.encode(message, StandardCharsets.UTF_8));
-                }
+            HttpUtil.postJson(baseUrl + "/acknowledge.php", json);
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
 
-                HttpUtil.get(url.toString());
-            } catch (Exception fallbackError) {
-                fallbackError.printStackTrace();
-            }
+    private void acknowledgeMessage(String appId, String token, int messageId) {
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("application_id", appId);
+        payload.put("token", token);
+        payload.put("kind", "message");
+        payload.put("id", messageId);
+
+        try {
+            String json = MAPPER.writeValueAsString(payload);
+            HttpUtil.postJson(baseUrl + "/acknowledge.php", json);
+        } catch (Exception e) {
+            e.printStackTrace();
         }
     }
 

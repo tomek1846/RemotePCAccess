@@ -34,7 +34,7 @@ public final class EventReporter {
 
         try {
             String json = MAPPER.writeValueAsString(payload);
-            HttpUtil.postJson(baseUrl + "/EVENTS.php", json);
+            HttpUtil.postJson(baseUrl + "/events.php", json);
         } catch (Exception e) {
             e.printStackTrace();
         }

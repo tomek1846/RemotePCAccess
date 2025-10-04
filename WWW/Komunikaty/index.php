@@ -25,22 +25,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($csrfOk) {
         $validType = in_array($type, ['INFO','WARNING','ERROR'], true);
         if ($application_id !== '' && $title !== '' && $message !== '' && $validType) {
-            try {
-                $stmt = $pdo->prepare("INSERT INTO systeminfo_actions (application_id, type, title, message, closable)
-                                       VALUES (:id, :t, :ti, :m, :c)");
-                $stmt->execute([
-                    ':id'=>$application_id,
-                    ':t'=>$type,
-                    ':ti'=>$title,
-                    ':m'=>$message,
-                    ':c'=>$closable
-                ]);
-                $_SESSION['flash'] = '✅ Dodano komunikat (ID: '.$pdo->lastInsertId().').';
-                $_SESSION['csrf'] = bin2hex(random_bytes(32));
-                header('Location: '.$_SERVER['PHP_SELF'].'?application_id='.urlencode($application_id));
-                exit;
-            } catch (Throwable $e) {
-                $info = '❌ Błąd zapisu: '.$e->getMessage();
+            $agentStmt = $pdo->prepare('SELECT id FROM agents WHERE application_id = :app LIMIT 1');
+            $agentStmt->execute([':app' => $application_id]);
+            $agentId = $agentStmt->fetchColumn();
+            if ($agentId) {
+                try {
+                    $stmt = $pdo->prepare("INSERT INTO agent_messages (agent_id, message_type, title, body, closable, created_at)
+                                           VALUES (:agent_id, :type, :title, :body, :closable, NOW())");
+                    $stmt->execute([
+                        ':agent_id' => $agentId,
+                        ':type' => $type,
+                        ':title' => $title,
+                        ':body' => $message,
+                        ':closable' => $closable
+                    ]);
+                    $_SESSION['flash'] = '✅ Dodano komunikat (ID: '.$pdo->lastInsertId().').';
+                    $_SESSION['csrf'] = bin2hex(random_bytes(32));
+                    header('Location: '.$_SERVER['PHP_SELF'].'?application_id='.urlencode($application_id));
+                    exit;
+                } catch (Throwable $e) {
+                    $info = '❌ Błąd zapisu: '.$e->getMessage();
+                }
+            } else {
+                $info = '❌ Nie znaleziono agenta o podanym ID.';
             }
         } else {
             $info = '❌ Błąd: uzupełnij wszystkie pola.';
@@ -54,12 +61,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $filter_id = $_GET['application_id'] ?? '';
 $rows = [];
 if ($filter_id !== '') {
-    $q = $pdo->prepare("SELECT id, type, title, closable, created_at
-                        FROM systeminfo_actions
-                        WHERE application_id = :id AND delivered_at IS NULL
+    $agentStmt = $pdo->prepare('SELECT id FROM agents WHERE application_id = :app LIMIT 1');
+    $agentStmt->execute([':app' => $filter_id]);
+    $agentId = $agentStmt->fetchColumn();
+    if ($agentId) {
+        $q = $pdo->prepare("SELECT id, message_type, title, closable, created_at
+                        FROM agent_messages
+                        WHERE agent_id = :agent_id AND delivered_at IS NULL
                         ORDER BY id DESC LIMIT 100");
-    $q->execute([':id'=>$filter_id]);
-    $rows = $q->fetchAll(PDO::FETCH_ASSOC);
+        $q->execute([':agent_id'=>$agentId]);
+        $rows = $q->fetchAll(PDO::FETCH_ASSOC);
+    }
 }
 ?>
 <!doctype html>
@@ -167,7 +179,7 @@ if ($filter_id !== '') {
     }
     th {
       background: rgba(70,70,120,0.9);
-      color:#ffd60a;
+      color: #ffd60a;
     }
     tr {
       background: rgba(30,30,60,0.7);
@@ -243,7 +255,7 @@ if ($filter_id !== '') {
           <?php foreach ($rows as $r): ?>
             <tr>
               <td data-label="ID"><?= (int)$r['id'] ?></td>
-              <td data-label="Typ"><?= htmlspecialchars($r['type']) ?></td>
+              <td data-label="Typ"><?= htmlspecialchars($r['message_type']) ?></td>
               <td data-label="Tytuł"><?= htmlspecialchars($r['title']) ?></td>
               <td data-label="Zamykalny"><?= ((int)$r['closable']) ? '✅' : '❌' ?></td>
               <td data-label="Dodano"><?= htmlspecialchars($r['created_at']) ?></td>
@@ -255,7 +267,7 @@ if ($filter_id !== '') {
     </div>
 
     <div class="card">
-      <p>🌐 API TSV: <code>GETKOMUNIKATY.PHP?application_id=...&amp;token=...&amp;format=tsv</code></p>
+      <p>🌐 API JSON: <code>requests.php?application_id=...&amp;token=...</code></p>
     </div>
   </div>
 </body>

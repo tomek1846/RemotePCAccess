@@ -48,12 +48,12 @@ public class Main {
             fw.write(json);
         }
 
-        String resp = HttpUtil.postJson("https://api.tomekf1846.com.pl/Systeminfo/API/GETID.php", json);
+        String resp = HttpUtil.postJson("https://api.tomekf1846.com.pl/Systeminfo/API/register.php", json);
         System.out.println("Odpowiedź serwera: " + resp);
         appendLog(log, "Server response:\n" + resp);
 
         Map<String, Object> parsed = MAPPER.readValue(resp, new TypeReference<>() {});
-        String id = (String) parsed.getOrDefault("id", parsed.get("application_id"));
+        String id = (String) parsed.getOrDefault("application_id", parsed.get("id"));
         String token = (String) parsed.get("token");
 
         if (id != null && token != null) {

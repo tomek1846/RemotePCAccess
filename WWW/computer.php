@@ -145,20 +145,20 @@ $locationLabel = $locationParts ? implode(', ', $locationParts) : null;
 $mapBaseUrl = ($lat && $lng) ? 'https://www.google.com/maps?q=' . rawurlencode($lat . ',' . $lng) : null;
 
 $hardware = [];
-if (!empty($computer['cpu_name'] ?? $computer['cpu'])) {
-    $hardware['Procesor'] = $computer['cpu_name'] ?? $computer['cpu'];
+$cpuName = $computer['cpu_name'] ?? $computer['cpu'] ?? null;
+if (!empty($cpuName)) {
+    $hardware['Procesor'] = $cpuName;
 }
-if (!empty($computer['gpu_name'] ?? $computer['gpu'])) {
-    $hardware['Grafika'] = $computer['gpu_name'] ?? $computer['gpu'];
+$gpuName = $computer['gpu_name'] ?? $computer['gpu'] ?? null;
+if (!empty($gpuName)) {
+    $hardware['Grafika'] = $gpuName;
 }
-if (!empty($computer['ram_mb'])) {
-    $hardware['Pamięć RAM'] = number_format((float) $computer['ram_mb'] / 1024, 2, ',', ' ') . ' GB';
-}
-if (!empty($computer['os_name'] ?? $computer['os'])) {
-    $hardware['System operacyjny'] = trim(($computer['os_name'] ?? $computer['os']) . ' ' . ($computer['os_version'] ?? ''));
-}
-if (!empty($computer['agent_version'])) {
-    $hardware['Wersja agenta'] = $computer['agent_version'];
+$osParts = array_filter([
+    $computer['os_name'] ?? null,
+    $computer['os_version'] ?? null,
+]);
+if ($osParts) {
+    $hardware['System operacyjny'] = implode(' ', $osParts);
 }
 
 $exposedMeta = $computer;
@@ -173,7 +173,7 @@ $skipMetaKeys = [
 ];
 $skipMetaLabels = array_map('mb_strtolower', [
     'Lokalizacja','Strefa czasowa','Współrzędne','Adres IP',
-    'Procesor','Grafika','Pamięć RAM','System operacyjny','Wersja agenta','Hostname','Id',
+    'cpu','cpu_name','gpu','gpu_name','ram','ram_mb','os','os_name','os_version','agent_version','map_url','hardware_collected_at','collected_at','readme',
 ]);
 
 $addMetaRow = static function (string $label, string $value) use (&$metaRows, $skipMetaLabels): void {
@@ -280,7 +280,7 @@ $generatedAtDiff = diff_for_humans($generatedAt);
 </head>
 <body class="layout layout--details"
       data-application-id="<?= htmlspecialchars($computer['application_id']) ?>"
-      data-refresh-url="API/COMPUTERS.php?application_id=<?= urlencode($computer['application_id']) ?>">
+      data-refresh-url="API/inventory.php?application_id=<?= urlencode($computer['application_id']) ?>">
 <header class="topbar">
     <div class="topbar__brand">
         <div class="topbar__logo">SI</div>
@@ -296,10 +296,10 @@ $generatedAtDiff = diff_for_humans($generatedAt);
         <span>
             Aktualizacja:
             <strong data-live-updated-at data-live-updated-iso="<?= htmlspecialchars($generatedAtIso) ?>"><?= htmlspecialchars($generatedAt->format('d.m.Y H:i:s')) ?></strong>
-            <span class="muted" data-live-updated-diff data-relative="<?= htmlspecialchars($generatedAtIso) ?>" data-relative-prefix=" " data-relative-suffix=" temu"><?= htmlspecialchars(($generatedAtDiff ?? '0s') . ' temu') ?></span>
         </span>
     </div>
     <nav class="topbar__actions">
+        <button type="button" class="btn btn--ghost" data-refresh-now title="Odśwież dane">🔄</button>
         <a class="btn btn--ghost" href="index.php">&larr; Powrót do listy</a>
         <a class="btn" href="Komunikaty/?application_id=<?= urlencode($computer['application_id']) ?>" target="_blank" rel="noopener">Panel komunikatów</a>
     </nav>
@@ -341,9 +341,6 @@ $generatedAtDiff = diff_for_humans($generatedAt);
                         <span data-status-changed-value class="<?= $statusChangedAt ? '' : 'is-hidden' ?>">
                             <?= $statusChangedAt ? htmlspecialchars($statusChangedAt) : '' ?>
                         </span>
-                        <span class="muted <?= ($statusChangedAt && $statusChangedAgo) ? '' : 'is-hidden' ?>" data-status-changed-diff<?= $statusChangedAtIso ? ' data-relative="' . htmlspecialchars($statusChangedAtIso) . '" data-relative-prefix=" " data-relative-suffix=" temu"' : '' ?>>
-                            <?= ($statusChangedAt && $statusChangedAgo) ? htmlspecialchars($statusChangedAgo) . ' temu' : '' ?>
-                        </span>
                         <span class="muted <?= $statusChangedAt ? 'is-hidden' : '' ?>" data-status-changed-empty>brak danych</span>
                     </p>
                 </div>
@@ -355,9 +352,6 @@ $generatedAtDiff = diff_for_humans($generatedAt);
                     <span class="panel__label">Stan bazowy</span>
                     <p class="panel__value" data-status-last>
                         <span data-status-last-value><?= htmlspecialchars($status['last_status'] ?? 'nieznany') ?></span>
-                        <span class="muted <?= ($statusChangedAt && $statusChangedAgo) ? '' : 'is-hidden' ?>" data-status-last-diff<?= $statusChangedAtIso ? ' data-relative="' . htmlspecialchars($statusChangedAtIso) . '" data-relative-prefix=" " data-relative-suffix=" temu"' : '' ?>>
-                            <?= ($statusChangedAt && $statusChangedAgo) ? htmlspecialchars($statusChangedAgo) . ' temu' : '' ?>
-                        </span>
                     </p>
                 </div>
             </div>

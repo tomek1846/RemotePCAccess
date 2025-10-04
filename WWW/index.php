@@ -37,7 +37,7 @@ $scriptsVersion = @filemtime(__DIR__ . '/assets/app.js') ?: time();
     <link rel="stylesheet" href="assets/styles.css?v=<?= urlencode((string) $stylesVersion) ?>">
     <script defer src="assets/app.js?v=<?= urlencode((string) $scriptsVersion) ?>"></script>
 </head>
-<body class="layout" data-refresh-url="API/COMPUTERS.php">
+<body class="layout" data-refresh-url="API/inventory.php">
 <header class="topbar">
     <div class="topbar__brand">
         <div class="topbar__logo">SI</div>
@@ -48,6 +48,9 @@ $scriptsVersion = @filemtime(__DIR__ . '/assets/app.js') ?: time();
     </div>
     <div class="topbar__meta">
         <span>Aktualizacja: <strong data-live-updated-at><?= $now->format('d.m.Y H:i:s') ?></strong></span>
+    </div>
+        <div class="topbar__actions">
+        <button type="button" class="btn btn--ghost" data-refresh-now title="Odśwież dane">🔄</button>
     </div>
 </header>
 <main class="container">
