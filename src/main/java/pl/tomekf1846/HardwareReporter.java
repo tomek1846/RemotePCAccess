@@ -29,6 +29,10 @@ public final class HardwareReporter {
             HttpUtil.postJson(baseUrl + "/hardware.php", json);
             System.out.println("[HardwareReporter] Hardware snapshot sent.");
             return true;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            System.out.println("[HardwareReporter] Snapshot sending interrupted: " + e.getMessage());
+            return false;
         } catch (Exception e) {
             System.out.println("[HardwareReporter] Failed to send hardware snapshot: " + e.getMessage());
             e.printStackTrace();

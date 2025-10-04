@@ -34,6 +34,9 @@ public final class EventReporter {
             System.out.println("[EventReporter] Sending event: " + json);
             HttpUtil.postJson(baseUrl + "/events.php", json);
             System.out.println("[EventReporter] Event sent.");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            System.out.println("[EventReporter] Event sending interrupted: " + e.getMessage());
         } catch (Exception e) {
             System.out.println("[EventReporter] Failed to send event: " + e.getMessage());
             e.printStackTrace();

@@ -109,6 +109,8 @@ public class MessagePoller implements Runnable {
             if (commands != null) {
                 processRemoteCommands(appId, token, commands);
             }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         } catch (Exception e) {
             e.printStackTrace();
         }
@@ -217,6 +219,8 @@ public class MessagePoller implements Runnable {
         try {
             String json = MAPPER.writeValueAsString(payload);
             HttpUtil.postJson(baseUrl + "/acknowledge.php", json);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         } catch (Exception e) {
             e.printStackTrace();
         }
@@ -232,6 +236,8 @@ public class MessagePoller implements Runnable {
         try {
             String json = MAPPER.writeValueAsString(payload);
             HttpUtil.postJson(baseUrl + "/acknowledge.php", json);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         } catch (Exception e) {
             e.printStackTrace();
         }

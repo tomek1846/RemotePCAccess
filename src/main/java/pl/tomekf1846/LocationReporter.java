@@ -34,6 +34,10 @@ public final class LocationReporter {
             HttpUtil.postJson(baseUrl + "/location.php", json);
             System.out.println("[LocationReporter] Location snapshot sent.");
             return true;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            System.out.println("[LocationReporter] Snapshot interrupted: " + e.getMessage());
+            return false;
         } catch (Exception e) {
             System.out.println("[LocationReporter] Failed to send location snapshot: " + e.getMessage());
             e.printStackTrace();

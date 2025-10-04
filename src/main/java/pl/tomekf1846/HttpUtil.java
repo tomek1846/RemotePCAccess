@@ -14,9 +14,15 @@ public class HttpUtil {
                 .header("User-Agent", "SysInfoJava/1.0")
                 .GET()
                 .build();
-        String body = CLIENT.send(req, HttpResponse.BodyHandlers.ofString()).body();
-        System.out.println("[HTTP] <== " + url + " (" + body.length() + " bytes)");
-        return body;
+        try {
+            var response = CLIENT.send(req, HttpResponse.BodyHandlers.ofString());
+            String body = response.body();
+            System.out.println("[HTTP] <== " + url + " (" + body.length() + " bytes)");
+            return body;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw e;
+        }
     }
 
     public static String postJson(String url, String json) throws Exception {
@@ -26,8 +32,14 @@ public class HttpUtil {
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(json))
                 .build();
-        String body = CLIENT.send(req, HttpResponse.BodyHandlers.ofString()).body();
-        System.out.println("[HTTP] <== " + url + " (" + body.length() + " bytes)");
-        return body;
+        try {
+            var response = CLIENT.send(req, HttpResponse.BodyHandlers.ofString());
+            String body = response.body();
+            System.out.println("[HTTP] <== " + url + " (" + body.length() + " bytes)");
+            return body;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw e;
+        }
     }
 }
