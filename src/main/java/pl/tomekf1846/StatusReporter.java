@@ -2,15 +2,11 @@ package pl.tomekf1846;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
 import java.util.Map;
 
 public final class StatusReporter {
     private static final ObjectMapper MAPPER = new ObjectMapper();
-    private static final DateTimeFormatter MYSQL_DATETIME_FORMATTER =
-            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     private StatusReporter() {}
 
@@ -32,7 +28,7 @@ public final class StatusReporter {
             payload.put("token", token);
             payload.put("status", status);
 
-            String timestamp = LocalDateTime.now().format(MYSQL_DATETIME_FORMATTER);
+            String timestamp = AgentTimestamps.now();
             payload.put("timestamp", timestamp);
             payload.put("heartbeat_at", timestamp);
             if (heartbeatInterval != null) {

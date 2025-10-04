@@ -2,15 +2,11 @@ package pl.tomekf1846;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
 import java.util.Map;
 
 public final class HardwareReporter {
     private static final ObjectMapper MAPPER = new ObjectMapper();
-    private static final DateTimeFormatter MYSQL_DATETIME_FORMATTER =
-            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     private HardwareReporter() {}
 
@@ -23,7 +19,7 @@ public final class HardwareReporter {
         Map<String, Object> payload = new HashMap<>();
         payload.put("application_id", applicationId);
         payload.put("token", token);
-        payload.put("timestamp", LocalDateTime.now().format(MYSQL_DATETIME_FORMATTER));
+        payload.put("timestamp", AgentTimestamps.now());
         payload.put("hardware", hardware);
 
         try {

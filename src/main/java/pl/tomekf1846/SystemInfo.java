@@ -7,15 +7,12 @@ import java.io.InputStreamReader;
 import java.lang.management.ManagementFactory;
 import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
-import java.time.ZonedDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 public class SystemInfo {
-    private static final DateTimeFormatter ISO_FORMATTER = DateTimeFormatter.ISO_OFFSET_DATE_TIME;
 
     public static Map<String, Object> collect() {
         Map<String, Object> map = new HashMap<>();
@@ -45,7 +42,7 @@ public class SystemInfo {
         map.put("os_version", composeOsVersion(osVersion, osArch));
         map.put("os", buildOsDisplay(osName, osVersion, osArch));
         map.put("agent_version", agentVersion);
-        map.put("collected_at", ZonedDateTime.now().format(ISO_FORMATTER));
+        map.put("collected_at", AgentTimestamps.now());
 
         return map;
     }
