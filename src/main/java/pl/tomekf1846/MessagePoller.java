@@ -3,8 +3,11 @@ package pl.tomekf1846;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -19,11 +22,15 @@ public class MessagePoller implements Runnable {
 
     @Override
     public void run() {
+        String appId = null;
+        String token = null;
+        long lastHeartbeat = 0L;
+        final long heartbeatIntervalMs = 30_000L;
         try {
             String json = Files.readString(config);
             Map<String, String> cfg = MAPPER.readValue(json, new TypeReference<>() {});
-            String appId = cfg.get("id");
-            String token = cfg.get("token");
+            appId = cfg.get("id");
+            token = cfg.get("token");
 
             while (!Thread.currentThread().isInterrupted()) {
                 try {
@@ -51,10 +58,28 @@ public class MessagePoller implements Runnable {
                 } catch (Exception e) {
                     e.printStackTrace();
                 }
-                Thread.sleep(1_000);
+
+                if (appId != null && token != null) {
+                    processRemoteActions(appId, token);
+                }
+
+                long now = System.currentTimeMillis();
+                if (now - lastHeartbeat >= heartbeatIntervalMs) {
+                    StatusReporter.sendOnlineHeartbeat(baseUrl, appId, token);
+                    lastHeartbeat = now;
+                }
+
+                try {
+                    Thread.sleep(1_000);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
             }
         } catch (Exception ex) {
             ex.printStackTrace();
+        } finally {
+            StatusReporter.sendOffline(baseUrl, appId, token);
         }
     }
 
@@ -63,6 +88,85 @@ public class MessagePoller implements Runnable {
             case "ERROR" -> WinAPI.showError(title, msg, closable);
             case "WARNING" -> WinAPI.showWarning(title, msg, closable);
             default -> WinAPI.showInfo(title, msg, closable);
+        }
+    }
+
+    private void processRemoteActions(String appId, String token) {
+        try {
+            String query = "?application_id=" + URLEncoder.encode(appId, StandardCharsets.UTF_8)
+                    + "&token=" + URLEncoder.encode(token, StandardCharsets.UTF_8);
+            String url = baseUrl + "/ACTIONS.php" + query;
+            String body = HttpUtil.get(url);
+
+            Map<String, Object> parsed = MAPPER.readValue(body, new TypeReference<>() {});
+            boolean success = Boolean.TRUE.equals(parsed.get("success"));
+            if (!success) {
+                return;
+            }
+
+            List<Map<String, Object>> actions = (List<Map<String, Object>>) parsed.get("actions");
+            if (actions == null) {
+                return;
+            }
+
+            for (Map<String, Object> action : actions) {
+                int actionId = ((Number) action.get("id")).intValue();
+                String type = String.valueOf(action.get("action_type"));
+                try {
+                    System.out.println("Executing remote action " + type + " (#" + actionId + ")");
+                    if ("RESTART".equalsIgnoreCase(type)) {
+                        SystemController.restartComputer();
+                        acknowledgeAction(appId, token, actionId, "completed", null);
+                    } else if ("SHUTDOWN".equalsIgnoreCase(type)) {
+                        SystemController.shutdownComputer();
+                        acknowledgeAction(appId, token, actionId, "completed", null);
+                    } else {
+                        acknowledgeAction(appId, token, actionId, "failed", "Unsupported action: " + type);
+                    }
+                } catch (Exception actionError) {
+                    acknowledgeAction(appId, token, actionId, "failed", actionError.getMessage());
+                }
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+
+    private void acknowledgeAction(String appId, String token, int actionId, String status, String message) {
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("operation", "ack");
+        payload.put("application_id", appId);
+        payload.put("token", token);
+        payload.put("action_id", actionId);
+        payload.put("status", status);
+        if (message != null && !message.isBlank()) {
+            payload.put("message", message);
+        }
+
+        try {
+            String json = MAPPER.writeValueAsString(payload);
+            HttpUtil.postJson(baseUrl + "/ACTIONS.php", json);
+        } catch (Exception primaryError) {
+            primaryError.printStackTrace();
+            try {
+                StringBuilder url = new StringBuilder(baseUrl)
+                        .append("/ACTIONS.php?operation=ack&application_id=")
+                        .append(URLEncoder.encode(appId, StandardCharsets.UTF_8))
+                        .append("&token=")
+                        .append(URLEncoder.encode(token, StandardCharsets.UTF_8))
+                        .append("&action_id=")
+                        .append(actionId)
+                        .append("&status=")
+                        .append(URLEncoder.encode(status, StandardCharsets.UTF_8));
+                if (message != null && !message.isBlank()) {
+                    url.append("&message=")
+                            .append(URLEncoder.encode(message, StandardCharsets.UTF_8));
+                }
+
+                HttpUtil.get(url.toString());
+            } catch (Exception fallbackError) {
+                fallbackError.printStackTrace();
+            }
         }
     }
 }
