@@ -82,6 +82,21 @@
         return `${new Intl.NumberFormat('pl-PL', { maximumFractionDigits: 0 }).format(numeric)} MB`;
     };
 
+    const normalizeHardwareValue = (value) => {
+        if (value === null || typeof value === 'undefined') {
+            return null;
+        }
+        const stringValue = String(value).trim();
+        if (!stringValue) {
+            return null;
+        }
+        const lowered = stringValue.toLowerCase();
+        if (['unknown', 'nieznany', 'nieokreślono', 'brak danych', 'n/a', 'null'].includes(lowered)) {
+            return 'Nieokreślono';
+        }
+        return stringValue;
+    };
+
     const updateClockElements = () => {
         const now = new Date();
         const formatted = `${pad(now.getDate())}.${pad(now.getMonth() + 1)}.${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
@@ -368,11 +383,17 @@
             mapContainer.appendChild(footer);
         }
 
-        frame.src = `${mapUrl}&output=embed`;
+        const nextSrc = `${mapUrl}&output=embed`;
+        if (frame.getAttribute('data-map-src') !== nextSrc) {
+            frame.src = nextSrc;
+            frame.setAttribute('data-map-src', nextSrc);
+        }
 
         const linkEl = mapContainer.querySelector('[data-map-link]');
         if (linkEl) {
-            linkEl.href = mapUrl;
+            if (linkEl.getAttribute('href') !== mapUrl) {
+                linkEl.href = mapUrl;
+            }
         }
 
         const paragraph = mapContainer.querySelector('.panel__map-footer p');
@@ -411,19 +432,35 @@
         }
 
         const hardware = computer.hardware || {};
+        const fallback = {
+            cpu: computer.cpu_name || computer.cpu || null,
+            gpu: computer.gpu_name || computer.gpu || null,
+            ram_mb: (typeof computer.ram_mb !== 'undefined' && computer.ram_mb !== null) ? computer.ram_mb : null,
+            os_name: computer.os_name || null,
+            os_version: computer.os_version || null,
+        };
         const rows = [];
 
-        if (hardware.cpu) {
-            rows.push(['Procesor', hardware.cpu]);
+        const cpuValue = normalizeHardwareValue(hardware.cpu || fallback.cpu);
+        if (cpuValue) {
+            rows.push(['Procesor', cpuValue]);
         }
-        if (hardware.gpu) {
-            rows.push(['Grafika', hardware.gpu]);
+        const gpuValue = normalizeHardwareValue(hardware.gpu || fallback.gpu);
+        if (gpuValue) {
+            rows.push(['Grafika', gpuValue]);
         }
-        const ramLabel = hardware.ram || formatRam(hardware.ram_mb);
-        if (ramLabel) {
-            rows.push(['RAM', ramLabel]);
+        let ramValue = hardware.ram || formatRam(hardware.ram_mb ?? fallback.ram_mb);
+        if (!ramValue && (hardware.ram_mb ?? fallback.ram_mb) == null) {
+            ramValue = 'Nieokreślono';
         }
-        const osLabel = hardware.os || [hardware.os_name, hardware.os_version].filter(Boolean).join(' ');
+        ramValue = normalizeHardwareValue(ramValue);
+        if (ramValue) {
+            rows.push(['RAM', ramValue]);
+        }
+        const osLabel = normalizeHardwareValue(
+            hardware.os || [hardware.os_name, hardware.os_version].filter(Boolean).join(' ') ||
+            [fallback.os_name, fallback.os_version].filter(Boolean).join(' ')
+        );
         if (osLabel) {
             rows.push(['System operacyjny', osLabel]);
         }
@@ -518,6 +555,7 @@
         }
 
         try {
+            console.log('Wymuszam odświeżenie sekcji agenta:', kind, 'dla', appId);
             const response = await fetch('API/agent_refresh.php', {
                 method: 'POST',
                 headers: {

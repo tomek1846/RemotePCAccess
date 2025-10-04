@@ -24,6 +24,21 @@
         return `${pad(date.getDate())}.${pad(date.getMonth() + 1)}.${date.getFullYear()} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
     };
 
+    const normalizeHardwareValue = (value) => {
+        if (value === null || typeof value === 'undefined') {
+            return null;
+        }
+        const stringValue = String(value).trim();
+        if (!stringValue) {
+            return null;
+        }
+        const lowered = stringValue.toLowerCase();
+        if (['unknown', 'nieznany', 'nieokreślono', 'brak danych', 'n/a', 'null'].includes(lowered)) {
+            return 'Nieokreślono';
+        }
+        return stringValue;
+    };
+
     const diffForHumans = (isoString) => {
         if (!isoString) {
             return null;
@@ -344,8 +359,10 @@
             };
 
             const hardware = computer.hardware || {};
-            updateMetaItem('cpu', hardware.cpu || computer.cpu_name || computer.cpu || null);
-            updateMetaItem('gpu', hardware.gpu || computer.gpu_name || computer.gpu || null);
+            const cpuValue = normalizeHardwareValue(hardware.cpu || computer.cpu_name || computer.cpu || null);
+            const gpuValue = normalizeHardwareValue(hardware.gpu || computer.gpu_name || computer.gpu || null);
+            updateMetaItem('cpu', cpuValue);
+            updateMetaItem('gpu', gpuValue);
         };
 
         const updateTimestamp = (generatedAt) => {

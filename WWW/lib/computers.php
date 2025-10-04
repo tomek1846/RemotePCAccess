@@ -37,15 +37,31 @@ function apply_hardware_data(array &$computer, array $hardware): void
         }
 
         $string = trim((string) $value);
-        return $string === '' ? null : $string;
+        if ($string === '') {
+            return null;
+        }
+
+        $lower = function_exists('mb_strtolower') ? mb_strtolower($string) : strtolower($string);
+        if (in_array($lower, ['unknown', 'nieznany', 'nieokreślono', 'brak', 'n/a', 'null'], true)) {
+            return 'Nieokreślono';
+        }
+
+        return $string;
     };
 
-    $cpu = $normalize($hardware['cpu_model'] ?? $hardware['cpu'] ?? null);
+    $cpu = $normalize($hardware['cpu_model']
+        ?? $hardware['cpu_name']
+        ?? $hardware['cpu']
+        ?? $hardware['processor']
+        ?? null);
     if ($cpu !== null) {
         $computer['cpu_name'] = $cpu;
     }
 
-    $gpu = $normalize($hardware['gpu_model'] ?? $hardware['gpu'] ?? null);
+    $gpu = $normalize($hardware['gpu_model']
+        ?? $hardware['gpu_name']
+        ?? $hardware['gpu']
+        ?? null);
     if ($gpu !== null) {
         $computer['gpu_name'] = $gpu;
     }
@@ -55,7 +71,7 @@ function apply_hardware_data(array &$computer, array $hardware): void
     }
 
     $osName = $normalize($hardware['os_name'] ?? null);
-    $osVersion = $normalize($hardware['os_version'] ?? null);
+    $osVersion = $normalize($hardware['os_version'] ?? $hardware['os_build'] ?? null);
     if ($osName !== null) {
         $computer['os_name'] = $osName;
     }
@@ -63,7 +79,14 @@ function apply_hardware_data(array &$computer, array $hardware): void
         $computer['os_version'] = $osVersion;
     }
     if ($osName !== null || $osVersion !== null) {
-        $computer['os'] = trim(implode(' ', array_filter([$osName, $osVersion], static fn($part) => $part !== null)));
+        $parts = array_filter([$osName, $osVersion], static function ($part) {
+            if ($part === null) {
+                return false;
+            }
+            $normalized = function_exists('mb_strtolower') ? mb_strtolower((string) $part) : strtolower((string) $part);
+            return $normalized !== 'nieokreślono';
+        });
+        $computer['os'] = $parts ? implode(' ', $parts) : 'Nieokreślono';
     }
 
     $agentVersion = $normalize($hardware['agent_version'] ?? null);
@@ -303,6 +326,7 @@ function serialize_computer_payload(array $computer, ?string $preferredTimezone 
         'base_name' => $baseName,
         'custom_display_name' => $customName,
         'hostname' => $computer['hostname'] ?? null,
+        'agent_version' => $computer['agent_version'] ?? null,
         'status' => [
             'state' => $summary['state'] ?? 'unknown',
             'label' => $summary['label'] ?? 'Brak danych',
@@ -334,7 +358,13 @@ function serialize_computer_payload(array $computer, ?string $preferredTimezone 
             'os' => trim(implode(' ', array_filter([
                 $computer['os_name'] ?? null,
                 $computer['os_version'] ?? null,
-            ]))) ?: null,
+            ], static function ($part) {
+                if ($part === null) {
+                    return false;
+                }
+                $normalized = function_exists('mb_strtolower') ? mb_strtolower((string) $part) : strtolower((string) $part);
+                return $normalized !== 'nieokreślono';
+            }))) ?: 'Nieokreślono',
             'agent_version' => $computer['agent_version'] ?? null,
             'collected_at' => $computer['hardware_collected_at'] ?? null,
         ],

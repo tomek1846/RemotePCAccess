@@ -169,6 +169,9 @@ $exposedMeta = $computer;
 unset($exposedMeta['status'], $exposedMeta['status_summary'], $exposedMeta['search_index']);
 
 $metaRows = [];
+if (!empty($computer['agent_version'])) {
+    $metaRows[] = ['label' => 'Wersja agenta', 'value' => (string) $computer['agent_version']];
+}
 $skipMetaKeys = [
     'token','id','custom_display_name','computer_name','application_id','status','status_summary',
     'loc','location','latitude','longitude','city','region','country',

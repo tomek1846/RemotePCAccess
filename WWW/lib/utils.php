@@ -83,12 +83,12 @@ function diff_for_humans(?DateTimeImmutable $from, ?DateTimeImmutable $to = null
 function format_ram_mb($ramMb): ?string
 {
     if ($ramMb === null) {
-        return null;
+        return 'Nieokreślono';
     }
 
     $value = (float) $ramMb;
     if ($value <= 0) {
-        return null;
+        return 'Nieokreślono';
     }
 
     $gb = $value / 1024;
