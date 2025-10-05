@@ -442,7 +442,7 @@ if ($errorKey) {
                 : 'Nie udało się dodać polecenia do kolejki.';
             $flash = ['type' => 'error', 'message' => $message];
             break;
-        case 'admin-command-failed'
+        case 'admin-command-failed':
             $flash = ['type' => 'error', 'message' => 'Nie udało się wysłać polecenia podniesienia uprawnień.'];
             break;
         default:
