@@ -116,7 +116,7 @@ public final class NotificationWindow {
     }
 
     private JComponent buildContent() {
-        NotificationTheme theme = NotificationTheme.resolve(payload.theme(), payload.type());
+        NotificationTheme theme = NotificationTheme.resolve(payload.theme(), payload.type(), payload.gradientStart(), payload.gradientEnd());
         RoundedPanel wrapper = new RoundedPanel(theme);
         wrapper.setLayout(new BorderLayout());
         wrapper.setBorder(BorderFactory.createEmptyBorder(18, 22, 22, 22));
@@ -136,9 +136,6 @@ public final class NotificationWindow {
         JTextArea messageArea = buildMessageArea(theme);
         content.add(Box.createVerticalStrut(12));
         content.add(messageArea);
-
-        content.add(Box.createVerticalStrut(12));
-        content.add(buildMeta(theme));
 
         if (!payload.buttons().isEmpty()) {
             content.add(Box.createVerticalStrut(16));
@@ -166,18 +163,13 @@ public final class NotificationWindow {
         if (payload.closable()) {
             JButton closeButton = buildCloseButton(theme);
             header.add(closeButton, BorderLayout.EAST);
-        } else {
-            JLabel hint = new JLabel("Sterowanie z panelu");
-            hint.setForeground(theme.textSecondary());
-            hint.setFont(hint.getFont().deriveFont(Font.PLAIN, 11f));
-            header.add(hint, BorderLayout.EAST);
         }
 
         return header;
     }
 
     private JButton buildCloseButton(NotificationTheme theme) {
-        StyledButton button = new StyledButton("✕", theme.buttonGhostStart(), theme.buttonGhostEnd(), theme.buttonGhostBorder(), theme.textPrimary());
+        StyledButton button = new StyledButton("X", theme.buttonGhostStart(), theme.buttonGhostEnd(), theme.buttonGhostBorder(), theme.textPrimary());
         button.setPreferredSize(new Dimension(36, 32));
         button.setFont(button.getFont().deriveFont(Font.BOLD, 14f));
         button.addActionListener(e -> close());
@@ -196,24 +188,6 @@ public final class NotificationWindow {
         area.setAlignmentX(Component.LEFT_ALIGNMENT);
         area.setBorder(BorderFactory.createEmptyBorder());
         return area;
-    }
-
-    private JComponent buildMeta(NotificationTheme theme) {
-        JPanel meta = new JPanel();
-        meta.setOpaque(false);
-        meta.setLayout(new BoxLayout(meta, BoxLayout.X_AXIS));
-        meta.setAlignmentX(Component.LEFT_ALIGNMENT);
-
-        meta.add(createTag(theme, translateLayer(payload.alwaysOnTop())));
-        meta.add(Box.createHorizontalStrut(8));
-        meta.add(createTag(theme, translatePosition(payload.position())));
-        meta.add(Box.createHorizontalStrut(8));
-        meta.add(createTag(theme, translateScreen(payload.screenTarget())));
-        if (!payload.closable()) {
-            meta.add(Box.createHorizontalStrut(8));
-            meta.add(createTag(theme, "Zdalne zamykanie"));
-        }
-        return meta;
     }
 
     private JPanel buildButtons(NotificationTheme theme) {
@@ -260,10 +234,6 @@ public final class NotificationWindow {
             }
         } catch (Exception ignored) {
         }
-    }
-
-    private BadgeLabel createTag(NotificationTheme theme, String text) {
-        return new BadgeLabel(text, theme.tagBackground(), theme.tagBorder(), theme.textSecondary(), false);
     }
 
     private Component buildImage(NotificationTheme theme) {
@@ -373,33 +343,6 @@ public final class NotificationWindow {
         }
     }
 
-    private String translateLayer(boolean alwaysOnTop) {
-        return alwaysOnTop ? "Nad aplikacjami" : "Standardowa warstwa";
-    }
-
-    private String translatePosition(String position) {
-        return switch (position == null ? "center" : position) {
-            case "top-right" -> "Prawy górny róg";
-            case "top-left" -> "Lewy górny róg";
-            case "bottom-right" -> "Prawy dolny róg";
-            case "bottom-left" -> "Lewy dolny róg";
-            default -> "Środek ekranu";
-        };
-    }
-
-    private String translateScreen(String screen) {
-        if (screen == null || screen.isBlank() || screen.equalsIgnoreCase("auto")) {
-            return "Ekran: auto";
-        }
-        if (screen.equalsIgnoreCase("primary")) {
-            return "Ekran główny";
-        }
-        if (screen.toLowerCase().startsWith("display-")) {
-            return "Ekran " + screen.substring("display-".length());
-        }
-        return "Ekran: " + screen;
-    }
-
     private static final class NotificationTheme {
         private final Color gradientStart;
         private final Color gradientEnd;
@@ -464,9 +407,75 @@ public final class NotificationWindow {
             this.imageBorder = imageBorder;
         }
 
-        static NotificationTheme resolve(String theme, String type) {
+        static NotificationTheme resolve(String theme, String type, String customGradientStart, String customGradientEnd) {
             String normalized = theme == null ? "aurora" : theme.toLowerCase();
             return switch (normalized) {
+                case "win-info" -> new NotificationTheme(
+                        new Color(219, 234, 254, 230),
+                        new Color(239, 246, 255, 230),
+                        new Color(147, 197, 253, 220),
+                        new Color(15, 23, 42, 170),
+                        new Color(15, 23, 42),
+                        new Color(71, 85, 105),
+                        new Color(191, 219, 254, 180),
+                        new Color(147, 197, 253, 200),
+                        new Color(191, 219, 254, 160),
+                        new Color(147, 197, 253, 160),
+                        new Color(37, 99, 235),
+                        new Color(37, 99, 235, 210),
+                        new Color(29, 78, 216),
+                        new Color(226, 232, 240, 200),
+                        new Color(226, 232, 240, 160),
+                        new Color(148, 163, 184, 160),
+                        new Color(220, 38, 38),
+                        new Color(248, 113, 113),
+                        new Color(185, 28, 28),
+                        new Color(147, 197, 253, 200)
+                );
+                case "win-warning" -> new NotificationTheme(
+                        new Color(254, 243, 199, 230),
+                        new Color(253, 230, 138, 230),
+                        new Color(251, 191, 36, 220),
+                        new Color(120, 53, 15, 120),
+                        new Color(67, 20, 7),
+                        new Color(146, 64, 14),
+                        new Color(253, 224, 171, 200),
+                        new Color(251, 191, 36, 200),
+                        new Color(253, 224, 171, 160),
+                        new Color(251, 191, 36, 160),
+                        new Color(217, 119, 6),
+                        new Color(234, 179, 8),
+                        new Color(202, 138, 4),
+                        new Color(253, 224, 171, 200),
+                        new Color(253, 224, 171, 160),
+                        new Color(250, 204, 21, 160),
+                        new Color(220, 38, 38),
+                        new Color(248, 113, 113),
+                        new Color(185, 28, 28),
+                        new Color(251, 191, 36, 200)
+                );
+                case "win-error" -> new NotificationTheme(
+                        new Color(254, 226, 226, 230),
+                        new Color(254, 202, 202, 230),
+                        new Color(248, 113, 113, 220),
+                        new Color(127, 29, 29, 140),
+                        new Color(69, 10, 10),
+                        new Color(153, 27, 27),
+                        new Color(254, 202, 202, 200),
+                        new Color(248, 113, 113, 210),
+                        new Color(254, 202, 202, 160),
+                        new Color(248, 113, 113, 160),
+                        new Color(220, 38, 38),
+                        new Color(239, 68, 68),
+                        new Color(185, 28, 28),
+                        new Color(254, 202, 202, 200),
+                        new Color(254, 202, 202, 160),
+                        new Color(148, 163, 184, 160),
+                        new Color(220, 38, 38),
+                        new Color(248, 113, 113),
+                        new Color(185, 28, 28),
+                        new Color(248, 113, 113, 200)
+                );
                 case "glass" -> new NotificationTheme(
                         new Color(255, 255, 255, 200),
                         new Color(186, 230, 253, 200),
@@ -533,6 +542,28 @@ public final class NotificationWindow {
                         new Color(220, 38, 38),
                         new Color(244, 114, 182, 160)
                 );
+                case "custom" -> new NotificationTheme(
+                        colorFromHex(customGradientStart, 220, new Color(37, 99, 235, 220)),
+                        colorFromHex(customGradientEnd, 220, new Color(14, 165, 233, 220)),
+                        new Color(96, 165, 250, 200),
+                        new Color(15, 23, 42, 200),
+                        new Color(226, 232, 240),
+                        new Color(203, 213, 225),
+                        new Color(96, 165, 250, 140),
+                        new Color(59, 130, 246, 160),
+                        new Color(59, 130, 246, 120),
+                        new Color(37, 99, 235, 160),
+                        new Color(14, 165, 233),
+                        new Color(56, 189, 248),
+                        new Color(2, 132, 199),
+                        new Color(30, 64, 175, 180),
+                        new Color(30, 64, 175, 160),
+                        new Color(59, 130, 246, 180),
+                        new Color(239, 68, 68),
+                        new Color(248, 113, 113),
+                        new Color(185, 28, 28),
+                        new Color(96, 165, 250, 160)
+                );
                 default -> new NotificationTheme(
                         new Color(37, 99, 235, 220),
                         new Color(14, 165, 233, 220),
@@ -556,6 +587,28 @@ public final class NotificationWindow {
                         new Color(96, 165, 250, 160)
                 );
             };
+        }
+
+        private static Color colorFromHex(String hex, int alpha, Color fallback) {
+            if (hex == null || hex.isBlank()) {
+                return fallback;
+            }
+            String normalized = hex.trim();
+            if (normalized.startsWith("#")) {
+                normalized = normalized.substring(1);
+            }
+            if (normalized.length() != 6) {
+                return fallback;
+            }
+            try {
+                int rgb = Integer.parseInt(normalized, 16);
+                int red = (rgb >> 16) & 0xFF;
+                int green = (rgb >> 8) & 0xFF;
+                int blue = rgb & 0xFF;
+                return new Color(red, green, blue, alpha);
+            } catch (NumberFormatException ex) {
+                return fallback;
+            }
         }
 
         public Color gradientStart() {

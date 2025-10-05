@@ -22,6 +22,8 @@ public record NotificationPayload(
         Integer height,
         String screenTarget,
         String imageUrl,
+        String gradientStart,
+        String gradientEnd,
         String controlKey,
         List<NotificationButton> buttons
 ) {
@@ -59,6 +61,8 @@ public record NotificationPayload(
         Integer width = null;
         Integer height = null;
         String imageUrl = null;
+        String gradientStart = null;
+        String gradientEnd = null;
         String controlKey = null;
         Boolean closableOverride = null;
         List<NotificationButton> buttons = new ArrayList<>();
@@ -84,6 +88,11 @@ public record NotificationPayload(
                 screen = stringValue(appearance.get("screen"));
                 width = integerValue(appearance.get("width"));
                 height = integerValue(appearance.get("height"));
+                Map<String, Object> gradient = asMap(appearance.get("gradient"));
+                if (gradient != null) {
+                    gradientStart = stringValue(gradient.get("start"));
+                    gradientEnd = stringValue(gradient.get("end"));
+                }
             }
 
             imageUrl = stringValue(structured.get("image"));
@@ -124,6 +133,8 @@ public record NotificationPayload(
         boolean alwaysOnTop = !"normal".equals(normalizedLayer);
         String normalizedScreen = (screen != null && !screen.isBlank()) ? screen : "auto";
         String normalizedImage = (imageUrl != null && !imageUrl.isBlank()) ? imageUrl : null;
+        String normalizedGradientStart = normalizeColor(gradientStart);
+        String normalizedGradientEnd = normalizeColor(gradientEnd);
         String normalizedControlKey = (controlKey != null && !controlKey.isBlank()) ? controlKey : null;
 
         return new NotificationPayload(
@@ -139,6 +150,8 @@ public record NotificationPayload(
                 height,
                 normalizedScreen,
                 normalizedImage,
+                normalizedGradientStart,
+                normalizedGradientEnd,
                 normalizedControlKey,
                 Collections.unmodifiableList(buttons)
         );
@@ -149,10 +162,21 @@ public record NotificationPayload(
             return theme.toLowerCase();
         }
         return switch (type.toUpperCase()) {
-            case "ERROR" -> "terminal";
-            case "WARNING" -> "sunset";
-            default -> "aurora";
+            case "ERROR" -> "win-error";
+            case "WARNING" -> "win-warning";
+            default -> "win-info";
         };
+    }
+
+    private static String normalizeColor(String color) {
+        if (color == null) {
+            return null;
+        }
+        String trimmed = color.trim();
+        if (trimmed.matches("^#[0-9a-fA-F]{6}$")) {
+            return trimmed.toLowerCase();
+        }
+        return null;
     }
 
     private static Map<String, Object> normalizeMap(Map<?, ?> input) {
