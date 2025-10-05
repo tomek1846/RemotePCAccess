@@ -1,253 +1,172 @@
 <?php
 declare(strict_types=1);
 
-use DateTimeImmutable;
-use DateTimeZone;
-
-require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/../bootstrap.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
-function api_json(array $payload, int $code = 200): void
-{
-    http_response_code($code);
-    echo json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
-    exit;
-}
-
-function generate_application_id(PDO $pdo): string
-{
-    do {
-        $id = str_pad((string) random_int(1, 999999), 6, '0', STR_PAD_LEFT);
-        $stmt = $pdo->prepare('SELECT 1 FROM agents WHERE application_id = :id LIMIT 1');
-        $stmt->execute([':id' => $id]);
-        $exists = (bool) $stmt->fetchColumn();
-    } while ($exists);
-
-    return $id;
-}
-
-$raw = file_get_contents('php://input');
-if ($raw === false || trim($raw) === '') {
-    api_json(['success' => false, 'error' => 'NO_PAYLOAD'], 400);
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    http_response_code(405);
+    echo json_encode([
+        'success' => false,
+        'error' => 'method_not_allowed',
+    ], JSON_THROW_ON_ERROR);
+    return;
 }
 
 try {
-    $data = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
-} catch (Throwable $exception) {
-    api_json([
+    $payload = json_decode(file_get_contents('php://input') ?: '{}', true, 512, JSON_THROW_ON_ERROR);
+} catch (Throwable $e) {
+    http_response_code(400);
+    echo json_encode([
         'success' => false,
-        'error' => 'INVALID_JSON',
-        'message' => $exception->getMessage(),
-    ], 400);
+        'error' => 'invalid_json',
+        'message' => $e->getMessage(),
+    ], JSON_THROW_ON_ERROR);
+    return;
 }
 
-if (!is_array($data)) {
-    api_json(['success' => false, 'error' => 'INVALID_PAYLOAD'], 400);
+$local = isset($payload['local']) && is_array($payload['local']) ? $payload['local'] : [];
+$ipinfo = isset($payload['ipinfo']) && is_array($payload['ipinfo']) ? $payload['ipinfo'] : [];
+
+if (!$local) {
+    http_response_code(422);
+    echo json_encode([
+        'success' => false,
+        'error' => 'invalid_payload',
+        'message' => 'Brak danych sprzętowych w rejestracji.',
+    ], JSON_THROW_ON_ERROR);
+    return;
 }
 
-$ipinfo = isset($data['ipinfo']) && is_array($data['ipinfo']) ? $data['ipinfo'] : [];
-$local = isset($data['local']) && is_array($data['local']) ? $data['local'] : [];
-
-$token = bin2hex(random_bytes(20));
-$applicationId = generate_application_id($pdo);
-
-$computerName = trim((string) ($local['computer_name'] ?? '')) ?: null;
-$hostname = trim((string) ($ipinfo['hostname'] ?? $local['hostname'] ?? '')) ?: null;
-$timezone = trim((string) ($ipinfo['timezone'] ?? $local['timezone'] ?? '')) ?: null;
-$ipAddress = trim((string) ($ipinfo['ip'] ?? '')) ?: null;
-$countryCode = trim((string) ($ipinfo['country'] ?? '')) ?: null;
-$countryName = trim((string) ($ipinfo['country_name'] ?? $ipinfo['country'] ?? '')) ?: null;
-$region = trim((string) ($ipinfo['region'] ?? '')) ?: null;
-$city = trim((string) ($ipinfo['city'] ?? '')) ?: null;
-$loc = trim((string) ($ipinfo['loc'] ?? '')) ?: null;
-
+$computerName = isset($local['computer_name']) ? trim((string) $local['computer_name']) : 'Nieznany komputer';
+$hostname = isset($local['hostname']) ? trim((string) $local['hostname']) : null;
+$ipAddress = isset($ipinfo['ip']) ? trim((string) $ipinfo['ip']) : null;
+$city = isset($ipinfo['city']) ? trim((string) $ipinfo['city']) : null;
+$region = isset($ipinfo['region']) ? trim((string) $ipinfo['region']) : null;
+$countryCode = isset($ipinfo['country']) ? strtoupper(trim((string) $ipinfo['country'])) : null;
+$countryName = isset($ipinfo['country_name']) ? trim((string) $ipinfo['country_name']) : null;
+$timezone = isset($ipinfo['timezone']) ? trim((string) $ipinfo['timezone']) : null;
+$loc = isset($ipinfo['loc']) ? trim((string) $ipinfo['loc']) : null;
 $latitude = null;
 $longitude = null;
 if ($loc && str_contains($loc, ',')) {
-    [$latRaw, $lngRaw] = array_map('trim', explode(',', $loc));
-    $latitude = $latRaw !== '' ? $latRaw : null;
-    $longitude = $lngRaw !== '' ? $lngRaw : null;
+    [$latRaw, $lngRaw] = array_map('trim', explode(',', $loc, 2));
+    if ($latRaw !== '' && is_numeric($latRaw)) {
+        $latitude = (float) $latRaw;
+    }
+    if ($lngRaw !== '' && is_numeric($lngRaw)) {
+        $longitude = (float) $lngRaw;
+    }
 }
 
-$now = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d H:i:s');
-$collectedAt = isset($local['collected_at']) ? trim((string) $local['collected_at']) : null;
-
-$pdo->beginTransaction();
+if ($latitude === null && isset($ipinfo['latitude']) && is_numeric($ipinfo['latitude'])) {
+    $latitude = (float) $ipinfo['latitude'];
+}
+if ($longitude === null && isset($ipinfo['longitude']) && is_numeric($ipinfo['longitude'])) {
+    $longitude = (float) $ipinfo['longitude'];
+}
 
 try {
-    $agentStmt = $pdo->prepare('INSERT INTO agents (
-        application_id,
-        token,
-        computer_name,
-        hostname,
-        display_timezone,
-        country_code,
-        country_name,
-        region,
-        city,
-        latitude,
-        longitude,
-        ip_address,
-        agent_version,
-        last_seen_at,
-        created_at,
-        updated_at
-    ) VALUES (
-        :application_id,
-        :token,
-        :computer_name,
-        :hostname,
-        :timezone,
-        :country_code,
-        :country_name,
-        :region,
-        :city,
-        :latitude,
-        :longitude,
-        :ip_address,
-        :agent_version,
-        :last_seen_at,
-        :created_at,
-        :updated_at
-    )');
+    $pdo = systeminfo_pdo();
+} catch (Throwable $e) {
+    http_response_code(500);
+    echo json_encode([
+        'success' => false,
+        'error' => 'database_unavailable',
+        'message' => $e->getMessage(),
+    ], JSON_THROW_ON_ERROR);
+    return;
+}
 
-    $agentStmt->execute([
+$applicationId = bin2hex(random_bytes(10));
+$token = bin2hex(random_bytes(32));
+
+$cpu = $local['cpu_model'] ?? $local['cpu'] ?? null;
+$gpu = $local['gpu_model'] ?? $local['gpu'] ?? null;
+$ramMb = $local['ram_mb'] ?? null;
+$osName = $local['os_name'] ?? null;
+$osVersion = $local['os_version'] ?? null;
+$agentVersion = $local['agent_version'] ?? null;
+$monitorCount = $local['monitor_count'] ?? null;
+$monitors = $local['monitors'] ?? null;
+$collectedAt = $local['collected_at'] ?? gmdate('Y-m-d H:i:s');
+
+if (is_array($monitors) || is_object($monitors)) {
+    try {
+        $monitors = json_encode($monitors, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+    } catch (Throwable $e) {
+        $monitors = null;
+    }
+} elseif (is_string($monitors)) {
+    $monitors = trim($monitors);
+    if ($monitors === '') {
+        $monitors = null;
+    }
+} else {
+    $monitors = null;
+}
+
+$monitorCountValue = null;
+if (is_numeric($monitorCount)) {
+    $monitorCountValue = (int) $monitorCount;
+}
+
+$ramValue = null;
+if (is_numeric($ramMb)) {
+    $ramValue = (float) $ramMb;
+}
+
+$pdo->beginTransaction();
+try {
+    $insertAgent = $pdo->prepare('INSERT INTO agents (application_id, token, computer_name, hostname, ip_address, city, region, country_code, country_name, latitude, longitude, display_timezone, created_at, updated_at)
+        VALUES (:application_id, :token, :computer_name, :hostname, :ip, :city, :region, :country_code, :country_name, :latitude, :longitude, :timezone, NOW(), NOW())');
+    $insertAgent->execute([
         ':application_id' => $applicationId,
         ':token' => $token,
         ':computer_name' => $computerName,
         ':hostname' => $hostname,
-        ':timezone' => $timezone,
-        ':country_code' => $countryCode,
-        ':country_name' => $countryName,
-        ':region' => $region,
+        ':ip' => $ipAddress,
         ':city' => $city,
+        ':region' => $region,
+        ':country_code' => $countryCode ?: null,
+        ':country_name' => $countryName ?: null,
         ':latitude' => $latitude,
         ':longitude' => $longitude,
-        ':ip_address' => $ipAddress,
-        ':agent_version' => trim((string) ($local['agent_version'] ?? '')) ?: null,
-        ':last_seen_at' => $now,
-        ':created_at' => $now,
-        ':updated_at' => $now,
+        ':timezone' => $timezone,
     ]);
 
     $agentId = (int) $pdo->lastInsertId();
 
-    $metaStmt = $pdo->prepare('INSERT INTO agent_metadata (agent_id, ipinfo_json, local_json, created_at)
-        VALUES (:agent_id, :ipinfo, :local, :created_at)');
-    $metaStmt->execute([
+    $insertHardware = $pdo->prepare('INSERT INTO agent_hardware (agent_id, cpu_model, gpu_model, ram_mb, os_name, os_version, agent_version, monitor_count, monitors, collected_at, updated_at)
+        VALUES (:agent_id, :cpu, :gpu, :ram, :os_name, :os_version, :agent_version, :monitor_count, :monitors, :collected_at, NOW())');
+    $insertHardware->execute([
         ':agent_id' => $agentId,
-        ':ipinfo' => $ipinfo ? json_encode($ipinfo, JSON_UNESCAPED_UNICODE) : null,
-        ':local' => $local ? json_encode($local, JSON_UNESCAPED_UNICODE) : null,
-        ':created_at' => $now,
-    ]);
-
-    $hardwareStmt = $pdo->prepare('INSERT INTO agent_hardware (
-        agent_id,
-        cpu_model,
-        gpu_model,
-        ram_mb,
-        os_name,
-        os_version,
-        agent_version,
-        collected_at,
-        updated_at
-    ) VALUES (
-        :agent_id,
-        :cpu,
-        :gpu,
-        :ram,
-        :os_name,
-        :os_version,
-        :agent_version,
-        :collected_at,
-        :updated_at
-    ) ON DUPLICATE KEY UPDATE
-        cpu_model = VALUES(cpu_model),
-        gpu_model = VALUES(gpu_model),
-        ram_mb = VALUES(ram_mb),
-        os_name = VALUES(os_name),
-        os_version = VALUES(os_version),
-        agent_version = VALUES(agent_version),
-        collected_at = COALESCE(VALUES(collected_at), collected_at),
-        updated_at = VALUES(updated_at)');
-
-    $hardwareStmt->execute([
-        ':agent_id' => $agentId,
-        ':cpu' => trim((string) ($local['cpu'] ?? '')) ?: null,
-        ':gpu' => trim((string) ($local['gpu'] ?? '')) ?: null,
-        ':ram' => isset($local['ram_mb']) ? (int) $local['ram_mb'] : null,
-        ':os_name' => trim((string) ($local['os_name'] ?? '')) ?: null,
-        ':os_version' => trim((string) ($local['os_version'] ?? '')) ?: null,
-        ':agent_version' => trim((string) ($local['agent_version'] ?? '')) ?: null,
-        ':collected_at' => $collectedAt ?: null,
-        ':updated_at' => $now,
-    ]);
-
-    $statusStmt = $pdo->prepare('INSERT INTO agent_status (
-        agent_id,
-        last_status,
-        last_heartbeat_at,
-        status_changed_at,
-        heartbeat_interval_seconds,
-        updated_at
-    ) VALUES (
-        :agent_id,
-        :status,
-        :heartbeat,
-        :changed,
-        :interval,
-        :updated_at
-    ) ON DUPLICATE KEY UPDATE
-        last_status = VALUES(last_status),
-        last_heartbeat_at = VALUES(last_heartbeat_at),
-        status_changed_at = VALUES(status_changed_at),
-        heartbeat_interval_seconds = VALUES(heartbeat_interval_seconds),
-        updated_at = VALUES(updated_at)');
-
-    $statusStmt->execute([
-        ':agent_id' => $agentId,
-        ':status' => 'ONLINE',
-        ':heartbeat' => $collectedAt ?: $now,
-        ':changed' => $now,
-        ':interval' => 30,
-        ':updated_at' => $now,
-    ]);
-
-    $eventStmt = $pdo->prepare('INSERT INTO agent_events (
-        agent_id,
-        event_type,
-        event_status,
-        details,
-        created_at
-    ) VALUES (
-        :agent_id,
-        :type,
-        :status,
-        :details,
-        :created_at
-    )');
-
-    $eventStmt->execute([
-        ':agent_id' => $agentId,
-        ':type' => 'REGISTERED',
-        ':status' => 'success',
-        ':details' => json_encode(['computer_name' => $computerName, 'ip' => $ipAddress], JSON_UNESCAPED_UNICODE),
-        ':created_at' => $now,
+        ':cpu' => $cpu !== null ? (string) $cpu : null,
+        ':gpu' => $gpu !== null ? (string) $gpu : null,
+        ':ram' => $ramValue,
+        ':os_name' => $osName !== null ? (string) $osName : null,
+        ':os_version' => $osVersion !== null ? (string) $osVersion : null,
+        ':agent_version' => $agentVersion !== null ? (string) $agentVersion : null,
+        ':monitor_count' => $monitorCountValue,
+        ':monitors' => $monitors,
+        ':collected_at' => $collectedAt ? (string) $collectedAt : null,
     ]);
 
     $pdo->commit();
-} catch (Throwable $exception) {
+} catch (Throwable $e) {
     $pdo->rollBack();
-    api_json([
+    http_response_code(500);
+    echo json_encode([
         'success' => false,
-        'error' => 'REGISTRATION_FAILED',
-        'message' => $exception->getMessage(),
-    ], 500);
+        'error' => 'registration_failed',
+        'message' => $e->getMessage(),
+    ], JSON_THROW_ON_ERROR);
+    return;
 }
 
-api_json([
+echo json_encode([
     'success' => true,
     'application_id' => $applicationId,
     'token' => $token,
-]);
+], JSON_THROW_ON_ERROR);

@@ -1,71 +1,104 @@
 <?php
 declare(strict_types=1);
 
-use DateTimeImmutable;
-use DateTimeZone;
-
-require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/../bootstrap.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
-function api_json(array $payload, int $code = 200): void
-{
-    http_response_code($code);
-    echo json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
-    exit;
+if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
+    http_response_code(405);
+    echo json_encode([
+        'success' => false,
+        'error' => 'method_not_allowed',
+    ], JSON_THROW_ON_ERROR);
+    return;
 }
 
 $applicationId = isset($_GET['application_id']) ? trim((string) $_GET['application_id']) : '';
 $token = isset($_GET['token']) ? trim((string) $_GET['token']) : '';
 
 if ($applicationId === '' || $token === '') {
-    api_json([
+    http_response_code(422);
+    echo json_encode([
         'success' => false,
-        'error' => 'MISSING_PARAMETERS',
-    ], 400);
+        'error' => 'invalid_payload',
+        'message' => 'Brak identyfikatora agenta lub tokenu.',
+    ], JSON_THROW_ON_ERROR);
+    return;
 }
 
-$authStmt = $pdo->prepare('SELECT id, token FROM agents WHERE application_id = :app LIMIT 1');
-$authStmt->execute([':app' => $applicationId]);
-$agent = $authStmt->fetch(PDO::FETCH_ASSOC);
+try {
+    $pdo = systeminfo_pdo();
+} catch (Throwable $e) {
+    http_response_code(500);
+    echo json_encode([
+        'success' => false,
+        'error' => 'database_unavailable',
+        'message' => $e->getMessage(),
+    ], JSON_THROW_ON_ERROR);
+    return;
+}
+
+$stmt = $pdo->prepare('SELECT id, token FROM agents WHERE application_id = :app LIMIT 1');
+$stmt->execute([':app' => $applicationId]);
+$agent = $stmt->fetch(PDO::FETCH_ASSOC);
 
 if (!$agent || !hash_equals((string) $agent['token'], $token)) {
-    api_json([
+    http_response_code(403);
+    echo json_encode([
         'success' => false,
-        'error' => 'INVALID_TOKEN',
-    ], 403);
+        'error' => 'unauthorized',
+    ], JSON_THROW_ON_ERROR);
+    return;
 }
 
 $agentId = (int) $agent['id'];
-$now = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d H:i:s');
 
-$pdo->prepare('UPDATE agents SET last_seen_at = :now WHERE id = :id')->execute([
-    ':now' => $now,
-    ':id' => $agentId,
-]);
-
-$commands = [];
 $messages = [];
+$commands = [];
 
 try {
-    $pdo->beginTransaction();
+    $messagesStmt = $pdo->prepare('SELECT id, message_type, title, body, closable, created_at FROM agent_messages WHERE agent_id = :id AND delivered_at IS NULL ORDER BY id ASC LIMIT 50');
+    $messagesStmt->execute([':id' => $agentId]);
+    while ($row = $messagesStmt->fetch(PDO::FETCH_ASSOC)) {
+        $body = $row['body'] ?? null;
+        $payload = null;
+        if (is_string($body) && $body !== '') {
+            try {
+                $decoded = json_decode($body, true, 512, JSON_THROW_ON_ERROR);
+                if (is_array($decoded)) {
+                    $payload = $decoded;
+                }
+            } catch (Throwable $e) {
+                $payload = null;
+            }
+        }
 
-    $commandStmt = $pdo->prepare('SELECT id, action_type, payload, requested_by, requested_at
-        FROM agent_actions
-        WHERE agent_id = :agent_id AND status = :status
-        ORDER BY id ASC FOR UPDATE');
-    $commandStmt->execute([
-        ':agent_id' => $agentId,
+        $messages[] = [
+            'id' => (int) $row['id'],
+            'type' => $row['message_type'] ?? 'INFO',
+            'title' => $row['title'] ?? '',
+            'body' => $payload,
+            'closable' => (bool) ($row['closable'] ?? false),
+            'created_at' => $row['created_at'] ?? null,
+        ];
+    }
+
+    $commandsStmt = $pdo->prepare('SELECT id, action_type, payload FROM agent_actions WHERE agent_id = :id AND status = :status ORDER BY id ASC LIMIT 50');
+    $commandsStmt->execute([
+        ':id' => $agentId,
         ':status' => 'pending',
     ]);
 
-    $commandIds = [];
-    while ($row = $commandStmt->fetch(PDO::FETCH_ASSOC)) {
+    $actionIds = [];
+    while ($row = $commandsStmt->fetch(PDO::FETCH_ASSOC)) {
         $payload = null;
-        if (!empty($row['payload'])) {
+        if (isset($row['payload']) && is_string($row['payload']) && $row['payload'] !== '') {
             try {
-                $decoded = json_decode((string) $row['payload'], true, 512, JSON_THROW_ON_ERROR);
-                $payload = is_array($decoded) ? $decoded : null;
+                $decoded = json_decode($row['payload'], true, 512, JSON_THROW_ON_ERROR);
+                if (is_array($decoded)) {
+                    $payload = $decoded;
+                }
             } catch (Throwable) {
                 $payload = null;
             }
@@ -73,53 +106,36 @@ try {
 
         $commands[] = [
             'id' => (int) $row['id'],
-            'type' => strtoupper((string) $row['action_type']),
+            'type' => $row['action_type'] ?? 'UNKNOWN',
             'payload' => $payload,
-            'requested_by' => $row['requested_by'] ?? null,
-            'requested_at' => $row['requested_at'] ?? null,
         ];
-        $commandIds[] = (int) $row['id'];
+        $actionIds[] = (int) $row['id'];
     }
 
-    if ($commandIds) {
-        $placeholders = implode(',', array_fill(0, count($commandIds), '?'));
-        $update = $pdo->prepare("UPDATE agent_actions SET status = 'in_progress', dispatched_at = ? WHERE id IN ($placeholders)");
-        $update->execute(array_merge([$now], $commandIds));
-    }
+    if ($actionIds) {
+        $placeholders = [];
+        $params = [':status' => 'dispatched'];
+        foreach ($actionIds as $index => $id) {
+            $placeholder = ':id' . $index;
+            $placeholders[] = $placeholder;
+            $params[$placeholder] = $id;
+        }
 
-    $messageStmt = $pdo->prepare('SELECT id, message_type, title, body, closable, is_modal, created_at
-        FROM agent_messages
-        WHERE agent_id = :agent_id AND delivered_at IS NULL
-        ORDER BY id ASC FOR UPDATE');
-    $messageStmt->execute([':agent_id' => $agentId]);
-
-    while ($row = $messageStmt->fetch(PDO::FETCH_ASSOC)) {
-        $messages[] = [
-            'id' => (int) $row['id'],
-            'type' => strtoupper((string) $row['message_type']),
-            'title' => $row['title'] ?? '',
-            'body' => $row['body'] ?? '',
-            'closable' => (int) ($row['closable'] ?? 1) === 1,
-            'modal' => (int) ($row['is_modal'] ?? 0) === 1,
-            'created_at' => $row['created_at'] ?? null,
-        ];
+        $update = $pdo->prepare('UPDATE agent_actions SET status = :status, dispatched_at = NOW() WHERE id IN (' . implode(',', $placeholders) . ')');
+        $update->execute($params);
     }
-
-    $pdo->commit();
-} catch (Throwable $exception) {
-    if ($pdo->inTransaction()) {
-        $pdo->rollBack();
-    }
-    api_json([
+} catch (Throwable $e) {
+    http_response_code(500);
+    echo json_encode([
         'success' => false,
-        'error' => 'FETCH_FAILED',
-        'message' => $exception->getMessage(),
-    ], 500);
+        'error' => 'fetch_failed',
+        'message' => $e->getMessage(),
+    ], JSON_THROW_ON_ERROR);
+    return;
 }
 
-api_json([
+echo json_encode([
     'success' => true,
-    'commands' => $commands,
     'messages' => $messages,
-    'generated_at' => gmdate('c'),
-]);
+    'commands' => $commands,
+], JSON_THROW_ON_ERROR);

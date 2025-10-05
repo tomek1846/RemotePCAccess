@@ -97,6 +97,112 @@
         return stringValue;
     };
 
+    const formatMonitorCount = (count) => {
+        const numeric = Number(count);
+        if (!Number.isFinite(numeric) || numeric < 0) {
+            return null;
+        }
+        const rounded = Math.max(0, Math.round(numeric));
+        if (rounded === 1) {
+            return '1 monitor';
+        }
+        const lastTwo = rounded % 100;
+        const last = rounded % 10;
+        if (lastTwo >= 12 && lastTwo <= 14) {
+            return `${rounded} monitorów`;
+        }
+        if ([2, 3, 4].includes(last)) {
+            return `${rounded} monitory`;
+        }
+        return `${rounded} monitorów`;
+    };
+
+    const normalizeMonitors = (value) => {
+        if (!value) {
+            return [];
+        }
+        let monitors = value;
+        if (typeof monitors === 'string') {
+            try {
+                const parsed = JSON.parse(monitors);
+                if (Array.isArray(parsed)) {
+                    monitors = parsed;
+                } else {
+                    return [];
+                }
+            } catch (error) {
+                return [];
+            }
+        }
+        if (!Array.isArray(monitors)) {
+            return [];
+        }
+        return monitors
+            .map((monitor) => {
+                if (monitor && typeof monitor === 'object') {
+                    const label = String(monitor.label || monitor.name || '').trim();
+                    if (!label) {
+                        return null;
+                    }
+                    const normalized = { label };
+                    if (monitor.resolution) {
+                        const resolution = String(monitor.resolution).trim();
+                        if (resolution) {
+                            normalized.resolution = resolution;
+                        }
+                    }
+                    if (monitor.size) {
+                        const size = String(monitor.size).trim();
+                        if (size) {
+                            normalized.size = size;
+                        }
+                    }
+                    if (monitor.serial) {
+                        const serial = String(monitor.serial).trim();
+                        if (serial) {
+                            normalized.serial = serial;
+                        }
+                    }
+                    return normalized;
+                }
+
+                if (typeof monitor === 'string') {
+                    const label = monitor.trim();
+                    if (label) {
+                        return { label };
+                    }
+                }
+
+                return null;
+            })
+            .filter(Boolean);
+    };
+
+    const formatMonitorDetails = (monitors) => {
+        if (!Array.isArray(monitors) || !monitors.length) {
+            return null;
+        }
+        const parts = monitors
+            .map((monitor) => {
+                const label = monitor.label ? String(monitor.label).trim() : '';
+                if (!label) {
+                    return null;
+                }
+                const meta = [];
+                if (monitor.resolution) {
+                    meta.push(String(monitor.resolution).trim());
+                }
+                if (monitor.size) {
+                    meta.push(String(monitor.size).trim());
+                }
+                const suffix = meta.length ? ` (${meta.join(', ')})` : '';
+                return `${label}${suffix}`;
+            })
+            .filter(Boolean);
+
+        return parts.length ? parts.join('; ') : null;
+    };
+
     const updateClockElements = () => {
         const now = new Date();
         const formatted = `${pad(now.getDate())}.${pad(now.getMonth() + 1)}.${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
@@ -465,6 +571,8 @@
             ram_mb: (typeof computer.ram_mb !== 'undefined' && computer.ram_mb !== null) ? computer.ram_mb : null,
             os_name: computer.os_name || null,
             os_version: computer.os_version || null,
+            monitor_count: (typeof computer.monitor_count !== 'undefined') ? computer.monitor_count : null,
+            monitors: normalizeMonitors(computer.monitors || null),
         };
         const rows = [];
 
@@ -490,6 +598,17 @@
         );
         if (osLabel) {
             rows.push(['System operacyjny', osLabel]);
+        }
+
+        const monitors = normalizeMonitors(hardware.monitors || fallback.monitors);
+        let monitorCount = hardware.monitor_count ?? fallback.monitor_count;
+        if ((monitorCount === null || typeof monitorCount === 'undefined') && monitors.length) {
+            monitorCount = monitors.length;
+        }
+        const monitorLabel = monitorCount != null ? formatMonitorCount(monitorCount) : null;
+        if (monitorLabel) {
+            const details = formatMonitorDetails(monitors);
+            rows.push(['Monitory', details ? `${monitorLabel}: ${details}` : monitorLabel]);
         }
 
         container.innerHTML = '';

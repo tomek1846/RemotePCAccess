@@ -14,6 +14,28 @@ if (!function_exists('redirect_to_computer')) {
     }
 }
 
+if (!function_exists('format_monitor_count_label')) {
+    function format_monitor_count_label(int $count): string
+    {
+        if ($count === 1) {
+            return '1 monitor';
+        }
+
+        $lastTwo = $count % 100;
+        $last = $count % 10;
+
+        if ($lastTwo >= 12 && $lastTwo <= 14) {
+            return $count . ' monitorów';
+        }
+
+        if (in_array($last, [2, 3, 4], true)) {
+            return $count . ' monitory';
+        }
+
+        return $count . ' monitorów';
+    }
+}
+
 $applicationId = isset($_GET['application_id']) ? trim((string) $_GET['application_id']) : '';
 if ($applicationId === '') {
     http_response_code(400);
@@ -163,6 +185,78 @@ $osParts = array_filter([
 ]);
 if ($osParts) {
     $hardware['System operacyjny'] = implode(' ', $osParts);
+}
+
+$monitors = normalize_monitor_payload($computer['monitors'] ?? null);
+$monitorCount = $computer['monitor_count'] ?? null;
+if ($monitorCount === null && $monitors) {
+    $monitorCount = count($monitors);
+}
+
+if ($monitorCount !== null) {
+    $monitorCount = max(0, (int) $monitorCount);
+    $label = format_monitor_count_label($monitorCount);
+    $details = [];
+    foreach ($monitors as $monitor) {
+        $parts = [];
+        if (!empty($monitor['label'])) {
+            $parts[] = (string) $monitor['label'];
+        }
+        $meta = array_filter([
+            $monitor['resolution'] ?? null,
+            $monitor['size'] ?? null,
+        ], static function ($value) {
+            return $value !== null && $value !== '';
+        });
+        if ($meta) {
+            $parts[] = '(' . implode(', ', $meta) . ')';
+        }
+        if ($parts) {
+            $details[] = implode(' ', $parts);
+        }
+    }
+
+    $value = $label;
+    if ($details) {
+        $value .= ': ' . implode('; ', $details);
+    }
+    $hardware['Monitory'] = $value;
+}
+
+$monitors = normalize_monitor_payload($computer['monitors'] ?? null);
+$monitorCount = $computer['monitor_count'] ?? null;
+if ($monitorCount === null && $monitors) {
+    $monitorCount = count($monitors);
+}
+
+if ($monitorCount !== null) {
+    $monitorCount = max(0, (int) $monitorCount);
+    $label = format_monitor_count_label($monitorCount);
+    $details = [];
+    foreach ($monitors as $monitor) {
+        $parts = [];
+        if (!empty($monitor['label'])) {
+            $parts[] = (string) $monitor['label'];
+        }
+        $meta = array_filter([
+            $monitor['resolution'] ?? null,
+            $monitor['size'] ?? null,
+        ], static function ($value) {
+            return $value !== null && $value !== '';
+        });
+        if ($meta) {
+            $parts[] = '(' . implode(', ', $meta) . ')';
+        }
+        if ($parts) {
+            $details[] = implode(' ', $parts);
+        }
+    }
+
+    $value = $label;
+    if ($details) {
+        $value .= ': ' . implode('; ', $details);
+    }
+    $hardware['Monitory'] = $value;
 }
 
 $exposedMeta = $computer;

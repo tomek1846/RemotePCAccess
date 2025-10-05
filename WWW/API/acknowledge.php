@@ -1,151 +1,127 @@
 <?php
 declare(strict_types=1);
 
-use DateTimeImmutable;
-use DateTimeZone;
-
-require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/../bootstrap.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
-function api_json(array $payload, int $code = 200): void
-{
-    http_response_code($code);
-    echo json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
-    exit;
-}
-
-function read_body(): array
-{
-    $contentType = $_SERVER['CONTENT_TYPE'] ?? '';
-    if (stripos($contentType, 'application/json') === 0) {
-        $raw = file_get_contents('php://input');
-        if ($raw === false || trim($raw) === '') {
-            return [];
-        }
-        try {
-            $decoded = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
-            return is_array($decoded) ? $decoded : [];
-        } catch (Throwable) {
-            return [];
-        }
-    }
-
-    if ($_POST) {
-        return $_POST;
-    }
-
-    return [];
-}
-
-$data = read_body();
-$applicationId = isset($data['application_id']) ? trim((string) $data['application_id']) : '';
-$token = isset($data['token']) ? trim((string) $data['token']) : '';
-$kind = isset($data['kind']) ? strtolower(trim((string) $data['kind'])) : '';
-
-if ($applicationId === '' || $token === '' || $kind === '') {
-    api_json([
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    http_response_code(405);
+    echo json_encode([
         'success' => false,
-        'error' => 'MISSING_PARAMETERS',
-    ], 400);
+        'error' => 'method_not_allowed',
+    ], JSON_THROW_ON_ERROR);
+    return;
 }
 
-$authStmt = $pdo->prepare('SELECT id, token FROM agents WHERE application_id = :app LIMIT 1');
-$authStmt->execute([':app' => $applicationId]);
-$agent = $authStmt->fetch(PDO::FETCH_ASSOC);
+try {
+    $payload = json_decode(file_get_contents('php://input') ?: '{}', true, 512, JSON_THROW_ON_ERROR);
+} catch (Throwable $e) {
+    http_response_code(400);
+    echo json_encode([
+        'success' => false,
+        'error' => 'invalid_json',
+        'message' => $e->getMessage(),
+    ], JSON_THROW_ON_ERROR);
+    return;
+}
+
+$applicationId = isset($payload['application_id']) ? trim((string) $payload['application_id']) : '';
+$token = isset($payload['token']) ? trim((string) $payload['token']) : '';
+$kind = isset($payload['kind']) ? strtolower(trim((string) $payload['kind'])) : '';
+$id = isset($payload['id']) ? (int) $payload['id'] : 0;
+$status = isset($payload['status']) ? strtolower(trim((string) $payload['status'])) : null;
+$message = isset($payload['message']) ? trim((string) $payload['message']) : null;
+
+if ($applicationId === '' || $token === '' || $kind === '' || $id <= 0) {
+    http_response_code(422);
+    echo json_encode([
+        'success' => false,
+        'error' => 'invalid_payload',
+        'message' => 'Brak wymaganych danych potwierdzenia.',
+    ], JSON_THROW_ON_ERROR);
+    return;
+}
+
+try {
+    $pdo = systeminfo_pdo();
+} catch (Throwable $e) {
+    http_response_code(500);
+    echo json_encode([
+        'success' => false,
+        'error' => 'database_unavailable',
+        'message' => $e->getMessage(),
+    ], JSON_THROW_ON_ERROR);
+    return;
+}
+
+$stmt = $pdo->prepare('SELECT id, token FROM agents WHERE application_id = :app LIMIT 1');
+$stmt->execute([':app' => $applicationId]);
+$agent = $stmt->fetch(PDO::FETCH_ASSOC);
 
 if (!$agent || !hash_equals((string) $agent['token'], $token)) {
-    api_json([
+    http_response_code(403);
+    echo json_encode([
         'success' => false,
-        'error' => 'INVALID_TOKEN',
-    ], 403);
+        'error' => 'unauthorized',
+    ], JSON_THROW_ON_ERROR);
+    return;
 }
 
 $agentId = (int) $agent['id'];
-$now = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d H:i:s');
 
-if ($kind === 'command') {
-    $commandId = isset($data['id']) ? (int) $data['id'] : 0;
-    $statusRaw = isset($data['status']) ? strtolower(trim((string) $data['status'])) : '';
-    $message = isset($data['message']) ? trim((string) $data['message']) : null;
+try {
+    if ($kind === 'message') {
+        $update = $pdo->prepare('UPDATE agent_messages SET delivered_at = NOW() WHERE id = :id AND agent_id = :agent_id');
+        $update->execute([
+            ':id' => $id,
+            ':agent_id' => $agentId,
+        ]);
+    } elseif ($kind === 'command') {
+        if ($status === null) {
+            $status = 'completed';
+        }
+        $normalizedStatus = match ($status) {
+            'completed', 'success', 'done' => 'completed',
+            'failed', 'error' => 'failed',
+            default => 'completed',
+        };
 
-    if ($commandId <= 0 || $statusRaw === '') {
-        api_json([
+        $resolvedAt = in_array($normalizedStatus, ['completed', 'failed'], true) ? 'NOW()' : 'NULL';
+
+        $query = 'UPDATE agent_actions SET status = :status, result_message = :message, resolved_at = ' . $resolvedAt;
+        if ($normalizedStatus === 'completed') {
+            $query .= ', completed_at = NOW()';
+        } elseif ($normalizedStatus === 'failed') {
+            $query .= ', failed_at = NOW()';
+        }
+        $query .= ' WHERE id = :id AND agent_id = :agent_id';
+
+        $update = $pdo->prepare($query);
+        $update->execute([
+            ':status' => $normalizedStatus,
+            ':message' => $message !== '' ? $message : null,
+            ':id' => $id,
+            ':agent_id' => $agentId,
+        ]);
+    } else {
+        http_response_code(422);
+        echo json_encode([
             'success' => false,
-            'error' => 'MISSING_PARAMETERS',
-        ], 400);
+            'error' => 'unsupported_kind',
+        ], JSON_THROW_ON_ERROR);
+        return;
     }
-
-    $status = match ($statusRaw) {
-        'failed', 'error' => 'failed',
-        default => 'completed',
-    };
-
-    $stmt = $pdo->prepare('UPDATE agent_actions SET status = :status, executed_at = :executed_at, result_message = :message WHERE id = :id AND agent_id = :agent_id');
-    $stmt->execute([
-        ':status' => $status,
-        ':executed_at' => $now,
-        ':message' => $message,
-        ':id' => $commandId,
-        ':agent_id' => $agentId,
-    ]);
-
-    if ($stmt->rowCount() === 0) {
-        api_json([
-            'success' => false,
-            'error' => 'NOT_FOUND',
-        ], 404);
-    }
-
-    $eventStmt = $pdo->prepare('INSERT INTO agent_events (agent_id, event_type, event_status, details, created_at)
-        VALUES (:agent_id, :type, :status, :details, :created_at)');
-    $eventStmt->execute([
-        ':agent_id' => $agentId,
-        ':type' => 'COMMAND_' . strtoupper($status),
-        ':status' => $status === 'completed' ? 'success' : 'failure',
-        ':details' => json_encode([
-            'command_id' => $commandId,
-            'message' => $message,
-        ], JSON_UNESCAPED_UNICODE),
-        ':created_at' => $now,
-    ]);
-
-    api_json([
-        'success' => true,
-        'status' => $status,
-    ]);
+} catch (Throwable $e) {
+    http_response_code(500);
+    echo json_encode([
+        'success' => false,
+        'error' => 'ack_failed',
+        'message' => $e->getMessage(),
+    ], JSON_THROW_ON_ERROR);
+    return;
 }
 
-if ($kind === 'message') {
-    $messageId = isset($data['id']) ? (int) $data['id'] : 0;
-    if ($messageId <= 0) {
-        api_json([
-            'success' => false,
-            'error' => 'MISSING_PARAMETERS',
-        ], 400);
-    }
-
-    $stmt = $pdo->prepare('UPDATE agent_messages SET delivered_at = :delivered_at WHERE id = :id AND agent_id = :agent_id AND delivered_at IS NULL');
-    $stmt->execute([
-        ':delivered_at' => $now,
-        ':id' => $messageId,
-        ':agent_id' => $agentId,
-    ]);
-
-    if ($stmt->rowCount() === 0) {
-        api_json([
-            'success' => false,
-            'error' => 'NOT_FOUND',
-        ], 404);
-    }
-
-    api_json([
-        'success' => true,
-        'status' => 'delivered',
-    ]);
-}
-
-api_json([
-    'success' => false,
-    'error' => 'UNSUPPORTED_KIND',
-], 400);
+echo json_encode([
+    'success' => true,
+], JSON_THROW_ON_ERROR);

@@ -20,51 +20,60 @@ try {
 }
 
 $applicationId = isset($_GET['application_id']) ? trim((string) $_GET['application_id']) : '';
-$generatedAt = new DateTimeImmutable('now', new DateTimeZone('UTC'));
 
-try {
-    if ($applicationId !== '') {
-        $computer = fetch_computer($pdo, $applicationId);
-        if (!$computer) {
+$generatedAt = gmdate(DATE_ATOM);
+
+if ($applicationId !== '') {
+    try {
+        $agentId = resolve_agent_id($pdo, $applicationId);
+        if ($agentId === null) {
             http_response_code(404);
             echo json_encode([
                 'success' => false,
-                'error' => 'not_found',
+                'error' => 'agent_not_found',
+                'message' => 'Agent nie został odnaleziony.',
             ], JSON_THROW_ON_ERROR);
             return;
         }
 
-        $preferredTimezone = $computer['display_timezone'] ?? $computer['timezone'] ?? null;
-        $payloadComputer = serialize_computer_payload($computer, $preferredTimezone);
+        $computer = fetch_computer($pdo, $applicationId);
+        $payload = serialize_computer_payload($computer, $computer['display_timezone'] ?? null);
 
         echo json_encode([
             'success' => true,
-            'computer' => $payloadComputer,
-            'status' => $payloadComputer['status'] ?? null,
-            'generated_at' => $generatedAt->format(DATE_ATOM),
+            'computer' => $payload,
+            'status' => $payload['status'] ?? null,
+            'generated_at' => $generatedAt,
         ], JSON_THROW_ON_ERROR);
-        return;
+    } catch (Throwable $e) {
+        http_response_code(500);
+        echo json_encode([
+            'success' => false,
+            'error' => 'fetch_failed',
+            'message' => $e->getMessage(),
+        ], JSON_THROW_ON_ERROR);
     }
+    return;
+}
 
+try {
     $computers = fetch_computers($pdo);
     $summary = summarize_statuses($computers);
-    $serialized = [];
-    foreach ($computers as $computer) {
-        $preferredTimezone = $computer['display_timezone'] ?? $computer['timezone'] ?? null;
-        $serialized[] = serialize_computer_payload($computer, $preferredTimezone);
-    }
+    $serialized = array_map(static function (array $computer) {
+        return serialize_computer_payload($computer, $computer['display_timezone'] ?? null);
+    }, $computers);
 
     echo json_encode([
         'success' => true,
-        'summary' => $summary,
         'computers' => $serialized,
-        'generated_at' => $generatedAt->format(DATE_ATOM),
+        'summary' => $summary,
+        'generated_at' => $generatedAt,
     ], JSON_THROW_ON_ERROR);
 } catch (Throwable $e) {
     http_response_code(500);
     echo json_encode([
         'success' => false,
-        'error' => 'unexpected_error',
+        'error' => 'fetch_failed',
         'message' => $e->getMessage(),
     ], JSON_THROW_ON_ERROR);
 }

@@ -94,9 +94,64 @@ function apply_hardware_data(array &$computer, array $hardware): void
         $computer['agent_version'] = $agentVersion;
     }
 
+    if (isset($hardware['monitor_count']) && $hardware['monitor_count'] !== null && $hardware['monitor_count'] !== '') {
+            $computer['monitor_count'] = (int) $hardware['monitor_count'];
+        }
+
+        if (isset($hardware['monitors'])) {
+            $computer['monitors'] = normalize_monitor_payload($hardware['monitors']);
+        }
+
     if (!empty($hardware['collected_at'])) {
         $computer['hardware_collected_at'] = $hardware['collected_at'];
     }
+}
+
+function normalize_monitor_payload($monitors): array
+{
+    if (is_string($monitors)) {
+        try {
+            $decoded = json_decode($monitors, true, 512, JSON_THROW_ON_ERROR);
+            $monitors = is_array($decoded) ? $decoded : [];
+        } catch (Throwable) {
+            $monitors = [];
+        }
+    }
+
+    if (!is_array($monitors)) {
+        return [];
+    }
+
+    $result = [];
+    foreach ($monitors as $monitor) {
+        if (is_array($monitor)) {
+            $label = trim((string) ($monitor['label'] ?? $monitor['name'] ?? ''));
+            if ($label === '') {
+                continue;
+            }
+            $entry = ['label' => $label];
+            if (!empty($monitor['resolution'])) {
+                $entry['resolution'] = trim((string) $monitor['resolution']);
+            }
+            if (!empty($monitor['size'])) {
+                $entry['size'] = trim((string) $monitor['size']);
+            }
+            if (!empty($monitor['serial'])) {
+                $entry['serial'] = trim((string) $monitor['serial']);
+            }
+            $result[] = $entry;
+            continue;
+        }
+
+        if (is_string($monitor)) {
+            $label = trim($monitor);
+            if ($label !== '') {
+                $result[] = ['label' => $label];
+            }
+        }
+    }
+
+    return $result;
 }
 
 function hydrate_location(array &$computer): void
@@ -143,6 +198,8 @@ function fetch_computers(PDO $pdo): array
             hw.os_name,
             hw.os_version,
             hw.agent_version,
+            hw.monitor_count,
+            hw.monitors,
             hw.collected_at
         FROM agents a
         LEFT JOIN agent_labels lbl ON lbl.agent_id = a.id
@@ -200,7 +257,7 @@ function fetch_computer(PDO $pdo, string $applicationId): ?array
     }
 
     try {
-        $hardwareStmt = $pdo->prepare('SELECT cpu_model, gpu_model, ram_mb, os_name, os_version, agent_version, collected_at FROM agent_hardware WHERE agent_id = :id LIMIT 1');
+        $hardwareStmt = $pdo->prepare('SELECT cpu_model, gpu_model, ram_mb, os_name, os_version, agent_version, monitor_count, monitors, collected_at FROM agent_hardware WHERE agent_id = :id LIMIT 1');
         $hardwareStmt->execute([':id' => $agent['id'] ?? 0]);
         if ($hardware = $hardwareStmt->fetch(PDO::FETCH_ASSOC)) {
             apply_hardware_data($agent, normalize_array_keys_lower($hardware));
@@ -284,8 +341,8 @@ function queue_remote_action(PDO $pdo, string $applicationId, string $actionType
     $actionType = strtoupper(trim($actionType));
     $requestedBy = $requestedBy !== null ? trim($requestedBy) : null;
 
-    $stmt = $pdo->prepare('INSERT INTO agent_actions (agent_id, action_type, payload, status, requested_by)
-        VALUES (:agent_id, :type, :payload, :status, :requested_by)');
+    $stmt = $pdo->prepare('INSERT INTO agent_actions (agent_id, action_type, payload, status, requested_by, requested_at)
+        VALUES (:agent_id, :type, :payload, :status, :requested_by, NOW())');
 
     $stmt->execute([
         ':agent_id' => $agentId,
@@ -366,9 +423,13 @@ function serialize_computer_payload(array $computer, ?string $preferredTimezone 
                 return $normalized !== 'nieokreślono';
             }))) ?: 'Nieokreślono',
             'agent_version' => $computer['agent_version'] ?? null,
+            'monitor_count' => isset($computer['monitor_count']) ? (int) $computer['monitor_count'] : null,
+            'monitors' => normalize_monitor_payload($computer['monitors'] ?? null),
             'collected_at' => $computer['hardware_collected_at'] ?? null,
         ],
         'search_index' => $computer['search_index'] ?? build_search_index($computer),
         'map_url' => ($lat && $lng) ? 'https://www.google.com/maps?q=' . rawurlencode($lat . ',' . $lng) : null,
+        'monitor_count' => isset($computer['monitor_count']) ? (int) $computer['monitor_count'] : null,
+        'monitors' => normalize_monitor_payload($computer['monitors'] ?? null),
     ];
 }
