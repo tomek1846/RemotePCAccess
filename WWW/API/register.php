@@ -99,6 +99,8 @@ $agentVersion = $local['agent_version'] ?? null;
 $monitorCount = $local['monitor_count'] ?? null;
 $monitors = $local['monitors'] ?? null;
 $collectedAt = $local['collected_at'] ?? gmdate('Y-m-d H:i:s');
+$agentIsAdmin = filter_var($local['agent_is_admin'] ?? null, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+$agentAutostart = filter_var($local['agent_autostart_enabled'] ?? $local['agent_autostart'] ?? null, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
 
 if (is_array($monitors) || is_object($monitors)) {
     try {
@@ -146,8 +148,8 @@ try {
 
     $agentId = (int) $pdo->lastInsertId();
 
-    $insertHardware = $pdo->prepare('INSERT INTO agent_hardware (agent_id, cpu_model, gpu_model, ram_mb, os_name, os_version, agent_version, monitor_count, monitors, collected_at, updated_at)
-        VALUES (:agent_id, :cpu, :gpu, :ram, :os_name, :os_version, :agent_version, :monitor_count, :monitors, :collected_at, NOW())');
+    $insertHardware = $pdo->prepare('INSERT INTO agent_hardware (agent_id, cpu_model, gpu_model, ram_mb, os_name, os_version, agent_version, agent_is_admin, agent_autostart_enabled, monitor_count, monitors, collected_at, updated_at)
+        VALUES (:agent_id, :cpu, :gpu, :ram, :os_name, :os_version, :agent_version, :agent_is_admin, :agent_autostart_enabled, :monitor_count, :monitors, :collected_at, NOW())');
     $insertHardware->execute([
         ':agent_id' => $agentId,
         ':cpu' => $cpu !== null ? (string) $cpu : null,
@@ -156,6 +158,8 @@ try {
         ':os_name' => $osName !== null ? (string) $osName : null,
         ':os_version' => $osVersion !== null ? (string) $osVersion : null,
         ':agent_version' => $agentVersion !== null ? (string) $agentVersion : null,
+        ':agent_is_admin' => $agentIsAdmin === null ? null : ($agentIsAdmin ? 1 : 0),
+        ':agent_autostart_enabled' => $agentAutostart === null ? null : ($agentAutostart ? 1 : 0),
         ':monitor_count' => $monitorCountValue,
         ':monitors' => $monitors,
         ':collected_at' => $collectedAt ? (string) $collectedAt : null,

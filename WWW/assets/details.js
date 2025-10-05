@@ -253,6 +253,23 @@
         }
     };
 
+    const setBadgeState = (element, value, { trueLabel, falseLabel }) => {
+        if (!element) {
+            return;
+        }
+        let label = 'Nieznane';
+        let modifier = 'badge--muted';
+        if (value === true) {
+            label = trueLabel;
+            modifier = 'badge--success';
+        } else if (value === false) {
+            label = falseLabel;
+            modifier = 'badge--warning';
+        }
+        element.className = `badge ${modifier}`;
+        element.textContent = label;
+    };
+
     const setRelative = (element, isoString, { prefix = '', suffix = '' } = {}) => {
         if (!element) {
             return;
@@ -557,6 +574,65 @@
         lastMapSignature = signature;
     };
 
+    const updateAgentInfo = (computer) => {
+        const agent = computer.agent || {};
+        const versionWrapper = document.querySelector('[data-agent-version]');
+        if (versionWrapper) {
+            const versionValue = versionWrapper.querySelector('[data-agent-version-value]');
+            const versionEmpty = versionWrapper.querySelector('[data-agent-version-empty]');
+            const version = normalizeHardwareValue(agent.version || computer.agent_version || null);
+            if (version && versionValue && versionEmpty) {
+                versionValue.textContent = version;
+                versionValue.classList.remove('is-hidden');
+                versionEmpty.classList.add('is-hidden');
+            } else if (versionValue && versionEmpty) {
+                versionValue.textContent = '';
+                versionValue.classList.add('is-hidden');
+                versionEmpty.classList.remove('is-hidden');
+            }
+        }
+
+        const installedWrapper = document.querySelector('[data-agent-installed]');
+        if (installedWrapper) {
+            const valueEl = installedWrapper.querySelector('[data-agent-installed-value]');
+            const emptyEl = installedWrapper.querySelector('[data-agent-installed-empty]');
+            const iso = agent.installed_at || installedWrapper.getAttribute('data-agent-installed-iso') || null;
+            const label = agent.installed_at_local || formatDateTime(iso);
+            if (iso) {
+                installedWrapper.setAttribute('data-agent-installed-iso', iso);
+            } else {
+                installedWrapper.removeAttribute('data-agent-installed-iso');
+            }
+            if (label && valueEl && emptyEl) {
+                valueEl.textContent = label;
+                valueEl.classList.remove('is-hidden');
+                emptyEl.classList.add('is-hidden');
+            } else if (valueEl && emptyEl) {
+                valueEl.textContent = '';
+                valueEl.classList.add('is-hidden');
+                emptyEl.classList.remove('is-hidden');
+            }
+        }
+
+        const adminBadge = document.querySelector('[data-agent-admin-badge]');
+        const adminValue = typeof agent.is_admin === 'boolean'
+            ? agent.is_admin
+            : (typeof computer.agent_is_admin !== 'undefined' ? Boolean(computer.agent_is_admin) : null);
+        setBadgeState(adminBadge, adminValue, {
+            trueLabel: 'Uruchomiony jako administrator',
+            falseLabel: 'Brak uprawnień administratora',
+        });
+
+        const autostartBadge = document.querySelector('[data-agent-autostart-badge]');
+        const autostartValue = typeof agent.autostart_enabled === 'boolean'
+            ? agent.autostart_enabled
+            : (typeof computer.agent_autostart_enabled !== 'undefined' ? Boolean(computer.agent_autostart_enabled) : null);
+        setBadgeState(autostartBadge, autostartValue, {
+            trueLabel: 'Autostart włączony',
+            falseLabel: 'Autostart wyłączony',
+        });
+    };
+
     const updateHardware = (computer) => {
         const container = document.querySelector('[data-hardware-body]');
         const empty = document.querySelector('[data-hardware-empty]');
@@ -688,6 +764,7 @@
             updateStatusCard(status);
             updateLocation(computer);
             updateMap(computer, { allowFrameUpdate: allowMapUpdate });
+            updateAgentInfo(computer);
             updateHardware(computer);
             updateTimestamp(payload.generated_at);
             updateRelativeElements();
@@ -873,6 +950,30 @@
         document.querySelectorAll('[data-refresh-hardware]').forEach((button) => otherRefreshButtons.push(button));
         document.querySelectorAll('[data-refresh-now]').forEach((button) => otherRefreshButtons.push(button));
         document.querySelectorAll('[data-remote-actions] button').forEach((button) => remoteActionButtons.push(button));
+        const adminButton = document.querySelector('[data-agent-request-admin]');
+        if (adminButton) {
+            remoteActionButtons.push(adminButton);
+        }
+
+        const accordion = document.querySelector('[data-info-accordion]');
+        if (accordion) {
+            const sections = accordion.querySelectorAll('details[data-info-section]');
+            sections.forEach((section) => {
+                section.classList.toggle('is-open', section.open);
+                section.addEventListener('toggle', () => {
+                    if (section.open) {
+                        sections.forEach((other) => {
+                            if (other !== section && other.open) {
+                                other.open = false;
+                            }
+                        });
+                        section.classList.add('is-open');
+                    } else {
+                        section.classList.remove('is-open');
+                    }
+                });
+            });
+        }
         document.querySelectorAll('[data-remote-actions]').forEach((form) => {
             const actions = form.querySelector('.form__actions');
             if (!actions || actions.querySelector('.remote-actions__overlay')) {

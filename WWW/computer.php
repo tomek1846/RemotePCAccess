@@ -37,6 +37,21 @@ if (!function_exists('format_monitor_count_label')) {
     }
 }
 
+if (!function_exists('format_agent_badge')) {
+    function format_agent_badge(?bool $value, string $trueLabel, string $falseLabel): array
+    {
+        if ($value === null) {
+            return ['label' => 'Nieznane', 'class' => 'badge badge--muted'];
+        }
+
+        if ($value) {
+            return ['label' => $trueLabel, 'class' => 'badge badge--success'];
+        }
+
+        return ['label' => $falseLabel, 'class' => 'badge badge--warning'];
+    }
+}
+
 $applicationId = isset($_GET['application_id']) ? trim((string) $_GET['application_id']) : '';
 if ($applicationId === '') {
     http_response_code(400);
@@ -104,6 +119,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             redirect_to_computer($applicationId, ['notice' => 'command-queued', 'command' => $command]);
         } catch (Throwable $e) {
             redirect_to_computer($applicationId, ['error' => 'command-failed', 'command' => $command]);
+        }
+    } elseif ($formAction === 'request_admin_privileges') {
+        try {
+            queue_remote_action(
+                $pdo,
+                $applicationId,
+                'REQUEST_ADMIN_PRIVILEGES',
+                [
+                    'source' => 'dashboard',
+                    'queued_at' => gmdate('c'),
+                ],
+                'panel'
+            );
+            redirect_to_computer($applicationId, ['notice' => 'admin-queued']);
+        } catch (Throwable $e) {
+            redirect_to_computer($applicationId, ['error' => 'admin-command-failed']);
         }
     } else {
         redirect_to_computer($applicationId, ['error' => 'unknown-form']);
@@ -273,18 +304,15 @@ $exposedMeta = $computer;
 unset($exposedMeta['status'], $exposedMeta['status_summary'], $exposedMeta['search_index']);
 
 $metaRows = [];
-if (!empty($computer['agent_version'])) {
-    $metaRows[] = ['label' => 'Wersja agenta', 'value' => (string) $computer['agent_version']];
-}
 $skipMetaKeys = [
     'token','id','custom_display_name','computer_name','application_id','status','status_summary',
     'loc','location','latitude','longitude','city','region','country',
     'ip','ip_address','public_ip','timezone',
-    'cpu','cpu_name','gpu','gpu_name','ram_mb','os','os_name','os_version','agent_version','map_url',
+    'cpu','cpu_name','gpu','gpu_name','ram_mb','os','os_name','os_version','agent_version','agent_is_admin','agent_autostart','agent_autostart_enabled','map_url',
 ];
 $skipMetaLabels = array_map('mb_strtolower', [
     'Lokalizacja','Strefa czasowa','Współrzędne','Adres IP',
-    'cpu','cpu_name','gpu','gpu_name','ram','ram_mb','os','os_name','os_version','agent_version','map_url','hardware_collected_at','collected_at','readme',
+    'cpu','cpu_name','gpu','gpu_name','ram','ram_mb','os','os_name','os_version','agent_version','agent_is_admin','agent_autostart','agent_autostart_enabled','map_url','hardware_collected_at','collected_at','readme',
 ]);
 
 $addMetaRow = static function (string $label, string $value) use (&$metaRows, $skipMetaLabels): void {
@@ -345,6 +373,23 @@ $customName = $computer['custom_display_name'] ?? null;
 $baseName = $computer['computer_name'] ?? $computer['hostname'] ?? 'Komputer';
 $displayName = $customName ? $customName . ' (' . $baseName . ')' : $baseName;
 
+$agentInstalledAt = isset($computer['created_at']) ? parse_datetime((string) $computer['created_at']) : null;
+$agentInstalledIso = $agentInstalledAt ? $agentInstalledAt->setTimezone(new DateTimeZone('UTC'))->format(DATE_ATOM) : null;
+$preferredTz = $computer['display_timezone'] ?? $computer['timezone'] ?? null;
+$agentInstalledLabel = $agentInstalledAt ? format_datetime($agentInstalledAt, $preferredTz) : null;
+$agentIsAdmin = array_key_exists('agent_is_admin', $computer) ? (bool) $computer['agent_is_admin'] : null;
+$agentAutostart = array_key_exists('agent_autostart_enabled', $computer) ? (bool) $computer['agent_autostart_enabled'] : null;
+$agentInfo = [
+    'version' => $computer['agent_version'] ?? null,
+    'installed_at' => $agentInstalledAt,
+    'installed_iso' => $agentInstalledIso,
+    'installed_label' => $agentInstalledLabel,
+    'is_admin' => $agentIsAdmin,
+    'autostart_enabled' => $agentAutostart,
+];
+$agentAdminBadge = format_agent_badge($agentInfo['is_admin'], 'Uruchomiony jako administrator', 'Brak uprawnień administratora');
+$agentAutostartBadge = format_agent_badge($agentInfo['autostart_enabled'], 'Autostart włączony', 'Autostart wyłączony');
+
 $noticeKey = $_GET['notice'] ?? null;
 $errorKey = $_GET['error'] ?? null;
 $flash = null;
@@ -367,6 +412,9 @@ if ($noticeKey) {
             $message = $commandDefinition?->getPreviewMessage()
                 ?? 'Ta funkcja będzie dostępna wkrótce.';
             $flash = ['type' => 'info', 'message' => $message];
+            break;
+        case 'admin-queued':
+            $flash = ['type' => 'success', 'message' => 'Polecenie podniesienia uprawnień zostało wysłane do agenta.'];
             break;
     }
 }
@@ -393,6 +441,9 @@ if ($errorKey) {
                 ? 'Nie udało się dodać polecenia „' . $label . '” do kolejki.'
                 : 'Nie udało się dodać polecenia do kolejki.';
             $flash = ['type' => 'error', 'message' => $message];
+            break;
+        case 'admin-command-failed'
+            $flash = ['type' => 'error', 'message' => 'Nie udało się wysłać polecenia podniesienia uprawnień.'];
             break;
         default:
             $flash = ['type' => 'error', 'message' => 'Wystąpił nieoczekiwany błąd.'];
@@ -639,38 +690,90 @@ $generatedAt = new DateTimeImmutable('now');
             </div>
         </article>
 
-        <?php if (!empty($computer['token'])): ?>
-            <article class="panel">
-                <header class="panel__header">
-                    <h2>Dane uwierzytelniające</h2>
-                </header>
-                <div class="panel__body panel__body--compact">
-                    <details>
-                        <summary>Pokaż token</summary>
-                        <div class="token-wrapper">
-                            <code class="token" data-copy-source><?= htmlspecialchars($computer['token']) ?></code>
-                            <button type="button" class="btn btn--ghost btn--small" data-copy-text="<?= htmlspecialchars($computer['token']) ?>">Skopiuj</button>
+        <article class="panel panel--accordion" data-info-accordion>
+            <header class="panel__header">
+                <h2>Szczegóły agenta</h2>
+            </header>
+            <div class="panel__body panel__body--accordion" data-info-accordion-body>
+                <details class="drawer is-open" data-info-section open>
+                    <summary>
+                        <span>Informacje o Agencie</span>
+                        <span class="drawer__chevron" aria-hidden="true"></span>
+                    </summary>
+                    <div class="drawer__content">
+                        <div class="drawer__grid">
+                            <div class="drawer__row">
+                                <span class="panel__label">Wersja agenta</span>
+                                <p class="panel__value" data-agent-version>
+                                    <span data-agent-version-value class="<?= $agentInfo['version'] ? '' : 'is-hidden' ?>"><?= $agentInfo['version'] ? htmlspecialchars($agentInfo['version']) : '' ?></span>
+                                    <span class="muted <?= $agentInfo['version'] ? 'is-hidden' : '' ?>" data-agent-version-empty>brak danych</span>
+                                </p>
+                            </div>
+                            <div class="drawer__row">
+                                <span class="panel__label">Data zainstalowania</span>
+                                <p class="panel__value" data-agent-installed data-agent-installed-iso="<?= htmlspecialchars($agentInfo['installed_iso'] ?? '') ?>">
+                                    <span data-agent-installed-value class="<?= $agentInfo['installed_label'] ? '' : 'is-hidden' ?>"><?= $agentInfo['installed_label'] ? htmlspecialchars($agentInfo['installed_label']) : '' ?></span>
+                                    <span class="muted <?= $agentInfo['installed_label'] ? 'is-hidden' : '' ?>" data-agent-installed-empty>brak danych</span>
+                                </p>
+                            </div>
+                            <div class="drawer__row">
+                                <span class="panel__label">Uprawnienia agenta</span>
+                                <div class="drawer__value">
+                                    <span class="<?= htmlspecialchars($agentAdminBadge['class']) ?>" data-agent-admin-badge><?= htmlspecialchars($agentAdminBadge['label']) ?></span>
+                                    <form method="post" class="drawer__action-form" data-agent-admin-form>
+                                        <input type="hidden" name="form_action" value="request_admin_privileges">
+                                        <button type="submit" class="btn btn--ghost btn--small" data-agent-request-admin data-remote-action>Wymuś uprawnienia administratora</button>
+                                    </form>
+                                </div>
+                            </div>
+                            <div class="drawer__row">
+                                <span class="panel__label">Autostart agenta</span>
+                                <div class="drawer__value">
+                                    <span class="<?= htmlspecialchars($agentAutostartBadge['class']) ?>" data-agent-autostart-badge><?= htmlspecialchars($agentAutostartBadge['label']) ?></span>
+                                    <button type="button" class="btn btn--ghost btn--small" data-agent-autostart-toggle disabled title="Funkcja w przygotowaniu">Zmień (wkrótce)</button>
+                                </div>
+                            </div>
                         </div>
-                    </details>
-                </div>
-            </article>
-        <?php endif; ?>
-
-        <?php if ($metaRows): ?>
-            <article class="panel">
-                <header class="panel__header">
-                    <h2>Meta dane</h2>
-                </header>
-                <div class="panel__body panel__body--grid">
-                    <?php foreach ($metaRows as $row): ?>
-                        <div>
-                            <span class="panel__label"><?= htmlspecialchars($row['label']) ?></span>
-                            <p class="panel__value"><?= htmlspecialchars((string) $row['value']) ?></p>
-                        </div>
-                    <?php endforeach; ?>
-                </div>
-            </article>
-        <?php endif; ?>
+                    </div>
+                </details>
+                <details class="drawer" data-info-section>
+                    <summary>
+                        <span>Dane uwierzytelniające</span>
+                        <span class="drawer__chevron" aria-hidden="true"></span>
+                    </summary>
+                    <div class="drawer__content">
+                        <?php if (!empty($computer['token'])): ?>
+                            <div class="token-wrapper">
+                                <code class="token" data-copy-source><?= htmlspecialchars($computer['token']) ?></code>
+                                <button type="button" class="btn btn--ghost btn--small" data-copy-text="<?= htmlspecialchars($computer['token']) ?>">Skopiuj</button>
+                            </div>
+                        <?php else: ?>
+                            <p class="muted">Brak tokena do wyświetlenia.</p>
+                        <?php endif; ?>
+                    </div>
+                </details>
+                <details class="drawer" data-info-section>
+                    <summary>
+                        <span>Meta dane</span>
+                        <span class="drawer__chevron" aria-hidden="true"></span>
+                    </summary>
+                    <div class="drawer__content">
+                        <?php if ($metaRows): ?>
+                            <div class="drawer__grid">
+                                <?php foreach ($metaRows as $row): ?>
+                                    <div class="drawer__row">
+                                        <span class="panel__label"><?= htmlspecialchars($row['label']) ?></span>
+                                        <p class="panel__value"><?= htmlspecialchars((string) $row['value']) ?></p>
+                                    </div>
+                                <?php endforeach; ?>
+                            </div>
+                        <?php else: ?>
+                            <p class="muted">Brak dodatkowych meta danych.</p>
+                        <?php endif; ?>
+                    </div>
+                </details>
+            </div>
+        </article>
     </aside>
 </main>
 <footer class="footer">

@@ -86,6 +86,8 @@ $agentVersion = $hardware['agent_version'] ?? null;
 $monitorCount = $hardware['monitor_count'] ?? null;
 $monitors = $hardware['monitors'] ?? null;
 $collectedAt = $hardware['collected_at'] ?? $payload['timestamp'] ?? gmdate('Y-m-d H:i:s');
+$agentIsAdmin = filter_var($hardware['agent_is_admin'] ?? null, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+$agentAutostart = filter_var($hardware['agent_autostart_enabled'] ?? $hardware['agent_autostart'] ?? null, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
 
 if (is_array($monitors) || is_object($monitors)) {
     try {
@@ -121,6 +123,8 @@ $insert = $pdo->prepare('INSERT INTO agent_hardware (agent_id, cpu_model, gpu_mo
         os_name = VALUES(os_name),
         os_version = VALUES(os_version),
         agent_version = VALUES(agent_version),
+        agent_is_admin = VALUES(agent_is_admin),
+        agent_autostart_enabled = VALUES(agent_autostart_enabled),
         monitor_count = VALUES(monitor_count),
         monitors = VALUES(monitors),
         collected_at = VALUES(collected_at),
@@ -134,6 +138,8 @@ $insert->execute([
     ':os_name' => $osName !== null ? (string) $osName : null,
     ':os_version' => $osVersion !== null ? (string) $osVersion : null,
     ':agent_version' => $agentVersion !== null ? (string) $agentVersion : null,
+    ':agent_is_admin' => $agentIsAdmin === null ? null : ($agentIsAdmin ? 1 : 0),
+    ':agent_autostart_enabled' => $agentAutostart === null ? null : ($agentAutostart ? 1 : 0),
     ':monitor_count' => $monitorCountValue,
     ':monitors' => $monitors,
     ':collected_at' => $collectedAt ? (string) $collectedAt : null,

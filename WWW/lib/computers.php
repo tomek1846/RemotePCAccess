@@ -49,6 +49,36 @@ function apply_hardware_data(array &$computer, array $hardware): void
         return $string;
     };
 
+        $normalizeBool = static function ($value): ?bool {
+        if ($value === null) {
+            return null;
+        }
+
+        if (is_bool($value)) {
+            return $value;
+        }
+
+        if (is_int($value) || is_float($value)) {
+            return (int) $value !== 0;
+        }
+
+        if (is_string($value)) {
+            $trimmed = trim($value);
+            if ($trimmed === '') {
+                return null;
+            }
+            $lower = function_exists('mb_strtolower') ? mb_strtolower($trimmed) : strtolower($trimmed);
+            if (in_array($lower, ['1', 'true', 'yes', 'tak', 'y', 'enabled', 'on'], true)) {
+                return true;
+            }
+            if (in_array($lower, ['0', 'false', 'no', 'nie', 'n', 'disabled', 'off'], true)) {
+                return false;
+            }
+        }
+
+        return null;
+    };
+
     $cpu = $normalize($hardware['cpu_model']
         ?? $hardware['cpu_name']
         ?? $hardware['cpu']
@@ -92,6 +122,16 @@ function apply_hardware_data(array &$computer, array $hardware): void
     $agentVersion = $normalize($hardware['agent_version'] ?? null);
     if ($agentVersion !== null) {
         $computer['agent_version'] = $agentVersion;
+    }
+
+    $isAdmin = $normalizeBool($hardware['agent_is_admin'] ?? $hardware['is_admin'] ?? null);
+    if ($isAdmin !== null) {
+        $computer['agent_is_admin'] = $isAdmin;
+    }
+
+    $autostart = $normalizeBool($hardware['agent_autostart_enabled'] ?? $hardware['agent_autostart'] ?? null);
+    if ($autostart !== null) {
+        $computer['agent_autostart_enabled'] = $autostart;
     }
 
     if (isset($hardware['monitor_count']) && $hardware['monitor_count'] !== null && $hardware['monitor_count'] !== '') {
@@ -198,6 +238,8 @@ function fetch_computers(PDO $pdo): array
             hw.os_name,
             hw.os_version,
             hw.agent_version,
+            hw.agent_is_admin,
+            hw.agent_autostart_enabled,
             hw.monitor_count,
             hw.monitors,
             hw.collected_at
@@ -257,7 +299,7 @@ function fetch_computer(PDO $pdo, string $applicationId): ?array
     }
 
     try {
-        $hardwareStmt = $pdo->prepare('SELECT cpu_model, gpu_model, ram_mb, os_name, os_version, agent_version, monitor_count, monitors, collected_at FROM agent_hardware WHERE agent_id = :id LIMIT 1');
+        $hardwareStmt = $pdo->prepare('SELECT cpu_model, gpu_model, ram_mb, os_name, os_version, agent_version, agent_is_admin, agent_autostart_enabled, monitor_count, monitors, collected_at FROM agent_hardware WHERE agent_id = :id LIMIT 1');
         $hardwareStmt->execute([':id' => $agent['id'] ?? 0]);
         if ($hardware = $hardwareStmt->fetch(PDO::FETCH_ASSOC)) {
             apply_hardware_data($agent, normalize_array_keys_lower($hardware));
@@ -358,6 +400,7 @@ function queue_remote_action(PDO $pdo, string $applicationId, string $actionType
 function serialize_computer_payload(array $computer, ?string $preferredTimezone = null): array
 {
     $summary = $computer['status_summary'] ?? determine_status($computer);
+    $installedAt = isset($computer['created_at']) ? parse_datetime((string) $computer['created_at']) : null;
     $baseName = $computer['computer_name'] ?? $computer['hostname'] ?? 'Nieznany komputer';
     $customName = $computer['custom_display_name'] ?? null;
     $displayName = $customName ? $customName . ' (' . $baseName . ')' : $baseName;
@@ -427,6 +470,17 @@ function serialize_computer_payload(array $computer, ?string $preferredTimezone 
             'monitors' => normalize_monitor_payload($computer['monitors'] ?? null),
             'collected_at' => $computer['hardware_collected_at'] ?? null,
         ],
+        'agent' => [
+            'version' => $computer['agent_version'] ?? null,
+            'installed_at' => $installedAt ? $installedAt->format(DATE_ATOM) : null,
+            'installed_at_local' => $installedAt ? format_datetime($installedAt, $preferredTimezone) : null,
+            'is_admin' => isset($computer['agent_is_admin']) ? (bool) $computer['agent_is_admin'] : null,
+            'autostart_enabled' => isset($computer['agent_autostart_enabled']) ? (bool) $computer['agent_autostart_enabled'] : null,
+        ],
+        'agent_installed_at' => $installedAt ? $installedAt->format(DATE_ATOM) : null,
+        'agent_installed_at_local' => $installedAt ? format_datetime($installedAt, $preferredTimezone) : null,
+        'agent_is_admin' => isset($computer['agent_is_admin']) ? (bool) $computer['agent_is_admin'] : null,
+        'agent_autostart_enabled' => isset($computer['agent_autostart_enabled']) ? (bool) $computer['agent_autostart_enabled'] : null,
         'search_index' => $computer['search_index'] ?? build_search_index($computer),
         'map_url' => ($lat && $lng) ? 'https://www.google.com/maps?q=' . rawurlencode($lat . ',' . $lng) : null,
         'monitor_count' => isset($computer['monitor_count']) ? (int) $computer['monitor_count'] : null,
