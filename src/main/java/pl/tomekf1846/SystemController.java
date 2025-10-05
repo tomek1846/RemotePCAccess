@@ -3,6 +3,8 @@ package pl.tomekf1846;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;
+import java.util.ArrayList;
+import java.util.List;
 
 public final class SystemController {
     private SystemController() {}
@@ -35,6 +37,51 @@ public final class SystemController {
         if (exitCode != 0) {
             String error = new String(process.getErrorStream().readAllBytes(), StandardCharsets.UTF_8);
             throw new IllegalStateException("Polecenie shutdown zakończyło się kodem " + exitCode + ": " + error);
+        }
+    }
+
+    public static void killProcess(ProcessKillCommand command) throws Exception {
+        if (command == null) {
+            throw new IllegalArgumentException("Brak szczegółów polecenia zakończenia procesu.");
+        }
+
+        if (!isWindows()) {
+            throw new UnsupportedOperationException(
+                    "Zamykanie procesów jest obecnie obsługiwane tylko w systemie Windows.");
+        }
+
+        String processName = command.getProcessName();
+        if (processName == null || processName.isBlank()) {
+            throw new IllegalArgumentException("Nie podano nazwy procesu do zakończenia.");
+        }
+
+        System.out.println("[SystemController] Próba zakończenia procesu " + processName
+                + (command.isPrivileged() ? " z podwyższonymi uprawnieniami" : ""));
+        if (command.getRunAs() != null && !command.getRunAs().isBlank()) {
+            System.out.println("[SystemController] Żądany użytkownik do wykonania polecenia: " + command.getRunAs());
+        }
+
+        List<String> arguments = new ArrayList<>();
+        arguments.add("taskkill");
+        if (command.shouldForce()) {
+            arguments.add("/F");
+        }
+        arguments.add("/IM");
+        arguments.add(processName);
+
+        Process process = new ProcessBuilder(arguments).start();
+        if (!process.waitFor(10, TimeUnit.SECONDS)) {
+            process.destroyForcibly();
+            throw new IllegalStateException("Polecenie taskkill nie zakończyło się w oczekiwanym czasie.");
+        }
+
+        int exitCode = process.exitValue();
+        if (exitCode != 0) {
+            String stdOut = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8).trim();
+            String stdErr = new String(process.getErrorStream().readAllBytes(), StandardCharsets.UTF_8).trim();
+            String details = !stdErr.isBlank() ? stdErr : stdOut;
+            throw new IllegalStateException("taskkill zakończył się kodem " + exitCode
+                    + (details.isBlank() ? "." : ": " + details));
         }
     }
 }

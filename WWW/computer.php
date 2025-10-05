@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/bootstrap.php';
 require_once __DIR__ . '/lib/computers.php';
 require_once __DIR__ . '/lib/utils.php';
+require_once __DIR__ . '/lib/RemoteCommand.php';
 
 if (!function_exists('redirect_to_computer')) {
     function redirect_to_computer(string $applicationId, array $params = []): void
@@ -51,6 +52,9 @@ try {
     $pdoError = $exception;
 }
 
+$remoteCommands = RemoteCommand::defaultDashboardCommands();
+$remoteCommandIndex = RemoteCommand::indexByFormValue($remoteCommands);
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($pdoError || !$pdo) {
         redirect_to_computer($applicationId, ['error' => 'db']);
@@ -71,24 +75,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     } elseif ($formAction === 'send_command') {
         $command = strtolower(trim((string) ($_POST['command'] ?? '')));
-        $commandMap = [
-            'restart' => 'RESTART',
-            'shutdown' => 'SHUTDOWN',
-        ];
-
-        if (!isset($commandMap[$command])) {
+        if (!isset($remoteCommandIndex[$command])) {
             redirect_to_computer($applicationId, ['error' => 'invalid-command']);
+        }
+
+        $commandDefinition = $remoteCommandIndex[$command];
+        if (!$commandDefinition->isQueueable()) {
+            redirect_to_computer($applicationId, [
+                'notice' => 'command-preview',
+                'command' => $commandDefinition->getFormValue(),
+            ]);
         }
 
         try {
             queue_remote_action(
                 $pdo,
                 $applicationId,
-                $commandMap[$command],
-                [
+                $commandDefinition->getActionType() ?? '',
+                array_merge(
+                    [
                     'source' => 'dashboard',
                     'queued_at' => gmdate('c'),
-                ],
+                    ],
+                    $commandDefinition->getPayload()
+                ),
                 'panel'
             );
             redirect_to_computer($applicationId, ['notice' => 'command-queued', 'command' => $command]);
@@ -345,22 +355,48 @@ if ($noticeKey) {
             $flash = ['type' => 'success', 'message' => 'Zapisano własną nazwę komputera.'];
             break;
         case 'command-queued':
-            $command = $_GET['command'] ?? '';
-            $flash = ['type' => 'success', 'message' => $command === 'shutdown'
-                ? 'Polecenie wyłączenia komputera zostało wysłane. Agent wykona je po odebraniu.'
-                : 'Polecenie ponownego uruchomienia zostało wysłane. Agent wykona je po odebraniu.'];
+            $command = isset($_GET['command']) ? strtolower((string) $_GET['command']) : '';
+            $commandDefinition = $remoteCommandIndex[$command] ?? null;
+            $message = $commandDefinition?->getSuccessMessage()
+                ?? 'Polecenie zostało wysłane. Agent wykona je po odebraniu.';
+            $flash = ['type' => 'success', 'message' => $message];
+            break;
+        case 'command-preview':
+            $command = isset($_GET['command']) ? strtolower((string) $_GET['command']) : '';
+            $commandDefinition = $remoteCommandIndex[$command] ?? null;
+            $message = $commandDefinition?->getPreviewMessage()
+                ?? 'Ta funkcja będzie dostępna wkrótce.';
+            $flash = ['type' => 'info', 'message' => $message];
             break;
     }
 }
 
 if ($errorKey) {
-    $flash = match ($errorKey) {
-        'db' => ['type' => 'error', 'message' => 'Brak połączenia z bazą danych. Spróbuj ponownie później.'],
-        'name-too-long' => ['type' => 'error', 'message' => 'Własna nazwa może mieć maksymalnie 120 znaków.'],
-        'name-save-failed' => ['type' => 'error', 'message' => 'Nie udało się zapisać własnej nazwy.'],
-        'invalid-command' => ['type' => 'error', 'message' => 'Nieprawidłowe polecenie.'],
-        'command-failed' => ['type' => 'error', 'message' => 'Nie udało się dodać polecenia do kolejki.'],
-        default => ['type' => 'error', 'message' => 'Wystąpił nieoczekiwany błąd.'],
+    switch ($errorKey) {
+        case 'db':
+            $flash = ['type' => 'error', 'message' => 'Brak połączenia z bazą danych. Spróbuj ponownie później.'];
+            break;
+        case 'name-too-long':
+            $flash = ['type' => 'error', 'message' => 'Własna nazwa może mieć maksymalnie 120 znaków.'];
+            break;
+        case 'name-save-failed':
+            $flash = ['type' => 'error', 'message' => 'Nie udało się zapisać własnej nazwy.'];
+            break;
+        case 'invalid-command':
+            $flash = ['type' => 'error', 'message' => 'Nieprawidłowe polecenie.'];
+            break;
+        case 'command-failed':
+            $command = isset($_GET['command']) ? strtolower((string) $_GET['command']) : '';
+            $commandDefinition = $remoteCommandIndex[$command] ?? null;
+            $label = $commandDefinition?->getLabel();
+            $message = $label
+                ? 'Nie udało się dodać polecenia „' . $label . '” do kolejki.'
+                : 'Nie udało się dodać polecenia do kolejki.';
+            $flash = ['type' => 'error', 'message' => $message];
+            break;
+        default:
+            $flash = ['type' => 'error', 'message' => 'Wystąpił nieoczekiwany błąd.'];
+            break;
     };
 }
 
@@ -397,7 +433,7 @@ $generatedAt = new DateTimeImmutable('now');
     <nav class="topbar__actions">
         <button type="button" class="btn btn--ghost" data-refresh-now title="Odśwież dane">🔄</button>
         <a class="btn btn--ghost" href="index.php">&larr; Powrót do listy</a>
-        <a class="btn" href="Komunikaty/?application_id=<?= urlencode($computer['application_id']) ?>" target="_blank" rel="noopener">Panel komunikatów</a>
+        <a class="btn" href="Komunikaty/?application_id=<?= urlencode($computer['application_id']) ?>">Panel komunikatów</a>
     </nav>
 </header>
 <main class="details">
@@ -406,6 +442,7 @@ $generatedAt = new DateTimeImmutable('now');
             <?= htmlspecialchars($flash['message']) ?>
         </div>
     <?php endif; ?>
+    <div data-alert-stack></div>
     <?php if ($pdoError): ?>
         <div class="alert alert--error">
             <strong>Brak połączenia z bazą danych.</strong>
@@ -520,21 +557,30 @@ $generatedAt = new DateTimeImmutable('now');
                 <h2>Zarządzanie urządzeniem</h2>
             </header>
             <div class="panel__body panel__body--stack">
-                <form method="post" class="form form--inline" data-remote-actions>
+                <form
+                    method="post"
+                    class="form form--inline"
+                    data-remote-actions
+                    data-disabled-message="Agent jest niepołączony lub komputer jest wyłączony. Polecenia będą dostępne dopiero, gdy urządzenie wróci online."
+                >
                     <input type="hidden" name="form_action" value="send_command">
                     <p class="form__label">Polecenia zdalne</p>
                     <div class="form__actions form__actions--grid">
-                        <button type="submit" name="command" value="restart" class="btn btn--primary" data-confirm="Czy na pewno chcesz zrestartować ten komputer?">
-                            <span class="form__icon" aria-hidden="true">&#x21bb;</span>
-                            Uruchom ponownie
-                        </button>
-                        <button type="submit" name="command" value="shutdown" class="btn btn--danger" data-confirm="Czy na pewno chcesz wyłączyć ten komputer?">
-                            <span class="form__icon" aria-hidden="true">&#x2716;</span>
-                            Wyłącz komputer
-                        </button>
+                        <?php foreach ($remoteCommands as $remoteCommand): ?>
+                            <button
+                                type="submit"
+                                name="command"
+                                value="<?= htmlspecialchars($remoteCommand->getFormValue()) ?>"
+                                class="<?= htmlspecialchars($remoteCommand->getButtonClasses()) ?>"
+                                <?php if ($remoteCommand->getConfirmMessage()): ?>data-confirm="<?= htmlspecialchars($remoteCommand->getConfirmMessage()) ?>"<?php endif; ?>
+                            >
+                                <span class="form__icon" aria-hidden="true"><?= $remoteCommand->getIconHtml() ?></span>
+                                <?= htmlspecialchars($remoteCommand->getLabel()) ?>
+                            </button>
+                        <?php endforeach; ?>
                     </div>
                 </form>
-                <p class="form__hint">Polecenia są dodawane do kolejki i zostaną wykonane po odebraniu przez agenta.</p>
+                <p class="form__hint">Polecenia są dodawane do kolejki i zostaną wykonane po odebraniu przez agenta. Przyciski są dostępne tylko, gdy komputer jest online.</p>
             </div>
             <div class="panel__body panel__body--stack">
                 <form method="post" class="form">
@@ -576,8 +622,8 @@ $generatedAt = new DateTimeImmutable('now');
                 <h2>Panel komunikatów</h2>
             </header>
             <div class="panel__body panel__body--compact">
-                <p>Aktualny panel komunikatów jest dostępny pod przyciskiem poniżej. Zostanie otwarty w nowej karcie, aby umożliwić niezależną pracę.</p>
-                <a class="btn btn--full" href="Komunikaty/?application_id=<?= urlencode($computer['application_id']) ?>" target="_blank" rel="noopener">Otwórz komunikaty</a>
+                <p>Aktualny panel komunikatów jest dostępny pod przyciskiem poniżej. Zostanie otwarty w tej samej karcie.</p>
+                <a class="btn btn--full" href="Komunikaty/?application_id=<?= urlencode($computer['application_id']) ?>">Otwórz komunikaty</a>
             </div>
         </article>
 

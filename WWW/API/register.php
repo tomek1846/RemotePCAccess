@@ -79,7 +79,15 @@ try {
     return;
 }
 
-$applicationId = bin2hex(random_bytes(10));
+// 🔹 Wygeneruj unikalny 6-cyfrowy application_id
+do {
+    $applicationId = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+    $stmt = $pdo->prepare('SELECT COUNT(*) FROM agents WHERE application_id = :id');
+    $stmt->execute([':id' => $applicationId]);
+    $exists = (bool) $stmt->fetchColumn();
+} while ($exists);
+
+// 🔹 Losowy 64-znakowy token
 $token = bin2hex(random_bytes(32));
 
 $cpu = $local['cpu_model'] ?? $local['cpu'] ?? null;

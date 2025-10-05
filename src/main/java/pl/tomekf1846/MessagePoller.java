@@ -133,6 +133,10 @@ public class MessagePoller implements Runnable {
                 executePowerAction(appId, token, actionId, "RESTART", SystemController::restartComputer);
             } else if ("SHUTDOWN".equalsIgnoreCase(type)) {
                 executePowerAction(appId, token, actionId, "SHUTDOWN", SystemController::shutdownComputer);
+            } else if ("KILL_PROCESS".equalsIgnoreCase(type)) {
+                Map<String, Object> payload = action.get("payload") instanceof Map
+                        ? (Map<String, Object>) action.get("payload") : null;
+                executeKillProcessAction(appId, token, actionId, payload);
             } else if ("REFRESH_STATUS".equalsIgnoreCase(type)) {
                 boolean success = triggerStatusRefresh(appId, token);
                 acknowledgeAction(appId, token, actionId, success ? "completed" : "failed",
@@ -155,6 +159,32 @@ public class MessagePoller implements Runnable {
                 acknowledgeAction(appId, token, actionId, "failed", "Unsupported action: " + type);
             }
         }
+    }
+
+    private void executeKillProcessAction(String appId, String token, int actionId, Map<String, Object> payload) {
+        boolean success = false;
+        String errorMessage = null;
+
+        try {
+            ProcessKillCommand command = ProcessKillCommand.fromPayload(payload);
+            SystemController.killProcess(command);
+            success = true;
+        } catch (Exception actionError) {
+            errorMessage = actionError.getMessage();
+            if (errorMessage == null || errorMessage.isBlank()) {
+                errorMessage = actionError.getClass().getSimpleName();
+            }
+            System.out.println("[MessagePoller] Nie udało się zakończyć procesu: " + errorMessage);
+            actionError.printStackTrace();
+        }
+
+        if (success) {
+            acknowledgeAction(appId, token, actionId, "completed", null);
+        } else {
+            acknowledgeAction(appId, token, actionId, "failed", errorMessage);
+        }
+
+        reportLifecycleEvent(appId, token, "KILL_PROCESS", success, errorMessage);
     }
 
     private boolean handleCloseNotification(Map<String, Object> payload) {

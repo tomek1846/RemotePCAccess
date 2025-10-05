@@ -703,6 +703,69 @@
 
     const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+    const DEFAULT_REMOTE_DISABLED_MESSAGE =
+        'Agent jest niepołączony lub komputer jest wyłączony. Polecenia będą dostępne dopiero, gdy urządzenie wróci online.';
+
+    let alertStackElement = null;
+
+    const showInlineAlert = (type, message, options = {}) => {
+        if (!message) {
+            return;
+        }
+
+        const normalizedType = typeof type === 'string' && type.trim() ? type.trim() : 'info';
+        const { dedupeKey = null, duration = 6000 } = options;
+        const stack = alertStackElement || document.querySelector('[data-alert-stack]');
+
+        if (!stack) {
+            window.alert(message);
+            return;
+        }
+
+        if (dedupeKey) {
+            const existing = stack.querySelector(`[data-alert-key="${dedupeKey}"]`);
+            if (existing) {
+                existing.remove();
+            }
+        }
+
+        const alert = document.createElement('div');
+        alert.className = `alert alert--${normalizedType}`;
+        if (dedupeKey) {
+            alert.setAttribute('data-alert-key', dedupeKey);
+        }
+        alert.setAttribute('data-alert-origin', 'runtime');
+        alert.textContent = message;
+        stack.appendChild(alert);
+
+        const scrollTop = () => {
+            const currentScroll = typeof window.scrollY === 'number'
+                ? window.scrollY
+                : (typeof window.pageYOffset === 'number' ? window.pageYOffset : 0);
+            const headerHeight = document.querySelector('header')?.offsetHeight ?? 0;
+            const topOffset = Math.max(0, stack.getBoundingClientRect().top + currentScroll - headerHeight - 40);
+            if (document.documentElement && 'scrollBehavior' in document.documentElement.style) {
+                window.scrollTo({ top: topOffset, behavior: 'smooth' });
+            } else {
+                window.scrollTo(0, topOffset);
+            }
+        };
+
+        if (typeof window.requestAnimationFrame === 'function') {
+            window.requestAnimationFrame(scrollTop);
+        } else {
+            scrollTop();
+        }
+
+        if (duration > 0) {
+            window.setTimeout(() => {
+                if (alert.parentElement) {
+                    alert.parentElement.removeChild(alert);
+                }
+            }, duration);
+        }
+    };
+
     const requestAgentRefresh = async (kind) => {
         const appId = document.body.getAttribute('data-application-id');
         if (!appId) {
@@ -741,6 +804,7 @@
 
     const otherRefreshButtons = [];
     const remoteActionButtons = [];
+    const remoteActionOverlays = [];
 
     const setButtonsDisabled = (buttons, disabled) => {
         buttons.forEach((button) => {
@@ -754,8 +818,23 @@
     const updateRefreshLocks = () => {
         const shouldLockRefresh = isStatusRefreshing || currentStatusState === 'offline';
         setButtonsDisabled(otherRefreshButtons, shouldLockRefresh);
-        const shouldDisableRemoteActions = currentStatusState === 'offline';
+        const shouldDisableRemoteActions = currentStatusState !== 'online';
         setButtonsDisabled(remoteActionButtons, shouldDisableRemoteActions);
+        remoteActionOverlays.forEach((entry) => {
+            if (!entry || !entry.element) {
+                return;
+            }
+
+            if (shouldDisableRemoteActions) {
+                entry.element.classList.add('is-active');
+                entry.element.setAttribute('aria-hidden', 'false');
+                entry.element.tabIndex = 0;
+            } else {
+                entry.element.classList.remove('is-active');
+                entry.element.setAttribute('aria-hidden', 'true');
+                entry.element.tabIndex = -1;
+            }
+        });
     };
 
     const setStatusState = (state) => {
@@ -783,6 +862,7 @@
 
     ready(() => {
         startLiveClock();
+        alertStackElement = document.querySelector('[data-alert-stack]');
         const statusChip = document.querySelector('[data-status-chip]');
         if (statusChip) {
             const match = statusChip.className.match(/status-chip--(\w+)/);
@@ -793,6 +873,47 @@
         document.querySelectorAll('[data-refresh-hardware]').forEach((button) => otherRefreshButtons.push(button));
         document.querySelectorAll('[data-refresh-now]').forEach((button) => otherRefreshButtons.push(button));
         document.querySelectorAll('[data-remote-actions] button').forEach((button) => remoteActionButtons.push(button));
+        document.querySelectorAll('[data-remote-actions]').forEach((form) => {
+            const actions = form.querySelector('.form__actions');
+            if (!actions || actions.querySelector('.remote-actions__overlay')) {
+                return;
+            }
+
+            const disabledMessage = form.getAttribute('data-disabled-message')
+                || DEFAULT_REMOTE_DISABLED_MESSAGE;
+
+            const overlay = document.createElement('div');
+            overlay.className = 'remote-actions__overlay';
+            overlay.setAttribute('aria-hidden', 'true');
+            overlay.setAttribute('role', 'button');
+            overlay.tabIndex = -1;
+            overlay.setAttribute('aria-label', disabledMessage);
+            const srText = document.createElement('span');
+            srText.className = 'sr-only';
+            srText.textContent = disabledMessage;
+            overlay.appendChild(srText);
+
+            const showDisabledNotice = (event) => {
+                if (!overlay.classList.contains('is-active')) {
+                    return;
+                }
+                if (event) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                }
+                showInlineAlert('info', disabledMessage, { dedupeKey: 'remote-offline' });
+            };
+
+            overlay.addEventListener('click', showDisabledNotice);
+            overlay.addEventListener('keydown', (event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                    showDisabledNotice(event);
+                }
+            });
+
+            actions.appendChild(overlay);
+            remoteActionOverlays.push({ element: overlay, message: disabledMessage });
+        });
 
         const initialMapLink = document.querySelector('[data-map-link]');
         const initialMapIp = document.querySelector('[data-map-ip]');
