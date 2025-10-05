@@ -1,5 +1,15 @@
 (function () {
     const REFRESH_INTERVAL = 10_000;
+    const ADMIN_OFFLINE_MESSAGE = 'Agent jest niepołączony lub komputer jest wyłączony. Polecenia będą dostępne dopiero, gdy urządzenie wróci online.';
+    const ADMIN_ALREADY_MESSAGE = 'Agent pracuje już z największymi uprawnieniami.';
+    const ADMIN_SUCCESS_MESSAGE = 'Polecenie podniesienia uprawnień zostało wysłane do agenta.';
+    const ADMIN_ERROR_MESSAGE = 'Nie udało się wysłać polecenia podniesienia uprawnień.';
+
+    let adminButton = null;
+    let adminActionState = 'ready';
+    let adminButtonOriginalLabel = '';
+    let adminButtonLocked = false;
+    let lastKnownAdminValue = null;
     const ready = (fn) => {
         if (document.readyState !== 'loading') {
             fn();
@@ -268,6 +278,88 @@
         }
         element.className = `badge ${modifier}`;
         element.textContent = label;
+    };
+
+    const showFlashMessage = (type, message) => {
+        if (!message) {
+            return;
+        }
+        const main = document.querySelector('main.details');
+        if (!main) {
+            return;
+        }
+        let container = main.querySelector('[data-dynamic-alert]');
+        if (!container) {
+            container = document.createElement('div');
+            container.setAttribute('data-dynamic-alert', '');
+            const reference = main.firstElementChild;
+            if (reference) {
+                main.insertBefore(container, reference);
+            } else {
+                main.appendChild(container);
+            }
+        }
+        container.className = `alert alert--${type}`;
+        container.textContent = message;
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+
+    const setAdminButtonState = (state, { force = false } = {}) => {
+        if (!adminButton) {
+            return;
+        }
+        if (!force && adminButtonLocked && state !== 'pending') {
+            return;
+        }
+        if (!force && adminActionState === state) {
+            return;
+        }
+        adminActionState = state;
+        adminButton.dataset.agentAdminState = state;
+        if (!adminButtonOriginalLabel) {
+            adminButtonOriginalLabel = adminButton.textContent.trim();
+        }
+        const disableInteraction = state !== 'ready';
+        adminButton.classList.toggle('is-disabled', disableInteraction);
+        adminButton.setAttribute('aria-disabled', disableInteraction ? 'true' : 'false');
+        adminButton.type = state === 'ready' ? 'submit' : 'button';
+        if (state === 'pending') {
+            adminButton.textContent = 'Wysyłanie...';
+        } else if (adminButtonOriginalLabel) {
+            adminButton.textContent = adminButtonOriginalLabel;
+        }
+        if (state === 'offline') {
+            adminButton.title = 'Agent jest offline.';
+        } else if (state === 'already-admin') {
+            adminButton.title = 'Agent działa z uprawnieniami administratora.';
+        } else {
+            adminButton.removeAttribute('title');
+        }
+        adminButtonLocked = state === 'pending';
+    };
+
+    const updateAdminControlState = ({ force = false } = {}) => {
+        if (!adminButton) {
+            return;
+        }
+        if (!force && adminButtonLocked) {
+            return;
+        }
+        const isOffline = currentStatusState === 'offline';
+        if (isOffline) {
+            const badge = document.querySelector('[data-agent-admin-badge]');
+            setBadgeState(badge, null, {
+                trueLabel: 'Uruchomiony jako administrator',
+                falseLabel: 'Brak uprawnień administratora',
+            });
+            setAdminButtonState('offline', { force });
+            return;
+        }
+        if (lastKnownAdminValue === true) {
+            setAdminButtonState('already-admin', { force });
+        } else {
+            setAdminButtonState('ready', { force });
+        }
     };
 
     const setRelative = (element, isoString, { prefix = '', suffix = '' } = {}) => {
@@ -618,10 +710,13 @@
         const adminValue = typeof agent.is_admin === 'boolean'
             ? agent.is_admin
             : (typeof computer.agent_is_admin !== 'undefined' ? Boolean(computer.agent_is_admin) : null);
-        setBadgeState(adminBadge, adminValue, {
+        lastKnownAdminValue = adminValue;
+        const displayAdminValue = currentStatusState === 'offline' ? null : adminValue;
+        setBadgeState(adminBadge, displayAdminValue, {
             trueLabel: 'Uruchomiony jako administrator',
             falseLabel: 'Brak uprawnień administratora',
         });
+        updateAdminControlState({ force: true });
 
         const autostartBadge = document.querySelector('[data-agent-autostart-badge]');
         const autostartValue = typeof agent.autostart_enabled === 'boolean'
@@ -875,6 +970,65 @@
         }
     };
 
+    const requestAdminPrivileges = async () => {
+        const body = document.body;
+        const appId = body.getAttribute('data-application-id');
+        if (!appId) {
+            return {
+                success: false,
+                error: 'missing_application_id',
+                message: 'Brak identyfikatora agenta.',
+            };
+        }
+
+        const endpoint = body.getAttribute('data-admin-request-url') || 'API/request_admin_privileges.php';
+
+        try {
+            const response = await fetch(endpoint, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                },
+                body: JSON.stringify({
+                    application_id: appId,
+                }),
+            });
+
+            let payload;
+            try {
+                payload = await response.json();
+            } catch (parseError) {
+                payload = null;
+            }
+
+            if (!response.ok) {
+                return {
+                    success: false,
+                    error: payload && payload.error ? payload.error : 'request_failed',
+                    message: payload && payload.message ? payload.message : null,
+                };
+            }
+
+            if (payload && payload.success) {
+                return { success: true };
+            }
+
+            return {
+                success: false,
+                error: payload && payload.error ? payload.error : 'request_failed',
+                message: payload && payload.message ? payload.message : null,
+            };
+        } catch (error) {
+            console.warn('Nie udało się wysłać żądania podniesienia uprawnień:', error);
+            return {
+                success: false,
+                error: 'network_error',
+                message: 'Nie udało się nawiązać połączenia z serwerem.',
+            };
+        }
+    };
+
     let currentStatusState = 'unknown';
     let isStatusRefreshing = false;
     let lastKnownStatus = null;
@@ -897,6 +1051,7 @@
         setButtonsDisabled(otherRefreshButtons, shouldLockRefresh);
         const shouldDisableRemoteActions = currentStatusState !== 'online';
         setButtonsDisabled(remoteActionButtons, shouldDisableRemoteActions);
+        updateAdminControlState();
         remoteActionOverlays.forEach((entry) => {
             if (!entry || !entry.element) {
                 return;
@@ -938,6 +1093,11 @@
     };
 
     ready(() => {
+        const bodyState = (document.body.getAttribute('data-status-state') || '').toLowerCase();
+        if (bodyState) {
+            currentStatusState = bodyState;
+        }
+
         startLiveClock();
         alertStackElement = document.querySelector('[data-alert-stack]');
         const statusChip = document.querySelector('[data-status-chip]');
@@ -950,10 +1110,73 @@
         document.querySelectorAll('[data-refresh-hardware]').forEach((button) => otherRefreshButtons.push(button));
         document.querySelectorAll('[data-refresh-now]').forEach((button) => otherRefreshButtons.push(button));
         document.querySelectorAll('[data-remote-actions] button').forEach((button) => remoteActionButtons.push(button));
-        const adminButton = document.querySelector('[data-agent-request-admin]');
+        adminButton = document.querySelector('[data-agent-request-admin]');
         if (adminButton) {
-            remoteActionButtons.push(adminButton);
+            const initialValueAttr = (adminButton.getAttribute('data-agent-initial-is-admin') || '').toLowerCase();
+            if (initialValueAttr === 'true') {
+                lastKnownAdminValue = true;
+            } else if (initialValueAttr === 'false') {
+                lastKnownAdminValue = false;
+            } else {
+                lastKnownAdminValue = null;
+            }
+            const initialState = (adminButton.getAttribute('data-agent-admin-state') || 'ready').toLowerCase();
+            setAdminButtonState(initialState, { force: true });
         }
+
+        const adminForm = document.querySelector('[data-agent-admin-form]');
+        if (adminButton) {
+            adminButton.addEventListener('click', (event) => {
+                if (adminActionState === 'offline') {
+                    event.preventDefault();
+                    showFlashMessage('error', ADMIN_OFFLINE_MESSAGE);
+                } else if (adminActionState === 'already-admin') {
+                    event.preventDefault();
+                    showFlashMessage('info', ADMIN_ALREADY_MESSAGE);
+                } else if (adminActionState === 'pending') {
+                    event.preventDefault();
+                }
+            });
+        }
+
+        if (adminForm) {
+            adminForm.addEventListener('submit', async (event) => {
+                if (adminActionState === 'offline') {
+                    event.preventDefault();
+                    showFlashMessage('error', ADMIN_OFFLINE_MESSAGE);
+                    return;
+                }
+                if (adminActionState === 'already-admin') {
+                    event.preventDefault();
+                    showFlashMessage('info', ADMIN_ALREADY_MESSAGE);
+                    return;
+                }
+                if (adminActionState !== 'ready') {
+                    event.preventDefault();
+                    return;
+                }
+
+                event.preventDefault();
+                setAdminButtonState('pending', { force: true });
+
+                try {
+                    const result = await requestAdminPrivileges();
+                    if (result.success) {
+                        showFlashMessage('success', ADMIN_SUCCESS_MESSAGE);
+                        await delay(1500);
+                        await requestAgentRefresh('status');
+                        await fetchAndUpdate({ allowMapUpdate: false, markOfflineOnFailure: true });
+                    } else {
+                        showFlashMessage('error', result.message || ADMIN_ERROR_MESSAGE);
+                    }
+                } finally {
+                    setAdminButtonState('ready', { force: true });
+                    updateAdminControlState({ force: true });
+                }
+            });
+        }
+
+        updateAdminControlState({ force: true });
 
         const accordion = document.querySelector('[data-info-accordion]');
         if (accordion) {

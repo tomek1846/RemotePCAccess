@@ -262,6 +262,12 @@ a {
     color: #fecaca;
 }
 
+.alert--info {
+    border-color: rgba(59, 130, 246, 0.45);
+    background: rgba(59, 130, 246, 0.12);
+    color: #bfdbfe;
+}
+
 .alert strong {
     font-size: 1rem;
 }
@@ -390,6 +396,20 @@ a {
 .btn:hover {
     transform: translateY(-1px);
     box-shadow: 0 12px 24px rgba(37, 99, 235, 0.3);
+}
+
+.btn.is-disabled,
+.btn[aria-disabled="true"] {
+    opacity: 0.55;
+    cursor: not-allowed;
+    box-shadow: none;
+    transform: none;
+}
+
+.btn.is-disabled:hover,
+.btn[aria-disabled="true"]:hover {
+    box-shadow: none;
+    transform: none;
 }
 
 .btn--primary {

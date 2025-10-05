@@ -41,7 +41,7 @@ if (!function_exists('format_agent_badge')) {
     function format_agent_badge(?bool $value, string $trueLabel, string $falseLabel): array
     {
         if ($value === null) {
-            return ['label' => 'Nieznane', 'class' => 'badge badge--muted'];
+            return ['label' => 'Nieokreślono', 'class' => 'badge badge--muted'];
         }
 
         if ($value) {
@@ -387,8 +387,25 @@ $agentInfo = [
     'is_admin' => $agentIsAdmin,
     'autostart_enabled' => $agentAutostart,
 ];
+
+if (isset($status['state']) && strtolower((string) $status['state']) === 'offline') {
+    $agentInfo['is_admin'] = null;
+}
+
 $agentAdminBadge = format_agent_badge($agentInfo['is_admin'], 'Uruchomiony jako administrator', 'Brak uprawnień administratora');
 $agentAutostartBadge = format_agent_badge($agentInfo['autostart_enabled'], 'Autostart włączony', 'Autostart wyłączony');
+
+$adminControlState = 'ready';
+if (isset($status['state']) && strtolower((string) $status['state']) === 'offline') {
+    $adminControlState = 'offline';
+} elseif ($agentInfo['is_admin'] === true) {
+    $adminControlState = 'already-admin';
+}
+
+$adminButtonClasses = 'btn btn--ghost btn--small';
+if ($adminControlState !== 'ready') {
+    $adminButtonClasses .= ' is-disabled';
+}
 
 $noticeKey = $_GET['notice'] ?? null;
 $errorKey = $_GET['error'] ?? null;
@@ -466,7 +483,9 @@ $generatedAt = new DateTimeImmutable('now');
 </head>
 <body class="layout layout--details"
       data-application-id="<?= htmlspecialchars($computer['application_id']) ?>"
-      data-refresh-url="API/inventory.php?application_id=<?= urlencode($computer['application_id']) ?>">
+      data-refresh-url="API/inventory.php?application_id=<?= urlencode($computer['application_id']) ?>"
+      data-admin-request-url="API/request_admin_privileges.php"
+      data-status-state="<?= htmlspecialchars(strtolower((string) ($status['state'] ?? 'unknown'))) ?>">
 <header class="topbar">
     <div class="topbar__brand">
         <div class="topbar__logo">SI</div>
@@ -722,7 +741,13 @@ $generatedAt = new DateTimeImmutable('now');
                                     <span class="<?= htmlspecialchars($agentAdminBadge['class']) ?>" data-agent-admin-badge><?= htmlspecialchars($agentAdminBadge['label']) ?></span>
                                     <form method="post" class="drawer__action-form" data-agent-admin-form>
                                         <input type="hidden" name="form_action" value="request_admin_privileges">
-                                        <button type="submit" class="btn btn--ghost btn--small" data-agent-request-admin data-remote-action>Wymuś uprawnienia administratora</button>
+                                        <button type="submit"
+                                                class="<?= htmlspecialchars($adminButtonClasses) ?>"
+                                                data-agent-request-admin
+                                                data-agent-admin-state="<?= htmlspecialchars($adminControlState) ?>"
+                                                data-agent-initial-is-admin="<?= $agentInfo['is_admin'] === null ? '' : ($agentInfo['is_admin'] ? 'true' : 'false') ?>"
+                                                aria-disabled="<?= $adminControlState !== 'ready' ? 'true' : 'false' ?>"
+                                                data-remote-action>Wymuś uprawnienia administratora</button>
                                     </form>
                                 </div>
                             </div>

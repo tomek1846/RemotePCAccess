@@ -144,6 +144,36 @@ try {
         ':id' => $agentId,
     ]);
 
+    $adminProvided = array_key_exists('agent_is_admin', $payload);
+    $autostartKey = null;
+    if (array_key_exists('agent_autostart_enabled', $payload)) {
+        $autostartKey = 'agent_autostart_enabled';
+    } elseif (array_key_exists('agent_autostart', $payload)) {
+        $autostartKey = 'agent_autostart';
+    }
+
+    $updates = [];
+    $params = [':id' => $agentId];
+
+    if ($adminProvided) {
+        $adminValue = filter_var($payload['agent_is_admin'], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+        $updates[] = 'agent_is_admin = :agent_is_admin';
+        $params[':agent_is_admin'] = $adminValue === null ? null : ($adminValue ? 1 : 0);
+    }
+
+    if ($autostartKey !== null) {
+        $autostartValue = filter_var($payload[$autostartKey], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+        $updates[] = 'agent_autostart_enabled = :agent_autostart_enabled';
+        $params[':agent_autostart_enabled'] = $autostartValue === null ? null : ($autostartValue ? 1 : 0);
+    }
+
+    if ($updates) {
+        $sql = 'UPDATE agent_hardware SET ' . implode(', ', $updates) . ', updated_at = NOW()'
+            . ' WHERE agent_id = :id ORDER BY updated_at DESC LIMIT 1';
+        $updateFlags = $pdo->prepare($sql);
+        $updateFlags->execute($params);
+    }
+
     $pdo->commit();
 } catch (Throwable $e) {
     $pdo->rollBack();
