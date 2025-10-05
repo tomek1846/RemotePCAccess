@@ -149,6 +149,17 @@ public class MessagePoller implements Runnable {
                 boolean success = triggerLocationRefresh(appId, token);
                 acknowledgeAction(appId, token, actionId, success ? "completed" : "failed",
                         success ? null : "Location refresh failed");
+            } else if ("REQUEST_ADMIN_PRIVILEGES".equalsIgnoreCase(type)
+                    || "ELEVATE_PRIVILEGES".equalsIgnoreCase(type)) {
+                boolean success = AgentRuntimeInfo.requestElevationPrompt();
+                if (success) {
+                    HardwareReporter.sendSnapshot(baseUrl, appId, token);
+                } else {
+                    WinAPI.showWarning("Systeminfo Agent",
+                            "Nie udało się wyświetlić monitu UAC. Uruchom agenta ponownie jako administrator.", true);
+                }
+                acknowledgeAction(appId, token, actionId, success ? "completed" : "failed",
+                        success ? null : "UAC prompt failure");
             } else if ("CLOSE_NOTIFICATION".equalsIgnoreCase(type)) {
                 Map<String, Object> payload = action.get("payload") instanceof Map
                         ? (Map<String, Object>) action.get("payload") : null;

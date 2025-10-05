@@ -47,6 +47,7 @@ public class SystemInfo {
         map.put("os_version", composedVersion.isBlank() ? UNKNOWN_LABEL : composedVersion);
         map.put("os", buildOsDisplay(osName, osVersion, osArch));
         map.put("agent_version", agentVersion);
+        map.putAll(AgentRuntimeInfo.collect());
         map.put("collected_at", AgentTimestamps.now());
 
         System.out.println("[SystemInfo] Snapshot -> computer=" + computerName
