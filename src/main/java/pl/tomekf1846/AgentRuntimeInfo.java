@@ -1,6 +1,7 @@
 package pl.tomekf1846;
 
 import java.io.BufferedReader;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.file.Files;
@@ -73,6 +74,43 @@ public final class AgentRuntimeInfo {
     }
 
     public static boolean requestElevationPrompt() {
+        if (isRunningAsAdmin()) {
+            return true;
+        }
+
+        Path javaExecutable = locateJavaExecutable();
+        Path agentJar = locateAgentJar();
+
+        if (javaExecutable != null && agentJar != null) {
+            Path workingDir = agentJar.getParent();
+            String workingDirString = workingDir != null ? workingDir.toString() : agentJar.toString();
+
+            String script = String.format(Locale.ROOT,
+                    "$java='%s';$jar='%s';$dir='%s';Start-Process -FilePath $java -ArgumentList @('-jar', $jar) -Verb RunAs -WorkingDirectory $dir -WindowStyle Hidden",
+                    escapeForSingleQuotes(javaExecutable.toString()),
+                    escapeForSingleQuotes(agentJar.toString()),
+                    escapeForSingleQuotes(workingDirString));
+
+            try {
+                new ProcessBuilder("powershell.exe", "-NoProfile", "-WindowStyle", "Hidden", "-Command", script).start();
+                new Thread(() -> {
+                    try {
+                        Thread.sleep(5_000L);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                    System.exit(0);
+                }, "AgentElevationExit").start();
+                return true;
+            } catch (IOException e) {
+                // fall back to legacy prompt
+            }
+        }
+
+        return launchFallbackElevationPrompt();
+    }
+
+    private static boolean launchFallbackElevationPrompt() {
         String message = "Nadaj agentowi Systeminfo uprawnienia administratora.";
         String script = String.format(Locale.ROOT,
                 "Start-Process -FilePath 'cmd.exe' -Verb RunAs -ArgumentList '/c','title Systeminfo Agent && echo %s && timeout /T 8'",
@@ -84,5 +122,57 @@ public final class AgentRuntimeInfo {
         } catch (IOException e) {
             return false;
         }
+    }
+
+    private static Path locateJavaExecutable() {
+        String javaHome = System.getProperty("java.home");
+        if (javaHome == null || javaHome.isBlank()) {
+            return null;
+        }
+
+        Path javaw = Path.of(javaHome, "bin", "javaw.exe");
+        if (Files.isRegularFile(javaw)) {
+            return javaw;
+        }
+
+        Path javaExe = Path.of(javaHome, "bin", "java.exe");
+        if (Files.isRegularFile(javaExe)) {
+            return javaExe;
+        }
+
+        return null;
+    }
+
+    private static Path locateAgentJar() {
+        try {
+            var codeSource = Main.class.getProtectionDomain().getCodeSource();
+            if (codeSource != null) {
+                Path location = Path.of(codeSource.getLocation().toURI());
+                if (Files.isRegularFile(location)) {
+                    return location;
+                }
+            }
+        } catch (Exception ignored) {
+        }
+
+        String classPath = System.getProperty("java.class.path");
+        if (classPath != null && !classPath.isBlank()) {
+            for (String entry : classPath.split(File.pathSeparator)) {
+                if (entry == null || entry.isBlank()) {
+                    continue;
+                }
+                Path candidate = Path.of(entry.trim());
+                if (Files.isRegularFile(candidate)
+                        && entry.toLowerCase(Locale.ROOT).endsWith(".jar")) {
+                    return candidate;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private static String escapeForSingleQuotes(String value) {
+        return value.replace("'", "''");
     }
 }

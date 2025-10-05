@@ -35,6 +35,10 @@ public final class StatusReporter {
                 payload.put("heartbeat_interval", heartbeatInterval);
             }
 
+            Map<String, Object> runtime = AgentRuntimeInfo.collect();
+            payload.put("agent_is_admin", runtime.get("agent_is_admin"));
+            payload.put("agent_autostart_enabled", runtime.get("agent_autostart_enabled"));
+
             String json = MAPPER.writeValueAsString(payload);
             String response = HttpUtil.postJson(baseUrl + "/status.php", json);
             System.out.println("[StatusReporter] Sending status update: " + json);
