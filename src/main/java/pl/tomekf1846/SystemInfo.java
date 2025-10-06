@@ -13,6 +13,11 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.awt.DisplayMode;
+import java.awt.GraphicsDevice;
+import java.awt.GraphicsEnvironment;
+import java.awt.HeadlessException;
+import java.util.Locale;
 import java.util.Map;
 
 public class SystemInfo {
@@ -56,6 +61,7 @@ public class SystemInfo {
         map.put("timezone", systemZone.getId());
         ZoneOffset currentOffset = systemZone.getRules().getOffset(Instant.now());
         map.put("timezone_offset_seconds", currentOffset.getTotalSeconds());
+        collectMonitorInfo(map);
 
         System.out.println("[SystemInfo] Snapshot -> computer=" + computerName
                 + ", cpu=" + cpu
@@ -64,6 +70,97 @@ public class SystemInfo {
                 + ", os=" + map.get("os"));
 
         return map;
+    }
+
+    private static void collectMonitorInfo(Map<String, Object> map) {
+        List<Map<String, String>> monitors = new ArrayList<>();
+        int monitorCount = 0;
+
+        try {
+            GraphicsEnvironment environment = GraphicsEnvironment.getLocalGraphicsEnvironment();
+            GraphicsDevice[] devices = environment.getScreenDevices();
+            if (devices != null) {
+                monitorCount = devices.length;
+                for (int i = 0; i < devices.length; i++) {
+                    GraphicsDevice device = devices[i];
+                    if (device == null) {
+                        continue;
+                    }
+
+                    Map<String, String> entry = new HashMap<>();
+                    entry.put("label", buildMonitorLabel(device.getIDstring(), i + 1));
+                    String resolution = formatMonitorResolution(device.getDisplayMode());
+                    if (resolution != null) {
+                        entry.put("resolution", resolution);
+                    }
+                    monitors.add(entry);
+                }
+            }
+        } catch (HeadlessException e) {
+            System.out.println("[SystemInfo] Pomijam zbieranie monitorów – środowisko headless: " + e.getMessage());
+        } catch (Throwable t) {
+            System.out.println("[SystemInfo] Nie udało się zebrać informacji o monitorach: " + t.getMessage());
+        }
+
+        map.put("monitor_count", monitorCount);
+        if (!monitors.isEmpty()) {
+            map.put("monitors", monitors);
+        }
+        if (monitorCount > 0) {
+            System.out.println("[SystemInfo] Wykryto monitory: " + monitorCount);
+            System.out.println("[SystemInfo] Szczegóły monitorów: " + monitors);
+        }
+    }
+
+    private static String buildMonitorLabel(String rawLabel, int index) {
+        if (rawLabel != null) {
+            String trimmed = rawLabel.trim();
+            if (!trimmed.isEmpty()) {
+                String cleaned = trimmed.replace("\\\\", "");
+                while (cleaned.startsWith(".")) {
+                    cleaned = cleaned.substring(1);
+                }
+                String lower = cleaned.toLowerCase(Locale.ROOT);
+                if (lower.startsWith("display")) {
+                    String suffix = cleaned.substring("display".length()).replaceAll("^0+", "");
+                    if (!suffix.isEmpty()) {
+                        return "Monitor " + suffix;
+                    }
+                }
+                if (cleaned.isEmpty()) {
+                    return "Monitor " + index;
+                }
+                return cleaned;
+            }
+        }
+        return "Monitor " + index;
+    }
+
+    private static String formatMonitorResolution(DisplayMode mode) {
+        if (mode == null) {
+            return null;
+        }
+
+        int width = mode.getWidth();
+        int height = mode.getHeight();
+        if (width <= 0 || height <= 0) {
+            return null;
+        }
+
+        StringBuilder builder = new StringBuilder();
+        builder.append(width).append('x').append(height);
+
+        int refreshRate = mode.getRefreshRate();
+        if (refreshRate > DisplayMode.REFRESH_RATE_UNKNOWN) {
+            builder.append(" @").append(refreshRate).append("Hz");
+        }
+
+        int bitDepth = mode.getBitDepth();
+        if (bitDepth > DisplayMode.BIT_DEPTH_MULTI) {
+            builder.append(", ").append(bitDepth).append("-bit");
+        }
+
+        return builder.toString();
     }
 
     private static String buildOsDisplay(String name, String version, String arch) {

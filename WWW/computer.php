@@ -749,7 +749,7 @@ $generatedAt = new DateTimeImmutable('now');
                 <p>Przydatne skróty do zarządzania komputerem. Część modułów jest w przygotowaniu.</p>
                 <div class="panel__actions-grid">
                     <a class="btn btn--full" href="Komunikaty/?application_id=<?= urlencode($computer['application_id']) ?>">Panel komunikatów</a>
-                    <button type="button" class="btn btn--full" disabled>PowerShell</button>
+                    <a class="btn btn--full" href="Powershell/?application_id=<?= urlencode($computer['application_id']) ?>">PowerShell</a>
                     <button type="button" class="btn btn--full" disabled>Logi/Błędy</button>
                     <button type="button" class="btn btn--full" disabled>Urządzenia Wejścia</button>
                     <button type="button" class="btn btn--full" disabled>Menadżer Plików</button>
@@ -841,6 +841,7 @@ $generatedAt = new DateTimeImmutable('now');
                                             <code class="credential__code credential__code--secret is-hidden" data-credential-value><?= htmlspecialchars($computer['token']) ?></code>
                                             <div class="credential__actions">
                                                 <button type="button" class="btn btn--ghost btn--small" data-copy-text="<?= htmlspecialchars($computer['token']) ?>">Skopiuj</button>
+                                                <button type="button" class="btn btn--ghost btn--small" data-credential-toggle aria-expanded="false">Pokaż</button>
                                             </div>
                                         </div>
                                     </div>

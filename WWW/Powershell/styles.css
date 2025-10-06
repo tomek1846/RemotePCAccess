@@ -1,0 +1,229 @@
+@import url('../assets/styles.css');
+
+body.layout--terminal {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+}
+
+.terminal-page {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    padding: 1.5rem clamp(1.5rem, 5vw, 3.5rem) 2rem;
+    gap: 1.5rem;
+}
+
+.terminal-shell {
+    position: relative;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-panel);
+    border-radius: calc(var(--radius) + 4px);
+    border: 1px solid rgba(59, 130, 246, 0.14);
+    box-shadow: var(--shadow);
+    padding: 1.5rem;
+    overflow: hidden;
+}
+
+.terminal-shell__header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 1rem;
+    margin-bottom: 1rem;
+}
+
+.terminal-shell__header h2 {
+    margin: 0;
+    font-size: clamp(1.4rem, 2vw, 1.8rem);
+}
+
+.terminal-shell__header p {
+    margin: 0.35rem 0 0;
+    color: var(--text-muted);
+    font-size: 0.95rem;
+}
+
+.terminal-shell__meta {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.25rem;
+    font-size: 0.85rem;
+    color: var(--text-muted);
+}
+
+.terminal-shell__meta span {
+    font-weight: 600;
+    color: var(--text);
+}
+
+.terminal-shell__flash {
+    min-height: 1.5rem;
+    font-size: 0.95rem;
+    color: var(--text-muted);
+}
+
+.terminal-shell__flash[data-tone='success'] {
+    color: #86efac;
+}
+
+.terminal-shell__flash[data-tone='error'] {
+    color: #fca5a5;
+}
+
+.terminal-shell__flash[data-tone='warning'] {
+    color: #fbbf24;
+}
+
+.terminal {
+    position: relative;
+    flex: 1;
+    background: linear-gradient(180deg, rgba(15, 23, 42, 0.85), rgba(15, 23, 42, 0.65));
+    border-radius: calc(var(--radius) - 4px);
+    border: 1px solid rgba(96, 165, 250, 0.2);
+    padding: 1.25rem;
+    font-family: 'Cascadia Code', 'Fira Code', 'Consolas', 'SFMono-Regular', monospace;
+    font-size: 0.95rem;
+    color: #e7f3ff;
+    overflow-y: auto;
+    scroll-behavior: smooth;
+}
+
+.terminal__placeholder {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    color: var(--text-muted);
+    text-align: center;
+}
+
+.terminal__placeholder p {
+    margin: 0;
+}
+
+.terminal__entry {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0.75rem;
+    margin-bottom: 0.75rem;
+    line-height: 1.5;
+}
+
+.terminal__entry pre {
+    margin: 0;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.terminal__entry--command .terminal__prompt {
+    color: #60a5fa;
+}
+
+.terminal__entry--output pre {
+    color: #cbd5f5;
+}
+
+.terminal__entry--error pre {
+    color: #fca5a5;
+}
+
+.terminal__timestamp {
+    grid-column: span 2;
+    font-size: 0.75rem;
+    color: rgba(148, 163, 184, 0.7);
+    margin-top: -0.35rem;
+}
+
+.terminal__input {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-top: 1.25rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid rgba(96, 165, 250, 0.25);
+}
+
+.terminal__input input[type='text'] {
+    flex: 1;
+    background: rgba(15, 23, 42, 0.7);
+    border: 1px solid rgba(148, 163, 184, 0.3);
+    border-radius: 0.6rem;
+    padding: 0.65rem 0.9rem;
+    color: #e7f3ff;
+    font-family: inherit;
+    font-size: 0.95rem;
+}
+
+.terminal__input input[type='text']:focus {
+    outline: none;
+    border-color: rgba(96, 165, 250, 0.8);
+    box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.2);
+}
+
+.terminal__input .btn {
+    flex-shrink: 0;
+}
+
+.terminal__prompt {
+    font-weight: 600;
+    color: #38bdf8;
+}
+
+.terminal__overlay {
+    position: absolute;
+    inset: 1.5rem;
+    border-radius: calc(var(--radius) - 4px);
+    background: rgba(15, 23, 42, 0.92);
+    border: 1px dashed rgba(248, 113, 113, 0.4);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    color: var(--text);
+    padding: 2rem;
+    pointer-events: none;
+    opacity: 0;
+    transform: scale(0.98);
+    transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.terminal__overlay.is-active {
+    opacity: 1;
+    transform: scale(1);
+    pointer-events: auto;
+}
+
+.terminal__overlay h3 {
+    margin-bottom: 0.5rem;
+}
+
+.terminal__overlay p {
+    margin: 0;
+    color: var(--text-muted);
+}
+
+@media (max-width: 768px) {
+    .topbar {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 1rem;
+    }
+
+    .topbar__actions {
+        width: 100%;
+        flex-wrap: wrap;
+        justify-content: flex-start;
+    }
+
+    .terminal-shell {
+        padding: 1.25rem;
+    }
+
+    .terminal__overlay {
+        inset: 1rem;
+    }
+}

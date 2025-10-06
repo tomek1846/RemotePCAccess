@@ -1,0 +1,378 @@
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/../bootstrap.php';
+require_once __DIR__ . '/../lib/computers.php';
+require_once __DIR__ . '/../lib/utils.php';
+
+header('Content-Type: application/json; charset=utf-8');
+
+const SHELL_EVENT_TYPES = ['POWERSHELL_COMMAND', 'POWERSHELL_OUTPUT', 'POWERSHELL_ERROR', 'POWERSHELL_INFO'];
+
+$method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+
+if (!in_array($method, ['GET', 'POST'], true)) {
+    http_response_code(405);
+    header('Allow: GET, POST');
+    echo json_encode([
+        'success' => false,
+        'error' => 'method_not_allowed',
+    ], JSON_THROW_ON_ERROR);
+    return;
+}
+
+$rawBody = file_get_contents('php://input');
+
+$applicationId = '';
+$sinceId = null;
+$commandInput = null;
+
+if ($method === 'GET') {
+    $applicationId = isset($_GET['application_id']) ? trim((string) $_GET['application_id']) : '';
+    if (isset($_GET['since_id']) && $_GET['since_id'] !== '') {
+        $sinceId = filter_var($_GET['since_id'], FILTER_VALIDATE_INT, [
+            'options' => ['min_range' => 0],
+        ]);
+        if ($sinceId === false) {
+            $sinceId = null;
+        }
+    }
+} else {
+    $data = [];
+    $contentType = $_SERVER['CONTENT_TYPE'] ?? '';
+    if ($contentType && str_contains($contentType, 'application/json')) {
+        try {
+            $decoded = json_decode($rawBody ?: '[]', true, 512, JSON_THROW_ON_ERROR);
+            if (is_array($decoded)) {
+                $data = $decoded;
+            }
+        } catch (Throwable) {
+            $data = [];
+        }
+    } elseif ($rawBody !== '') {
+        parse_str($rawBody, $data);
+    } else {
+        $data = $_POST;
+    }
+
+    $applicationId = isset($data['application_id']) ? trim((string) $data['application_id']) : '';
+    $commandInput = isset($data['command']) ? trim((string) $data['command']) : '';
+}
+
+if ($applicationId === '') {
+    http_response_code(422);
+    echo json_encode([
+        'success' => false,
+        'error' => 'invalid_payload',
+        'message' => 'Brak identyfikatora komputera.',
+    ], JSON_THROW_ON_ERROR);
+    return;
+}
+
+try {
+    $pdo = systeminfo_pdo();
+} catch (Throwable $exception) {
+    http_response_code(500);
+    echo json_encode([
+        'success' => false,
+        'error' => 'database_unavailable',
+        'message' => $exception->getMessage(),
+    ], JSON_THROW_ON_ERROR);
+    return;
+}
+
+$computer = null;
+try {
+    $computer = fetch_computer($pdo, $applicationId);
+} catch (Throwable $exception) {
+    http_response_code(500);
+    echo json_encode([
+        'success' => false,
+        'error' => 'computer_fetch_failed',
+        'message' => $exception->getMessage(),
+    ], JSON_THROW_ON_ERROR);
+    return;
+}
+
+if (!$computer) {
+    http_response_code(404);
+    echo json_encode([
+        'success' => false,
+        'error' => 'computer_not_found',
+        'message' => 'Nie znaleziono komputera.',
+    ], JSON_THROW_ON_ERROR);
+    return;
+}
+
+$agentId = resolve_agent_id($pdo, $applicationId);
+if ($agentId === null) {
+    http_response_code(404);
+    echo json_encode([
+        'success' => false,
+        'error' => 'agent_not_found',
+        'message' => 'Nie znaleziono agenta powiązanego z tym komputerem.',
+    ], JSON_THROW_ON_ERROR);
+    return;
+}
+
+$statusSummary = $computer['status_summary'] ?? determine_status($computer);
+$statusState = strtolower((string) ($statusSummary['state'] ?? 'unknown'));
+$lastHeartbeat = $statusSummary['last_heartbeat'] ?? null;
+$lastHeartbeatIso = $lastHeartbeat instanceof DateTimeImmutable
+    ? $lastHeartbeat->setTimezone(new DateTimeZone('UTC'))->format(DATE_ATOM)
+    : null;
+$preferredTimezone = $computer['display_timezone'] ?? $computer['timezone'] ?? null;
+$lastHeartbeatLabel = null;
+if ($lastHeartbeat instanceof DateTimeImmutable) {
+    $lastHeartbeatLabel = format_datetime($lastHeartbeat, $preferredTimezone);
+}
+
+$agentIsAdmin = array_key_exists('agent_is_admin', $computer) ? $computer['agent_is_admin'] : null;
+if ($statusState !== 'online') {
+    $agentIsAdmin = null;
+}
+
+if ($method === 'POST') {
+    if ($commandInput === null || $commandInput === '') {
+        http_response_code(422);
+        echo json_encode([
+            'success' => false,
+            'error' => 'invalid_command',
+            'message' => 'Podaj polecenie PowerShell.',
+        ], JSON_THROW_ON_ERROR);
+        return;
+    }
+
+    if ($statusState !== 'online') {
+        http_response_code(409);
+        echo json_encode([
+            'success' => false,
+            'error' => 'agent_offline',
+            'message' => 'Agent jest offline. Nie można wykonać polecenia.',
+        ], JSON_THROW_ON_ERROR);
+        return;
+    }
+
+    $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
+    $payload = [
+        'command' => $commandInput,
+        'shell' => 'powershell',
+        'source' => 'dashboard',
+        'queued_at' => $now->format(DATE_ATOM),
+    ];
+
+    try {
+        $pdo->beginTransaction();
+        $actionId = queue_remote_action(
+            $pdo,
+            $applicationId,
+            'RUN_POWERSHELL',
+            $payload,
+            'panel'
+        );
+
+        $eventPayload = $payload;
+        $eventPayload['status'] = 'queued';
+        $eventPayload['direction'] = 'outbound';
+        $eventPayload['action_id'] = $actionId;
+
+        $insertEvent = $pdo->prepare('INSERT INTO agent_events (agent_id, event_type, event_status, event_details, created_at, payload)'
+            . ' VALUES (:agent_id, :type, :status, :details, NOW(), :payload)');
+        $insertEvent->execute([
+            ':agent_id' => $agentId,
+            ':type' => 'POWERSHELL_COMMAND',
+            ':status' => 'QUEUED',
+            ':details' => $commandInput,
+            ':payload' => json_encode($eventPayload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+        ]);
+        $eventId = (int) $pdo->lastInsertId();
+        $pdo->commit();
+    } catch (Throwable $exception) {
+        $pdo->rollBack();
+        http_response_code(500);
+        echo json_encode([
+            'success' => false,
+            'error' => 'queue_failed',
+            'message' => $exception->getMessage(),
+        ], JSON_THROW_ON_ERROR);
+        return;
+    }
+
+    $entry = [
+        'id' => $eventId,
+        'kind' => 'command',
+        'command' => $commandInput,
+        'prompt' => 'PS C:\\>',
+        'status' => 'W kolejce',
+        'direction' => 'outbound',
+        'created_at' => $now->format(DATE_ATOM),
+    ];
+
+    echo json_encode([
+        'success' => true,
+        'message' => 'Polecenie zostało dodane do kolejki.',
+        'entry' => $entry,
+        'last_event_id' => $eventId,
+    ], JSON_THROW_ON_ERROR);
+    return;
+}
+
+$allowedTypes = SHELL_EVENT_TYPES;
+$placeholders = [];
+$params = [':agent_id' => $agentId];
+foreach ($allowedTypes as $index => $type) {
+    $placeholder = ':type' . $index;
+    $placeholders[] = $placeholder;
+    $params[$placeholder] = $type;
+}
+
+$sql = 'SELECT id, event_type, event_status, event_details, created_at, payload'
+    . ' FROM agent_events WHERE agent_id = :agent_id AND event_type IN (' . implode(',', $placeholders) . ')';
+
+if ($sinceId !== null && $sinceId >= 0) {
+    $sql .= ' AND id > :since_id';
+    $params[':since_id'] = $sinceId;
+}
+
+$sql .= ' ORDER BY id ASC LIMIT 200';
+
+$entries = [];
+$lastEventId = $sinceId ?? 0;
+
+try {
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute($params);
+    while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+        $entry = format_terminal_entry($row);
+        if ($entry) {
+            $entries[] = $entry;
+            if (isset($entry['id']) && is_numeric($entry['id']) && (int) $entry['id'] > $lastEventId) {
+                $lastEventId = (int) $entry['id'];
+            }
+        }
+    }
+} catch (Throwable $exception) {
+    http_response_code(500);
+    echo json_encode([
+        'success' => false,
+        'error' => 'events_fetch_failed',
+        'message' => $exception->getMessage(),
+    ], JSON_THROW_ON_ERROR);
+    return;
+}
+
+$displayName = $computer['custom_display_name'] ?? null;
+$baseName = $computer['computer_name'] ?? $computer['hostname'] ?? 'Komputer';
+$displayName = $displayName ? $displayName . ' (' . $baseName . ')' : $baseName;
+
+$generatedAt = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format(DATE_ATOM);
+
+$response = [
+    'success' => true,
+    'computer' => [
+        'display_name' => $displayName,
+        'application_id' => $applicationId,
+        'status' => [
+            'state' => $statusState,
+            'label' => (string) ($statusSummary['label'] ?? 'Brak danych'),
+            'last_heartbeat' => $lastHeartbeatIso,
+            'last_heartbeat_label' => $lastHeartbeatLabel,
+        ],
+        'agent' => [
+            'is_admin' => $agentIsAdmin,
+        ],
+    ],
+    'entries' => $entries,
+    'last_event_id' => $lastEventId,
+    'generated_at' => $generatedAt,
+];
+
+echo json_encode($response, JSON_THROW_ON_ERROR);
+
+function format_terminal_entry(array $row): ?array
+{
+    $id = isset($row['id']) ? (int) $row['id'] : null;
+    if ($id === null) {
+        return null;
+    }
+
+    $type = strtoupper((string) ($row['event_type'] ?? ''));
+    $status = isset($row['event_status']) ? strtoupper((string) $row['event_status']) : null;
+    $details = isset($row['event_details']) ? (string) $row['event_details'] : null;
+    $payload = [];
+
+    if (isset($row['payload']) && $row['payload'] !== null && $row['payload'] !== '') {
+        try {
+            $decoded = json_decode((string) $row['payload'], true, 512, JSON_THROW_ON_ERROR);
+            if (is_array($decoded)) {
+                $payload = $decoded;
+            }
+        } catch (Throwable) {
+            $payload = [];
+        }
+    }
+
+    $createdAt = isset($row['created_at']) ? parse_datetime((string) $row['created_at']) : null;
+    $createdIso = $createdAt ? $createdAt->setTimezone(new DateTimeZone('UTC'))->format(DATE_ATOM) : null;
+
+    $entry = [
+        'id' => $id,
+        'kind' => 'output',
+        'direction' => isset($payload['direction']) ? (string) $payload['direction'] : 'inbound',
+        'status' => translate_terminal_status($payload['status'] ?? $status),
+        'created_at' => $createdIso,
+    ];
+
+    $command = isset($payload['command']) ? (string) $payload['command'] : ($details ?? '');
+    $output = isset($payload['output']) ? (string) $payload['output'] : ($payload['message'] ?? $details ?? '');
+
+    switch ($type) {
+        case 'POWERSHELL_COMMAND':
+            $entry['kind'] = 'command';
+            $entry['command'] = $command;
+            $entry['prompt'] = isset($payload['prompt']) ? (string) $payload['prompt'] : 'PS C:\\>';
+            $entry['direction'] = 'outbound';
+            break;
+        case 'POWERSHELL_OUTPUT':
+            $entry['kind'] = 'output';
+            $entry['output'] = $output;
+            if (isset($payload['duration_ms']) && is_numeric($payload['duration_ms'])) {
+                $durationMs = (int) $payload['duration_ms'];
+                $formattedDuration = number_format($durationMs / 1000, 2, ',', ' ');
+                $entry['status'] = trim(($entry['status'] ?? '') . ' · ' . $formattedDuration . ' s', ' ·');
+            }
+            break;
+        case 'POWERSHELL_ERROR':
+            $entry['kind'] = 'error';
+            $entry['output'] = $output !== '' ? $output : 'Wystąpił błąd podczas wykonywania polecenia PowerShell.';
+            $entry['direction'] = 'inbound';
+            break;
+        default:
+            $entry['kind'] = 'info';
+            $entry['output'] = $output !== '' ? $output : 'Komunikat PowerShell.';
+            break;
+    }
+
+    if (empty($entry['status'])) {
+        unset($entry['status']);
+    }
+
+    return $entry;
+}
+
+function translate_terminal_status($status): ?string
+{
+    if ($status === null || $status === '') {
+        return null;
+    }
+
+    $normalized = strtoupper((string) $status);
+    return match ($normalized) {
+        'QUEUED' => 'W kolejce',
+        'DISPATCHED' => 'Wysłano do agenta',
+        'RUNNING' => 'Wykonywanie',
+        'SUCCESS', 'SUCCEEDED', 'COMPLETED' => 'Zakończono pomyślnie',
+        'FAILED', 'ERROR' => 'Błąd',
+        default => (string) $status,
+    };
+}

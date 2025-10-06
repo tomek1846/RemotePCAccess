@@ -1,0 +1,158 @@
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/../bootstrap.php';
+require_once __DIR__ . '/../lib/computers.php';
+require_once __DIR__ . '/../lib/utils.php';
+
+$applicationId = isset($_GET['application_id']) ? trim((string) $_GET['application_id']) : '';
+if ($applicationId === '') {
+    http_response_code(400);
+    echo '<p>Brak parametru application_id.</p>';
+    exit;
+}
+
+$pdo = null;
+$pdoError = null;
+$computer = null;
+
+try {
+    $pdo = systeminfo_pdo();
+    $computer = fetch_computer($pdo, $applicationId);
+} catch (Throwable $exception) {
+    $pdoError = $exception;
+}
+
+if (!$computer) {
+    $computer = [
+        'application_id' => $applicationId,
+        'computer_name' => 'Nieznany komputer',
+        'status_summary' => [
+            'state' => 'unknown',
+            'label' => 'Brak danych',
+        ],
+    ];
+}
+
+$status = $computer['status_summary'] ?? ['state' => 'unknown', 'label' => 'Brak danych'];
+$statusState = strtolower((string) ($status['state'] ?? 'unknown'));
+if (!in_array($statusState, ['online', 'offline', 'unknown'], true)) {
+    $statusState = 'unknown';
+}
+$isOnline = $statusState === 'online';
+$statusLabel = (string) ($status['label'] ?? 'Brak danych');
+$preferredTimezone = $computer['display_timezone'] ?? $computer['timezone'] ?? null;
+$lastHeartbeatLabel = null;
+if (isset($status['last_heartbeat']) && $status['last_heartbeat'] instanceof DateTimeImmutable) {
+    $lastHeartbeatLabel = format_datetime($status['last_heartbeat'], $preferredTimezone);
+}
+
+$customName = $computer['custom_display_name'] ?? null;
+$baseName = $computer['computer_name'] ?? $computer['hostname'] ?? 'Komputer';
+$displayName = $customName ? $customName . ' (' . $baseName . ')' : $baseName;
+
+$agentIsAdmin = array_key_exists('agent_is_admin', $computer) ? $computer['agent_is_admin'] : null;
+if ($statusState !== 'online') {
+    $agentIsAdmin = null;
+}
+
+$adminLabel = 'Nieokreślono';
+$adminBadgeModifier = 'badge--muted';
+if ($agentIsAdmin === true) {
+    $adminLabel = 'Administrator';
+    $adminBadgeModifier = 'badge--success';
+} elseif ($agentIsAdmin === false) {
+    $adminLabel = 'Brak uprawnień administratora';
+    $adminBadgeModifier = 'badge--warning';
+}
+
+$stylesVersion = @filemtime(__DIR__ . '/styles.css') ?: time();
+$scriptsVersion = @filemtime(__DIR__ . '/terminal.js') ?: time();
+$pollInterval = 5000;
+$backUrl = '../computer.php?application_id=' . urlencode($applicationId);
+$refreshUrl = '../API/agent_refresh.php';
+$apiUrl = '../API/powershell.php';
+$initialAdminState = $agentIsAdmin === null ? 'unknown' : ($agentIsAdmin ? 'true' : 'false');
+?>
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title><?= htmlspecialchars($displayName) ?> – PowerShell – Systeminfo</title>
+    <link rel="stylesheet" href="styles.css?v=<?= urlencode((string) $stylesVersion) ?>">
+    <script defer src="terminal.js?v=<?= urlencode((string) $scriptsVersion) ?>" data-poll-interval="<?= (int) $pollInterval ?>"></script>
+</head>
+<body
+    class="layout layout--terminal"
+    data-app-id="<?= htmlspecialchars($applicationId) ?>"
+    data-fetch-url="<?= htmlspecialchars($apiUrl) ?>"
+    data-refresh-url="<?= htmlspecialchars($refreshUrl) ?>"
+    data-status-state="<?= htmlspecialchars($statusState) ?>"
+    data-initial-admin="<?= htmlspecialchars($initialAdminState) ?>"
+    data-poll-interval="<?= (int) $pollInterval ?>"
+>
+<header class="topbar">
+    <div class="topbar__brand">
+        <div class="topbar__logo">SI</div>
+        <div>
+            <h1><?= htmlspecialchars($displayName) ?></h1>
+            <p class="topbar__alias">ID: <?= htmlspecialchars($applicationId) ?></p>
+        </div>
+    </div>
+    <div class="topbar__actions">
+        <span class="status-chip status-chip--<?= htmlspecialchars($statusState) ?>" data-status-chip><?= htmlspecialchars($statusLabel) ?></span>
+        <span class="badge <?= htmlspecialchars($adminBadgeModifier) ?>" data-admin-badge><?= htmlspecialchars($adminLabel) ?></span>
+        <button type="button" class="btn btn--ghost btn--small" data-action-refresh>Odśwież</button>
+        <a class="btn btn--ghost btn--small" href="<?= htmlspecialchars($backUrl) ?>">Powrót do panelu</a>
+    </div>
+</header>
+<main class="terminal-page">
+    <?php if ($pdoError): ?>
+        <div class="alert alert--error">
+            <strong>Brak połączenia z bazą danych.</strong>
+            <span><?= htmlspecialchars($pdoError->getMessage()) ?></span>
+        </div>
+    <?php endif; ?>
+    <section class="terminal-shell" data-terminal-shell>
+        <header class="terminal-shell__header">
+            <div>
+                <h2>PowerShell</h2>
+                <p>Zdalna sesja poleceń</p>
+            </div>
+            <div class="terminal-shell__meta">
+                <span data-terminal-status-label><?= htmlspecialchars($statusLabel) ?></span>
+                <time data-terminal-timestamp><?= $lastHeartbeatLabel ? 'Ostatni heartbeat: ' . htmlspecialchars($lastHeartbeatLabel) : '' ?></time>
+            </div>
+        </header>
+        <div class="terminal-shell__flash" data-terminal-flash role="status" aria-live="polite"></div>
+        <div class="terminal" data-terminal-output>
+            <div class="terminal__placeholder" data-terminal-placeholder>
+                <p>Oczekiwanie na dane sesji PowerShell…</p>
+            </div>
+        </div>
+        <div class="terminal__overlay<?= $isOnline ? '' : ' is-active' ?>" data-terminal-overlay>
+            <div>
+                <h3>Agent offline</h3>
+                <p>Połącz komputer, aby korzystać z zdalnego PowerShella.</p>
+            </div>
+        </div>
+        <form class="terminal__input" data-terminal-form autocomplete="off">
+            <label for="terminal-command" class="sr-only">Polecenie PowerShell</label>
+            <div class="terminal__prompt" aria-hidden="true">PS C:\></div>
+            <input
+                type="text"
+                id="terminal-command"
+                name="command"
+                placeholder="Wpisz polecenie PowerShell i naciśnij Enter"
+                autocomplete="off"
+                spellcheck="false"
+                data-terminal-command
+                <?= $isOnline ? '' : 'disabled' ?>
+            />
+            <button type="submit" class="btn btn--primary"<?= $isOnline ? '' : ' disabled' ?>>Wyślij</button>
+        </form>
+    </section>
+</main>
+</body>
+</html>
