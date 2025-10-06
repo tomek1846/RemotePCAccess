@@ -1401,6 +1401,11 @@
 
         document.querySelectorAll('button[data-confirm]').forEach((button) => {
             button.addEventListener('click', (event) => {
+                if (button.disabled || button.getAttribute('aria-disabled') === 'true') {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    return;
+                }
                 const message = button.getAttribute('data-confirm');
                 if (!message) {
                     return;
