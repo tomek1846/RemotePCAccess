@@ -503,6 +503,7 @@ $generatedAt = new DateTimeImmutable('now');
     <nav class="topbar__actions">
         <a class="btn btn--ghost" href="index.php">&larr; Powrót do listy</a>
         <a class="btn" href="Komunikaty/?application_id=<?= urlencode($computer['application_id']) ?>">Panel komunikatów</a>
+        <a class="btn" href="PowerShell/?application_id=<?= urlencode($computer['application_id']) ?>">PowerShell</a>
     </nav>
 </header>
 <main class="details">
