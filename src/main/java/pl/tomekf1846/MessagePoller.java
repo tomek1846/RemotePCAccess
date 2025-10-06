@@ -242,13 +242,15 @@ public class MessagePoller implements Runnable {
             }
         }
 
+        String prompt = PowershellRunner.currentPrompt();
+
         if (command == null || command.isBlank()) {
-            sendPowershellErrorEvent(appId, token, actionId, command, "Otrzymano puste polecenie PowerShell.", null, null);
+            sendPowershellErrorEvent(appId, token, actionId, command, "Otrzymano puste polecenie PowerShell.", null, null, prompt, "FAILED");
             acknowledgeAction(appId, token, actionId, "failed", "Puste polecenie PowerShell.");
             return;
         }
 
-        sendPowershellCommandEvent(appId, token, actionId, command, "RUNNING", null);
+        sendPowershellCommandEvent(appId, token, actionId, command, "RUNNING", null, prompt);
 
         PowershellRunner.Result result;
         try {
@@ -256,8 +258,8 @@ public class MessagePoller implements Runnable {
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             sendPowershellErrorEvent(appId, token, actionId, command,
-                    "Wykonywanie polecenia zostało przerwane.", null, null);
-            sendPowershellCommandEvent(appId, token, actionId, command, "FAILED", null);
+                    "Wykonywanie polecenia zostało przerwane.", null, null, prompt, "FAILED");
+            sendPowershellCommandEvent(appId, token, actionId, command, "FAILED", null, prompt);
             acknowledgeAction(appId, token, actionId, "failed", "Polecenie przerwane.");
             return;
         } catch (Exception exception) {
@@ -265,36 +267,39 @@ public class MessagePoller implements Runnable {
             if (message == null || message.isBlank()) {
                 message = exception.getClass().getSimpleName();
             }
-            sendPowershellErrorEvent(appId, token, actionId, command, message, null, null);
-            sendPowershellCommandEvent(appId, token, actionId, command, "FAILED", null);
+            sendPowershellErrorEvent(appId, token, actionId, command, message, null, null, prompt, "FAILED");
+            sendPowershellCommandEvent(appId, token, actionId, command, "FAILED", null, prompt);
             acknowledgeAction(appId, token, actionId, "failed", message);
             return;
         }
 
         long durationMs = result.durationMs();
         if (result.isSuccess()) {
-            sendPowershellOutputEvent(appId, token, actionId, command, result.output(), durationMs);
-            sendPowershellCommandEvent(appId, token, actionId, command, "SUCCESS", durationMs);
+            sendPowershellOutputEvent(appId, token, actionId, command, result.output(), durationMs, prompt);
+            sendPowershellCommandEvent(appId, token, actionId, command, "SUCCESS", durationMs, prompt);
             acknowledgeAction(appId, token, actionId, "completed", null);
         } else {
             String errorMessage = result.output();
             if (errorMessage == null || errorMessage.isBlank()) {
-                errorMessage = "PowerShell zwrócił kod " + result.exitCode();
+                errorMessage = result.timedOut()
+                        ? "Polecenie zostało przerwane po przekroczeniu limitu czasu."
+                        : "PowerShell zwrócił kod " + result.exitCode();
             }
-            sendPowershellErrorEvent(appId, token, actionId, command, errorMessage, durationMs, result.exitCode());
-            sendPowershellCommandEvent(appId, token, actionId, command, "FAILED", durationMs);
+            String status = result.timedOut() ? "TIMEOUT" : "FAILED";
+            sendPowershellErrorEvent(appId, token, actionId, command, errorMessage, durationMs, result.exitCode(), prompt, status);
+            sendPowershellCommandEvent(appId, token, actionId, command, status, durationMs, prompt);
             acknowledgeAction(appId, token, actionId, "failed", errorMessage);
         }
     }
 
     private void sendPowershellCommandEvent(String appId, String token, int actionId, String command,
-                                            String status, Long durationMs) {
+                                            String status, Long durationMs, String prompt) {
         Map<String, Object> event = new HashMap<>();
         event.put("type", "POWERSHELL_COMMAND");
         event.put("status", status);
         event.put("details", command);
         event.put("command", command);
-        event.put("prompt", "PS C:\\>");
+        event.put("prompt", prompt);
         event.put("direction", "outbound");
         event.put("action_id", actionId);
         if (durationMs != null) {
@@ -305,7 +310,7 @@ public class MessagePoller implements Runnable {
     }
 
     private void sendPowershellOutputEvent(String appId, String token, int actionId, String command,
-                                           String output, long durationMs) {
+                                           String output, long durationMs, String prompt) {
         Map<String, Object> event = new HashMap<>();
         event.put("type", "POWERSHELL_OUTPUT");
         event.put("status", "SUCCESS");
@@ -314,15 +319,16 @@ public class MessagePoller implements Runnable {
         event.put("direction", "inbound");
         event.put("action_id", actionId);
         event.put("duration_ms", durationMs);
+        event.put("prompt", prompt);
 
         EventReporter.reportEvent(baseUrl, appId, token, event);
     }
 
     private void sendPowershellErrorEvent(String appId, String token, int actionId, String command,
-                                          String message, Long durationMs, Integer exitCode) {
+                                          String message, Long durationMs, Integer exitCode, String prompt, String status) {
         Map<String, Object> event = new HashMap<>();
         event.put("type", "POWERSHELL_ERROR");
-        event.put("status", "FAILED");
+        event.put("status", status != null ? status : "FAILED");
         event.put("command", command);
         event.put("message", message);
         event.put("direction", "inbound");
@@ -333,6 +339,7 @@ public class MessagePoller implements Runnable {
         if (exitCode != null) {
             event.put("exit_code", exitCode);
         }
+        event.put("prompt", prompt);
 
         EventReporter.reportEvent(baseUrl, appId, token, event);
     }

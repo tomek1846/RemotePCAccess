@@ -1,11 +1,14 @@
 package pl.tomekf1846;
 
 import java.io.IOException;
+import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.TimeUnit;
 
 public final class PowershellRunner {
+    private static final long COMMAND_TIMEOUT_MS = TimeUnit.MINUTES.toMillis(2);
+    private static final String DEFAULT_PROMPT = "PS C:\\>";
     private PowershellRunner() {}
 
     public static Result runCommand(String command) throws IOException, InterruptedException {
@@ -27,32 +30,71 @@ public final class PowershellRunner {
 
         long startedAt = System.nanoTime();
         Process process = builder.start();
-        byte[] outputBytes;
-        try (InputStream stream = process.getInputStream()) {
-            outputBytes = stream.readAllBytes();
-        } catch (IOException ioException) {
+        ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+
+        Thread reader = new Thread(() -> {
+            try (InputStream stream = process.getInputStream()) {
+                stream.transferTo(buffer);
+            } catch (IOException ignored) {
+                // Ignored on purpose – process output is best-effort only.
+            }
+        }, "powershell-runner-reader");
+        reader.setDaemon(true);
+        reader.start();
+
+        boolean finished = process.waitFor(COMMAND_TIMEOUT_MS, TimeUnit.MILLISECONDS);
+        if (!finished) {
             process.destroyForcibly();
-            throw ioException;
+            reader.join(TimeUnit.SECONDS.toMillis(5));
+            long durationMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt);
+            String output = buffer.toString(StandardCharsets.UTF_8);
+            if (!output.isEmpty() && !output.endsWith("\n")) {
+                output += '\n';
+            }
+            output += "Polecenie zostało przerwane po przekroczeniu limitu czasu ("
+                    + TimeUnit.MILLISECONDS.toSeconds(COMMAND_TIMEOUT_MS) + " s).";
+            return new Result(-1, output, durationMs, true);
         }
 
         int exitCode;
         try {
+            exitCode = process.exitValue();
+        } catch (IllegalThreadStateException illegalState) {
             exitCode = process.waitFor();
-        } catch (InterruptedException interrupted) {
-            process.destroyForcibly();
-            Thread.currentThread().interrupt();
-            throw interrupted;
         }
 
-        long durationMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt);
-        String output = new String(outputBytes, StandardCharsets.UTF_8);
+        reader.join();
 
-        return new Result(exitCode, output, durationMs);
+        long durationMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt);
+        String output = buffer.toString(StandardCharsets.UTF_8);
+
+        return new Result(exitCode, output, durationMs, false);
     }
 
-    public record Result(int exitCode, String output, long durationMs) {
+    public static String currentPrompt() {
+        String workingDirectory = System.getProperty("user.dir");
+        if (workingDirectory == null || workingDirectory.isBlank()) {
+            return DEFAULT_PROMPT;
+        }
+
+        String normalized = workingDirectory.replace('/', '\\');
+        if (normalized.endsWith("\\")) {
+            normalized = normalized.substring(0, normalized.length() - 1);
+        }
+        if (normalized.isBlank()) {
+            return DEFAULT_PROMPT;
+        }
+
+        return "PS " + normalized + '>';
+    }
+
+    public record Result(int exitCode, String output, long durationMs, boolean timedOut) {
         public boolean isSuccess() {
-            return exitCode == 0;
+            return exitCode == 0 && !timedOut;
+        }
+
+        public boolean timedOut() {
+            return timedOut;
         }
 
         public String output() {
