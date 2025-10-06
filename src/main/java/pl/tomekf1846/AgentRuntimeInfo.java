@@ -104,26 +104,7 @@ public final class AgentRuntimeInfo {
                 // fall back to legacy prompt
             }
         }
-
-        return launchFallbackElevationPrompt();
-    }
-
-    private static boolean launchFallbackElevationPrompt() {
-        String message = "Nadaj agentowi Systeminfo uprawnienia administratora.";
-        String script = String.format(Locale.ROOT,
-                "Start-Process -FilePath 'cmd.exe' -Verb RunAs -ArgumentList '/c','title Systeminfo Agent && echo %s && timeout /T 8'",
-                message.replace("'", ""));
-
-        try {
-            Process process = new ProcessBuilder("powershell.exe", "-NoProfile", "-Command", script).start();
-            boolean success = waitForElevationProcess(process);
-            if (success) {
-                scheduleGracefulExit();
-            }
-            return success;
-        } catch (IOException e) {
-            return false;
-        }
+        return false;
     }
 
     private static boolean waitForElevationProcess(Process process) {

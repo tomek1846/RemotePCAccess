@@ -501,7 +501,6 @@ $generatedAt = new DateTimeImmutable('now');
         <span>Godzina i Data: <strong data-live-clock><?= htmlspecialchars($generatedAt->format('d.m.Y H:i:s')) ?></strong></span>
     </div>
     <nav class="topbar__actions">
-        <button type="button" class="btn btn--ghost" data-refresh-now title="Odśwież dane">🔄</button>
         <a class="btn btn--ghost" href="index.php">&larr; Powrót do listy</a>
         <a class="btn" href="Komunikaty/?application_id=<?= urlencode($computer['application_id']) ?>">Panel komunikatów</a>
     </nav>
@@ -638,6 +637,20 @@ $generatedAt = new DateTimeImmutable('now');
                     <div class="form__actions form__actions--grid">
                         <?php foreach ($remoteCommands as $remoteCommand): ?>
                             <?php
+                            $label = null;
+                            $normalizedLabel = null;
+                            if (is_object($remoteCommand) && method_exists($remoteCommand, 'getLabel')) {
+                                $label = (string) $remoteCommand->getLabel();
+                                if ($label !== '') {
+                                    $normalizedLabel = function_exists('mb_strtolower')
+                                        ? mb_strtolower($label)
+                                        : strtolower($label);
+                                }
+                            }
+
+                            if ($normalizedLabel !== null && strpos($normalizedLabel, 'powershell') !== false) {
+                                continue;
+                            }
                             $requiresAdmin = false;
                             $adminRequirementMessage = 'Aby wykonać tę akcję, agent musi działać z uprawnieniami administratora.';
                             if (is_object($remoteCommand)) {
@@ -650,12 +663,17 @@ $generatedAt = new DateTimeImmutable('now');
                                         }
                                     }
                                 } else {
-                                    $label = $remoteCommand->getLabel();
-                                    $normalized = function_exists('mb_strtolower')
-                                        ? mb_strtolower((string) $label)
-                                        : strtolower((string) $label);
-                                    if (strpos($normalized, 'blokad') !== false || strpos($normalized, 'lock') !== false) {
-                                        $requiresAdmin = true;
+                                    if ($normalizedLabel === null) {
+                                        $label = (string) $remoteCommand->getLabel();
+                                        $normalizedLabel = function_exists('mb_strtolower')
+                                            ? mb_strtolower($label)
+                                            : strtolower($label);
+                                    }
+                                    if ($normalizedLabel !== null) {
+                                        if (strpos($normalizedLabel, 'blokad') !== false || strpos($normalizedLabel, 'lock') !== false
+                                            || strpos($normalizedLabel, 'zabij system') !== false) {
+                                            $requiresAdmin = true;
+                                        }
                                     }
                                 }
                             }
@@ -669,7 +687,7 @@ $generatedAt = new DateTimeImmutable('now');
                                 <?php if ($remoteCommand->getConfirmMessage()): ?>data-confirm="<?= htmlspecialchars($remoteCommand->getConfirmMessage()) ?>"<?php endif; ?>
                             >
                                 <span class="form__icon" aria-hidden="true"><?= $remoteCommand->getIconHtml() ?></span>
-                                <?= htmlspecialchars($remoteCommand->getLabel()) ?>
+                                <?= htmlspecialchars($label ?? $remoteCommand->getLabel()) ?>
                             </button>
                         <?php endforeach; ?>
                     </div>
@@ -713,22 +731,29 @@ $generatedAt = new DateTimeImmutable('now');
     <aside class="details__sidebar">
         <article class="panel">
             <header class="panel__header">
-                <h2>Panel komunikatów</h2>
-            </header>
-            <div class="panel__body panel__body--compact">
-                <p>Aktualny panel komunikatów jest dostępny pod przyciskiem poniżej. Zostanie otwarty w tej samej karcie.</p>
-                <a class="btn btn--full" href="Komunikaty/?application_id=<?= urlencode($computer['application_id']) ?>">Otwórz komunikaty</a>
-            </div>
-        </article>
-
-        <article class="panel">
-            <header class="panel__header">
                 <h2>Strefa multimediów</h2>
             </header>
             <div class="panel__body panel__body--compact">
                 <p>Dedykowane miejsce na stream z pulpitu, zrzuty ekranu lub inne multimedia. Można tu w przyszłości osadzić np. moduł WebRTC.</p>
                 <div class="media-placeholder">
                     <span class="media-placeholder__badge">W przygotowaniu</span>
+                </div>
+            </div>
+        </article>
+
+        <article class="panel">
+            <header class="panel__header">
+                <h2>Panel Komputera</h2>
+            </header>
+            <div class="panel__body panel__body--compact">
+                <p>Przydatne skróty do zarządzania komputerem. Część modułów jest w przygotowaniu.</p>
+                <div class="panel__actions-grid">
+                    <a class="btn btn--full" href="Komunikaty/?application_id=<?= urlencode($computer['application_id']) ?>">Panel komunikatów</a>
+                    <button type="button" class="btn btn--full" disabled>PowerShell</button>
+                    <button type="button" class="btn btn--full" disabled>Logi/Błędy</button>
+                    <button type="button" class="btn btn--full" disabled>Urządzenia Wejścia</button>
+                    <button type="button" class="btn btn--full" disabled>Menadżer Plików</button>
+                    <button type="button" class="btn btn--full" disabled>Ustawienia</button>
                 </div>
             </div>
         </article>
@@ -791,12 +816,38 @@ $generatedAt = new DateTimeImmutable('now');
                         <span class="drawer__chevron" aria-hidden="true"></span>
                     </summary>
                     <div class="drawer__content">
-                        <?php if (!empty($computer['token'])): ?>
-                            <div class="token-wrapper">
-                                <code class="token" data-copy-source><?= htmlspecialchars($computer['token']) ?></code>
-                                <button type="button" class="btn btn--ghost btn--small" data-copy-text="<?= htmlspecialchars($computer['token']) ?>">Skopiuj</button>
+                        <div class="drawer__grid">
+                            <?php $applicationIdMask = str_repeat('•', max(8, min(32, strlen((string) $computer['application_id'])))); ?>
+                            <div class="drawer__row">
+                                <span class="panel__label">Identyfikator aplikacji</span>
+                                <div class="drawer__value">
+                                    <div class="credential" data-credential>
+                                        <code class="credential__code" data-credential-mask><?= htmlspecialchars($applicationIdMask) ?></code>
+                                        <code class="credential__code credential__code--secret is-hidden" data-credential-value><?= htmlspecialchars($computer['application_id']) ?></code>
+                                        <div class="credential__actions">
+                                            <button type="button" class="btn btn--ghost btn--small" data-credential-toggle aria-expanded="false">Pokaż</button>
+                                            <button type="button" class="btn btn--ghost btn--small" data-copy-text="<?= htmlspecialchars($computer['application_id']) ?>">Skopiuj</button>
+                                        </div>
+                                    </div>
+                                </div>
                             </div>
-                        <?php else: ?>
+                            <?php if (!empty($computer['token'])): ?>
+                                <?php $tokenMask = str_repeat('•', max(8, min(32, strlen((string) $computer['token'])))); ?>
+                                <div class="drawer__row">
+                                    <span class="panel__label">Token dostępu</span>
+                                    <div class="drawer__value">
+                                        <div class="credential" data-credential>
+                                            <code class="credential__code" data-credential-mask><?= htmlspecialchars($tokenMask) ?></code>
+                                            <code class="credential__code credential__code--secret is-hidden" data-credential-value><?= htmlspecialchars($computer['token']) ?></code>
+                                            <div class="credential__actions">
+                                                <button type="button" class="btn btn--ghost btn--small" data-copy-text="<?= htmlspecialchars($computer['token']) ?>">Skopiuj</button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            <?php endif; ?>
+                        </div>
+                        <?php if (empty($computer['token'])): ?>
                             <p class="muted">Brak tokena do wyświetlenia.</p>
                         <?php endif; ?>
                     </div>

@@ -1055,7 +1055,7 @@
                 event.preventDefault();
                 event.stopPropagation();
             }
-            showInlineAlert('warning', message, { dedupeKey });
+            showInlineAlert('error', message, { dedupeKey });
         };
         const handleKeyDown = (event) => {
             if (!event) {
@@ -1323,7 +1323,7 @@
                     event.preventDefault();
                     event.stopPropagation();
                 }
-                showInlineAlert('info', disabledMessage, { dedupeKey: 'remote-offline' });
+                showInlineAlert('error', disabledMessage, { dedupeKey: 'remote-offline' });
             };
 
             overlay.addEventListener('click', showDisabledNotice);
@@ -1367,6 +1367,34 @@
                         button.classList.remove('is-error');
                         button.textContent = 'Skopiuj';
                     }, 2500);
+                }
+            });
+        });
+
+        document.querySelectorAll('[data-credential-toggle]').forEach((button) => {
+            button.addEventListener('click', () => {
+                const container = button.closest('[data-credential]');
+                if (!container) {
+                    return;
+                }
+
+                const masked = container.querySelector('[data-credential-mask]');
+                const value = container.querySelector('[data-credential-value]');
+                if (!value || !masked) {
+                    return;
+                }
+
+                const isHidden = value.classList.contains('is-hidden');
+                if (isHidden) {
+                    value.classList.remove('is-hidden');
+                    masked.classList.add('is-hidden');
+                    button.textContent = 'Ukryj';
+                    button.setAttribute('aria-expanded', 'true');
+                } else {
+                    value.classList.add('is-hidden');
+                    masked.classList.remove('is-hidden');
+                    button.textContent = 'Pokaż';
+                    button.setAttribute('aria-expanded', 'false');
                 }
             });
         });

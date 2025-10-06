@@ -154,9 +154,6 @@ public class MessagePoller implements Runnable {
                 boolean success = AgentRuntimeInfo.requestElevationPrompt();
                 if (success) {
                     HardwareReporter.sendSnapshot(baseUrl, appId, token);
-                } else {
-                    WinAPI.showWarning("Systeminfo Agent",
-                            "Nie udało się wyświetlić monitu UAC. Uruchom agenta ponownie jako administrator.", true);
                 }
                 acknowledgeAction(appId, token, actionId, success ? "completed" : "failed",
                         success ? null : "UAC prompt failure");
