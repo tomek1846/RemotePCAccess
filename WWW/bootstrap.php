@@ -76,6 +76,11 @@ function systeminfo_pdo(): PDO
 
     $resolved->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
     $resolved->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+    try {
+        $resolved->exec("SET time_zone = '+00:00'");
+    } catch (Throwable $e) {
+        // Ignore if database does not support time zones.
+    }
     $pdo = $resolved;
 
     return $pdo;

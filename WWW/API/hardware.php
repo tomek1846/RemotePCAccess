@@ -70,10 +70,20 @@ $agentId = (int) $agent['id'];
 $computerName = isset($hardware['computer_name']) ? trim((string) $hardware['computer_name']) : null;
 $hostname = isset($hardware['hostname']) ? trim((string) $hardware['hostname']) : null;
 
-$updateAgent = $pdo->prepare("UPDATE agents SET computer_name = COALESCE(NULLIF(:name, ''), computer_name), hostname = COALESCE(NULLIF(:hostname, ''), hostname), updated_at = NOW() WHERE id = :id");
+$timezone = isset($hardware['timezone']) ? trim((string) $hardware['timezone']) : '';
+if ($timezone !== '') {
+    try {
+        new DateTimeZone($timezone);
+    } catch (Throwable $e) {
+        $timezone = '';
+    }
+}
+
+$updateAgent = $pdo->prepare("UPDATE agents SET computer_name = COALESCE(NULLIF(:name, ''), computer_name), hostname = COALESCE(NULLIF(:hostname, ''), hostname), display_timezone = COALESCE(NULLIF(:timezone, ''), display_timezone), updated_at = NOW() WHERE id = :id");
 $updateAgent->execute([
     ':name' => $computerName,
     ':hostname' => $hostname,
+    ':timezone' => $timezone,
     ':id' => $agentId,
 ]);
 

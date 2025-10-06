@@ -4,6 +4,7 @@
     const ADMIN_ALREADY_MESSAGE = 'Agent pracuje już z największymi uprawnieniami.';
     const ADMIN_SUCCESS_MESSAGE = 'Polecenie podniesienia uprawnień zostało wysłane do agenta.';
     const ADMIN_ERROR_MESSAGE = 'Nie udało się wysłać polecenia podniesienia uprawnień.';
+    const ADMIN_REQUIRED_MESSAGE_DEFAULT = 'Aby wykonać tę akcję, agent musi działać z uprawnieniami administratora.';
 
     let adminButton = null;
     let adminActionState = 'ready';
@@ -353,6 +354,7 @@
                 falseLabel: 'Brak uprawnień administratora',
             });
             setAdminButtonState('offline', { force });
+            updateAdminRestrictedButtons({ force: true });
             return;
         }
         if (lastKnownAdminValue === true) {
@@ -360,6 +362,7 @@
         } else {
             setAdminButtonState('ready', { force });
         }
+        updateAdminRestrictedButtons({ force });
     };
 
     const setRelative = (element, isoString, { prefix = '', suffix = '' } = {}) => {
@@ -717,6 +720,7 @@
             falseLabel: 'Brak uprawnień administratora',
         });
         updateAdminControlState({ force: true });
+        updateAdminRestrictedButtons({ force: true });
 
         const autostartBadge = document.querySelector('[data-agent-autostart-badge]');
         const autostartValue = typeof agent.autostart_enabled === 'boolean'
@@ -1036,6 +1040,84 @@
     const otherRefreshButtons = [];
     const remoteActionButtons = [];
     const remoteActionOverlays = [];
+    const adminRestrictedButtons = new Map();
+    let remoteActionsDisabled = false;
+
+    const applyAdminRestriction = (button, meta) => {
+        if (!button || !meta || meta.locked) {
+            return;
+        }
+
+        const message = meta.message || ADMIN_REQUIRED_MESSAGE_DEFAULT;
+        const dedupeKey = meta.dedupeKey || 'admin-required';
+        const handleClick = (event) => {
+            if (event) {
+                event.preventDefault();
+                event.stopPropagation();
+            }
+            showInlineAlert('warning', message, { dedupeKey });
+        };
+        const handleKeyDown = (event) => {
+            if (!event) {
+                return;
+            }
+            if (event.key === 'Enter' || event.key === ' ') {
+                handleClick(event);
+            }
+        };
+
+        meta.locked = true;
+        meta.clickHandler = handleClick;
+        meta.keyHandler = handleKeyDown;
+        meta.addedTitle = meta.addedTitle || !button.hasAttribute('title');
+        button.type = 'button';
+        button.classList.add('remote-action--admin-locked');
+        button.setAttribute('aria-disabled', 'true');
+        button.setAttribute('data-admin-lock-active', 'true');
+        if (meta.addedTitle) {
+            button.setAttribute('title', message);
+        }
+        button.addEventListener('click', handleClick);
+        button.addEventListener('keydown', handleKeyDown);
+    };
+
+    const releaseAdminRestriction = (button, meta) => {
+        if (!button || !meta || !meta.locked) {
+            return;
+        }
+        if (meta.clickHandler) {
+            button.removeEventListener('click', meta.clickHandler);
+        }
+        if (meta.keyHandler) {
+            button.removeEventListener('keydown', meta.keyHandler);
+        }
+        button.type = 'submit';
+        button.classList.remove('remote-action--admin-locked');
+        button.removeAttribute('aria-disabled');
+        button.removeAttribute('data-admin-lock-active');
+        if (meta.addedTitle) {
+            button.removeAttribute('title');
+        }
+        meta.locked = false;
+        meta.clickHandler = null;
+        meta.keyHandler = null;
+    };
+
+    const updateAdminRestrictedButtons = ({ force = false } = {}) => {
+        const hasAdminPrivileges = lastKnownAdminValue === true;
+        const shouldKeepLocked = remoteActionsDisabled || currentStatusState === 'offline';
+        adminRestrictedButtons.forEach((meta, button) => {
+            if (!button) {
+                return;
+            }
+            if (!hasAdminPrivileges && !shouldKeepLocked) {
+                applyAdminRestriction(button, meta);
+            } else if (force || meta.locked) {
+                releaseAdminRestriction(button, meta);
+            }
+        });
+    };
+
 
     const setButtonsDisabled = (buttons, disabled) => {
         buttons.forEach((button) => {
@@ -1050,8 +1132,10 @@
         const shouldLockRefresh = isStatusRefreshing || currentStatusState === 'offline';
         setButtonsDisabled(otherRefreshButtons, shouldLockRefresh);
         const shouldDisableRemoteActions = currentStatusState !== 'online';
+        remoteActionsDisabled = shouldDisableRemoteActions;
         setButtonsDisabled(remoteActionButtons, shouldDisableRemoteActions);
         updateAdminControlState();
+        updateAdminRestrictedButtons();
         remoteActionOverlays.forEach((entry) => {
             if (!entry || !entry.element) {
                 return;
@@ -1110,6 +1194,20 @@
         document.querySelectorAll('[data-refresh-hardware]').forEach((button) => otherRefreshButtons.push(button));
         document.querySelectorAll('[data-refresh-now]').forEach((button) => otherRefreshButtons.push(button));
         document.querySelectorAll('[data-remote-actions] button').forEach((button) => remoteActionButtons.push(button));
+        document.querySelectorAll('[data-requires-admin]').forEach((button) => {
+            const messageAttr = (button.getAttribute('data-admin-message') || '').trim();
+            const message = messageAttr || ADMIN_REQUIRED_MESSAGE_DEFAULT;
+            const dedupeSource = (button.getAttribute('value') || button.textContent || '').trim().toLowerCase();
+            const dedupeKey = dedupeSource ? `admin-required-${dedupeSource}` : 'admin-required';
+            adminRestrictedButtons.set(button, {
+                message,
+                dedupeKey,
+                locked: false,
+                clickHandler: null,
+                keyHandler: null,
+                addedTitle: !button.hasAttribute('title'),
+            });
+        });
         adminButton = document.querySelector('[data-agent-request-admin]');
         if (adminButton) {
             const initialValueAttr = (adminButton.getAttribute('data-agent-initial-is-admin') || '').toLowerCase();
@@ -1247,6 +1345,7 @@
         );
 
         updateRefreshLocks();
+        updateAdminRestrictedButtons({ force: true });
         document.querySelectorAll('[data-copy-text]').forEach((button) => {
             button.addEventListener('click', async () => {
                 const text = button.getAttribute('data-copy-text') || '';

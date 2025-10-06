@@ -47,6 +47,23 @@ $region = isset($ipinfo['region']) ? trim((string) $ipinfo['region']) : null;
 $countryCode = isset($ipinfo['country']) ? strtoupper(trim((string) $ipinfo['country'])) : null;
 $countryName = isset($ipinfo['country_name']) ? trim((string) $ipinfo['country_name']) : null;
 $timezone = isset($ipinfo['timezone']) ? trim((string) $ipinfo['timezone']) : null;
+if ((!$timezone || $timezone === '') && isset($local['timezone'])) {
+    $candidate = trim((string) $local['timezone']);
+    if ($candidate !== '') {
+        try {
+            new DateTimeZone($candidate);
+            $timezone = $candidate;
+        } catch (Throwable $e) {
+            $timezone = $timezone ?: null;
+        }
+    }
+} elseif ($timezone) {
+    try {
+        new DateTimeZone($timezone);
+    } catch (Throwable $e) {
+        $timezone = null;
+    }
+}
 $loc = isset($ipinfo['loc']) ? trim((string) $ipinfo['loc']) : null;
 $latitude = null;
 $longitude = null;

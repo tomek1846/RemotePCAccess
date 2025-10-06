@@ -78,7 +78,7 @@ $parseTimestamp = static function (?string $value): string {
     }
 
     try {
-        $dt = new DateTimeImmutable($value);
+        $dt = new DateTimeImmutable($value, new DateTimeZone('UTC'));
     } catch (Throwable $e) {
         $dt = false;
     }

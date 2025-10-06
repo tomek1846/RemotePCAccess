@@ -637,11 +637,35 @@ $generatedAt = new DateTimeImmutable('now');
                     <p class="form__label">Polecenia zdalne</p>
                     <div class="form__actions form__actions--grid">
                         <?php foreach ($remoteCommands as $remoteCommand): ?>
+                            <?php
+                            $requiresAdmin = false;
+                            $adminRequirementMessage = 'Aby wykonać tę akcję, agent musi działać z uprawnieniami administratora.';
+                            if (is_object($remoteCommand)) {
+                                if (method_exists($remoteCommand, 'requiresAdmin') && $remoteCommand->requiresAdmin()) {
+                                    $requiresAdmin = true;
+                                    if (method_exists($remoteCommand, 'getAdminRequirementMessage')) {
+                                        $customMessage = (string) $remoteCommand->getAdminRequirementMessage();
+                                        if ($customMessage !== '') {
+                                            $adminRequirementMessage = $customMessage;
+                                        }
+                                    }
+                                } else {
+                                    $label = $remoteCommand->getLabel();
+                                    $normalized = function_exists('mb_strtolower')
+                                        ? mb_strtolower((string) $label)
+                                        : strtolower((string) $label);
+                                    if (strpos($normalized, 'blokad') !== false || strpos($normalized, 'lock') !== false) {
+                                        $requiresAdmin = true;
+                                    }
+                                }
+                            }
+                            ?>
                             <button
                                 type="submit"
                                 name="command"
                                 value="<?= htmlspecialchars($remoteCommand->getFormValue()) ?>"
                                 class="<?= htmlspecialchars($remoteCommand->getButtonClasses()) ?>"
+                                <?= $requiresAdmin ? 'data-requires-admin data-admin-message="' . htmlspecialchars($adminRequirementMessage) . '"' : '' ?>
                                 <?php if ($remoteCommand->getConfirmMessage()): ?>data-confirm="<?= htmlspecialchars($remoteCommand->getConfirmMessage()) ?>"<?php endif; ?>
                             >
                                 <span class="form__icon" aria-hidden="true"><?= $remoteCommand->getIconHtml() ?></span>

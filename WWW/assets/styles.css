@@ -551,6 +551,12 @@ a {
     outline-offset: 4px;
 }
 
+.remote-action--admin-locked {
+    filter: blur(0.6px);
+    cursor: not-allowed;
+    position: relative;
+}
+
 .form__actions--split {
     justify-content: space-between;
 }
