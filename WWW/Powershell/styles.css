@@ -47,17 +47,25 @@ body.layout--terminal {
 }
 
 .terminal-shell__meta {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 0.25rem;
-    font-size: 0.85rem;
+    display: grid;
+    justify-items: end;
+    gap: 0.35rem;
+    font-size: 0.9rem;
     color: var(--text-muted);
 }
 
-.terminal-shell__meta span {
+.terminal-shell__status {
     font-weight: 600;
     color: var(--text);
+}
+
+.terminal-shell__meta .badge {
+    font-size: 0.8rem;
+    padding: 0.35rem 0.6rem;
+}
+
+.terminal-shell__meta button {
+    justify-self: end;
 }
 
 .terminal-shell__flash {
@@ -90,6 +98,7 @@ body.layout--terminal {
     color: #e7f3ff;
     overflow-y: auto;
     scroll-behavior: smooth;
+    max-height: clamp(320px, 60vh, 680px);
 }
 
 .terminal__placeholder {

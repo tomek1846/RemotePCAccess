@@ -46,6 +46,11 @@
         element.appendChild(prompt);
         element.appendChild(content);
 
+        if (entry.action_id !== undefined) {
+            element.dataset.actionId = String(entry.action_id);
+        }
+
+
         if (entry.status || entry.created_at) {
             const info = document.createElement('div');
             info.className = 'terminal__timestamp';
@@ -84,11 +89,11 @@
         const form = document.querySelector('[data-terminal-form]');
         const input = document.querySelector('[data-terminal-command]');
         const statusChip = document.querySelector('[data-status-chip]');
-        const adminBadge = document.querySelector('[data-admin-badge]');
+        const adminBadge = document.querySelector('[data-terminal-admin]');
         const statusLabel = document.querySelector('[data-terminal-status-label]');
         const timestamp = document.querySelector('[data-terminal-timestamp]');
         const flash = document.querySelector('[data-terminal-flash]');
-        const refreshButton = document.querySelector('[data-action-refresh]');
+        const refreshButton = document.querySelector('[data-terminal-refresh]');
 
         let pollTimer = null;
         let isFetching = false;
@@ -96,8 +101,9 @@
         let agentOnline = (body.getAttribute('data-status-state') || '').toLowerCase() === 'online';
         const initialAdmin = body.getAttribute('data-initial-admin');
         let lastAdminState = initialAdmin === 'true' ? true : (initialAdmin === 'false' ? false : null);
-        const pollInterval = Number(body.getAttribute('data-poll-interval') || '5000') || 5000;
+        const pollInterval = Number(body.getAttribute('data-poll-interval') || '2000') || 2000;
         let inputFocused = false;
+        const commandEntries = new Map();
 
         const setFlash = (message, tone = 'info') => {
             if (!flash) {
@@ -114,6 +120,58 @@
             terminal.scrollTop = terminal.scrollHeight;
         };
 
+        const updateExistingCommandEntry = (entry) => {
+            const actionId = Number(entry && entry.action_id);
+            if (!actionId || !commandEntries.has(actionId)) {
+                return false;
+            }
+            const record = commandEntries.get(actionId);
+            if (!record || !record.element) {
+                return false;
+            }
+
+            const merged = { ...(record.data || {}), ...entry };
+
+            const element = record.element;
+            element.dataset.actionId = String(actionId);
+            const promptElement = element.querySelector('.terminal__prompt');
+            const contentElement = element.querySelector('pre');
+            const timestampElement = element.querySelector('.terminal__timestamp');
+
+            if (promptElement && merged.prompt) {
+                promptElement.textContent = merged.prompt;
+            }
+            if (contentElement && merged.command !== undefined) {
+                contentElement.textContent = merged.command || '';
+            }
+
+            const parts = [];
+            if (merged.status) {
+                parts.push(merged.status);
+            }
+            if (merged.created_at) {
+                const formatted = formatDate(merged.created_at);
+                if (formatted) {
+                    parts.push(formatted);
+                }
+            }
+
+            if (parts.length > 0) {
+                let infoElement = timestampElement;
+                if (!infoElement) {
+                    infoElement = document.createElement('div');
+                    infoElement.className = 'terminal__timestamp';
+                    element.appendChild(infoElement);
+                }
+                infoElement.textContent = parts.join(' · ');
+            } else if (timestampElement) {
+                timestampElement.textContent = '';
+            }
+
+            record.data = merged;
+            return true;
+        };
+
         const appendEntries = (entries = []) => {
             if (!terminal || !Array.isArray(entries) || entries.length === 0) {
                 return;
@@ -121,16 +179,36 @@
             if (placeholder) {
                 placeholder.remove();
             }
+
+            const fragment = document.createDocumentFragment();
+            let appended = false;
+
             entries.forEach((entry) => {
                 if (!entry || typeof entry !== 'object') {
                     return;
                 }
-                const element = createEntryElement(entry);
-                if (element) {
-                    terminal.appendChild(element);
+
+                if (entry.kind === 'command' && updateExistingCommandEntry(entry)) {
+                    return;
                 }
+
+                const element = createEntryElement(entry);
+                if (!element) {
+                    return;
+                }
+
+                if (entry.kind === 'command' && typeof entry.action_id === 'number') {
+                    commandEntries.set(Number(entry.action_id), { element, data: entry });
+                }
+
+                fragment.appendChild(element);
+                appended = true;
             });
-            scrollToBottom();
+
+            if (appended) {
+                terminal.appendChild(fragment);
+                scrollToBottom();
+            }
         };
 
         const normalizeStatusState = (state) => {
@@ -169,7 +247,7 @@
                 adminClass = 'badge badge--success';
                 adminValue = true;
             } else if (adminState === false) {
-                adminLabel = 'Brak uprawnień administratora';
+                adminLabel = 'Zwykły użytkownik';
                 adminClass = 'badge badge--warning';
                 adminValue = false;
             }
@@ -177,10 +255,7 @@
 
             if (adminBadge) {
                 adminBadge.textContent = adminLabel;
-                adminBadge.className = `badge ${adminClass.split(' ').filter((part) => part !== 'badge').join(' ')}`.trim() || 'badge';
-                if (!adminBadge.className.includes('badge')) {
-                    adminBadge.className = `${adminBadge.className} badge`.trim();
-                }
+                adminBadge.className = adminClass;
             }
 
             if (overlay) {
@@ -224,6 +299,7 @@
 
         const loadData = async ({ incremental = false, manual = false } = {}) => {
             if (isFetching) {
+                schedulePoll();
                 return;
             }
             isFetching = true;
@@ -357,7 +433,7 @@
                         button.disabled = !agentOnline;
                     }
                 }
-                schedulePoll();
+                await loadData({ incremental: true });
             }
         };
 

@@ -163,6 +163,10 @@ public class MessagePoller implements Runnable {
                 boolean success = handleCloseNotification(payload);
                 acknowledgeAction(appId, token, actionId, success ? "completed" : "failed",
                         success ? null : "Notification not found");
+            } else if ("RUN_POWERSHELL".equalsIgnoreCase(type)) {
+                Map<String, Object> payload = action.get("payload") instanceof Map
+                        ? (Map<String, Object>) action.get("payload") : null;
+                executePowershellAction(appId, token, actionId, payload);
             } else {
                 acknowledgeAction(appId, token, actionId, "failed", "Unsupported action: " + type);
             }
@@ -227,6 +231,110 @@ public class MessagePoller implements Runnable {
         }
 
         return false;
+    }
+
+    private void executePowershellAction(String appId, String token, int actionId, Map<String, Object> payload) {
+        String command = null;
+        if (payload != null) {
+            Object value = payload.get("command");
+            if (value != null) {
+                command = value.toString();
+            }
+        }
+
+        if (command == null || command.isBlank()) {
+            sendPowershellErrorEvent(appId, token, actionId, command, "Otrzymano puste polecenie PowerShell.", null, null);
+            acknowledgeAction(appId, token, actionId, "failed", "Puste polecenie PowerShell.");
+            return;
+        }
+
+        sendPowershellCommandEvent(appId, token, actionId, command, "RUNNING", null);
+
+        PowershellRunner.Result result;
+        try {
+            result = PowershellRunner.runCommand(command);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            sendPowershellErrorEvent(appId, token, actionId, command,
+                    "Wykonywanie polecenia zostało przerwane.", null, null);
+            sendPowershellCommandEvent(appId, token, actionId, command, "FAILED", null);
+            acknowledgeAction(appId, token, actionId, "failed", "Polecenie przerwane.");
+            return;
+        } catch (Exception exception) {
+            String message = exception.getMessage();
+            if (message == null || message.isBlank()) {
+                message = exception.getClass().getSimpleName();
+            }
+            sendPowershellErrorEvent(appId, token, actionId, command, message, null, null);
+            sendPowershellCommandEvent(appId, token, actionId, command, "FAILED", null);
+            acknowledgeAction(appId, token, actionId, "failed", message);
+            return;
+        }
+
+        long durationMs = result.durationMs();
+        if (result.isSuccess()) {
+            sendPowershellOutputEvent(appId, token, actionId, command, result.output(), durationMs);
+            sendPowershellCommandEvent(appId, token, actionId, command, "SUCCESS", durationMs);
+            acknowledgeAction(appId, token, actionId, "completed", null);
+        } else {
+            String errorMessage = result.output();
+            if (errorMessage == null || errorMessage.isBlank()) {
+                errorMessage = "PowerShell zwrócił kod " + result.exitCode();
+            }
+            sendPowershellErrorEvent(appId, token, actionId, command, errorMessage, durationMs, result.exitCode());
+            sendPowershellCommandEvent(appId, token, actionId, command, "FAILED", durationMs);
+            acknowledgeAction(appId, token, actionId, "failed", errorMessage);
+        }
+    }
+
+    private void sendPowershellCommandEvent(String appId, String token, int actionId, String command,
+                                            String status, Long durationMs) {
+        Map<String, Object> event = new HashMap<>();
+        event.put("type", "POWERSHELL_COMMAND");
+        event.put("status", status);
+        event.put("details", command);
+        event.put("command", command);
+        event.put("prompt", "PS C:\\>");
+        event.put("direction", "outbound");
+        event.put("action_id", actionId);
+        if (durationMs != null) {
+            event.put("duration_ms", durationMs);
+        }
+
+        EventReporter.reportEvent(baseUrl, appId, token, event);
+    }
+
+    private void sendPowershellOutputEvent(String appId, String token, int actionId, String command,
+                                           String output, long durationMs) {
+        Map<String, Object> event = new HashMap<>();
+        event.put("type", "POWERSHELL_OUTPUT");
+        event.put("status", "SUCCESS");
+        event.put("command", command);
+        event.put("output", output);
+        event.put("direction", "inbound");
+        event.put("action_id", actionId);
+        event.put("duration_ms", durationMs);
+
+        EventReporter.reportEvent(baseUrl, appId, token, event);
+    }
+
+    private void sendPowershellErrorEvent(String appId, String token, int actionId, String command,
+                                          String message, Long durationMs, Integer exitCode) {
+        Map<String, Object> event = new HashMap<>();
+        event.put("type", "POWERSHELL_ERROR");
+        event.put("status", "FAILED");
+        event.put("command", command);
+        event.put("message", message);
+        event.put("direction", "inbound");
+        event.put("action_id", actionId);
+        if (durationMs != null) {
+            event.put("duration_ms", durationMs);
+        }
+        if (exitCode != null) {
+            event.put("exit_code", exitCode);
+        }
+
+        EventReporter.reportEvent(baseUrl, appId, token, event);
     }
 
     private boolean triggerStatusRefresh(String appId, String token) {

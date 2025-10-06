@@ -203,6 +203,7 @@ if ($method === 'POST') {
         'kind' => 'command',
         'command' => $commandInput,
         'prompt' => 'PS C:\\>',
+        'action_id' => $actionId,
         'status' => 'W kolejce',
         'direction' => 'outbound',
         'created_at' => $now->format(DATE_ATOM),
@@ -322,6 +323,10 @@ function format_terminal_entry(array $row): ?array
         'status' => translate_terminal_status($payload['status'] ?? $status),
         'created_at' => $createdIso,
     ];
+
+    if (isset($payload['action_id'])) {
+        $entry['action_id'] = (int) $payload['action_id'];
+    }
 
     $command = isset($payload['command']) ? (string) $payload['command'] : ($details ?? '');
     $output = isset($payload['output']) ? (string) $payload['output'] : ($payload['message'] ?? $details ?? '');

@@ -12,9 +12,6 @@ public final class EventReporter {
 
     public static void reportLifecycle(String baseUrl, String applicationId, String token,
                                        String eventType, boolean success, String details) {
-        if (applicationId == null || applicationId.isBlank() || token == null || token.isBlank()) {
-            return;
-        }
 
         Map<String, Object> event = new HashMap<>();
         event.put("type", eventType);
@@ -22,6 +19,16 @@ public final class EventReporter {
         if (details != null && !details.isBlank()) {
             event.put("details", details);
         }
+        reportEvent(baseUrl, applicationId, token, event);
+    }
+
+        public static void reportEvent(String baseUrl, String applicationId, String token,
+                Map<String, Object> event) {
+            if (applicationId == null || applicationId.isBlank()
+                    || token == null || token.isBlank()
+                    || event == null || event.isEmpty()) {
+                return;
+            }
 
         Map<String, Object> payload = new HashMap<>();
         payload.put("application_id", applicationId);

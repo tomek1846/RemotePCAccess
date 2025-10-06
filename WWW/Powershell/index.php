@@ -56,19 +56,19 @@ if ($statusState !== 'online') {
     $agentIsAdmin = null;
 }
 
-$adminLabel = 'Nieokreślono';
-$adminBadgeModifier = 'badge--muted';
+$adminBadgeLabel = 'Nieokreślono';
+$adminBadgeClass = 'badge badge--muted';
 if ($agentIsAdmin === true) {
-    $adminLabel = 'Administrator';
-    $adminBadgeModifier = 'badge--success';
+    $adminBadgeLabel = 'Administrator';
+    $adminBadgeClass = 'badge badge--success';
 } elseif ($agentIsAdmin === false) {
-    $adminLabel = 'Brak uprawnień administratora';
-    $adminBadgeModifier = 'badge--warning';
+    $adminBadgeLabel = 'Zwykły użytkownik';
+    $adminBadgeClass = 'badge badge--warning';
 }
 
 $stylesVersion = @filemtime(__DIR__ . '/styles.css') ?: time();
 $scriptsVersion = @filemtime(__DIR__ . '/terminal.js') ?: time();
-$pollInterval = 5000;
+$pollInterval = 2000;
 $backUrl = '../computer.php?application_id=' . urlencode($applicationId);
 $refreshUrl = '../API/agent_refresh.php';
 $apiUrl = '../API/powershell.php';
@@ -102,8 +102,6 @@ $initialAdminState = $agentIsAdmin === null ? 'unknown' : ($agentIsAdmin ? 'true
     </div>
     <div class="topbar__actions">
         <span class="status-chip status-chip--<?= htmlspecialchars($statusState) ?>" data-status-chip><?= htmlspecialchars($statusLabel) ?></span>
-        <span class="badge <?= htmlspecialchars($adminBadgeModifier) ?>" data-admin-badge><?= htmlspecialchars($adminLabel) ?></span>
-        <button type="button" class="btn btn--ghost btn--small" data-action-refresh>Odśwież</button>
         <a class="btn btn--ghost btn--small" href="<?= htmlspecialchars($backUrl) ?>">Powrót do panelu</a>
     </div>
 </header>
@@ -121,8 +119,10 @@ $initialAdminState = $agentIsAdmin === null ? 'unknown' : ($agentIsAdmin ? 'true
                 <p>Zdalna sesja poleceń</p>
             </div>
             <div class="terminal-shell__meta">
-                <span data-terminal-status-label><?= htmlspecialchars($statusLabel) ?></span>
+                <span class="terminal-shell__status" data-terminal-status-label><?= htmlspecialchars($statusLabel) ?></span>
+                <span class="<?= htmlspecialchars($adminBadgeClass) ?>" data-terminal-admin><?= htmlspecialchars($adminBadgeLabel) ?></span>
                 <time data-terminal-timestamp><?= $lastHeartbeatLabel ? 'Ostatni heartbeat: ' . htmlspecialchars($lastHeartbeatLabel) : '' ?></time>
+                <button type="button" class="btn btn--ghost btn--small" data-terminal-refresh>Odśwież</button>
             </div>
         </header>
         <div class="terminal-shell__flash" data-terminal-flash role="status" aria-live="polite"></div>
