@@ -202,7 +202,7 @@ if ($method === 'POST') {
         'id' => $eventId,
         'kind' => 'command',
         'command' => $commandInput,
-        'prompt' => 'PS C:\\>',
+        'prompt' => '',
         'action_id' => $actionId,
         'status' => 'W kolejce',
         'direction' => 'outbound',
@@ -335,7 +335,7 @@ function format_terminal_entry(array $row): ?array
         case 'POWERSHELL_COMMAND':
             $entry['kind'] = 'command';
             $entry['command'] = $command;
-            $entry['prompt'] = isset($payload['prompt']) ? (string) $payload['prompt'] : 'PS C:\\>';
+            $entry['prompt'] = isset($payload['prompt']) ? (string) $payload['prompt'] : 'PS C:\>';
             $entry['direction'] = 'outbound';
             break;
         case 'POWERSHELL_OUTPUT':
@@ -378,6 +378,7 @@ function translate_terminal_status($status): ?string
         'RUNNING' => 'Wykonywanie',
         'SUCCESS', 'SUCCEEDED', 'COMPLETED' => 'Zakończono pomyślnie',
         'FAILED', 'ERROR' => 'Błąd',
+        'TIMEOUT' => 'Przekroczono limit czasu',
         default => (string) $status,
     };
 }

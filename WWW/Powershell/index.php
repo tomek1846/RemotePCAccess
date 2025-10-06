@@ -68,11 +68,14 @@ if ($agentIsAdmin === true) {
 
 $stylesVersion = @filemtime(__DIR__ . '/styles.css') ?: time();
 $scriptsVersion = @filemtime(__DIR__ . '/terminal.js') ?: time();
+$appScriptsVersion = @filemtime(__DIR__ . '/../assets/app.js') ?: time();
 $pollInterval = 2000;
 $backUrl = '../computer.php?application_id=' . urlencode($applicationId);
 $refreshUrl = '../API/agent_refresh.php';
 $apiUrl = '../API/powershell.php';
 $initialAdminState = $agentIsAdmin === null ? 'unknown' : ($agentIsAdmin ? 'true' : 'false');
+$defaultPrompt = 'PS C:\>';
+$now = new DateTimeImmutable('now');
 ?>
 <!DOCTYPE html>
 <html lang="pl">
@@ -81,15 +84,19 @@ $initialAdminState = $agentIsAdmin === null ? 'unknown' : ($agentIsAdmin ? 'true
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title><?= htmlspecialchars($displayName) ?> – PowerShell – Systeminfo</title>
     <link rel="stylesheet" href="styles.css?v=<?= urlencode((string) $stylesVersion) ?>">
+    <script defer src="../assets/app.js?v=<?= urlencode((string) $appScriptsVersion) ?>"></script>
     <script defer src="terminal.js?v=<?= urlencode((string) $scriptsVersion) ?>" data-poll-interval="<?= (int) $pollInterval ?>"></script>
 </head>
 <body
     class="layout layout--terminal"
     data-app-id="<?= htmlspecialchars($applicationId) ?>"
+    data-application-id="<?= htmlspecialchars($applicationId) ?>"
     data-fetch-url="<?= htmlspecialchars($apiUrl) ?>"
     data-refresh-url="<?= htmlspecialchars($refreshUrl) ?>"
     data-status-state="<?= htmlspecialchars($statusState) ?>"
     data-initial-admin="<?= htmlspecialchars($initialAdminState) ?>"
+    data-admin-request-url="../API/request_admin_privileges.php"
+    data-terminal-prompt="<?= htmlspecialchars($defaultPrompt) ?>"
     data-poll-interval="<?= (int) $pollInterval ?>"
 >
 <header class="topbar">
@@ -100,10 +107,14 @@ $initialAdminState = $agentIsAdmin === null ? 'unknown' : ($agentIsAdmin ? 'true
             <p class="topbar__alias">ID: <?= htmlspecialchars($applicationId) ?></p>
         </div>
     </div>
-    <div class="topbar__actions">
-        <span class="status-chip status-chip--<?= htmlspecialchars($statusState) ?>" data-status-chip><?= htmlspecialchars($statusLabel) ?></span>
+    <div class="topbar__meta">
+        <span>Godzina i Data: <strong data-live-clock><?= htmlspecialchars($now->format('d.m.Y H:i:s')) ?></strong></span>
         <a class="btn btn--ghost btn--small" href="<?= htmlspecialchars($backUrl) ?>">Powrót do panelu</a>
     </div>
+    <nav class="topbar__actions">
+        <span class="status-chip status-chip--<?= htmlspecialchars($statusState) ?>" data-status-chip><?= htmlspecialchars($statusLabel) ?></span>
+        <a class="btn btn--ghost" href="<?= htmlspecialchars($backUrl) ?>">&larr; Powrót do panelu</a>
+    </nav>
 </header>
 <main class="terminal-page">
     <?php if ($pdoError): ?>
@@ -118,11 +129,22 @@ $initialAdminState = $agentIsAdmin === null ? 'unknown' : ($agentIsAdmin ? 'true
                 <h2>PowerShell</h2>
                 <p>Zdalna sesja poleceń</p>
             </div>
-            <div class="terminal-shell__meta">
-                <span class="terminal-shell__status" data-terminal-status-label><?= htmlspecialchars($statusLabel) ?></span>
-                <span class="<?= htmlspecialchars($adminBadgeClass) ?>" data-terminal-admin><?= htmlspecialchars($adminBadgeLabel) ?></span>
-                <time data-terminal-timestamp><?= $lastHeartbeatLabel ? 'Ostatni heartbeat: ' . htmlspecialchars($lastHeartbeatLabel) : '' ?></time>
-                <button type="button" class="btn btn--ghost btn--small" data-terminal-refresh>Odśwież</button>
+            <div class="terminal-shell__controls">
+                <label class="terminal-shell__limit">
+                    <span>Limit linii</span>
+                    <select data-terminal-limit>
+                        <option value="30">30</option>
+                        <option value="50">50</option>
+                        <option value="70" selected>70</option>
+                        <option value="100">100</option>
+                        <option value="150">150</option>
+                    </select>
+                </label>
+                <form class="terminal-shell__admin" data-terminal-admin-form method="post">
+                    <span class="<?= htmlspecialchars($adminBadgeClass) ?>" data-terminal-admin><?= htmlspecialchars($adminBadgeLabel) ?></span>
+                    <input type="hidden" name="application_id" value="<?= htmlspecialchars($applicationId) ?>">
+                    <button type="submit" class="btn btn--ghost btn--small" data-terminal-admin-button>Wymuś uprawnienia administratora</button>
+                </form>
             </div>
         </header>
         <div class="terminal-shell__flash" data-terminal-flash role="status" aria-live="polite"></div>
@@ -139,7 +161,7 @@ $initialAdminState = $agentIsAdmin === null ? 'unknown' : ($agentIsAdmin ? 'true
         </div>
         <form class="terminal__input" data-terminal-form autocomplete="off">
             <label for="terminal-command" class="sr-only">Polecenie PowerShell</label>
-            <div class="terminal__prompt" aria-hidden="true">PS C:\></div>
+            <div class="terminal__prompt" aria-hidden="true"><?= htmlspecialchars($defaultPrompt) ?></div>
             <input
                 type="text"
                 id="terminal-command"
