@@ -7,6 +7,9 @@ import java.io.InputStreamReader;
 import java.lang.management.ManagementFactory;
 import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -49,6 +52,10 @@ public class SystemInfo {
         map.put("agent_version", agentVersion);
         map.putAll(AgentRuntimeInfo.collect());
         map.put("collected_at", AgentTimestamps.now());
+        ZoneId systemZone = ZoneId.systemDefault();
+        map.put("timezone", systemZone.getId());
+        ZoneOffset currentOffset = systemZone.getRules().getOffset(Instant.now());
+        map.put("timezone_offset_seconds", currentOffset.getTotalSeconds());
 
         System.out.println("[SystemInfo] Snapshot -> computer=" + computerName
                 + ", cpu=" + cpu

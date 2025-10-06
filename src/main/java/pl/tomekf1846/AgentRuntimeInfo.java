@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 public final class AgentRuntimeInfo {
     private static final String STARTUP_SHORTCUT_PRIMARY = "Systeminfo Agent.lnk";
@@ -92,16 +93,13 @@ public final class AgentRuntimeInfo {
                     escapeForSingleQuotes(workingDirString));
 
             try {
-                new ProcessBuilder("powershell.exe", "-NoProfile", "-WindowStyle", "Hidden", "-Command", script).start();
-                new Thread(() -> {
-                    try {
-                        Thread.sleep(5_000L);
-                    } catch (InterruptedException e) {
-                        Thread.currentThread().interrupt();
-                    }
-                    System.exit(0);
-                }, "AgentElevationExit").start();
-                return true;
+                Process process = new ProcessBuilder("powershell.exe", "-NoProfile", "-WindowStyle", "Hidden", "-Command", script)
+                        .start();
+                boolean success = waitForElevationProcess(process);
+                if (success) {
+                    scheduleGracefulExit();
+                    return true;
+                }
             } catch (IOException e) {
                 // fall back to legacy prompt
             }
@@ -117,11 +115,52 @@ public final class AgentRuntimeInfo {
                 message.replace("'", ""));
 
         try {
-            new ProcessBuilder("powershell.exe", "-NoProfile", "-Command", script).start();
-            return true;
+            Process process = new ProcessBuilder("powershell.exe", "-NoProfile", "-Command", script).start();
+            boolean success = waitForElevationProcess(process);
+            if (success) {
+                scheduleGracefulExit();
+            }
+            return success;
         } catch (IOException e) {
             return false;
         }
+    }
+
+    private static boolean waitForElevationProcess(Process process) {
+        if (process == null) {
+            return false;
+        }
+        try {
+            boolean finished = process.waitFor(30, TimeUnit.SECONDS);
+            if (!finished) {
+                process.destroy();
+                process.waitFor(5, TimeUnit.SECONDS);
+                return false;
+            }
+            int exitCode = process.exitValue();
+            if (exitCode == 0) {
+                return true;
+            }
+            if (exitCode == 1223) {
+                System.out.println("[AgentRuntimeInfo] Elevation prompt cancelled by user.");
+            } else {
+                System.out.println("[AgentRuntimeInfo] Elevation process exited with code " + exitCode + ".");
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        return false;
+    }
+
+    private static void scheduleGracefulExit() {
+        new Thread(() -> {
+            try {
+                Thread.sleep(5_000L);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            System.exit(0);
+        }, "AgentElevationExit").start();
     }
 
     private static Path locateJavaExecutable() {
