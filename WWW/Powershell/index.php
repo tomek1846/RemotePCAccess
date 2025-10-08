@@ -82,7 +82,7 @@ $now = new DateTimeImmutable('now');
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title><?= htmlspecialchars($displayName) ?> – PowerShell – Systeminfo</title>
+    <title><?= htmlspecialchars($displayName) ?> – Terminal – Systeminfo</title>
     <link rel="stylesheet" href="styles.css?v=<?= urlencode((string) $stylesVersion) ?>">
     <script defer src="../assets/app.js?v=<?= urlencode((string) $appScriptsVersion) ?>"></script>
     <script defer src="terminal.js?v=<?= urlencode((string) $scriptsVersion) ?>" data-poll-interval="<?= (int) $pollInterval ?>"></script>
@@ -97,6 +97,12 @@ $now = new DateTimeImmutable('now');
     data-initial-admin="<?= htmlspecialchars($initialAdminState) ?>"
     data-admin-request-url="../API/request_admin_privileges.php"
     data-terminal-prompt="<?= htmlspecialchars($defaultPrompt) ?>"
+    data-terminal-shell-default="powershell"
+    data-terminal-shell="powershell"
+    data-terminal-prompt-powershell="<?= htmlspecialchars($defaultPrompt) ?>"
+    data-terminal-prompt-cmd="C:\\>"
+    data-terminal-placeholder-powershell="Wpisz polecenie PowerShell i naciśnij Enter"
+    data-terminal-placeholder-cmd="Wpisz polecenie CMD i naciśnij Enter"
     data-poll-interval="<?= (int) $pollInterval ?>"
 >
 <header class="topbar">
@@ -126,10 +132,18 @@ $now = new DateTimeImmutable('now');
     <section class="terminal-shell" data-terminal-shell>
         <header class="terminal-shell__header">
             <div>
-                <h2>PowerShell</h2>
+            <div class="terminal-shell__title">
+                <h2>Terminal <span class="terminal-shell__mode-label" data-terminal-shell-label>(PowerShell)</span></h2>
                 <p>Zdalna sesja poleceń</p>
             </div>
             <div class="terminal-shell__controls">
+                <div class="terminal-shell__mode" data-terminal-shell-switch>
+                    <span>Tryb:</span>
+                    <div class="terminal-shell__mode-buttons" role="group" aria-label="Wybierz tryb terminala">
+                        <button type="button" class="btn btn--ghost btn--small is-active" data-terminal-shell-button="powershell">PowerShell</button>
+                        <button type="button" class="btn btn--ghost btn--small" data-terminal-shell-button="cmd">CMD</button>
+                    </div>
+                </div>
                 <label class="terminal-shell__limit">
                     <span>Limit linii</span>
                     <select data-terminal-limit>
@@ -150,17 +164,17 @@ $now = new DateTimeImmutable('now');
         <div class="terminal-shell__flash" data-terminal-flash role="status" aria-live="polite"></div>
         <div class="terminal" data-terminal-output>
             <div class="terminal__placeholder" data-terminal-placeholder>
-                <p>Oczekiwanie na dane sesji PowerShell…</p>
+                <p>Oczekiwanie na dane terminala…</p>
             </div>
         </div>
         <div class="terminal__overlay<?= $isOnline ? '' : ' is-active' ?>" data-terminal-overlay>
             <div>
                 <h3>Agent offline</h3>
-                <p>Połącz komputer, aby korzystać z zdalnego PowerShella.</p>
+                <p>Połącz komputer, aby korzystać ze zdalnego terminala.</p>
             </div>
         </div>
         <form class="terminal__input" data-terminal-form autocomplete="off">
-            <label for="terminal-command" class="sr-only">Polecenie PowerShell</label>
+            <label for="terminal-command" class="sr-only">Polecenie terminala</label>
             <div class="terminal__prompt" aria-hidden="true"><?= htmlspecialchars($defaultPrompt) ?></div>
             <input
                 type="text"

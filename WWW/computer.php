@@ -503,7 +503,7 @@ $generatedAt = new DateTimeImmutable('now');
     <nav class="topbar__actions">
         <a class="btn btn--ghost" href="index.php">&larr; Powrót do listy</a>
         <a class="btn" href="Komunikaty/?application_id=<?= urlencode($computer['application_id']) ?>">Panel komunikatów</a>
-        <a class="btn" href="Powershell/?application_id=<?= urlencode($computer['application_id']) ?>">Powershell</a>
+        <a class="btn" href="Powershell/?application_id=<?= urlencode($computer['application_id']) ?>">Terminal</a>
     </nav>
 </header>
 <main class="details">
@@ -750,7 +750,7 @@ $generatedAt = new DateTimeImmutable('now');
                 <p>Przydatne skróty do zarządzania komputerem. Część modułów jest w przygotowaniu.</p>
                 <div class="panel__actions-grid">
                     <a class="btn btn--full" href="Komunikaty/?application_id=<?= urlencode($computer['application_id']) ?>">Panel komunikatów</a>
-                    <a class="btn btn--full" href="Powershell/?application_id=<?= urlencode($computer['application_id']) ?>">PowerShell</a>
+                    <a class="btn btn--full" href="Powershell/?application_id=<?= urlencode($computer['application_id']) ?>">Terminal</a>
                     <button type="button" class="btn btn--full" disabled>Logi/Błędy</button>
                     <button type="button" class="btn btn--full" disabled>Urządzenia Wejścia</button>
                     <button type="button" class="btn btn--full" disabled>Menadżer Plików</button>

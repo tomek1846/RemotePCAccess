@@ -110,6 +110,8 @@
         const limitControl = document.querySelector('[data-terminal-limit]');
         const adminForm = document.querySelector('[data-terminal-admin-form]');
         const adminButton = adminForm ? adminForm.querySelector('[data-terminal-admin-button]') : null;
+        const shellLabelElement = document.querySelector('[data-terminal-shell-label]');
+        const shellButtons = Array.from(document.querySelectorAll('[data-terminal-shell-button]'));
 
         let pollTimer = null;
         let isFetching = false;
@@ -119,7 +121,52 @@
         let lastAdminState = initialAdminAttr === 'true' ? true : (initialAdminAttr === 'false' ? false : null);
         const pollInterval = Number(body.getAttribute('data-poll-interval') || '2000') || 2000;
         const adminRequestUrl = body.getAttribute('data-admin-request-url');
-        const defaultPrompt = body.getAttribute('data-terminal-prompt') || DEFAULT_PROMPT;
+        const defaultPromptAttr = body.getAttribute('data-terminal-prompt') || DEFAULT_PROMPT;
+        const defaultPrompts = {
+            powershell: body.getAttribute('data-terminal-prompt-powershell') || defaultPromptAttr,
+            cmd: body.getAttribute('data-terminal-prompt-cmd') || 'C:\\>',
+        };
+        const placeholderTexts = {
+            powershell: body.getAttribute('data-terminal-placeholder-powershell') || 'Wpisz polecenie PowerShell i naciśnij Enter',
+            cmd: body.getAttribute('data-terminal-placeholder-cmd') || 'Wpisz polecenie CMD i naciśnij Enter',
+        };
+        const shellLabels = {
+            powershell: 'PowerShell',
+            cmd: 'CMD',
+        };
+        const placeholderFallback = input ? (input.getAttribute('placeholder') || '') : '';
+
+        const normalizeShell = (value) => {
+            if (value === null || value === undefined) {
+                return null;
+            }
+            const normalized = value.toString().trim().toLowerCase();
+            if (normalized === 'cmd' || normalized === 'command') {
+                return 'cmd';
+            }
+            if (normalized === 'powershell' || normalized === 'ps') {
+                return 'powershell';
+            }
+            return null;
+        };
+
+        const getShellPrompt = (shell) => {
+            const normalized = normalizeShell(shell) || 'powershell';
+            return defaultPrompts[normalized] || defaultPromptAttr;
+        };
+
+        const getShellPlaceholder = (shell) => {
+            const normalized = normalizeShell(shell) || 'powershell';
+            return placeholderTexts[normalized] || placeholderFallback;
+        };
+
+        const getShellLabel = (shell) => {
+            const normalized = normalizeShell(shell) || 'powershell';
+            return shellLabels[normalized] || shellLabels.powershell;
+        };
+
+        let currentShell = normalizeShell(body.getAttribute('data-terminal-shell-default')) || 'powershell';
+        let defaultPrompt = getShellPrompt(currentShell);
         let currentPrompt = defaultPrompt;
         let inputFocused = false;
         let adminActionState = 'ready';
@@ -139,7 +186,43 @@
                 promptDisplay.textContent = normalized;
             }
         };
-        setPrompt(currentPrompt);
+        const updateShellUi = ({ focus = false } = {}) => {
+            body.setAttribute('data-terminal-shell', currentShell);
+            shellButtons.forEach((button) => {
+                const targetShell = normalizeShell(button.dataset.terminalShellButton);
+                button.classList.toggle('is-active', targetShell === currentShell);
+            });
+            if (shellLabelElement) {
+                shellLabelElement.textContent = `(${getShellLabel(currentShell)})`;
+            }
+            if (input) {
+                input.placeholder = getShellPlaceholder(currentShell);
+                if (focus && agentOnline) {
+                    input.focus();
+                    inputFocused = true;
+                }
+            }
+        };
+
+        const setShell = (shell, { force = false, focus = false } = {}) => {
+            const normalized = normalizeShell(shell);
+            if (!normalized) {
+                return false;
+            }
+            const changed = normalized !== currentShell;
+            if (changed) {
+                currentShell = normalized;
+            } else if (!force) {
+                updateShellUi({ focus });
+                return false;
+            }
+            defaultPrompt = getShellPrompt(currentShell);
+            setPrompt(defaultPrompt);
+            updateShellUi({ focus });
+            return changed;
+        };
+
+        setShell(currentShell, { force: true });
 
         const setFlash = (message, tone = 'info') => {
             if (!flash) {
@@ -166,6 +249,29 @@
                 return;
             }
             terminal.scrollTop = terminal.scrollHeight;
+        };
+
+        const clearTerminal = () => {
+            if (!terminal) {
+                return;
+            }
+            commandEntries.clear();
+            entryOrder.splice(0, entryOrder.length);
+            totalVisibleLines = 0;
+            while (terminal.firstChild) {
+                terminal.removeChild(terminal.firstChild);
+            }
+            if (placeholder) {
+                terminal.appendChild(placeholder);
+            }
+            if (input) {
+                if (agentOnline) {
+                    input.focus();
+                    inputFocused = true;
+                } else {
+                    inputFocused = false;
+                }
+            }
         };
 
         const registerEntry = (element) => {
@@ -207,6 +313,10 @@
             }
 
             const merged = { ...(record.data || {}), ...entry };
+            const entryShell = normalizeShell(merged.shell);
+            if (entryShell) {
+                merged.shell = entryShell;
+            }
             const element = record.element;
             element.dataset.actionId = String(actionId);
             const promptElement = element.querySelector('.terminal__prompt');
@@ -215,7 +325,9 @@
 
             if (promptElement && merged.prompt) {
                 promptElement.textContent = merged.prompt;
-                setPrompt(merged.prompt);
+                if (!entryShell || entryShell === currentShell) {
+                    setPrompt(merged.prompt);
+                }
             }
             if (contentElement && merged.command !== undefined) {
                 contentElement.textContent = merged.command || '';
@@ -274,11 +386,17 @@
                 }
 
                 const entry = { ...rawEntry };
+                const entryShell = normalizeShell(entry.shell);
+                if (entryShell) {
+                    entry.shell = entryShell;
+                }
                 if (entry.kind === 'command' && typeof entry.action_id === 'number') {
                     if (updateExistingCommandEntry(entry)) {
                         return;
                     }
-                    entry.prompt = entry.prompt || currentPrompt;
+                    if (!entry.prompt) {
+                        entry.prompt = getShellPrompt(entryShell || currentShell);
+                    }
                 }
 
                 if (entry.kind === 'command' && !entry.command) {
@@ -297,7 +415,7 @@
 
                 if (entry.kind === 'command' && typeof entry.action_id === 'number') {
                     commandEntries.set(Number(entry.action_id), { element, data: entry });
-                    if (entry.prompt) {
+                    if (entry.prompt && (!entryShell || entryShell === currentShell)) {
                         setPrompt(entry.prompt);
                     }
                 }
@@ -537,6 +655,46 @@
             }
         };
 
+        const handleLocalCommand = (rawValue) => {
+            if (rawValue === null || rawValue === undefined) {
+                return false;
+            }
+            const trimmed = rawValue.toString().trim();
+            if (!trimmed) {
+                return false;
+            }
+            const normalized = trimmed.toLowerCase();
+            if (normalized === 'cls' || normalized === 'clear') {
+                clearTerminal();
+                return true;
+            }
+            if (normalized === 'powershell' || normalized === 'cmd') {
+                const targetShell = normalized === 'cmd' ? 'cmd' : 'powershell';
+                const previousPrompt = currentPrompt;
+                const previousShell = currentShell;
+                const changed = setShell(targetShell, { focus: true });
+                appendEntries([
+                    {
+                        kind: 'command',
+                        command: trimmed,
+                        prompt: previousPrompt,
+                        shell: previousShell,
+                        direction: 'outbound',
+                    },
+                    {
+                        kind: 'info',
+                        output: changed
+                            ? `Przełączono terminal na ${getShellLabel(targetShell)} (lokalnie).`
+                            : `Terminal już pracuje w trybie ${getShellLabel(targetShell)}.`,
+                        direction: 'inbound',
+                        shell: targetShell,
+                    },
+                ]);
+                return true;
+            }
+            return false;
+        };
+
         const sendCommand = async (command) => {
             if (!command) {
                 return;
@@ -554,7 +712,7 @@
                 const response = await fetch(fetchUrl, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ application_id: appId, command }),
+                    body: JSON.stringify({ application_id: appId, command, shell: currentShell }),
                     credentials: 'same-origin',
                 });
                 const data = await response.json().catch(() => null);
@@ -594,9 +752,15 @@
         if (form && input) {
             form.addEventListener('submit', (event) => {
                 event.preventDefault();
-                const command = input.value.trim();
+                const rawValue = input.value;
+                const command = rawValue.trim();
                 if (!command) {
-                    showFlash('Podaj polecenie PowerShell.', 'warning', { scroll: true });
+                    showFlash('Podaj polecenie terminala.', 'warning', { scroll: true });
+                    return;
+                }
+                if (handleLocalCommand(rawValue)) {
+                    input.value = '';
+                    setFlash('');
                     return;
                 }
                 if (!agentOnline) {
@@ -606,6 +770,17 @@
                 void sendCommand(command);
             });
         }
+
+        shellButtons.forEach((button) => {
+            button.addEventListener('click', () => {
+                const target = normalizeShell(button.dataset.terminalShellButton);
+                if (!target) {
+                    return;
+                }
+                setShell(target, { focus: true });
+            });
+        });
+
 
         if (limitControl) {
             limitControl.addEventListener('change', () => {

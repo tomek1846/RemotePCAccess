@@ -9,6 +9,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
@@ -166,7 +167,7 @@ public class MessagePoller implements Runnable {
             } else if ("RUN_POWERSHELL".equalsIgnoreCase(type)) {
                 Map<String, Object> payload = action.get("payload") instanceof Map
                         ? (Map<String, Object>) action.get("payload") : null;
-                executePowershellAction(appId, token, actionId, payload);
+                executeTerminalAction(appId, token, actionId, payload);
             } else {
                 acknowledgeAction(appId, token, actionId, "failed", "Unsupported action: " + type);
             }
@@ -233,33 +234,45 @@ public class MessagePoller implements Runnable {
         return false;
     }
 
-    private void executePowershellAction(String appId, String token, int actionId, Map<String, Object> payload) {
+    private void executeTerminalAction(String appId, String token, int actionId, Map<String, Object> payload) {
         String command = null;
+        String shellValue = null;
         if (payload != null) {
             Object value = payload.get("command");
             if (value != null) {
                 command = value.toString();
             }
+            Object shellObject = payload.get("shell");
+            if (shellObject != null) {
+                shellValue = shellObject.toString();
+            }
         }
 
-        String prompt = PowershellRunner.currentPrompt();
+        String shell = normalizeShell(shellValue);
+        String shellLabel = shellLabel(shell);
+        String prompt = "cmd".equals(shell) ? CmdRunner.currentPrompt() : PowershellRunner.currentPrompt();
 
         if (command == null || command.isBlank()) {
-            sendPowershellErrorEvent(appId, token, actionId, command, "Otrzymano puste polecenie PowerShell.", null, null, prompt, "FAILED");
-            acknowledgeAction(appId, token, actionId, "failed", "Puste polecenie PowerShell.");
+            String message = "Otrzymano puste polecenie " + shellLabel + ".";
+            sendTerminalErrorEvent(appId, token, actionId, command, message, null, null, prompt, "FAILED", shell);
+            acknowledgeAction(appId, token, actionId, "failed", "Puste polecenie " + shellLabel + '.');
             return;
         }
 
-        sendPowershellCommandEvent(appId, token, actionId, command, "RUNNING", null, prompt);
+        sendTerminalCommandEvent(appId, token, actionId, command, "RUNNING", null, prompt, shell);
 
         PowershellRunner.Result result;
         try {
-            result = PowershellRunner.runCommand(command);
+            if ("cmd".equals(shell)) {
+                result = CmdRunner.runCommand(command);
+            } else {
+                result = PowershellRunner.runCommand(command);
+            }
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
-            sendPowershellErrorEvent(appId, token, actionId, command,
-                    "Wykonywanie polecenia zostało przerwane.", null, null, prompt, "FAILED");
-            sendPowershellCommandEvent(appId, token, actionId, command, "FAILED", null, prompt);
+            sendTerminalErrorEvent(appId, token, actionId, command,
+                    "Wykonywanie polecenia zostało przerwane.", null, null, prompt, "FAILED", shell);
+            sendTerminalCommandEvent(appId, token, actionId, command, "FAILED", null, prompt, shell);
             acknowledgeAction(appId, token, actionId, "failed", "Polecenie przerwane.");
             return;
         } catch (Exception exception) {
@@ -267,33 +280,34 @@ public class MessagePoller implements Runnable {
             if (message == null || message.isBlank()) {
                 message = exception.getClass().getSimpleName();
             }
-            sendPowershellErrorEvent(appId, token, actionId, command, message, null, null, prompt, "FAILED");
-            sendPowershellCommandEvent(appId, token, actionId, command, "FAILED", null, prompt);
+            sendTerminalErrorEvent(appId, token, actionId, command, message, null, null, prompt, "FAILED", shell);
+            sendTerminalCommandEvent(appId, token, actionId, command, "FAILED", null, prompt, shell);
             acknowledgeAction(appId, token, actionId, "failed", message);
             return;
         }
 
         long durationMs = result.durationMs();
         if (result.isSuccess()) {
-            sendPowershellOutputEvent(appId, token, actionId, command, result.output(), durationMs, prompt);
-            sendPowershellCommandEvent(appId, token, actionId, command, "SUCCESS", durationMs, prompt);
+            sendTerminalOutputEvent(appId, token, actionId, command, result.output(), durationMs, prompt, shell);
+            sendTerminalCommandEvent(appId, token, actionId, command, "SUCCESS", durationMs, prompt, shell);
             acknowledgeAction(appId, token, actionId, "completed", null);
         } else {
             String errorMessage = result.output();
             if (errorMessage == null || errorMessage.isBlank()) {
                 errorMessage = result.timedOut()
                         ? "Polecenie zostało przerwane po przekroczeniu limitu czasu."
-                        : "PowerShell zwrócił kod " + result.exitCode();
+                        : shellLabel + " zwrócił kod " + result.exitCode();
             }
             String status = result.timedOut() ? "TIMEOUT" : "FAILED";
-            sendPowershellErrorEvent(appId, token, actionId, command, errorMessage, durationMs, result.exitCode(), prompt, status);
-            sendPowershellCommandEvent(appId, token, actionId, command, status, durationMs, prompt);
+            sendTerminalErrorEvent(appId, token, actionId, command, errorMessage, durationMs,
+                    result.exitCode(), prompt, status, shell);
+            sendTerminalCommandEvent(appId, token, actionId, command, status, durationMs, prompt, shell);
             acknowledgeAction(appId, token, actionId, "failed", errorMessage);
         }
     }
 
-    private void sendPowershellCommandEvent(String appId, String token, int actionId, String command,
-                                            String status, Long durationMs, String prompt) {
+    private void sendTerminalCommandEvent(String appId, String token, int actionId, String command,
+                                          String status, Long durationMs, String prompt, String shell) {
         Map<String, Object> event = new HashMap<>();
         event.put("type", "POWERSHELL_COMMAND");
         event.put("status", status);
@@ -302,6 +316,7 @@ public class MessagePoller implements Runnable {
         event.put("prompt", prompt);
         event.put("direction", "outbound");
         event.put("action_id", actionId);
+        event.put("shell", shell);
         if (durationMs != null) {
             event.put("duration_ms", durationMs);
         }
@@ -309,8 +324,8 @@ public class MessagePoller implements Runnable {
         EventReporter.reportEvent(baseUrl, appId, token, event);
     }
 
-    private void sendPowershellOutputEvent(String appId, String token, int actionId, String command,
-                                           String output, long durationMs, String prompt) {
+    private void sendTerminalOutputEvent(String appId, String token, int actionId, String command,
+                                         String output, long durationMs, String prompt, String shell) {
         Map<String, Object> event = new HashMap<>();
         event.put("type", "POWERSHELL_OUTPUT");
         event.put("status", "SUCCESS");
@@ -320,12 +335,14 @@ public class MessagePoller implements Runnable {
         event.put("action_id", actionId);
         event.put("duration_ms", durationMs);
         event.put("prompt", prompt);
+        event.put("shell", shell);
 
         EventReporter.reportEvent(baseUrl, appId, token, event);
     }
 
-    private void sendPowershellErrorEvent(String appId, String token, int actionId, String command,
-                                          String message, Long durationMs, Integer exitCode, String prompt, String status) {
+    private void sendTerminalErrorEvent(String appId, String token, int actionId, String command,
+                                        String message, Long durationMs, Integer exitCode, String prompt,
+                                        String status, String shell) {
         Map<String, Object> event = new HashMap<>();
         event.put("type", "POWERSHELL_ERROR");
         event.put("status", status != null ? status : "FAILED");
@@ -340,8 +357,24 @@ public class MessagePoller implements Runnable {
             event.put("exit_code", exitCode);
         }
         event.put("prompt", prompt);
+        event.put("shell", shell);
 
         EventReporter.reportEvent(baseUrl, appId, token, event);
+    }
+
+    private String normalizeShell(String shell) {
+        if (shell == null) {
+            return "powershell";
+        }
+        String normalized = shell.trim().toLowerCase(Locale.ROOT);
+        if ("cmd".equals(normalized) || "command".equals(normalized)) {
+            return "cmd";
+        }
+        return "powershell";
+    }
+
+    private String shellLabel(String shell) {
+        return "cmd".equals(shell) ? "CMD" : "PowerShell";
     }
 
     private boolean triggerStatusRefresh(String appId, String token) {

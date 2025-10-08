@@ -30,7 +30,7 @@ body.layout--terminal {
 .terminal-shell__header {
     display: flex;
     justify-content: space-between;
-    align-items: baseline;
+    align-items: flex-start;
     gap: 1rem;
     margin-bottom: 1rem;
 }
@@ -40,10 +40,23 @@ body.layout--terminal {
     font-size: clamp(1.4rem, 2vw, 1.8rem);
 }
 
+.terminal-shell__title {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+}
+
 .terminal-shell__header p {
-    margin: 0.35rem 0 0;
+    margin: 0;
     color: var(--text-muted);
     font-size: 0.95rem;
+}
+
+.terminal-shell__mode-label {
+    font-size: clamp(0.85rem, 1.6vw, 1rem);
+    font-weight: 500;
+    color: var(--text-muted);
+    margin-left: 0.5rem;
 }
 
 .terminal-shell__controls {
@@ -54,6 +67,48 @@ body.layout--terminal {
     gap: 0.75rem;
     font-size: 0.9rem;
     color: var(--text-muted);
+}
+
+.terminal-shell__mode {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.25rem 0.6rem;
+    border: 1px solid rgba(96, 165, 250, 0.25);
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.45);
+}
+
+.terminal-shell__mode span:first-child {
+    font-weight: 500;
+}
+
+.terminal-shell__mode-buttons {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.terminal-shell__mode-buttons .btn {
+    border-radius: 999px;
+    padding: 0.3rem 0.8rem;
+    font-size: 0.8rem;
+    color: inherit;
+    transition: background 0.2s ease, color 0.2s ease;
+}
+
+.terminal-shell__mode-buttons .btn.is-active,
+.terminal-shell__mode-buttons .btn:hover {
+    background: rgba(96, 165, 250, 0.2);
+    color: #e7f3ff;
+}
+
+.terminal-shell__history-controls {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    justify-content: flex-end;
 }
 
 .terminal-shell__limit {
@@ -81,6 +136,10 @@ body.layout--terminal {
 
 .terminal-shell__limit select:focus {
     outline: none;
+}
+
+.terminal-shell__history-controls .btn {
+    white-space: nowrap;
 }
 
 .terminal-shell__admin {

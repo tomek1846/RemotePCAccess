@@ -26,6 +26,7 @@ $rawBody = file_get_contents('php://input');
 $applicationId = '';
 $sinceId = null;
 $commandInput = null;
+$shellInput = null;
 
 if ($method === 'GET') {
     $applicationId = isset($_GET['application_id']) ? trim((string) $_GET['application_id']) : '';
@@ -57,6 +58,7 @@ if ($method === 'GET') {
 
     $applicationId = isset($data['application_id']) ? trim((string) $data['application_id']) : '';
     $commandInput = isset($data['command']) ? trim((string) $data['command']) : '';
+    $shellInput = isset($data['shell']) ? trim((string) $data['shell']) : '';
 }
 
 if ($applicationId === '') {
@@ -138,7 +140,7 @@ if ($method === 'POST') {
         echo json_encode([
             'success' => false,
             'error' => 'invalid_command',
-            'message' => 'Podaj polecenie PowerShell.',
+            'message' => 'Podaj polecenie terminala.',
         ], JSON_THROW_ON_ERROR);
         return;
     }
@@ -153,10 +155,12 @@ if ($method === 'POST') {
         return;
     }
 
+    $shell = normalize_terminal_shell($shellInput);
+
     $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
     $payload = [
         'command' => $commandInput,
-        'shell' => 'powershell',
+        'shell' => $shell,
         'source' => 'dashboard',
         'queued_at' => $now->format(DATE_ATOM),
     ];
@@ -202,10 +206,11 @@ if ($method === 'POST') {
         'id' => $eventId,
         'kind' => 'command',
         'command' => $commandInput,
-        'prompt' => '',
+        'prompt' => terminal_shell_default_prompt($shell),
         'action_id' => $actionId,
         'status' => 'W kolejce',
         'direction' => 'outbound',
+        'shell' => $shell,
         'created_at' => $now->format(DATE_ATOM),
     ];
 
@@ -328,6 +333,10 @@ function format_terminal_entry(array $row): ?array
         $entry['action_id'] = (int) $payload['action_id'];
     }
 
+    $shell = normalize_terminal_shell($payload['shell'] ?? null);
+    $shellLabel = terminal_shell_label($shell);
+    $entry['shell'] = $shell;
+
     $command = isset($payload['command']) ? (string) $payload['command'] : ($details ?? '');
     $output = isset($payload['output']) ? (string) $payload['output'] : ($payload['message'] ?? $details ?? '');
 
@@ -335,7 +344,9 @@ function format_terminal_entry(array $row): ?array
         case 'POWERSHELL_COMMAND':
             $entry['kind'] = 'command';
             $entry['command'] = $command;
-            $entry['prompt'] = isset($payload['prompt']) ? (string) $payload['prompt'] : 'PS C:\>';
+            $entry['prompt'] = isset($payload['prompt'])
+                ? (string) $payload['prompt']
+                : terminal_shell_default_prompt($shell);
             $entry['direction'] = 'outbound';
             break;
         case 'POWERSHELL_OUTPUT':
@@ -349,12 +360,12 @@ function format_terminal_entry(array $row): ?array
             break;
         case 'POWERSHELL_ERROR':
             $entry['kind'] = 'error';
-            $entry['output'] = $output !== '' ? $output : 'Wystąpił błąd podczas wykonywania polecenia PowerShell.';
+            $entry['output'] = $output !== '' ? $output : 'Wystąpił błąd podczas wykonywania polecenia ' . $shellLabel . '.';
             $entry['direction'] = 'inbound';
             break;
         default:
             $entry['kind'] = 'info';
-            $entry['output'] = $output !== '' ? $output : 'Komunikat PowerShell.';
+            $entry['output'] = $output !== '' ? $output : 'Komunikat ' . $shellLabel . '.';
             break;
     }
 
@@ -381,4 +392,28 @@ function translate_terminal_status($status): ?string
         'TIMEOUT' => 'Przekroczono limit czasu',
         default => (string) $status,
     };
+}
+
+function normalize_terminal_shell($shell): string
+{
+    if ($shell === null) {
+        return 'powershell';
+    }
+
+    $normalized = strtolower(trim((string) $shell));
+    if ($normalized === 'cmd' || $normalized === 'command') {
+        return 'cmd';
+    }
+
+    return 'powershell';
+}
+
+function terminal_shell_label(string $shell): string
+{
+    return $shell === 'cmd' ? 'CMD' : 'PowerShell';
+}
+
+function terminal_shell_default_prompt(string $shell): string
+{
+    return $shell === 'cmd' ? 'C:\\>' : 'PS C:\\>';
 }
