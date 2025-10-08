@@ -106,13 +106,14 @@
         const promptDisplay = form ? form.querySelector('.terminal__prompt') : null;
         const statusChip = document.querySelector('[data-status-chip]');
         const adminBadge = document.querySelector('[data-terminal-admin]');
-        const flash = document.querySelector('[data-terminal-flash]');
+        const alertStack = document.querySelector('[data-alert-stack]');
         const limitControl = document.querySelector('[data-terminal-limit]');
         const adminForm = document.querySelector('[data-terminal-admin-form]');
         const clearHistoryButton = document.querySelector('[data-terminal-history-clear]');
         const adminButton = adminForm ? adminForm.querySelector('[data-terminal-admin-button]') : null;
         const shellLabelElement = document.querySelector('[data-terminal-shell-label]');
         const shellButtons = Array.from(document.querySelectorAll('[data-terminal-shell-button]'));
+        const widthToggle = document.querySelector('[data-terminal-width-toggle]');
 
         let pollTimer = null;
         let isFetching = false;
@@ -139,6 +140,23 @@
 
         const STORAGE_KEYS = {
             lineLimit: 'systeminfo.terminal.lineLimit',
+            wideLayout: 'systeminfo.terminal.isWide',
+        };
+
+        const ALERT_TONE_MAP = {
+            success: 'success',
+            error: 'error',
+            warning: 'warning',
+            info: 'info',
+        };
+        const ALERT_FLASH_KEY = 'terminal-flash';
+        const ALERT_RUNTIME_KEY = 'terminal-runtime';
+        const ALERT_WIDTH_KEY = 'terminal-width';
+
+        const ADMIN_MESSAGES = {
+            already: 'Agent pracuje już z największymi uprawnieniami.',
+            queued: 'Polecenie podniesienia uprawnień zostało wysłane do agenta.',
+            failed: 'Nie udało się wysłać polecenia podniesienia uprawnień.',
         };
 
         const storage = {
@@ -198,6 +216,7 @@
         let defaultPrompt = getShellPrompt(currentShell);
         let currentPrompt = defaultPrompt;
         let inputFocused = false;
+        let isWideLayout = null;
         let adminActionState = 'ready';
 
         const parseLineLimit = (value) => {
@@ -571,25 +590,127 @@
 
         setShell(currentShell, { force: true });
 
-        const setFlash = (message, tone = 'info') => {
-            if (!flash) {
+        const mapToneToAlert = (tone) => {
+            const normalized = (tone || '').toString().toLowerCase();
+            return ALERT_TONE_MAP[normalized] || ALERT_TONE_MAP.info;
+        };
+
+        const removeAlertByKey = (key) => {
+            if (!alertStack || !key) {
                 return;
             }
-            if (message) {
-                flash.textContent = message;
-                flash.dataset.tone = tone;
-            } else {
-                flash.textContent = '';
-                delete flash.dataset.tone;
+            const existing = alertStack.querySelector(`[data-alert-key="${key}"]`);
+            if (existing && existing.parentElement) {
+                existing.parentElement.removeChild(existing);
             }
         };
 
-        const showFlash = (message, tone = 'info', { scroll = false } = {}) => {
-            setFlash(message, tone);
-            if (scroll && typeof window.scrollTo === 'function') {
-                window.scrollTo({ top: 0, behavior: 'smooth' });
+        const scrollToAlertStack = () => {
+            if (!alertStack) {
+                return;
+            }
+            const currentScroll = typeof window.scrollY === 'number'
+                ? window.scrollY
+                : (typeof window.pageYOffset === 'number' ? window.pageYOffset : 0);
+            const headerHeight = document.querySelector('header')?.offsetHeight ?? 0;
+            const offset = alertStack.getBoundingClientRect().top + currentScroll - headerHeight - 36;
+            const target = Math.max(0, offset);
+            if (typeof window.scrollTo === 'function') {
+                window.scrollTo({ top: target, behavior: 'smooth' });
             }
         };
+
+        const showAlert = (message, tone = 'info', { dedupeKey = null, duration = 6000, scroll = false } = {}) => {
+            if (!message) {
+                if (dedupeKey) {
+                    removeAlertByKey(dedupeKey);
+                }
+                return;
+            }
+            if (!alertStack) {
+                if (typeof window !== 'undefined' && typeof window.alert === 'function') {
+                    window.alert(message);
+                }
+                return;
+            }
+            if (dedupeKey) {
+                removeAlertByKey(dedupeKey);
+            }
+            const alert = document.createElement('div');
+            alert.className = `alert alert--${mapToneToAlert(tone)}`;
+            if (dedupeKey) {
+                alert.setAttribute('data-alert-key', dedupeKey);
+            }
+            alert.textContent = message;
+            alertStack.appendChild(alert);
+
+            if (scroll) {
+                if (typeof window.requestAnimationFrame === 'function') {
+                    window.requestAnimationFrame(scrollToAlertStack);
+                } else {
+                    scrollToAlertStack();
+                }
+            }
+
+            if (duration > 0) {
+                window.setTimeout(() => {
+                    if (alert.parentElement) {
+                        alert.parentElement.removeChild(alert);
+                    }
+                }, duration);
+            }
+        };
+
+            const setFlash = (message, tone = 'info') => {
+                if (!message) {
+                    removeAlertByKey(ALERT_FLASH_KEY);
+                    return;
+                }
+                showAlert(message, tone, {dedupeKey: ALERT_FLASH_KEY, duration: 0});
+            };
+
+            const showFlash = (message, tone = 'info', { scroll = false, duration = 6000, dedupeKey = ALERT_RUNTIME_KEY } = {}) => {
+                if (!message) {
+                    return;
+                }
+                showAlert(message, tone, { dedupeKey, duration, scroll });
+            };
+
+            const applyWidthState = (wide, { save = false, announce = false } = {}) => {
+                const nextState = Boolean(wide);
+                if (isWideLayout === nextState && !announce) {
+                    return;
+                }
+                isWideLayout = nextState;
+                body.classList.toggle('layout--terminal-wide', nextState);
+                if (widthToggle) {
+                    widthToggle.classList.toggle('is-active', nextState);
+                    widthToggle.setAttribute('aria-pressed', nextState ? 'true' : 'false');
+                    widthToggle.textContent = nextState ? 'Zwiń terminal' : 'Rozszerz terminal';
+                }
+                if (save) {
+                    storage.set(STORAGE_KEYS.wideLayout, nextState ? 'true' : 'false');
+                }
+                if (announce) {
+                    showAlert(
+                        nextState
+                            ? 'Terminal został rozszerzony na pełną szerokość.'
+                            : 'Przywrócono standardową szerokość terminala.',
+                        'info',
+                        { dedupeKey: ALERT_WIDTH_KEY, duration: 4000, scroll: true }
+                    );
+            }
+        };
+
+            const storedWidthPreference = storage.get(STORAGE_KEYS.wideLayout);
+            applyWidthState(storedWidthPreference === 'true');
+
+            if (widthToggle) {
+                widthToggle.addEventListener('click', () => {
+                    applyWidthState(!isWideLayout, { save: true, announce: true });
+                });
+            }
+
         const normalizeStatusState = (state) => {
             const normalized = (state || '').toString().toLowerCase();
             if (['online', 'offline', 'unknown'].includes(normalized)) {
@@ -795,7 +916,7 @@
                 if (!response.ok) {
                     return {
                         success: false,
-                        message: payload && payload.message ? payload.message : 'Nie udało się wysłać prośby o podniesienie uprawnień.',
+                        message: payload && payload.message ? payload.message : ADMIN_MESSAGES.failed,
                     };
                 }
                 if (payload && payload.success) {
@@ -803,7 +924,7 @@
                 }
                 return {
                     success: false,
-                    message: payload && payload.message ? payload.message : 'Nie udało się wysłać prośby o podniesienie uprawnień.',
+                    message: payload && payload.message ? payload.message : ADMIN_MESSAGES.failed,
                 };
             } catch {
                 return {
@@ -858,6 +979,7 @@
             if (!command) {
                 return;
             }
+            const shellLabel = getShellLabel(currentShell);
             try {
                 if (input) {
                     input.disabled = true;
@@ -876,7 +998,7 @@
                 });
                 const data = await response.json().catch(() => null);
                 if (!response.ok || !data || !data.success) {
-                    const message = data && data.message ? data.message : 'Nie udało się wysłać polecenia.';
+                    const message = data && data.message ? data.message : `Nie udało się wysłać polecenia ${shellLabel}.`;
                     throw new Error(message);
                 }
                 if (data.entry) {
@@ -887,9 +1009,12 @@
                         updateLastEventId(data.entry.id);
                     }
                 }
-                showFlash(data.message || 'Polecenie zostało dodane do kolejki.', 'success');
+                const successMessage = data.message || `Polecenie ${shellLabel} zostało dodane do kolejki.`;
+                showFlash(successMessage, 'success', { scroll: true });
             } catch (error) {
-                showFlash(error instanceof Error ? error.message : 'Nie udało się wysłać polecenia.', 'error', { scroll: true });
+                const fallback = `Nie udało się wysłać polecenia ${shellLabel}.`;
+                const message = error instanceof Error ? (error.message || fallback) : fallback;
+                showFlash(message, 'error', { scroll: true });
             } finally {
                 if (input) {
                     input.disabled = !agentOnline;
@@ -914,7 +1039,7 @@
                 const rawValue = input.value;
                 const command = rawValue.trim();
                 if (!command) {
-                    showFlash('Podaj polecenie terminala.', 'warning', { scroll: true });
+                    showFlash(`Podaj polecenie ${getShellLabel(currentShell)}.`, 'warning', { scroll: true });
                     return;
                 }
                 const localResult = handleLocalCommand(rawValue);
@@ -928,7 +1053,7 @@
                     return;
                 }
                 if (!agentOnline) {
-                    showFlash('Agent jest offline. Nie można wysłać polecenia.', 'error', { scroll: true });
+                    showFlash(`Agent jest offline. Nie można wysłać polecenia ${getShellLabel(currentShell)}.`, 'error', { scroll: true });
                     return;
                 }
                 void sendCommand(command);
@@ -974,12 +1099,12 @@
             adminForm.addEventListener('submit', async (event) => {
                 event.preventDefault();
                 if (!agentOnline) {
-                    showFlash('Agent jest offline. Nie można wysłać prośby o podniesienie uprawnień.', 'error', { scroll: true });
+                    showFlash('Agent jest offline. Nie można wysłać polecenia podniesienia uprawnień.', 'error', { scroll: true });
                     updateAdminControlState({ force: true });
                     return;
                 }
                 if (lastAdminState === true) {
-                    showFlash('Agent już działa z uprawnieniami administratora.', 'info', { scroll: true });
+                    showFlash(ADMIN_MESSAGES.already, 'info', { scroll: true });
                     updateAdminControlState({ force: true });
                     return;
                 }
@@ -990,10 +1115,10 @@
                 setAdminActionState('pending', { force: true });
                 const result = await requestAdminPrivileges();
                 if (result.success) {
-                    showFlash('Wysłano prośbę o podniesienie uprawnień.', 'success', { scroll: true });
+                    showFlash(ADMIN_MESSAGES.queued, 'success', { scroll: true });
                     await loadData({ incremental: false });
                 } else {
-                    showFlash(result.message || 'Nie udało się wysłać prośby o podniesienie uprawnień.', 'error', { scroll: true });
+                    showFlash(result.message || ADMIN_MESSAGES.failed, 'error', { scroll: true });
                 }
                 updateAdminControlState({ force: true });
             });
