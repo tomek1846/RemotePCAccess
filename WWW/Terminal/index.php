@@ -115,7 +115,6 @@ $now = new DateTimeImmutable('now');
     </div>
     <div class="topbar__meta">
         <span>Godzina i Data: <strong data-live-clock><?= htmlspecialchars($now->format('d.m.Y H:i:s')) ?></strong></span>
-        <a class="btn btn--ghost btn--small" href="<?= htmlspecialchars($backUrl) ?>">Powrót do panelu</a>
     </div>
     <nav class="topbar__actions">
         <span class="status-chip status-chip--<?= htmlspecialchars($statusState) ?>" data-status-chip><?= htmlspecialchars($statusLabel) ?></span>
@@ -144,16 +143,20 @@ $now = new DateTimeImmutable('now');
                         <button type="button" class="btn btn--ghost btn--small" data-terminal-shell-button="cmd">CMD</button>
                     </div>
                 </div>
-                <label class="terminal-shell__limit">
-                    <span>Limit linii</span>
-                    <select data-terminal-limit>
-                        <option value="30">30</option>
-                        <option value="50">50</option>
-                        <option value="70" selected>70</option>
-                        <option value="100">100</option>
-                        <option value="150">150</option>
-                    </select>
-                </label>
+                <div class="terminal-shell__history-controls">
+                    <label class="terminal-shell__limit">
+                        <span>Limit linii</span>
+                        <select data-terminal-limit>
+                            <option value="75">75</option>
+                            <option value="100">100</option>
+                            <option value="250" selected>250</option>
+                            <option value="500">500</option>
+                            <option value="1000">1000</option>
+                            <option value="Infinity">Nieskończoność</option>
+                        </select>
+                    </label>
+                    <button type="button" class="btn btn--ghost btn--small" data-terminal-history-clear>Wyczyść historię</button>
+                </div>
                 <form class="terminal-shell__admin" data-terminal-admin-form method="post">
                     <span class="<?= htmlspecialchars($adminBadgeClass) ?>" data-terminal-admin><?= htmlspecialchars($adminBadgeLabel) ?></span>
                     <input type="hidden" name="application_id" value="<?= htmlspecialchars($applicationId) ?>">

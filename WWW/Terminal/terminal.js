@@ -109,6 +109,7 @@
         const flash = document.querySelector('[data-terminal-flash]');
         const limitControl = document.querySelector('[data-terminal-limit]');
         const adminForm = document.querySelector('[data-terminal-admin-form]');
+        const clearHistoryButton = document.querySelector('[data-terminal-history-clear]');
         const adminButton = adminForm ? adminForm.querySelector('[data-terminal-admin-button]') : null;
         const shellLabelElement = document.querySelector('[data-terminal-shell-label]');
         const shellButtons = Array.from(document.querySelectorAll('[data-terminal-shell-button]'));
@@ -136,6 +137,34 @@
         };
         const placeholderFallback = input ? (input.getAttribute('placeholder') || '') : '';
 
+        const STORAGE_KEYS = {
+            lineLimit: 'systeminfo.terminal.lineLimit',
+        };
+
+        const storage = {
+            get: (key) => {
+                try {
+                    return window.localStorage.getItem(key);
+                } catch (error) {
+                    console.warn('Nie udało się odczytać localStorage:', error);
+                    return null;
+                }
+            },
+            set: (key, value) => {
+                try {
+                    window.localStorage.setItem(key, value);
+                } catch (error) {
+                    console.warn('Nie udało się zapisać localStorage:', error);
+                }
+            },
+            remove: (key) => {
+                try {
+                    window.localStorage.removeItem(key);
+                } catch (error) {
+                    console.warn('Nie udało się usunąć wartości z localStorage:', error);
+                }
+            },
+        };
         const normalizeShell = (value) => {
             if (value === null || value === undefined) {
                 return null;
@@ -171,12 +200,60 @@
         let inputFocused = false;
         let adminActionState = 'ready';
 
-        const commandEntries = new Map();
-        const entryOrder = [];
-        let totalVisibleLines = 0;
-        let maxVisibleLines = Number.parseInt(limitControl && limitControl.value ? limitControl.value : '70', 10);
-        if (!Number.isFinite(maxVisibleLines) || maxVisibleLines <= 0) {
-            maxVisibleLines = 70;
+        const parseLineLimit = (value) => {
+            if (value === null || value === undefined) {
+                return 250;
+            }
+            const normalized = value.toString().trim();
+            if (!normalized) {
+                return 250;
+            }
+            if (normalized.toLowerCase() === 'infinity') {
+                return Number.POSITIVE_INFINITY;
+            }
+            const parsed = Number.parseInt(normalized, 10);
+            if (!Number.isFinite(parsed) || parsed <= 0) {
+                return 250;
+            }
+            return parsed;
+        };
+
+        const formatLineLimitValue = (value) => {
+            if (!Number.isFinite(value)) {
+                return 'Infinity';
+            }
+            return String(value);
+        };
+
+        const createShellHistory = () => ({
+            entries: [],
+            totalLines: 0,
+            commandEntries: new Map(),
+        });
+
+        const shellHistories = {
+            powershell: createShellHistory(),
+            cmd: createShellHistory(),
+        };
+
+        const getShellHistory = (shell) => {
+            const normalized = normalizeShell(shell) || 'powershell';
+            return shellHistories[normalized];
+        };
+
+        let maxVisibleLines = 250;
+        const storedLimit = storage.get(STORAGE_KEYS.lineLimit);
+        if (storedLimit !== null) {
+            maxVisibleLines = parseLineLimit(storedLimit);
+        } else if (limitControl && limitControl.value) {
+            maxVisibleLines = parseLineLimit(limitControl.value);
+        }
+
+        if (limitControl) {
+            const normalizedValue = formatLineLimitValue(maxVisibleLines);
+            if (limitControl.value !== normalizedValue) {
+                limitControl.value = normalizedValue;
+            }
         }
 
         const setPrompt = (value) => {
@@ -204,6 +281,274 @@
             }
         };
 
+        const scrollToBottom = () => {
+            if (!terminal) {
+                return;
+            }
+            terminal.scrollTop = terminal.scrollHeight;
+        };
+
+        const ensurePlaceholderVisibility = () => {
+            if (!terminal || !placeholder) {
+                return;
+            }
+
+            const history = getShellHistory(currentShell);
+            const hasEntries = history && history.entries.length > 0;
+            if (!hasEntries) {
+                if (placeholder.parentElement !== terminal) {
+                    terminal.appendChild(placeholder);
+                }
+            } else if (placeholder.parentElement === terminal) {
+                terminal.removeChild(placeholder);
+            }
+        };
+
+        const updatePromptFromHistory = (shell) => {
+            const history = getShellHistory(shell);
+            if (!history) {
+                return;
+            }
+            for (let index = history.entries.length - 1; index >= 0; index -= 1) {
+                const record = history.entries[index];
+                if (record && record.data && record.data.kind === 'command' && record.data.prompt) {
+                    setPrompt(record.data.prompt);
+                    return;
+                }
+            }
+            if ((normalizeShell(shell) || 'powershell') === currentShell) {
+                setPrompt(defaultPrompt);
+            }
+        };
+
+        const renderShellHistory = (shell) => {
+            if (!terminal) {
+                return;
+            }
+            while (terminal.firstChild) {
+                terminal.removeChild(terminal.firstChild);
+            }
+            const history = getShellHistory(shell);
+            if (!history || history.entries.length === 0) {
+                if (placeholder) {
+                    terminal.appendChild(placeholder);
+                }
+                return;
+            }
+            if (placeholder && placeholder.parentElement === terminal) {
+                terminal.removeChild(placeholder);
+            }
+            updatePromptFromHistory(shell);
+            const fragment = document.createDocumentFragment();
+            history.entries.forEach((record) => {
+                fragment.appendChild(record.element);
+            });
+            terminal.appendChild(fragment);
+            scrollToBottom();
+        };
+
+        const clearTerminal = (shell = currentShell) => {
+            const normalized = normalizeShell(shell) || 'powershell';
+            const history = getShellHistory(normalized);
+            if (!history) {
+                return;
+            }
+            history.entries.forEach((record) => {
+                if (record.element && record.element.parentElement === terminal) {
+                    terminal.removeChild(record.element);
+                }
+            });
+            history.entries = [];
+            history.totalLines = 0;
+            history.commandEntries.clear();
+            if (normalized === currentShell) {
+                setPrompt(defaultPrompt);
+                if (terminal) {
+                    while (terminal.firstChild) {
+                        terminal.removeChild(terminal.firstChild);
+                    }
+                }
+                ensurePlaceholderVisibility();
+                if (input) {
+                    if (agentOnline) {
+                        input.focus();
+                        inputFocused = true;
+                    } else {
+                        inputFocused = false;
+                    }
+                }
+            }
+        };
+
+        const pruneShellHistory = (shell) => {
+            if (!Number.isFinite(maxVisibleLines)) {
+                return;
+            }
+            const normalized = normalizeShell(shell) || 'powershell';
+            const history = getShellHistory(normalized);
+            if (!history) {
+                return;
+            }
+            while (history.totalLines > maxVisibleLines && history.entries.length > 0) {
+                const oldest = history.entries.shift();
+                history.totalLines -= oldest.lineCount;
+                if (history.totalLines < 0) {
+                    history.totalLines = 0;
+                }
+                if (oldest.data && typeof oldest.data.action_id === 'number') {
+                    history.commandEntries.delete(Number(oldest.data.action_id));
+                }
+                if (normalized === currentShell && oldest.element && oldest.element.parentElement === terminal) {
+                    terminal.removeChild(oldest.element);
+                }
+            }
+        };
+
+        const updateExistingCommandEntry = (entry) => {
+            const actionId = Number(entry && entry.action_id);
+            if (!actionId) {
+                return false;
+            }
+
+            const targetShell = normalizeShell(entry.shell);
+            const shellsToCheck = targetShell ? [targetShell] : ['powershell', 'cmd'];
+            for (const shell of shellsToCheck) {
+                const history = getShellHistory(shell);
+                if (!history || !history.commandEntries.has(actionId)) {
+                    continue;
+                }
+                const record = history.commandEntries.get(actionId);
+                if (!record || !record.element) {
+                    continue;
+                }
+
+                const merged = {...(record.data || {}), ...entry};
+                const mergedShell = normalizeShell(merged.shell) || shell;
+                merged.shell = mergedShell;
+                const element = record.element;
+                element.dataset.actionId = String(actionId);
+                const promptElement = element.querySelector('.terminal__prompt');
+                const contentElement = element.querySelector('pre');
+                const timestampElement = element.querySelector('.terminal__timestamp');
+
+                if (promptElement && merged.prompt) {
+                    promptElement.textContent = merged.prompt;
+                    if (mergedShell === currentShell) {
+                        setPrompt(merged.prompt);
+                    }
+                }
+                if (contentElement && merged.command !== undefined) {
+                    contentElement.textContent = merged.command || '';
+                }
+                const parts = [];
+                if (merged.status) {
+                    parts.push(merged.status);
+                }
+                if (merged.created_at) {
+                    const formatted = formatDate(merged.created_at);
+                    if (formatted) {
+                        parts.push(formatted);
+                    }
+                }
+
+                if (parts.length > 0) {
+                    let infoElement = timestampElement;
+                    if (!infoElement) {
+                        infoElement = document.createElement('div');
+                        infoElement.className = 'terminal__timestamp';
+                        element.appendChild(infoElement);
+                    }
+                    infoElement.textContent = parts.join(' · ');
+                } else if (timestampElement) {
+                    timestampElement.textContent = '';
+                }
+
+            const previousLines = record.lineCount || Number.parseInt(element.dataset.lineCount || '1', 10) || 1;
+            const newLines = estimateEntryLineCount(element);
+            record.lineCount = newLines;
+                element.dataset.lineCount = String(newLines);
+                history.totalLines += newLines - previousLines;
+                record.data = merged;
+                history.commandEntries.set(actionId, record);
+                pruneShellHistory(shell);
+                if (shell === currentShell) {
+                    scrollToBottom();
+                }
+                return true;
+            }
+
+            return false;
+        };
+
+        const appendEntries = (entries = []) => {
+            if (!Array.isArray(entries) || entries.length === 0) {
+                return;
+            }
+            let appendedToActiveShell = false;
+
+            entries.forEach((rawEntry) => {
+                if (!rawEntry || typeof rawEntry !== 'object') {
+                    return;
+                }
+
+                const entry = { ...rawEntry };
+                const entryShell = normalizeShell(entry.shell) || currentShell;
+                entry.shell = entryShell;
+                const history = getShellHistory(entryShell);
+                if (!history) {
+                    return;
+                }
+                if (entry.kind === 'command' && typeof entry.action_id === 'number') {
+                    if (updateExistingCommandEntry(entry)) {
+                        return;
+                    }
+                    if (!entry.prompt) {
+                        entry.prompt = getShellPrompt(entryShell);
+                    }
+                }
+
+                if (entry.kind === 'command' && !entry.command) {
+                    entry.command = '';
+                }
+                if (entry.kind !== 'command' && entry.output === undefined && entry.message !== undefined) {
+                    entry.output = entry.message;
+                }
+
+                const element = createEntryElement(entry);
+                if (!element) {
+                    return;
+                }
+
+                const lineCount = estimateEntryLineCount(element);
+                element.dataset.lineCount = String(lineCount);
+                const record = { element, data: entry, lineCount };
+                history.entries.push(record);
+                history.totalLines += lineCount;
+
+                if (entry.kind === 'command' && typeof entry.action_id === 'number') {
+                    history.commandEntries.set(Number(entry.action_id), record);
+                    if (entry.prompt && entryShell === currentShell) {
+                        setPrompt(entry.prompt);
+                    }
+                }
+
+                pruneShellHistory(entryShell);
+
+                if (entryShell === currentShell && terminal) {
+                    if (placeholder && placeholder.parentElement === terminal) {
+                        terminal.removeChild(placeholder);
+                    }
+                    terminal.appendChild(element);
+                    appendedToActiveShell = true;
+                }
+            });
+
+            if (appendedToActiveShell) {
+                ensurePlaceholderVisibility();
+                scrollToBottom();
+            }
+        };
+
         const setShell = (shell, { force = false, focus = false } = {}) => {
             const normalized = normalizeShell(shell);
             if (!normalized) {
@@ -219,6 +564,8 @@
             defaultPrompt = getShellPrompt(currentShell);
             setPrompt(defaultPrompt);
             updateShellUi({ focus });
+            renderShellHistory(currentShell);
+            ensurePlaceholderVisibility();
             return changed;
         };
 
@@ -243,195 +590,6 @@
                 window.scrollTo({ top: 0, behavior: 'smooth' });
             }
         };
-
-        const scrollToBottom = () => {
-            if (!terminal) {
-                return;
-            }
-            terminal.scrollTop = terminal.scrollHeight;
-        };
-
-        const clearTerminal = () => {
-            if (!terminal) {
-                return;
-            }
-            commandEntries.clear();
-            entryOrder.splice(0, entryOrder.length);
-            totalVisibleLines = 0;
-            while (terminal.firstChild) {
-                terminal.removeChild(terminal.firstChild);
-            }
-            if (placeholder) {
-                terminal.appendChild(placeholder);
-            }
-            if (input) {
-                if (agentOnline) {
-                    input.focus();
-                    inputFocused = true;
-                } else {
-                    inputFocused = false;
-                }
-            }
-        };
-
-        const registerEntry = (element) => {
-            const lines = estimateEntryLineCount(element);
-            element.dataset.lineCount = String(lines);
-            entryOrder.push(element);
-            totalVisibleLines += lines;
-        };
-
-        const pruneEntries = () => {
-            if (!terminal) {
-                return;
-            }
-            while (totalVisibleLines > maxVisibleLines && entryOrder.length > 0) {
-                const oldest = entryOrder.shift();
-                const lines = Number.parseInt(oldest.dataset.lineCount || '1', 10) || 1;
-                totalVisibleLines -= lines;
-                if (totalVisibleLines < 0) {
-                    totalVisibleLines = 0;
-                }
-                if (oldest.parentElement === terminal) {
-                    terminal.removeChild(oldest);
-                }
-                const actionIdAttr = oldest.dataset.actionId;
-                if (actionIdAttr) {
-                    commandEntries.delete(Number(actionIdAttr));
-                }
-            }
-        };
-
-        const updateExistingCommandEntry = (entry) => {
-            const actionId = Number(entry && entry.action_id);
-            if (!actionId || !commandEntries.has(actionId)) {
-                return false;
-            }
-            const record = commandEntries.get(actionId);
-            if (!record || !record.element) {
-                return false;
-            }
-
-            const merged = { ...(record.data || {}), ...entry };
-            const entryShell = normalizeShell(merged.shell);
-            if (entryShell) {
-                merged.shell = entryShell;
-            }
-            const element = record.element;
-            element.dataset.actionId = String(actionId);
-            const promptElement = element.querySelector('.terminal__prompt');
-            const contentElement = element.querySelector('pre');
-            const timestampElement = element.querySelector('.terminal__timestamp');
-
-            if (promptElement && merged.prompt) {
-                promptElement.textContent = merged.prompt;
-                if (!entryShell || entryShell === currentShell) {
-                    setPrompt(merged.prompt);
-                }
-            }
-            if (contentElement && merged.command !== undefined) {
-                contentElement.textContent = merged.command || '';
-            }
-
-            const parts = [];
-            if (merged.status) {
-                parts.push(merged.status);
-            }
-            if (merged.created_at) {
-                const formatted = formatDate(merged.created_at);
-                if (formatted) {
-                    parts.push(formatted);
-                }
-            }
-
-            if (parts.length > 0) {
-                let infoElement = timestampElement;
-                if (!infoElement) {
-                    infoElement = document.createElement('div');
-                    infoElement.className = 'terminal__timestamp';
-                    element.appendChild(infoElement);
-                }
-                infoElement.textContent = parts.join(' · ');
-            } else if (timestampElement) {
-                timestampElement.textContent = '';
-            }
-
-            const previousLines = Number.parseInt(element.dataset.lineCount || '1', 10) || 1;
-            const newLines = estimateEntryLineCount(element);
-            if (newLines !== previousLines) {
-                totalVisibleLines += newLines - previousLines;
-                element.dataset.lineCount = String(newLines);
-                pruneEntries();
-            }
-
-            record.data = merged;
-            commandEntries.set(actionId, record);
-            return true;
-        };
-
-        const appendEntries = (entries = []) => {
-            if (!terminal || !Array.isArray(entries) || entries.length === 0) {
-                return;
-            }
-            if (placeholder && placeholder.parentElement) {
-                placeholder.parentElement.removeChild(placeholder);
-            }
-
-            const fragment = document.createDocumentFragment();
-            let appended = false;
-
-            entries.forEach((rawEntry) => {
-                if (!rawEntry || typeof rawEntry !== 'object') {
-                    return;
-                }
-
-                const entry = { ...rawEntry };
-                const entryShell = normalizeShell(entry.shell);
-                if (entryShell) {
-                    entry.shell = entryShell;
-                }
-                if (entry.kind === 'command' && typeof entry.action_id === 'number') {
-                    if (updateExistingCommandEntry(entry)) {
-                        return;
-                    }
-                    if (!entry.prompt) {
-                        entry.prompt = getShellPrompt(entryShell || currentShell);
-                    }
-                }
-
-                if (entry.kind === 'command' && !entry.command) {
-                    entry.command = '';
-                }
-                if (entry.kind !== 'command') {
-                    if (entry.output === undefined && entry.message !== undefined) {
-                        entry.output = entry.message;
-                    }
-                }
-
-                const element = createEntryElement(entry);
-                if (!element) {
-                    return;
-                }
-
-                if (entry.kind === 'command' && typeof entry.action_id === 'number') {
-                    commandEntries.set(Number(entry.action_id), { element, data: entry });
-                    if (entry.prompt && (!entryShell || entryShell === currentShell)) {
-                        setPrompt(entry.prompt);
-                    }
-                }
-
-                registerEntry(element);
-                fragment.appendChild(element);
-                appended = true;
-            });
-
-            if (appended) {
-                terminal.appendChild(fragment);
-                pruneEntries();
-                scrollToBottom();
-            }
-        };
-
         const normalizeStatusState = (state) => {
             const normalized = (state || '').toString().toLowerCase();
             if (['online', 'offline', 'unknown'].includes(normalized)) {
@@ -657,16 +815,17 @@
 
         const handleLocalCommand = (rawValue) => {
             if (rawValue === null || rawValue === undefined) {
-                return false;
+                return { handled: false };
             }
             const trimmed = rawValue.toString().trim();
             if (!trimmed) {
-                return false;
+                return { handled: false };
             }
             const normalized = trimmed.toLowerCase();
             if (normalized === 'cls' || normalized === 'clear') {
-                clearTerminal();
-                return true;
+                clearTerminal(currentShell);
+                ensurePlaceholderVisibility();
+                return { handled: true, message: 'Historia terminala została wyczyszczona.', tone: 'info' };
             }
             if (normalized === 'powershell' || normalized === 'cmd') {
                 const targetShell = normalized === 'cmd' ? 'cmd' : 'powershell';
@@ -690,9 +849,9 @@
                         shell: targetShell,
                     },
                 ]);
-                return true;
+                return { handled: true };
             }
-            return false;
+            return { handled: false };
         };
 
         const sendCommand = async (command) => {
@@ -758,9 +917,14 @@
                     showFlash('Podaj polecenie terminala.', 'warning', { scroll: true });
                     return;
                 }
-                if (handleLocalCommand(rawValue)) {
+                const localResult = handleLocalCommand(rawValue);
+                if (localResult && localResult.handled) {
                     input.value = '';
-                    setFlash('');
+                    if (localResult.message) {
+                        setFlash(localResult.message, localResult.tone || 'info');
+                    } else {
+                        setFlash('');
+                    }
                     return;
                 }
                 if (!agentOnline) {
@@ -784,13 +948,25 @@
 
         if (limitControl) {
             limitControl.addEventListener('change', () => {
-                const parsed = Number.parseInt(limitControl.value || '0', 10);
-                if (!Number.isFinite(parsed) || parsed <= 0) {
-                    return;
-                }
+                const parsed = parseLineLimit(limitControl.value);
                 maxVisibleLines = parsed;
-                pruneEntries();
-                scrollToBottom();
+                limitControl.value = formatLineLimitValue(parsed);
+                storage.set(STORAGE_KEYS.lineLimit, limitControl.value);
+                ['powershell', 'cmd'].forEach((shell) => {
+                    pruneShellHistory(shell);
+                });
+                if (shellHistories[currentShell] && shellHistories[currentShell].entries.length > 0) {
+                    scrollToBottom();
+                }
+                ensurePlaceholderVisibility();
+            });
+        }
+
+        if (clearHistoryButton) {
+            clearHistoryButton.addEventListener('click', () => {
+                clearTerminal(currentShell);
+                ensurePlaceholderVisibility();
+                setFlash('Historia terminala została wyczyszczona.', 'info');
             });
         }
 
