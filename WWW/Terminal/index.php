@@ -132,7 +132,8 @@ $now = new DateTimeImmutable('now');
         <div class="terminal-shell__toolbar">
             <div class="terminal-shell__toolbar-row">
                 <div class="terminal-shell__mode" data-terminal-shell-switch>
-                    <span>Tryb:</span>
+                    <span class="terminal-shell__mode-title" aria-hidden="true">Terminal</span>
+                    <span class="terminal-shell__mode-label">Tryb:</span>
                     <div class="terminal-shell__mode-buttons" role="group" aria-label="Wybierz tryb terminala">
                         <button type="button" class="btn btn--ghost btn--small is-active" data-terminal-shell-button="powershell">PowerShell</button>
                         <button type="button" class="btn btn--ghost btn--small" data-terminal-shell-button="cmd">CMD</button>
