@@ -129,13 +129,8 @@ $now = new DateTimeImmutable('now');
         </div>
     <?php endif; ?>
     <section class="terminal-shell" data-terminal-shell>
-        <header class="terminal-shell__header">
-            <div>
-            <div class="terminal-shell__title">
-                <h2>Terminal <span class="terminal-shell__mode-label" data-terminal-shell-label>(PowerShell)</span></h2>
-                <p>Zdalna sesja poleceń</p>
-            </div>
-            <div class="terminal-shell__controls">
+        <div class="terminal-shell__toolbar">
+            <div class="terminal-shell__toolbar-row">
                 <div class="terminal-shell__mode" data-terminal-shell-switch>
                     <span>Tryb:</span>
                     <div class="terminal-shell__mode-buttons" role="group" aria-label="Wybierz tryb terminala">
@@ -143,19 +138,28 @@ $now = new DateTimeImmutable('now');
                         <button type="button" class="btn btn--ghost btn--small" data-terminal-shell-button="cmd">CMD</button>
                     </div>
                 </div>
-                <div class="terminal-shell__history-controls">
-                    <label class="terminal-shell__limit">
-                        <span>Limit linii</span>
-                        <select data-terminal-limit>
-                            <option value="75">75</option>
-                            <option value="100">100</option>
-                            <option value="250" selected>250</option>
-                            <option value="500">500</option>
-                            <option value="1000">1000</option>
-                            <option value="Infinity">Nieskończoność</option>
-                        </select>
-                    </label>
-                    <button type="button" class="btn btn--ghost btn--small" data-terminal-history-clear>Wyczyść historię</button>
+                <div class="terminal-shell__toolbar-actions">
+                    <div class="terminal-shell__history-controls">
+                        <label class="terminal-shell__limit">
+                            <span>Limit linii</span>
+                            <select data-terminal-limit>
+                                <option value="75">75</option>
+                                <option value="100">100</option>
+                                <option value="250" selected>250</option>
+                                <option value="500">500</option>
+                                <option value="1000">1000</option>
+                                <option value="Infinity">Nieskończoność</option>
+                            </select>
+                        </label>
+                        <button type="button" class="btn btn--ghost btn--small" data-terminal-history-clear>Wyczyść historię</button>
+                    </div>
+                    <button
+                            type="button"
+                            class="btn btn--ghost btn--small terminal-shell__width-toggle"
+                            data-terminal-width-toggle
+                            aria-pressed="false"
+                    >Rozszerz terminal</button>
+                    </div>
                 </div>
                 <form class="terminal-shell__admin" data-terminal-admin-form method="post">
                     <span class="<?= htmlspecialchars($adminBadgeClass) ?>" data-terminal-admin><?= htmlspecialchars($adminBadgeLabel) ?></span>
@@ -164,7 +168,7 @@ $now = new DateTimeImmutable('now');
                 </form>
             </div>
         </header>
-        <div class="terminal-shell__flash" data-terminal-flash role="status" aria-live="polite"></div>
+        <div class="terminal-shell__alerts" data-alert-stack></div>
         <div class="terminal" data-terminal-output>
             <div class="terminal__placeholder" data-terminal-placeholder>
                 <p>Oczekiwanie na dane terminala…</p>
