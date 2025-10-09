@@ -23,6 +23,13 @@ function systeminfo_ensure_logs_schema(PDO $pdo): void
         return;
     }
 
+    $preferredCollation = systeminfo_logs_preferred_collation($pdo);
+    $safeCollation = systeminfo_logs_safe_collation($preferredCollation);
+    $charset = systeminfo_logs_collation_charset($pdo, $safeCollation) ?? 'utf8mb4';
+    if (!preg_match('/^[0-9A-Za-z_]+$/', $charset)) {
+        $charset = 'utf8mb4';
+    }
+
     $sql = <<<SQL
         CREATE TABLE IF NOT EXISTS agent_logs (
             id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -39,11 +46,146 @@ function systeminfo_ensure_logs_schema(PDO $pdo): void
             KEY idx_agent_logs_category (category),
             KEY idx_agent_logs_timestamp (log_timestamp),
             KEY idx_agent_logs_created_at (created_at)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        ) ENGINE=InnoDB DEFAULT CHARSET={$charset} COLLATE={$safeCollation}
     SQL;
 
     $pdo->exec($sql);
+
+    $currentCollation = systeminfo_logs_table_collation($pdo, 'agent_logs');
+    if ($currentCollation && strcasecmp($currentCollation, $safeCollation) !== 0) {
+        try {
+            $pdo->exec(sprintf(
+                'ALTER TABLE agent_logs CONVERT TO CHARACTER SET %s COLLATE %s',
+                $charset,
+                $safeCollation
+            ));
+        } catch (Throwable $e) {
+        }
+    }
     $ensured = true;
+}
+
+function systeminfo_logs_safe_collation(?string $collation): string
+{
+    if ($collation && preg_match('/^[0-9A-Za-z_]+$/', $collation)) {
+        return $collation;
+    }
+
+    return 'utf8mb4_unicode_ci';
+}
+
+function systeminfo_logs_collation_charset(PDO $pdo, string $collation): ?string
+{
+    static $cache = [];
+
+    $collationKey = strtolower($collation);
+    if (array_key_exists($collationKey, $cache)) {
+        return $cache[$collationKey];
+    }
+
+    try {
+        $stmt = $pdo->prepare(
+            'SELECT CHARACTER_SET_NAME FROM information_schema.COLLATIONS WHERE COLLATION_NAME = :collation LIMIT 1'
+        );
+        $stmt->execute([':collation' => $collation]);
+        $charset = $stmt->fetchColumn();
+        if (is_string($charset) && $charset !== '') {
+            $cache[$collationKey] = $charset;
+            return $charset;
+        }
+    } catch (Throwable $e) {
+        // Fall back to parsing below.
+    }
+
+    $parts = explode('_', $collation);
+    $charset = $parts[0] ?? 'utf8mb4';
+    $cache[$collationKey] = $charset;
+
+    return $charset;
+}
+
+function systeminfo_logs_table_collation(PDO $pdo, string $table): ?string
+{
+    static $cache = [];
+
+    $tableKey = strtolower($table);
+    if (array_key_exists($tableKey, $cache)) {
+        return $cache[$tableKey];
+    }
+
+    try {
+        $stmt = $pdo->prepare(
+            'SELECT TABLE_COLLATION FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :table LIMIT 1'
+        );
+        $stmt->execute([':table' => $table]);
+        $collation = $stmt->fetchColumn();
+        if (is_string($collation) && $collation !== '') {
+            $cache[$tableKey] = $collation;
+            return $collation;
+        }
+    } catch (Throwable $e) {
+        // Ignore lookup failures.
+    }
+
+    $cache[$tableKey] = null;
+
+    return null;
+}
+
+function systeminfo_logs_column_collation(PDO $pdo, string $table, string $column): ?string
+{
+    static $cache = [];
+
+    $key = strtolower($table . '.' . $column);
+    if (array_key_exists($key, $cache)) {
+        return $cache[$key];
+    }
+
+    try {
+        $stmt = $pdo->prepare(
+            'SELECT COLLATION_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :table AND COLUMN_NAME = :column LIMIT 1'
+        );
+        $stmt->execute([
+            ':table' => $table,
+            ':column' => $column,
+        ]);
+        $collation = $stmt->fetchColumn();
+        if (is_string($collation) && $collation !== '') {
+            $cache[$key] = $collation;
+            return $collation;
+        }
+    } catch (Throwable $e) {
+        // Ignore lookup failures.
+    }
+
+    $cache[$key] = null;
+
+    return null;
+}
+
+function systeminfo_logs_preferred_collation(PDO $pdo): string
+{
+    static $cache = null;
+    if ($cache !== null) {
+        return $cache;
+    }
+
+    foreach ([
+        ['agents', 'application_id'],
+        ['agent_logs', 'application_id'],
+    ] as [$table, $column]) {
+        $collation = systeminfo_logs_column_collation($pdo, $table, $column);
+        if ($collation) {
+            return $cache = $collation;
+        }
+    }
+
+    $tableCollation = systeminfo_logs_table_collation($pdo, 'agents');
+    if ($tableCollation) {
+        return $cache = $tableCollation;
+    }
+
+    return $cache = 'utf8mb4_unicode_ci';
 }
 
 function systeminfo_logs_table_exists(PDO $pdo, string $table): bool
@@ -214,7 +356,10 @@ function systeminfo_prepare_log_filters(PDO $pdo, array $filters): array
         'status' => systeminfo_logs_table_exists($pdo, 'agent_status'),
     ];
 
-    $joins = ['LEFT JOIN agents a ON a.application_id = l.application_id'];
+    $applicationCollation = systeminfo_logs_safe_collation(systeminfo_logs_preferred_collation($pdo));
+    $collateExpr = ' COLLATE ' . $applicationCollation;
+
+    $joins = ['LEFT JOIN agents a ON a.application_id' . $collateExpr . ' = l.application_id' . $collateExpr];
     $select = [
         'l.id',
         'l.agent_id',
