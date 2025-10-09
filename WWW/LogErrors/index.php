@@ -340,9 +340,8 @@ $initialStateJson = json_encode(
     </div>
     <nav class="topbar__actions">
         <span class="status-chip status-chip--<?= h($statusState) ?>" data-status-chip><?= h($statusLabel) ?></span>
-        <a class="btn btn--ghost" href="../index.php">Panel główny</a>
         <?php if ($applicationId !== ''): ?>
-            <a class="btn" href="../computer.php?application_id=<?= urlencode($applicationId) ?>">Szczegóły komputera</a>
+        <a class="btn btn--ghost" href="../computer.php?application_id=<?= urlencode($applicationId) ?>">&larr; Powrót do panelu</a>
         <?php endif; ?>
     </nav>
 </header>
