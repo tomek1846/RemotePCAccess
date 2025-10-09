@@ -1,4 +1,4 @@
-package pl.tomekf1846.notifications;
+package pl.tomekf1846.Agent.Notifications;
 
 import javax.imageio.ImageIO;
 import javax.swing.BorderFactory;

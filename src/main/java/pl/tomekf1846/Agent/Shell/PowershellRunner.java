@@ -1,15 +1,17 @@
-package pl.tomekf1846;
+package pl.tomekf1846.Agent.Shell;
 
-import java.io.IOException;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.concurrent.TimeUnit;
 
 public final class PowershellRunner {
     private static final long COMMAND_TIMEOUT_MS = TimeUnit.MINUTES.toMillis(2);
     private static final String DEFAULT_PROMPT = "PS C:\\>";
-    private PowershellRunner() {}
+    private PowershellRunner() {
+    }
 
     public static Result runCommand(String command) throws IOException, InterruptedException {
         if (command == null) {
@@ -27,6 +29,10 @@ public final class PowershellRunner {
                 command
         );
         builder.redirectErrorStream(true);
+        Path directory = ShellContext.workingDirectory();
+        if (directory != null) {
+            builder.directory(directory.toFile());
+        }
 
         long startedAt = System.nanoTime();
         Process process = builder.start();
@@ -72,17 +78,18 @@ public final class PowershellRunner {
     }
 
     public static String currentPrompt() {
-        String workingDirectory = System.getProperty("user.dir");
-        if (workingDirectory == null || workingDirectory.isBlank()) {
+        Path workingDirectory = ShellContext.workingDirectory();
+        if (workingDirectory == null) {
             return DEFAULT_PROMPT;
         }
 
-        String normalized = workingDirectory.replace('/', '\\');
-        if (normalized.endsWith("\\")) {
-            normalized = normalized.substring(0, normalized.length() - 1);
-        }
+        String normalized = workingDirectory.toString().replace('/', '\\');
         if (normalized.isBlank()) {
             return DEFAULT_PROMPT;
+        }
+
+        if (!normalized.endsWith("\\")) {
+            normalized += '\\';
         }
 
         return "PS " + normalized + '>';

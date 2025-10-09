@@ -1,0 +1,404 @@
+package pl.tomekf1846.Agent.Tasks;
+
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import pl.tomekf1846.Agent.API.EventReporter;
+import pl.tomekf1846.Agent.API.HttpUtil;
+import pl.tomekf1846.Agent.Logging.AgentLogger;
+import pl.tomekf1846.Agent.Logging.LogCategory;
+import pl.tomekf1846.Agent.Main;
+import pl.tomekf1846.Agent.Notifications.NotificationManager;
+import pl.tomekf1846.Agent.Notifications.NotificationPayload;
+import pl.tomekf1846.Agent.Runtime.AgentRuntimeInfo;
+import pl.tomekf1846.Agent.Shell.CmdRunner;
+import pl.tomekf1846.Agent.Shell.PowershellRunner;
+import pl.tomekf1846.Agent.System.*;
+
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+public final class MessagePoller implements Runnable, AutoCloseable {
+    private static final ObjectMapper MAPPER = new ObjectMapper();
+    private final Path config;
+    private final String baseUrl;
+    private ResilientTaskScheduler scheduler;
+    private volatile String applicationId;
+    private volatile String token;
+    private final AtomicBoolean running = new AtomicBoolean();
+
+    public MessagePoller(Path config, String baseUrl) {
+        this.config = config;
+        this.baseUrl = baseUrl;
+    }
+
+    public MessagePoller(Path config) {
+        this(config, Main.API_BASE_URL);
+    }
+
+    @Override
+    public void run() {
+        running.set(true);
+        try {
+            if (!loadConfiguration()) {
+                AgentLogger.log(LogCategory.ERROR, "Unable to start poller – missing credentials");
+                return;
+            }
+            AgentLogger.log(LogCategory.INFO, "Message poller starting for application " + applicationId);
+            scheduler = new ResilientTaskScheduler(4, "agent-executor");
+            scheduler.scheduleWithFixedDelay("request-poll", this::pollRequests, 0L, 1L, TimeUnit.SECONDS);
+            scheduler.scheduleWithFixedDelay("hardware-sync", this::syncHardware, 10L, 15L, TimeUnit.MINUTES);
+            scheduler.scheduleWithFixedDelay("heartbeat", this::sendHeartbeat, 5L, 30L, TimeUnit.SECONDS);
+
+            while (running.get() && !Thread.currentThread().isInterrupted()) {
+                try {
+                    Thread.sleep(TimeUnit.SECONDS.toMillis(5));
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        } catch (Exception e) {
+            AgentLogger.log(LogCategory.ERROR, "Message poller crashed: " + e.getMessage(), e);
+        } finally {
+            close();
+        }
+    }
+
+    @Override
+    public void close() {
+        if (running.compareAndSet(true, false)) {
+            if (scheduler != null) {
+                scheduler.close();
+            }
+            StatusReporter.sendOffline(baseUrl, applicationId, token);
+        }
+    }
+
+    private boolean loadConfiguration() {
+        try {
+            String json = Files.readString(config);
+            Map<String, String> cfg = MAPPER.readValue(json, new TypeReference<>() {});
+            applicationId = cfg.get("id");
+            token = cfg.get("token");
+            if (hasCredentials()) {
+                AgentLogger.updateCredentials(applicationId, token);
+                return true;
+            }
+        } catch (Exception e) {
+            AgentLogger.log(LogCategory.ERROR, "Failed to load configuration: " + e.getMessage(), e);
+        }
+        return false;
+    }
+
+    private boolean hasCredentials() {
+        return applicationId != null && !applicationId.isBlank() && token != null && !token.isBlank();
+    }
+
+    private void pollRequests() {
+        if (!hasCredentials()) {
+            return;
+        }
+        try {
+            fetchAndProcessRequests(applicationId, token);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private void syncHardware() {
+        if (!hasCredentials()) {
+            return;
+        }
+        if (HardwareReporter.sendSnapshot(baseUrl, applicationId, token)) {
+            AgentLogger.log(LogCategory.TASK, "Hardware snapshot uploaded");
+        }
+    }
+
+    private void sendHeartbeat() {
+        if (!hasCredentials()) {
+            return;
+        }
+        StatusReporter.sendOnlineHeartbeat(baseUrl, applicationId, token, 30);
+    }
+
+    private void fetchAndProcessRequests(String appId, String tok) throws InterruptedException {
+        try {
+            String query = "?application_id=" + URLEncoder.encode(appId, StandardCharsets.UTF_8)
+                    + "&token=" + URLEncoder.encode(tok, StandardCharsets.UTF_8);
+            String body = HttpUtil.get(baseUrl + "/requests.php" + query);
+
+            Map<String, Object> parsed = MAPPER.readValue(body, new TypeReference<>() {});
+            if (!Boolean.TRUE.equals(parsed.get("success"))) {
+                if (isAuthFailure(parsed)) {
+                    AgentLogger.log(LogCategory.ERROR, "Server rejected stored credentials: "
+                            + parsed.getOrDefault("error", "unknown_error"));
+                }
+                return;
+            }
+            List<Map<String, Object>> messages = (List<Map<String, Object>>) parsed.get("messages");
+            if (messages != null) {
+                for (Map<String, Object> message : messages) {
+                    int messageId = ((Number) message.get("id")).intValue();
+                    try {
+                        NotificationPayload payload = NotificationPayload.fromMap(MAPPER, message);
+                        NotificationManager.show(payload);
+                    } catch (Exception parseError) {
+                        AgentLogger.log(LogCategory.ERROR, "Failed to render notification: " + parseError.getMessage(), parseError);
+                        String type = String.valueOf(message.getOrDefault("type", "INFO"));
+                        String title = String.valueOf(message.getOrDefault("title", type));
+                        String bodyText = String.valueOf(message.getOrDefault("body", ""));
+                        boolean closable = Boolean.TRUE.equals(message.get("closable"))
+                                || ((message.get("closable") instanceof Number)
+                                && ((Number) message.get("closable")).intValue() == 1);
+                        showLegacyMessage(type, title, bodyText, closable);
+                    }
+                    acknowledgeMessage(appId, tok, messageId);
+                }
+            }
+
+            List<Map<String, Object>> commands = (List<Map<String, Object>>) parsed.get("commands");
+            if (commands != null) {
+                processRemoteCommands(appId, tok, commands);
+            }
+        } catch (InterruptedException e) {
+            throw e;
+        } catch (Exception e) {
+            AgentLogger.log(LogCategory.ERROR, "Failed to fetch requests: " + e.getMessage(), e);
+        }
+    }
+
+    private void showLegacyMessage(String type, String title, String msg, boolean closable) {
+        switch (type.toUpperCase(Locale.ROOT)) {
+            case "ERROR" -> WinAPI.showError(title, msg, closable);
+            case "WARNING" -> WinAPI.showWarning(title, msg, closable);
+            default -> WinAPI.showInfo(title, msg, closable);
+        }
+    }
+
+    private void processRemoteCommands(String appId, String tok, List<Map<String, Object>> commands) {
+        for (Map<String, Object> action : commands) {
+            int actionId = ((Number) action.get("id")).intValue();
+            String type = String.valueOf(action.get("type"));
+            AgentLogger.log(LogCategory.TASK, "Executing remote action " + type + " (#" + actionId + ")");
+            if ("RESTART".equalsIgnoreCase(type)) {
+                executePowerAction(appId, tok, actionId, "RESTART", SystemController::restartComputer);
+            } else if ("SHUTDOWN".equalsIgnoreCase(type)) {
+                executePowerAction(appId, tok, actionId, "SHUTDOWN", SystemController::shutdownComputer);
+            } else if ("KILL_PROCESS".equalsIgnoreCase(type)) {
+                Map<String, Object> payload = action.get("payload") instanceof Map
+                        ? (Map<String, Object>) action.get("payload") : null;
+                executeKillProcessAction(appId, tok, actionId, payload);
+            } else if ("REFRESH_STATUS".equalsIgnoreCase(type)) {
+                boolean success = triggerStatusRefresh(appId, tok);
+                acknowledgeAction(appId, tok, actionId, success ? "completed" : "failed",
+                        success ? null : "Heartbeat refresh failed");
+            } else if ("REFRESH_HARDWARE".equalsIgnoreCase(type)) {
+                boolean success = triggerHardwareRefresh(appId, tok);
+                acknowledgeAction(appId, tok, actionId, success ? "completed" : "failed",
+                        success ? null : "Hardware refresh failed");
+            } else if ("REFRESH_LOCATION".equalsIgnoreCase(type)) {
+                boolean success = triggerLocationRefresh(appId, tok);
+                acknowledgeAction(appId, tok, actionId, success ? "completed" : "failed",
+                        success ? null : "Location refresh failed");
+            } else if ("REQUEST_ADMIN_PRIVILEGES".equalsIgnoreCase(type)
+                    || "ELEVATE_PRIVILEGES".equalsIgnoreCase(type)) {
+                boolean success = AgentRuntimeInfo.requestElevationPrompt();
+                if (success) {
+                    HardwareReporter.sendSnapshot(baseUrl, appId, tok);
+                }
+                acknowledgeAction(appId, tok, actionId, success ? "completed" : "failed",
+                        success ? null : "UAC prompt failure");
+            } else if ("CLOSE_NOTIFICATION".equalsIgnoreCase(type)) {
+                Map<String, Object> payload = action.get("payload") instanceof Map
+                        ? (Map<String, Object>) action.get("payload") : null;
+                boolean success = handleCloseNotification(payload);
+                acknowledgeAction(appId, tok, actionId, success ? "completed" : "failed",
+                        success ? null : "Notification not found");
+            } else if ("RUN_POWERSHELL".equalsIgnoreCase(type)) {
+                Map<String, Object> payload = action.get("payload") instanceof Map
+                        ? (Map<String, Object>) action.get("payload") : null;
+                executeTerminalAction(appId, tok, actionId, payload);
+            } else {
+                acknowledgeAction(appId, tok, actionId, "failed", "Unsupported action: " + type);
+            }
+        }
+    }
+
+    private void executeKillProcessAction(String appId, String tok, int actionId, Map<String, Object> payload) {
+        boolean success = false;
+        String errorMessage = null;
+
+        try {
+            ProcessKillCommand command = ProcessKillCommand.fromPayload(payload);
+            SystemController.killProcess(command);
+            success = true;
+        } catch (Exception actionError) {
+            errorMessage = actionError.getMessage();
+            if (errorMessage == null || errorMessage.isBlank()) {
+                errorMessage = actionError.getClass().getSimpleName();
+            }
+            AgentLogger.log(LogCategory.ERROR, "Nie udało się zakończyć procesu: " + errorMessage, actionError);
+        }
+
+        if (success) {
+            acknowledgeAction(appId, tok, actionId, "completed", null);
+        } else {
+            acknowledgeAction(appId, tok, actionId, "failed", errorMessage);
+        }
+
+        reportLifecycleEvent(appId, tok, "KILL_PROCESS", success, errorMessage);
+    }
+
+    private void executePowerAction(String appId, String tok, int actionId, String type,
+                                    CheckedRunnable action) {
+        boolean success = false;
+        String message = null;
+        try {
+            action.run();
+            success = true;
+        } catch (Exception e) {
+            message = e.getMessage();
+            AgentLogger.log(LogCategory.ERROR, type + " action failed: " + message, e);
+        }
+        acknowledgeAction(appId, tok, actionId, success ? "completed" : "failed", message);
+        reportLifecycleEvent(appId, tok, type, success, message);
+    }
+
+    private boolean triggerStatusRefresh(String appId, String tok) {
+        try {
+            StatusReporter.sendOnlineHeartbeat(baseUrl, appId, tok, 30);
+            return true;
+        } catch (Exception e) {
+            AgentLogger.log(LogCategory.ERROR, "Status refresh failed: " + e.getMessage(), e);
+            return false;
+        }
+    }
+
+    private boolean triggerHardwareRefresh(String appId, String tok) {
+        return HardwareReporter.sendSnapshot(baseUrl, appId, tok);
+    }
+
+    private boolean triggerLocationRefresh(String appId, String tok) {
+        return LocationReporter.sendLocation(baseUrl, appId, tok);
+    }
+
+    private boolean handleCloseNotification(Map<String, Object> payload) {
+        if (payload == null) {
+            return false;
+        }
+        Object idValue = payload.get("id");
+        if (idValue == null) {
+            return false;
+        }
+        String text = String.valueOf(idValue);
+        try {
+            return NotificationManager.closeById(Integer.parseInt(text));
+        } catch (NumberFormatException ignored) {
+            return NotificationManager.closeByControlKey(text);
+        }
+    }
+
+    private void executeTerminalAction(String appId, String tok, int actionId, Map<String, Object> payload) {
+        if (payload == null) {
+            acknowledgeAction(appId, tok, actionId, "failed", "Missing payload");
+            return;
+        }
+        String shell = String.valueOf(payload.getOrDefault("shell", "powershell"));
+        String command = Objects.toString(payload.get("command"), "").trim();
+        if (command.isEmpty()) {
+            acknowledgeAction(appId, tok, actionId, "failed", "Empty command");
+            return;
+        }
+
+        scheduler.submitAsync("terminal-exec", () -> {
+            try {
+                PowershellRunner.Result result;
+                if ("cmd".equalsIgnoreCase(shell)) {
+                    result = CmdRunner.runCommand(command);
+                } else {
+                    result = PowershellRunner.runCommand(command);
+                }
+                Map<String, Object> response = new HashMap<>();
+                response.put("exit_code", result.exitCode());
+                response.put("output", result.output());
+                response.put("duration_ms", result.durationMs());
+                response.put("timed_out", result.timedOut());
+                acknowledgeAction(appId, tok, actionId,
+                        result.isSuccess() ? "completed" : "failed",
+                        result.isSuccess() ? null : "Command failed");
+                sendCommandResult(appId, tok, actionId, response);
+            } catch (Exception e) {
+                AgentLogger.log(LogCategory.ERROR, "Terminal action failed: " + e.getMessage(), e);
+                acknowledgeAction(appId, tok, actionId, "failed", e.getMessage());
+            }
+        });
+    }
+
+    private void sendCommandResult(String appId, String tok, int actionId, Map<String, Object> result) {
+        try {
+            Map<String, Object> payload = new HashMap<>();
+            payload.put("application_id", appId);
+            payload.put("token", tok);
+            payload.put("action_id", actionId);
+            payload.put("result", result);
+            String json = MAPPER.writeValueAsString(payload);
+            HttpUtil.postJson(baseUrl + "/command_results.php", json);
+        } catch (Exception e) {
+            AgentLogger.log(LogCategory.ERROR, "Failed to deliver command result: " + e.getMessage(), e);
+        }
+    }
+
+    private void acknowledgeMessage(String appId, String tok, int messageId) {
+        try {
+            Map<String, Object> payload = new HashMap<>();
+            payload.put("application_id", appId);
+            payload.put("token", tok);
+            payload.put("message_id", messageId);
+            String json = MAPPER.writeValueAsString(payload);
+            HttpUtil.postJson(baseUrl + "/ack.php", json);
+        } catch (Exception e) {
+            AgentLogger.log(LogCategory.ERROR, "Failed to acknowledge message: " + e.getMessage(), e);
+        }
+    }
+
+    private void acknowledgeAction(String appId, String tok, int actionId, String status, String details) {
+        try {
+            Map<String, Object> payload = new HashMap<>();
+            payload.put("application_id", appId);
+            payload.put("token", tok);
+            payload.put("action_id", actionId);
+            payload.put("status", status);
+            if (details != null && !details.isBlank()) {
+                payload.put("details", details);
+            }
+            String json = MAPPER.writeValueAsString(payload);
+            HttpUtil.postJson(baseUrl + "/actions.php", json);
+        } catch (Exception e) {
+            AgentLogger.log(LogCategory.ERROR, "Failed to acknowledge action: " + e.getMessage(), e);
+        }
+    }
+
+    private void reportLifecycleEvent(String appId, String tok, String eventType, boolean success, String message) {
+        EventReporter.reportLifecycle(baseUrl, appId, tok, eventType, success, message);
+    }
+
+    private boolean isAuthFailure(Map<String, Object> response) {
+        String error = String.valueOf(response.getOrDefault("error", ""));
+        return error.toLowerCase(Locale.ROOT).contains("invalid")
+                || error.toLowerCase(Locale.ROOT).contains("unauthorized")
+                || error.toLowerCase(Locale.ROOT).contains("auth");
+    }
+
+    @FunctionalInterface
+    private interface CheckedRunnable {
+        void run() throws Exception;
+    }
+}

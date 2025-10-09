@@ -1,6 +1,9 @@
-package pl.tomekf1846;
+package pl.tomekf1846.Agent.System;
 
 import com.sun.management.OperatingSystemMXBean;
+import pl.tomekf1846.Agent.Main;
+import pl.tomekf1846.Agent.Runtime.AgentRuntimeInfo;
+import pl.tomekf1846.Agent.Runtime.AgentTimestamps;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;

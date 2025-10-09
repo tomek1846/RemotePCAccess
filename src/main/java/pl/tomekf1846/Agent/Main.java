@@ -1,112 +1,120 @@
-package pl.tomekf1846;
+package pl.tomekf1846.Agent;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import pl.tomekf1846.Agent.API.HttpUtil;
+import pl.tomekf1846.Agent.Logging.AgentLogger;
+import pl.tomekf1846.Agent.Logging.LogCategory;
+import pl.tomekf1846.Agent.System.SystemInfo;
+import pl.tomekf1846.Agent.System.WinAPI;
+import pl.tomekf1846.Agent.Tasks.MessagePoller;
 
-import java.io.FileWriter;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
-import java.time.ZonedDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.Map;
 
-public class Main {
-    static final String API_BASE_URL = "https://api.tomekf1846.com.pl/Systeminfo/API";
-    static final String AGENT_VERSION = "1.0.0";
+public final class Main {
+    public static final String API_BASE_URL = "https://api.tomekf1846.com.pl/Systeminfo/API";
+    public static final String AGENT_VERSION = "1.0.0";
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
-    public static void main(String[] args) throws Exception {
+    private Main() {
+    }
 
+    public static void main(String[] args) throws Exception {
         Path appDir = Path.of(System.getenv().getOrDefault("APPDATA", "."), "SysInfo");
         Files.createDirectories(appDir);
         Path cfg = appDir.resolve("sysinfo_client.json");
         Path log = appDir.resolve("diagnostic.log");
 
+        AgentLogger.initialize(API_BASE_URL);
+        AgentLogger.attachLocalLog(log);
+        AgentLogger.log(LogCategory.INFO, "Starting agent version " + AGENT_VERSION);
+
         System.setProperty("systeminfo.agent.version", AGENT_VERSION);
 
         if (Files.exists(cfg)) {
             String content = Files.readString(cfg);
-            System.out.println("Plik konfiguracyjny znaleziony: " + cfg);
-            System.out.println(content);
+            AgentLogger.log(LogCategory.INFO, "Plik konfiguracyjny znaleziony: " + cfg);
+            AgentLogger.log(LogCategory.INFO, content);
             Map<String, String> cfgMap = MAPPER.readValue(content, new TypeReference<>() {});
             String storedId = cfgMap.get("id");
             String storedToken = cfgMap.get("token");
 
             if (storedId != null && !storedId.isBlank() && storedToken != null && !storedToken.isBlank()) {
-                appendLog(log, "Config found. Validating stored registration.");
-                if (validateRegistration(storedId, storedToken, log)) {
-                    appendLog(log, "Stored credentials accepted. Starting MessagePoller.");
-                    startAndWaitPoller(cfg, log);
+                AgentLogger.updateCredentials(storedId, storedToken);
+                AgentLogger.log(LogCategory.INFO, "Config found. Validating stored registration.");
+                if (validateRegistration(storedId, storedToken)) {
+                    AgentLogger.log(LogCategory.INFO, "Stored credentials accepted. Starting MessagePoller.");
+                    startAndWaitPoller(cfg);
                     return;
                 }
 
-                appendLog(log, "Stored credentials rejected. Re-registering agent.");
-                System.out.println("[Main] Stored credentials are no longer valid – starting re-registration.");
+                AgentLogger.log(LogCategory.WARNING, "Stored credentials rejected. Re-registering agent.");
             } else {
-                appendLog(log, "Config file missing id/token. Performing fresh registration.");
+                AgentLogger.log(LogCategory.WARNING, "Config file missing id/token. Performing fresh registration.");
             }
         }
-        registerAndStart(cfg, log);
+        registerAndStart(cfg);
     }
 
-    private static void registerAndStart(Path cfg, Path log) throws Exception {
+    private static void registerAndStart(Path cfg) throws Exception {
         Map<String, Object> local = SystemInfo.collect();
         String ipinfoRaw = HttpUtil.get("https://ipinfo.io/json");
         Map<String, Object> ipinfo = MAPPER.readValue(ipinfoRaw, new TypeReference<>() {});
 
-        System.out.println("Nazwa komputera: " + local.get("computer_name"));
-        System.out.println("CPU: " + local.get("cpu"));
-        System.out.println("RAM: " + local.get("ram_mb") + " MB");
-        System.out.println("ipinfo: " + ipinfo);
+        AgentLogger.log(LogCategory.INFO, "Nazwa komputera: " + local.get("computer_name"));
+        AgentLogger.log(LogCategory.INFO, "CPU: " + local.get("cpu"));
+        AgentLogger.log(LogCategory.INFO, "RAM: " + local.get("ram_mb") + " MB");
+        AgentLogger.log(LogCategory.INFO, "ipinfo: " + ipinfo);
 
         var payload = Map.of("ipinfo", ipinfo, "local", local);
         String json = MAPPER.writeValueAsString(payload);
 
-        try (FileWriter fw = new FileWriter("debug.json")) {
-            fw.write(json);
-        }
-
+        AgentLogger.log(LogCategory.TASK, "Sending registration payload");
         String resp = HttpUtil.postJson(API_BASE_URL + "/register.php", json);
-        System.out.println("Odpowiedź serwera: " + resp);
-        appendLog(log, "Server response:\n" + resp);
+        AgentLogger.log(LogCategory.INFO, "Odpowiedź serwera: " + resp);
 
         Map<String, Object> parsed = MAPPER.readValue(resp, new TypeReference<>() {});
         String id = (String) parsed.getOrDefault("application_id", parsed.get("id"));
         String token = (String) parsed.get("token");
+        Object responseId = parsed.get("response_id");
+        if (responseId != null) {
+            AgentLogger.updateResponseId(String.valueOf(responseId));
+        }
 
         if (id != null && token != null) {
             String cfgJson = "{ \"id\":\"" + id + "\", \"token\":\"" + token + "\" }";
             Files.writeString(cfg, cfgJson);
-            System.out.println("Zapisano ID i token w: " + cfg);
-            appendLog(log, "Saved config: " + cfgJson);
+            AgentLogger.log(LogCategory.INFO, "Zapisano ID i token w: " + cfg);
+            AgentLogger.log(LogCategory.INFO, "Saved config: " + cfgJson);
+            AgentLogger.updateCredentials(id, token);
             WinAPI.startError(id);
-            startAndWaitPoller(cfg, log);
+            startAndWaitPoller(cfg);
         } else {
-            System.out.println("Brak id/token w odpowiedzi.");
-            appendLog(log, "No id/token in server response.");
+            AgentLogger.log(LogCategory.ERROR, "Brak id/token w odpowiedzi.");
         }
     }
 
-    private static boolean validateRegistration(String applicationId, String token, Path log) {
-        boolean registrationExists = checkAgentPresence(applicationId, log);
-        boolean tokenAccepted = registrationExists && checkTokenValidity(applicationId, token, log);
+    private static boolean validateRegistration(String applicationId, String token) {
+        boolean registrationExists = checkAgentPresence(applicationId);
+        boolean tokenAccepted = registrationExists && checkTokenValidity(applicationId, token);
 
         if (!registrationExists) {
-            appendLog(log, "Agent not found on server. Re-registration required.");
+            AgentLogger.log(LogCategory.WARNING, "Agent not found on server. Re-registration required.");
         } else if (!tokenAccepted) {
-            appendLog(log, "Stored token rejected by server. Re-registration required.");
+            AgentLogger.log(LogCategory.WARNING, "Stored token rejected by server. Re-registration required.");
         }
 
         return registrationExists && tokenAccepted;
     }
 
-    private static boolean checkAgentPresence(String applicationId, Path log) {
+    private static boolean checkAgentPresence(String applicationId) {
         try {
             String url = API_BASE_URL + "/inventory.php?application_id=" + URLEncoder.encode(applicationId, StandardCharsets.UTF_8);
-            System.out.println("[Main] Verifying agent presence: " + url);
+            AgentLogger.log(LogCategory.TASK, "Verifying agent presence: " + url);
             String body = HttpUtil.get(url);
             Map<String, Object> response = MAPPER.readValue(body, new TypeReference<>() {});
             if (Boolean.TRUE.equals(response.get("success"))) {
@@ -117,18 +125,17 @@ public class Main {
                 return false;
             }
         } catch (Exception e) {
-            appendLog(log, "Agent presence verification failed: " + e.getMessage());
-            System.out.println("[Main] Agent presence verification failed: " + e.getMessage());
+            AgentLogger.log(LogCategory.ERROR, "Agent presence verification failed: " + e.getMessage(), e);
         }
         return true;
     }
 
-    private static boolean checkTokenValidity(String applicationId, String token, Path log) {
+    private static boolean checkTokenValidity(String applicationId, String token) {
         try {
             String url = API_BASE_URL + "/requests.php?application_id="
                     + URLEncoder.encode(applicationId, StandardCharsets.UTF_8)
                     + "&token=" + URLEncoder.encode(token, StandardCharsets.UTF_8);
-            System.out.println("[Main] Validating agent token: " + url);
+            AgentLogger.log(LogCategory.TASK, "Validating agent token: " + url);
             String body = HttpUtil.get(url);
             Map<String, Object> response = MAPPER.readValue(body, new TypeReference<>() {});
             if (Boolean.TRUE.equals(response.get("success"))) {
@@ -140,8 +147,7 @@ public class Main {
                 return false;
             }
         } catch (Exception e) {
-            appendLog(log, "Token validation failed: " + e.getMessage());
-            System.out.println("[Main] Token validation failed: " + e.getMessage());
+            AgentLogger.log(LogCategory.ERROR, "Token validation failed: " + e.getMessage(), e);
         }
         return true;
     }
@@ -157,34 +163,28 @@ public class Main {
                 || normalized.contains("not_found");
     }
 
-    private static void startAndWaitPoller(Path cfg, Path log) {
-        MessagePoller poller = new MessagePoller(cfg);
+    private static void startAndWaitPoller(Path cfg) {
+        MessagePoller poller = new MessagePoller(cfg, API_BASE_URL);
         Thread t = new Thread(poller, "MessagePoller");
         t.setDaemon(false);
         t.start();
 
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
-            try {
-                appendLog(log, "Shutdown requested, interrupting poller thread.");
-            } catch (Exception ignored) {}
+            AgentLogger.log(LogCategory.INFO, "Shutdown requested, interrupting poller thread.");
+            poller.close();
             t.interrupt();
-            try { t.join(3000); } catch (InterruptedException ignored) {}
+            try {
+                t.join(3000);
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+            }
         }));
 
         try {
             t.join();
         } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
             t.interrupt();
-        }
-    }
-
-    private static void appendLog(Path log, String text) {
-        try {
-            String time = ZonedDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME);
-            String line = time + " - " + text + System.lineSeparator();
-            Files.writeString(log, line, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
-        } catch (Exception e) {
-            System.err.println("Nie można zapisać loga: " + e.getMessage());
         }
     }
 }

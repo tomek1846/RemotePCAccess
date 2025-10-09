@@ -1,4 +1,4 @@
-package pl.tomekf1846.notifications;
+package pl.tomekf1846.Agent.Notifications;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;

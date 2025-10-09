@@ -1,4 +1,4 @@
-package pl.tomekf1846.notifications;
+package pl.tomekf1846.Agent.Notifications;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;

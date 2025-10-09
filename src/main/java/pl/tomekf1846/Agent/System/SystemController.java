@@ -1,13 +1,17 @@
-package pl.tomekf1846;
+package pl.tomekf1846.Agent.System;
+
+import pl.tomekf1846.Agent.Logging.AgentLogger;
+import pl.tomekf1846.Agent.Logging.LogCategory;
 
 import java.nio.charset.StandardCharsets;
-import java.util.Locale;
-import java.util.concurrent.TimeUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.TimeUnit;
 
 public final class SystemController {
-    private SystemController() {}
+    private SystemController() {
+    }
 
     private static boolean isWindows() {
         String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
@@ -55,10 +59,10 @@ public final class SystemController {
             throw new IllegalArgumentException("Nie podano nazwy procesu do zakończenia.");
         }
 
-        System.out.println("[SystemController] Próba zakończenia procesu " + processName
+        AgentLogger.log(LogCategory.TASK, "Próba zakończenia procesu " + processName
                 + (command.isPrivileged() ? " z podwyższonymi uprawnieniami" : ""));
         if (command.getRunAs() != null && !command.getRunAs().isBlank()) {
-            System.out.println("[SystemController] Żądany użytkownik do wykonania polecenia: " + command.getRunAs());
+            AgentLogger.log(LogCategory.INFO, "Żądany użytkownik do wykonania polecenia: " + command.getRunAs());
         }
 
         List<String> arguments = new ArrayList<>();

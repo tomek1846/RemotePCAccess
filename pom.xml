@@ -46,7 +46,7 @@
                     </descriptorRefs>
                     <archive>
                         <manifest>
-                            <mainClass>pl.tomekf1846.Main</mainClass>
+                            <mainClass>pl.tomekf1846.Agent.Main</mainClass>
                         </manifest>
                     </archive>
                 </configuration>
@@ -81,7 +81,7 @@
                     <dontWrapJar>false</dontWrapJar>
                     <headerType>gui</headerType>
                     <classPath>
-                        <mainClass>pl.tomekf1846.Main</mainClass>
+                        <mainClass>pl.tomekf1846.Agent.Main</mainClass>
                     </classPath>
                     <jre>
                         <minVersion>17</minVersion>

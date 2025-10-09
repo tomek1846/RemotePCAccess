@@ -1,4 +1,4 @@
-package pl.tomekf1846;
+package pl.tomekf1846.Agent.System;
 
 import java.util.Locale;
 import java.util.Map;
