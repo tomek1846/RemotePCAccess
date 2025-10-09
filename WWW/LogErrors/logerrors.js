@@ -64,13 +64,24 @@
         const createdLabel = log.created_at_label || null;
         const agent = log.agent || {};
         const status = log.status_summary || {};
-        const context = log.context && typeof log.context === 'object' ? log.context : null;
+        const context = log.context && typeof log.context === 'object' ? { ...log.context } : null;
         const responseId = log.response_id || null;
         const message = log.message || '';
         const statusLabel = status.label || 'Brak danych';
         const heartbeatLabel = status.last_heartbeat_label || null;
         const heartbeatAgo = status.last_heartbeat_ago ? `${status.last_heartbeat_ago} temu` : null;
         const insight = log.insight || null;
+        let actionIdContext = null;
+        if (context && Object.prototype.hasOwnProperty.call(context, 'action_id')) {
+            actionIdContext = context.action_id;
+            delete context.action_id;
+        } else if (context && Object.prototype.hasOwnProperty.call(context, 'actionId')) {
+            actionIdContext = context.actionId;
+            delete context.actionId;
+        }
+        if (actionIdContext === null && responseId && /^\d+$/.test(String(responseId))) {
+            actionIdContext = responseId;
+        }
 
         const timeParts = [];
         if (timestampLabel) {
@@ -106,6 +117,9 @@
         if (createdLabel && createdLabel !== timestampLabel) {
             metaBlocks.push(`<div><dt>Zapisano</dt><dd>${escapeHtml(createdLabel)}</dd></div>`);
         }
+        if (actionIdContext !== null && actionIdContext !== undefined && actionIdContext !== '') {
+            metaBlocks.push(`<div><dt>ID akcji</dt><dd>${escapeHtml(String(actionIdContext))}</dd></div>`);
+        }
 
         const metaHtml = metaBlocks.length
             ? `<dl class="log-card__meta">${metaBlocks.join('')}</dl>`
@@ -119,12 +133,16 @@
             contextHtml = `<details class="log-card__context"><summary>Dodatkowe dane</summary><ul class="log-card__context-list">${items.join('')}</ul></details>`;
         }
 
+        const actionIdAttr = actionIdContext !== null && actionIdContext !== undefined && actionIdContext !== ''
+            ? ` data-action-id="${escapeHtml(String(actionIdContext))}"`
+            : '';
+
         return `
             <article class="log-card log-card--${escapeHtml(category.toLowerCase())} log-card--state-${escapeHtml(state)} log-card--priority-${escapeHtml(priority)}"
                 data-log-id="${escapeHtml(String(log.id || ''))}"
                 data-category="${escapeHtml(category)}"
                 data-state="${escapeHtml(state)}"
-                data-priority="${escapeHtml(priority)}"
+                data-priority="${escapeHtml(priority)}"${actionIdAttr}
             >
                 <header class="log-card__header">
                     <div class="log-card__identity">
@@ -190,6 +208,10 @@
                 search: (bootstrap.filters && bootstrap.filters.search) || '',
                 sort: (bootstrap.filters && bootstrap.filters.sort) || 'newest',
                 limit: (bootstrap.filters && bootstrap.filters.limit) || 100,
+                actionId:
+                    bootstrap.filters && Object.prototype.hasOwnProperty.call(bootstrap.filters, 'action_id') && bootstrap.filters.action_id !== null && bootstrap.filters.action_id !== undefined
+                        ? String(bootstrap.filters.action_id)
+                        : body.getAttribute('data-action-id') || '',
             },
             categories: new Set(
                 Array.isArray(bootstrap.filters && bootstrap.filters.categories) && (bootstrap.filters.categories || []).length
@@ -199,6 +221,7 @@
             autoRefresh: true,
             loading: false,
             lastUpdatedAt: null,
+            highlightedActionId: null,
         };
 
         const updateCategoryButtons = () => {
@@ -250,9 +273,31 @@
             }
             if (!state.logs || state.logs.length === 0) {
                 logList.innerHTML = '<p class="logs-empty">Brak zarejestrowanych logów dla wybranych filtrów.</p>';
+                state.highlightedActionId = null;
                 return;
             }
             logList.innerHTML = state.logs.map((log) => renderLogCard(log)).join('');
+            const highlightActionId = state.filters.actionId ? String(state.filters.actionId).trim() : '';
+            if (logList.querySelectorAll) {
+                logList.querySelectorAll('.log-card.is-highlighted').forEach((element) => {
+                    element.classList.remove('is-highlighted');
+                });
+            }
+            if (highlightActionId) {
+                const selector = `[data-action-id="${highlightActionId}"]`;
+                const target = logList.querySelector(selector);
+                if (target) {
+                    target.classList.add('is-highlighted');
+                    if (state.highlightedActionId !== highlightActionId && typeof target.scrollIntoView === 'function') {
+                        target.scrollIntoView({ block: 'center', behavior: state.highlightedActionId ? 'auto' : 'smooth' });
+                    }
+                    state.highlightedActionId = highlightActionId;
+                } else {
+                    state.highlightedActionId = null;
+                }
+            } else {
+                state.highlightedActionId = null;
+            }
         };
 
         const setRefreshStatus = (message, mode = 'info') => {
@@ -277,6 +322,9 @@
             if (state.filters.limit) {
                 params.set('limit', String(state.filters.limit));
             }
+            if (state.filters.actionId) {
+                params.set('action_id', state.filters.actionId);
+            }
             const activeCategories = Array.from(state.categories);
             if (activeCategories.length && activeCategories.length < allCategories.length) {
                 params.set('categories', activeCategories.join(','));
@@ -294,6 +342,11 @@
                 state.filters.search = filters.search || state.filters.search;
                 state.filters.sort = filters.sort || state.filters.sort;
                 state.filters.limit = Number(filters.limit || state.filters.limit || 100);
+                if (Object.prototype.hasOwnProperty.call(filters, 'action_id')) {
+                    state.filters.actionId = filters.action_id !== null && filters.action_id !== undefined
+                        ? String(filters.action_id)
+                        : '';
+                }
                 if (Array.isArray(filters.categories) && filters.categories.length) {
                     state.categories = new Set(filters.categories);
                 } else if (!filters.categories || filters.categories.length === 0) {

@@ -15,6 +15,23 @@ $categoryLabels = [
 ];
 
 $applicationId = isset($_GET['application_id']) ? trim((string) $_GET['application_id']) : '';
+if ($applicationId === '') {
+    http_response_code(400);
+    echo '<p>Brak parametru application_id.</p>';
+    exit;
+}
+
+$actionId = null;
+if (isset($_GET['action_id'])) {
+    $actionIdValue = is_array($_GET['action_id']) ? reset($_GET['action_id']) : $_GET['action_id'];
+    $actionIdValue = trim((string) $actionIdValue);
+    if ($actionIdValue !== '' && ctype_digit($actionIdValue)) {
+        $actionId = (int) $actionIdValue;
+        if ($actionId <= 0) {
+            $actionId = null;
+        }
+    }
+}
 $searchQuery = isset($_GET['search']) ? trim((string) $_GET['search']) : '';
 $sortOption = isset($_GET['sort']) ? strtolower(trim((string) $_GET['sort'])) : 'newest';
 $limitOption = isset($_GET['limit']) ? (int) $_GET['limit'] : 100;
@@ -59,8 +76,9 @@ try {
         'limit' => $limitOption,
         'sort' => $sortOption,
     ];
-    if ($applicationId !== '') {
-        $filters['application_id'] = $applicationId;
+    $filters['application_id'] = $applicationId;
+    if ($actionId !== null) {
+        $filters['action_id'] = $actionId;
     }
     if ($searchQuery !== '') {
         $filters['search'] = $searchQuery;
@@ -104,8 +122,9 @@ $appScriptsVersion = @filemtime(__DIR__ . '/../assets/app.js') ?: time();
 $pageScriptsVersion = @filemtime(__DIR__ . '/logerrors.js') ?: time();
 $autoRefreshInterval = 10; // seconds
 
-$displayName = 'Systeminfo – Logi i błędy';
-$systemName = null;
+$displayName = 'Logi i błędy – Systeminfo';
+$systemIdLabel = 'ID: ' . $applicationId;
+$systemAliasLabel = null;
 $statusSummary = null;
 $statusState = 'unknown';
 $statusLabel = 'Brak danych';
@@ -120,11 +139,15 @@ if ($computer) {
         $tz = $computer['display_timezone'] ?? $computer['timezone'] ?? null;
         $lastHeartbeatLabel = format_datetime($lastHeartbeat, $tz) . ' (' . diff_for_humans($lastHeartbeat) . ' temu)';
     }
+    $systemIdLabel = 'ID: ' . ($computer['application_id'] ?? $applicationId);
+}
 
-    $baseName = $computer['computer_name'] ?? $computer['hostname'] ?? 'Komputer';
-    $custom = $computer['custom_display_name'] ?? null;
-    $displayName = ($custom ? $custom . ' (' . $baseName . ')' : $baseName) . ' – Logi i błędy';
-    $systemName = 'ID: ' . ($computer['application_id'] ?? $applicationId);
+$baseName = is_array($computer) ? ($computer['computer_name'] ?? $computer['hostname'] ?? 'Komputer') : 'Komputer';
+$custom = is_array($computer) ? ($computer['custom_display_name'] ?? null) : null;
+$topbarTitle = $custom ? $custom . ' (' . $baseName . ')' : $baseName;
+$displayName = $topbarTitle . ' – Logi i błędy – Systeminfo';
+if ($custom) {
+    $systemAliasLabel = 'Nazwa systemowa: ' . $baseName;
 }
 
 $initialState = [
@@ -139,11 +162,12 @@ $initialState = [
         'sort' => $appliedFilters['sort'] ?? $sortOption,
     ],
     'filters' => [
-        'application_id' => $applicationId !== '' ? $applicationId : null,
+        'application_id' => $applicationId,
         'categories' => $activeCategories,
         'search' => $appliedFilters['search'] ?? $searchQuery,
         'limit' => $appliedFilters['limit'] ?? $limitOption,
         'sort' => $appliedFilters['sort'] ?? $sortOption,
+        'action_id' => $actionId,
     ],
 ];
 
@@ -171,6 +195,19 @@ function render_log_card(array $log): string
     $lastHeartbeatLabel = $log['status_summary']['last_heartbeat_label'] ?? null;
     $lastHeartbeatAgo = $log['status_summary']['last_heartbeat_ago'] ?? null;
     $context = $log['context'] ?? [];
+    $actionIdContext = null;
+    if (is_array($context)) {
+        if (array_key_exists('action_id', $context)) {
+            $actionIdContext = $context['action_id'];
+            unset($context['action_id']);
+        } elseif (array_key_exists('actionId', $context)) {
+            $actionIdContext = $context['actionId'];
+            unset($context['actionId']);
+        }
+    }
+    if ($actionIdContext === null && $responseId !== null && ctype_digit((string) $responseId)) {
+        $actionIdContext = (int) $responseId;
+    }
 
     $contextList = '';
     if (is_array($context) && $context) {
@@ -208,6 +245,14 @@ function render_log_card(array $log): string
     if ($responseId) {
         $metaEntries[] = '<div><dt>ID odpowiedzi</dt><dd>' . h($responseId) . '</dd></div>';
     }
+    if ($actionIdContext !== null && $actionIdContext !== '') {
+        $metaEntries[] = '<div><dt>ID akcji</dt><dd>' . h((string) $actionIdContext) . '</dd></div>';
+    }
+
+    $actionIdAttr = '';
+    if ($actionIdContext !== null && $actionIdContext !== '') {
+        $actionIdAttr = ' data-action-id="' . h((string) $actionIdContext) . '"';
+    }
     if ($lastHeartbeatLabel) {
         $metaEntries[] = '<div><dt>Heartbeat</dt><dd>' . h($lastHeartbeatLabel) . '</dd></div>';
     }
@@ -235,7 +280,7 @@ function render_log_card(array $log): string
         $heartbeatInfo = '<span class="log-card__heartbeat">HB: ' . h($lastHeartbeatAgo) . ' temu</span>';
     }
 
-    return '<article class="log-card log-card--' . strtolower($category) . ' log-card--state-' . h($state) . ' log-card--priority-' . h($priority) . '" data-log-id="' . h((string) $log['id']) . '" data-category="' . h($category) . '" data-state="' . h($state) . '" data-priority="' . h($priority) . '">
+    return '<article class="log-card log-card--' . strtolower($category) . ' log-card--state-' . h($state) . ' log-card--priority-' . h($priority) . '" data-log-id="' . h((string) $log['id']) . '" data-category="' . h($category) . '" data-state="' . h($state) . '" data-priority="' . h($priority) . '"' . $actionIdAttr . '>
         <header class="log-card__header">
             <div class="log-card__identity">
                 <span class="log-card__badge">' . h($category) . '</span>
@@ -276,14 +321,17 @@ $initialStateJson = json_encode(
     <script defer src="../assets/app.js?v=<?= urlencode((string) $appScriptsVersion) ?>"></script>
     <script defer src="logerrors.js?v=<?= urlencode((string) $pageScriptsVersion) ?>" data-auto-refresh="<?= (int) $autoRefreshInterval ?>"></script>
 </head>
-<body class="layout layout--logs" data-api-endpoint="../API/logs.php" data-application-id="<?= h($applicationId) ?>">
+<body class="layout layout--logs" data-api-endpoint="../API/logs.php" data-application-id="<?= h($applicationId) ?>" data-action-id="<?= h($actionId !== null ? (string) $actionId : '') ?>">
 <header class="topbar">
     <div class="topbar__brand">
         <div class="topbar__logo">SI</div>
         <div>
-            <h1><?= h($displayName) ?></h1>
-            <?php if ($systemName): ?>
-                <p class="topbar__alias"><?= h($systemName) ?></p>
+            <h1><?= h($topbarTitle) ?></h1>
+            <?php if ($systemIdLabel): ?>
+                <p class="topbar__alias"><?= h($systemIdLabel) ?></p>
+            <?php endif; ?>
+            <?php if ($systemAliasLabel): ?>
+                <p class="topbar__alias"><?= h($systemAliasLabel) ?></p>
             <?php endif; ?>
         </div>
     </div>

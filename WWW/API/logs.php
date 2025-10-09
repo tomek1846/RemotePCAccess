@@ -145,6 +145,10 @@ function handle_log_get(PDO $pdo): void
     if (isset($_GET['sort'])) {
         $filters['sort'] = $_GET['sort'];
     }
+    if (isset($_GET['action_id'])) {
+        $filters['action_id'] = $_GET['action_id'];
+    }
+
 
     $result = systeminfo_fetch_logs($pdo, $filters, true);
 

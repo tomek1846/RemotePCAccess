@@ -305,6 +305,7 @@ function systeminfo_prepare_log_filters(PDO $pdo, array $filters): array
         'until' => null,
         'ids' => [],
         'sort' => isset($filters['sort']) ? strtolower(trim((string) $filters['sort'])) : 'newest',
+        'action_id' => null,
         'limit' => isset($filters['limit']) ? (int) $filters['limit'] : 100,
         'offset' => isset($filters['offset']) ? (int) $filters['offset'] : 0,
     ];
@@ -325,6 +326,17 @@ function systeminfo_prepare_log_filters(PDO $pdo, array $filters): array
             $id = (int) $id;
             if ($id > 0) {
                 $normalized['ids'][$id] = true;
+            }
+        }
+    }
+
+    if (array_key_exists('action_id', $filters)) {
+        $actionRaw = is_array($filters['action_id']) ? reset($filters['action_id']) : $filters['action_id'];
+        $actionRaw = trim((string) $actionRaw);
+        if ($actionRaw !== '' && ctype_digit($actionRaw)) {
+            $normalized['action_id'] = (int) $actionRaw;
+            if ($normalized['action_id'] <= 0) {
+                $normalized['action_id'] = null;
             }
         }
     }
@@ -432,6 +444,19 @@ function systeminfo_prepare_log_filters(PDO $pdo, array $filters): array
         if ($placeholders) {
             $conditions[] = 'l.id IN (' . implode(',', $placeholders) . ')';
         }
+    }
+
+    if ($normalized['action_id']) {
+        $conditions[] = '(l.response_id = :action_id_response
+            OR (l.context_json IS NOT NULL AND (l.context_json LIKE :action_id_like_numeric
+                OR l.context_json LIKE :action_id_like_string
+                OR l.context_json LIKE :action_id_like_camel
+                OR l.context_json LIKE :action_id_like_camel_string)))';
+        $params[':action_id_response'] = (string) $normalized['action_id'];
+        $params[':action_id_like_numeric'] = '%"action_id":' . $normalized['action_id'] . '%';
+        $params[':action_id_like_string'] = '%"action_id":"' . $normalized['action_id'] . '"%';
+        $params[':action_id_like_camel'] = '%"actionId":' . $normalized['action_id'] . '%';
+        $params[':action_id_like_camel_string'] = '%"actionId":"' . $normalized['action_id'] . '"%';
     }
 
     if ($normalized['search']) {
