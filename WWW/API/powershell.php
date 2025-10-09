@@ -27,6 +27,7 @@ $applicationId = '';
 $sinceId = null;
 $commandInput = null;
 $shellInput = null;
+$actionInput = '';
 
 if ($method === 'GET') {
     $applicationId = isset($_GET['application_id']) ? trim((string) $_GET['application_id']) : '';
@@ -59,6 +60,7 @@ if ($method === 'GET') {
     $applicationId = isset($data['application_id']) ? trim((string) $data['application_id']) : '';
     $commandInput = isset($data['command']) ? trim((string) $data['command']) : '';
     $shellInput = isset($data['shell']) ? trim((string) $data['shell']) : '';
+    $actionInput = isset($data['action']) ? trim((string) $data['action']) : '';
 }
 
 if ($applicationId === '') {
@@ -132,6 +134,57 @@ if ($lastHeartbeat instanceof DateTimeImmutable) {
 $agentIsAdmin = array_key_exists('agent_is_admin', $computer) ? $computer['agent_is_admin'] : null;
 if ($statusState !== 'online') {
     $agentIsAdmin = null;
+}
+
+$hiddenStatus = 'HIDDEN';
+
+if ($method === 'POST' && $actionInput === 'clear_history') {
+    $placeholders = [];
+    $params = [
+        ':agent_id' => $agentId,
+        ':hidden_status' => $hiddenStatus,
+    ];
+    foreach (SHELL_EVENT_TYPES as $index => $type) {
+        $placeholder = ':type' . $index;
+        $placeholders[] = $placeholder;
+        $params[$placeholder] = $type;
+    }
+
+    $updateSql = 'UPDATE agent_events'
+        . ' SET event_status = :hidden_status'
+        . ' WHERE agent_id = :agent_id'
+        . ' AND event_type IN (' . implode(',', $placeholders) . ')'
+        . ' AND (event_status IS NULL OR UPPER(event_status) <> :hidden_status)';
+
+    try {
+        $pdo->beginTransaction();
+        $update = $pdo->prepare($updateSql);
+        $update->execute($params);
+        $clearedRows = $update->rowCount();
+
+        $lastStmt = $pdo->prepare('SELECT MAX(id) FROM agent_events WHERE agent_id = :agent_id');
+        $lastStmt->execute([':agent_id' => $agentId]);
+        $lastEventIdValue = (int) ($lastStmt->fetchColumn() ?: 0);
+
+        $pdo->commit();
+    } catch (Throwable $exception) {
+        $pdo->rollBack();
+        http_response_code(500);
+        echo json_encode([
+            'success' => false,
+            'error' => 'history_clear_failed',
+            'message' => $exception->getMessage(),
+        ], JSON_THROW_ON_ERROR);
+        return;
+    }
+
+    echo json_encode([
+        'success' => true,
+        'message' => 'Historia terminala została wyczyszczona.',
+        'cleared' => $clearedRows,
+        'last_event_id' => $lastEventIdValue,
+    ], JSON_THROW_ON_ERROR);
+    return;
 }
 
 if ($method === 'POST') {
@@ -225,7 +278,10 @@ if ($method === 'POST') {
 
 $allowedTypes = SHELL_EVENT_TYPES;
 $placeholders = [];
-$params = [':agent_id' => $agentId];
+$params = [
+    ':agent_id' => $agentId,
+    ':hidden_status' => $hiddenStatus,
+];
 foreach ($allowedTypes as $index => $type) {
     $placeholder = ':type' . $index;
     $placeholders[] = $placeholder;
@@ -233,7 +289,8 @@ foreach ($allowedTypes as $index => $type) {
 }
 
 $sql = 'SELECT id, event_type, event_status, event_details, created_at, payload'
-    . ' FROM agent_events WHERE agent_id = :agent_id AND event_type IN (' . implode(',', $placeholders) . ')';
+    . ' FROM agent_events WHERE agent_id = :agent_id AND event_type IN (' . implode(',', $placeholders) . ')'
+    . ' AND (event_status IS NULL OR UPPER(event_status) <> :hidden_status)';
 
 if ($sinceId !== null && $sinceId >= 0) {
     $sql .= ' AND id > :since_id';

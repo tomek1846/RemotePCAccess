@@ -93,7 +93,7 @@ $now = new DateTimeImmutable('now');
     data-application-id="<?= htmlspecialchars($applicationId) ?>"
     data-fetch-url="<?= htmlspecialchars($apiUrl) ?>"
     data-refresh-url="<?= htmlspecialchars($refreshUrl) ?>"
-    data-status-state="<?= htmlspecialchars($statusState) ?>"
+    data-status-state="<?= htmlspecialchars($statusState) ?>"ellInput = null;
     data-initial-admin="<?= htmlspecialchars($initialAdminState) ?>"
     data-admin-request-url="../API/request_admin_privileges.php"
     data-terminal-prompt="<?= htmlspecialchars($defaultPrompt) ?>"

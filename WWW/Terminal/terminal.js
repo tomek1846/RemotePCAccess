@@ -110,6 +110,7 @@
         const limitControl = document.querySelector('[data-terminal-limit]');
         const adminForm = document.querySelector('[data-terminal-admin-form]');
         const clearHistoryButton = document.querySelector('[data-terminal-history-clear]');
+        const clearHistoryDefaultLabel = clearHistoryButton ? clearHistoryButton.textContent : '';
         const adminButton = adminForm ? adminForm.querySelector('[data-terminal-admin-button]') : null;
         const shellLabelElement = document.querySelector('[data-terminal-shell-label]');
         const shellButtons = Array.from(document.querySelectorAll('[data-terminal-shell-button]'));
@@ -216,8 +217,10 @@
         let defaultPrompt = getShellPrompt(currentShell);
         let currentPrompt = defaultPrompt;
         let inputFocused = false;
-        let isWideLayout = null;
+        let isWideLayout = body.classList.contains('layout--terminal-wide');
         let adminActionState = 'ready';
+        let isClearingHistory = false;
+        let smoothScrollResetTimer = null;
 
         const parseLineLimit = (value) => {
             if (value === null || value === undefined) {
@@ -305,6 +308,20 @@
                 return;
             }
             terminal.scrollTop = terminal.scrollHeight;
+        };
+
+        const temporarilyDisableTerminalSmoothScroll = () => {
+            if (!terminal) {
+                return;
+            }
+            terminal.classList.add('terminal--no-smooth');
+            if (smoothScrollResetTimer) {
+                window.clearTimeout(smoothScrollResetTimer);
+            }
+            smoothScrollResetTimer = window.setTimeout(() => {
+                terminal.classList.remove('terminal--no-smooth');
+                smoothScrollResetTimer = null;
+            }, 250);
         };
 
         const ensurePlaceholderVisibility = () => {
@@ -397,6 +414,13 @@
                     }
                 }
             }
+        };
+
+        const clearAllShellHistories = () => {
+            ['powershell', 'cmd'].forEach((shell) => {
+                clearTerminal(shell);
+            });
+            ensurePlaceholderVisibility();
         };
 
         const pruneShellHistory = (shell) => {
@@ -676,11 +700,15 @@
                 showAlert(message, tone, { dedupeKey, duration, scroll });
             };
 
-            const applyWidthState = (wide, { save = false, announce = false } = {}) => {
-                const nextState = Boolean(wide);
-                if (isWideLayout === nextState && !announce) {
+        const applyWidthState = (wide, { save = false, announce = false, force = false } = {}) => {
+            const nextState = Boolean(wide);
+            const stateChanged = isWideLayout !== nextState;
+            if (!stateChanged && !force && !announce) {
                     return;
                 }
+            if (stateChanged) {
+                temporarilyDisableTerminalSmoothScroll();
+            }
                 isWideLayout = nextState;
                 body.classList.toggle('layout--terminal-wide', nextState);
                 if (widthToggle) {
@@ -697,11 +725,12 @@
                             ? 'Terminal został rozszerzony na pełną szerokość.'
                             : 'Przywrócono standardową szerokość terminala.',
                         'info',
-                        { dedupeKey: ALERT_WIDTH_KEY, duration: 4000, scroll: true }
+                        { dedupeKey: ALERT_WIDTH_KEY, duration: 4000, scroll: false }
                     );
-            }
+                }
         };
 
+        applyWidthState(isWideLayout, { force: true });
             const storedWidthPreference = storage.get(STORAGE_KEYS.wideLayout);
             applyWidthState(storedWidthPreference === 'true');
 
@@ -1087,11 +1116,51 @@
             });
         }
 
+        const clearHistoryOnServer = async () => {
+            if (isClearingHistory) {
+                return;
+            }
+            isClearingHistory = true;
+            if (clearHistoryButton) {
+                clearHistoryButton.disabled = true;
+                clearHistoryButton.setAttribute('aria-disabled', 'true');
+                clearHistoryButton.textContent = 'Czyszczenie…';
+            }
+            try {
+                const response = await fetch(fetchUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                    body: JSON.stringify({ application_id: appId, action: 'clear_history' }),
+                    credentials: 'same-origin',
+                });
+                const data = await response.json().catch(() => null);
+                if (!response.ok || !data || !data.success) {
+                    const message = data && data.message ? data.message : 'Nie udało się wyczyścić historii terminala.';
+                    throw new Error(message);
+                }
+                clearAllShellHistories();
+                if (typeof data.last_event_id === 'number') {
+                    updateLastEventId(data.last_event_id);
+                }
+                setFlash(data.message || 'Historia terminala została wyczyszczona.', 'info');
+                await loadData({ incremental: false });
+            } catch (error) {
+                const fallback = 'Nie udało się wyczyścić historii terminala.';
+                const message = error instanceof Error ? (error.message || fallback) : fallback;
+                showFlash(message, 'error', { scroll: true });
+            } finally {
+                isClearingHistory = false;
+                if (clearHistoryButton) {
+                    clearHistoryButton.disabled = false;
+                    clearHistoryButton.removeAttribute('aria-disabled');
+                    clearHistoryButton.textContent = clearHistoryDefaultLabel || 'Wyczyść historię';
+                }
+            }
+        };
+
         if (clearHistoryButton) {
             clearHistoryButton.addEventListener('click', () => {
-                clearTerminal(currentShell);
-                ensurePlaceholderVisibility();
-                setFlash('Historia terminala została wyczyszczona.', 'info');
+                void clearHistoryOnServer();
             });
         }
 
