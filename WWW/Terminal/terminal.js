@@ -292,7 +292,7 @@
                 button.classList.toggle('is-active', targetShell === currentShell);
             });
             if (shellLabelElement) {
-                shellLabelElement.textContent = `(${getShellLabel(currentShell)})`;
+                shellLabelElement.textContent = getShellLabel(currentShell);
             }
             if (input) {
                 input.placeholder = getShellPlaceholder(currentShell);
@@ -633,14 +633,17 @@
             if (!alertStack) {
                 return;
             }
-            const currentScroll = typeof window.scrollY === 'number'
-                ? window.scrollY
-                : (typeof window.pageYOffset === 'number' ? window.pageYOffset : 0);
-            const headerHeight = document.querySelector('header')?.offsetHeight ?? 0;
-            const offset = alertStack.getBoundingClientRect().top + currentScroll - headerHeight - 36;
-            const target = Math.max(0, offset);
             if (typeof window.scrollTo === 'function') {
-                window.scrollTo({ top: target, behavior: 'smooth' });
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+                return;
+            }
+            if (typeof document !== 'undefined') {
+                if (document.documentElement) {
+                    document.documentElement.scrollTop = 0;
+                }
+                if (document.body) {
+                    document.body.scrollTop = 0;
+                }
             }
         };
 
@@ -757,26 +760,39 @@
             }
             adminActionState = state;
             let label = 'Wymuś uprawnienia administratora';
-            let disabled = false;
+            let disableInteraction = false;
+            let ariaDisabled = false;
             switch (state) {
                 case 'offline':
                     label = 'Agent offline';
-                    disabled = true;
+                    disableInteraction = true;
+                    ariaDisabled = true;
                     break;
                 case 'already-admin':
                     label = 'Uprawnienia aktywne';
-                    disabled = true;
+                    ariaDisabled = true;
                     break;
                 case 'pending':
                     label = 'Wysyłanie…';
-                    disabled = true;
+                    disableInteraction = true;
+                    ariaDisabled = true;
                     break;
                 default:
                     break;
             }
             adminButton.textContent = label;
-            adminButton.disabled = disabled;
-            adminButton.setAttribute('aria-disabled', disabled ? 'true' : 'false');
+            if (disableInteraction) {
+                adminButton.disabled = true;
+            } else {
+                adminButton.disabled = false;
+                adminButton.removeAttribute('disabled');
+            }
+            if (ariaDisabled) {
+                adminButton.setAttribute('aria-disabled', 'true');
+            } else {
+                adminButton.setAttribute('aria-disabled', 'false');
+            }
+            adminButton.classList.toggle('is-disabled', ariaDisabled);
         };
 
         const updateAdminControlState = ({ force = false } = {}) => {
@@ -973,9 +989,10 @@
             }
             const normalized = trimmed.toLowerCase();
             if (normalized === 'cls' || normalized === 'clear') {
-                clearTerminal(currentShell);
+                clearAllShellHistories();
                 ensurePlaceholderVisibility();
-                return { handled: true, message: 'Historia terminala została wyczyszczona.', tone: 'info' };
+                void clearHistoryOnServer({ scroll: true });
+                return { handled: true };
             }
             if (normalized === 'powershell' || normalized === 'cmd') {
                 const targetShell = normalized === 'cmd' ? 'cmd' : 'powershell';
@@ -1116,7 +1133,7 @@
             });
         }
 
-        const clearHistoryOnServer = async () => {
+        const clearHistoryOnServer = async ({ scroll = true } = {}) => {
             if (isClearingHistory) {
                 return;
             }
@@ -1143,11 +1160,15 @@
                     updateLastEventId(data.last_event_id);
                 }
                 setFlash(data.message || 'Historia terminala została wyczyszczona.', 'info');
+                if (scroll) {
+                    scrollToAlertStack();
+                }
                 await loadData({ incremental: false });
             } catch (error) {
                 const fallback = 'Nie udało się wyczyścić historii terminala.';
                 const message = error instanceof Error ? (error.message || fallback) : fallback;
                 showFlash(message, 'error', { scroll: true });
+                await loadData({ incremental: false });
             } finally {
                 isClearingHistory = false;
                 if (clearHistoryButton) {
@@ -1160,7 +1181,7 @@
 
         if (clearHistoryButton) {
             clearHistoryButton.addEventListener('click', () => {
-                void clearHistoryOnServer();
+                void clearHistoryOnServer({ scroll: true });
             });
         }
 

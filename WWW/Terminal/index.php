@@ -128,12 +128,15 @@ $now = new DateTimeImmutable('now');
             <span><?= htmlspecialchars($pdoError->getMessage()) ?></span>
         </div>
     <?php endif; ?>
+    <div class="terminal-page__alerts" data-alert-stack></div>
     <section class="terminal-shell" data-terminal-shell>
         <div class="terminal-shell__toolbar">
             <div class="terminal-shell__toolbar-row">
                 <div class="terminal-shell__mode" data-terminal-shell-switch>
-                    <span class="terminal-shell__mode-title" aria-hidden="true">Terminal</span>
-                    <span class="terminal-shell__mode-label">Tryb:</span>
+                    <span class="terminal-shell__mode-title">Terminal</span>
+                    <span class="terminal-shell__mode-label">Tryb:
+                        <span class="terminal-shell__mode-current" data-terminal-shell-label>PowerShell</span>
+                    </span>
                     <div class="terminal-shell__mode-buttons" role="group" aria-label="Wybierz tryb terminala">
                         <button type="button" class="btn btn--ghost btn--small is-active" data-terminal-shell-button="powershell">PowerShell</button>
                         <button type="button" class="btn btn--ghost btn--small" data-terminal-shell-button="cmd">CMD</button>
@@ -168,8 +171,7 @@ $now = new DateTimeImmutable('now');
                     <button type="submit" class="btn btn--ghost btn--small" data-terminal-admin-button>Wymuś uprawnienia administratora</button>
                 </form>
             </div>
-        </header>
-        <div class="terminal-shell__alerts" data-alert-stack></div>
+        </div>
         <div class="terminal" data-terminal-output>
             <div class="terminal__placeholder" data-terminal-placeholder>
                 <p>Oczekiwanie na dane terminala…</p>

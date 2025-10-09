@@ -8,6 +8,7 @@ require_once __DIR__ . '/../lib/utils.php';
 header('Content-Type: application/json; charset=utf-8');
 
 const SHELL_EVENT_TYPES = ['POWERSHELL_COMMAND', 'POWERSHELL_OUTPUT', 'POWERSHELL_ERROR', 'POWERSHELL_INFO'];
+const TERMINAL_HISTORY_HIDDEN_STATUS = 'HIDDEN';
 
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
@@ -136,39 +137,71 @@ if ($statusState !== 'online') {
     $agentIsAdmin = null;
 }
 
-$hiddenStatus = 'HIDDEN';
+$hiddenStatus = TERMINAL_HISTORY_HIDDEN_STATUS;
 
-if ($method === 'POST' && $actionInput === 'clear_history') {
-    $placeholders = [];
+function hide_terminal_history(PDO $pdo, int $agentId, string $hiddenStatus): array
+{
+    $normalizedStatus = strtoupper($hiddenStatus);
+    $typePlaceholders = [];
     $params = [
         ':agent_id' => $agentId,
-        ':hidden_status' => $hiddenStatus,
+        ':hidden_status' => $normalizedStatus,
+        ':hidden_status_upper' => $normalizedStatus,
     ];
     foreach (SHELL_EVENT_TYPES as $index => $type) {
-        $placeholder = ':type' . $index;
-        $placeholders[] = $placeholder;
+        $placeholder = ':type_' . $index;
+        $typePlaceholders[] = $placeholder;
         $params[$placeholder] = $type;
+    }
+
+    if (!$typePlaceholders) {
+        return [
+            'cleared' => 0,
+            'last_event_id' => 0,
+        ];
     }
 
     $updateSql = 'UPDATE agent_events'
         . ' SET event_status = :hidden_status'
         . ' WHERE agent_id = :agent_id'
-        . ' AND event_type IN (' . implode(',', $placeholders) . ')'
-        . ' AND (event_status IS NULL OR UPPER(event_status) <> :hidden_status)';
+        . ' AND event_type IN (' . implode(',', $typePlaceholders) . ')'
+        . ' AND (event_status IS NULL OR UPPER(event_status) <> :hidden_status_upper)';
 
     try {
         $pdo->beginTransaction();
+
         $update = $pdo->prepare($updateSql);
-        $update->execute($params);
+        foreach ($params as $name => $value) {
+            $paramType = is_int($value) ? PDO::PARAM_INT : PDO::PARAM_STR;
+            $update->bindValue($name, $value, $paramType);
+        }
+        $update->execute();
         $clearedRows = $update->rowCount();
 
-        $lastStmt = $pdo->prepare('SELECT MAX(id) FROM agent_events WHERE agent_id = :agent_id');
-        $lastStmt->execute([':agent_id' => $agentId]);
-        $lastEventIdValue = (int) ($lastStmt->fetchColumn() ?: 0);
+        $lastStmt = $pdo->prepare('SELECT COALESCE(MAX(id), 0) FROM agent_events WHERE agent_id = :agent_id');
+        $lastStmt->bindValue(':agent_id', $agentId, PDO::PARAM_INT);
+        $lastStmt->execute();
+        $lastEventIdValue = (int) $lastStmt->fetchColumn();
 
         $pdo->commit();
+
+        return [
+            'cleared' => $clearedRows,
+            'last_event_id' => $lastEventIdValue,
+        ];
     } catch (Throwable $exception) {
-        $pdo->rollBack();
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+
+        throw $exception;
+    }
+}
+
+if ($method === 'POST' && $actionInput === 'clear_history') {
+    try {
+        $result = hide_terminal_history($pdo, $agentId, $hiddenStatus);
+    } catch (Throwable $exception) {
         http_response_code(500);
         echo json_encode([
             'success' => false,
@@ -181,8 +214,8 @@ if ($method === 'POST' && $actionInput === 'clear_history') {
     echo json_encode([
         'success' => true,
         'message' => 'Historia terminala została wyczyszczona.',
-        'cleared' => $clearedRows,
-        'last_event_id' => $lastEventIdValue,
+        'cleared' => $result['cleared'],
+        'last_event_id' => $result['last_event_id'],
     ], JSON_THROW_ON_ERROR);
     return;
 }
@@ -194,6 +227,30 @@ if ($method === 'POST') {
             'success' => false,
             'error' => 'invalid_command',
             'message' => 'Podaj polecenie terminala.',
+        ], JSON_THROW_ON_ERROR);
+        return;
+    }
+
+    $normalizedCommand = strtolower($commandInput);
+    if (in_array($normalizedCommand, ['cls', 'clear'], true)) {
+        try {
+            $result = hide_terminal_history($pdo, $agentId, $hiddenStatus);
+        } catch (Throwable $exception) {
+            http_response_code(500);
+            echo json_encode([
+                'success' => false,
+                'error' => 'history_clear_failed',
+                'message' => $exception->getMessage(),
+            ], JSON_THROW_ON_ERROR);
+            return;
+        }
+
+        echo json_encode([
+            'success' => true,
+            'message' => 'Historia terminala została wyczyszczona.',
+            'cleared' => $result['cleared'],
+            'last_event_id' => $result['last_event_id'],
+            'cleared_via' => 'command',
         ], JSON_THROW_ON_ERROR);
         return;
     }
