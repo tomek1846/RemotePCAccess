@@ -337,9 +337,6 @@ $initialStateJson = json_encode(
     </div>
     <div class="topbar__meta">
         <span>Godzina i Data: <strong data-live-clock><?= (new DateTimeImmutable('now'))->format('d.m.Y H:i:s') ?></strong></span><br />
-        <?php if ($lastHeartbeatLabel): ?>
-            <span>Ostatni heartbeat: <strong><?= h($lastHeartbeatLabel) ?></strong></span>
-        <?php endif; ?>
     </div>
     <nav class="topbar__actions">
         <span class="status-chip status-chip--<?= h($statusState) ?>" data-status-chip><?= h($statusLabel) ?></span>
