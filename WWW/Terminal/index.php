@@ -71,7 +71,6 @@ $scriptsVersion = @filemtime(__DIR__ . '/terminal.js') ?: time();
 $appScriptsVersion = @filemtime(__DIR__ . '/../assets/app.js') ?: time();
 $pollInterval = 2000;
 $backUrl = '../computer.php?application_id=' . urlencode($applicationId);
-$refreshUrl = '../API/agent_refresh.php';
 $apiUrl = '../API/powershell.php';
 $initialAdminState = $agentIsAdmin === null ? 'unknown' : ($agentIsAdmin ? 'true' : 'false');
 $defaultPrompt = 'PS C:\>';
@@ -92,7 +91,6 @@ $now = new DateTimeImmutable('now');
     data-app-id="<?= htmlspecialchars($applicationId) ?>"
     data-application-id="<?= htmlspecialchars($applicationId) ?>"
     data-fetch-url="<?= htmlspecialchars($apiUrl) ?>"
-    data-refresh-url="<?= htmlspecialchars($refreshUrl) ?>"
     data-status-state="<?= htmlspecialchars($statusState) ?>"ellInput = null;
     data-initial-admin="<?= htmlspecialchars($initialAdminState) ?>"
     data-admin-request-url="../API/request_admin_privileges.php"
@@ -111,6 +109,9 @@ $now = new DateTimeImmutable('now');
         <div>
             <h1><?= htmlspecialchars($displayName) ?></h1>
             <p class="topbar__alias">ID: <?= htmlspecialchars($applicationId) ?></p>
+            <p class="topbar__alias<?= $customName ? '' : ' is-hidden' ?>" data-system-name>
+                <?= $customName ? 'Nazwa systemowa: ' . htmlspecialchars($baseName) : '' ?>
+            </p>
         </div>
     </div>
     <div class="topbar__meta">

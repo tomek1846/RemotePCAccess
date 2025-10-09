@@ -214,8 +214,12 @@
         };
 
         let currentShell = normalizeShell(body.getAttribute('data-terminal-shell-default')) || 'powershell';
-        let defaultPrompt = getShellPrompt(currentShell);
-        let currentPrompt = defaultPrompt;
+        const shellPrompts = {
+            powershell: getShellPrompt('powershell'),
+            cmd: getShellPrompt('cmd'),
+        };
+        let defaultPrompt = shellPrompts[currentShell] || getShellPrompt(currentShell);
+        let currentPrompt = shellPrompts[currentShell] || defaultPrompt;
         let inputFocused = false;
         let isWideLayout = body.classList.contains('layout--terminal-wide');
         let adminActionState = 'ready';
@@ -251,6 +255,7 @@
             entries: [],
             totalLines: 0,
             commandEntries: new Map(),
+            entryById: new Map(),
         });
 
         const shellHistories = {
@@ -278,11 +283,17 @@
             }
         }
 
-        const setPrompt = (value) => {
-            const normalized = value && value.toString().trim() ? value.toString() : defaultPrompt;
-            currentPrompt = normalized;
-            if (promptDisplay) {
-                promptDisplay.textContent = normalized;
+        const setPrompt = (value, { shell = currentShell } = {}) => {
+            const normalizedShell = normalizeShell(shell) || currentShell;
+            const fallback = getShellPrompt(normalizedShell);
+            const normalizedValue = value && value.toString().trim() ? value.toString() : fallback;
+            shellPrompts[normalizedShell] = normalizedValue;
+            if (normalizedShell === currentShell) {
+                currentPrompt = normalizedValue;
+                defaultPrompt = fallback;
+                if (promptDisplay) {
+                    promptDisplay.textContent = normalizedValue;
+                }
             }
         };
         const updateShellUi = ({ focus = false } = {}) => {
@@ -348,13 +359,13 @@
             for (let index = history.entries.length - 1; index >= 0; index -= 1) {
                 const record = history.entries[index];
                 if (record && record.data && record.data.kind === 'command' && record.data.prompt) {
-                    setPrompt(record.data.prompt);
+                    setPrompt(record.data.prompt, { shell });
                     return;
                 }
             }
-            if ((normalizeShell(shell) || 'powershell') === currentShell) {
-                setPrompt(defaultPrompt);
-            }
+            const normalizedShell = normalizeShell(shell) || currentShell;
+            const stored = shellPrompts[normalizedShell] || getShellPrompt(normalizedShell);
+            setPrompt(stored, { shell: normalizedShell });
         };
 
         const renderShellHistory = (shell) => {
@@ -383,7 +394,7 @@
             scrollToBottom();
         };
 
-        const clearTerminal = (shell = currentShell) => {
+        const clearTerminal = (shell = currentShell, { preservePrompt = false } = {}) => {
             const normalized = normalizeShell(shell) || 'powershell';
             const history = getShellHistory(normalized);
             if (!history) {
@@ -397,12 +408,23 @@
             history.entries = [];
             history.totalLines = 0;
             history.commandEntries.clear();
+            if (history.entryById) {
+                history.entryById.clear();
+            }
+            const promptToRestore = preservePrompt
+                ? shellPrompts[normalized] || getShellPrompt(normalized)
+                : getShellPrompt(normalized);
+            if (!preservePrompt) {
+                setPrompt(promptToRestore, { shell: normalized });
+            }
             if (normalized === currentShell) {
-                setPrompt(defaultPrompt);
                 if (terminal) {
                     while (terminal.firstChild) {
                         terminal.removeChild(terminal.firstChild);
                     }
+                }
+                if (preservePrompt) {
+                    setPrompt(shellPrompts[normalized] || promptToRestore, { shell: normalized });
                 }
                 ensurePlaceholderVisibility();
                 if (input) {
@@ -413,12 +435,14 @@
                         inputFocused = false;
                     }
                 }
+            } else if (!preservePrompt) {
+                shellPrompts[normalized] = promptToRestore;
             }
         };
 
-        const clearAllShellHistories = () => {
+        const clearAllShellHistories = ({ preservePrompt = true } = {}) => {
             ['powershell', 'cmd'].forEach((shell) => {
-                clearTerminal(shell);
+                clearTerminal(shell, { preservePrompt });
             });
             ensurePlaceholderVisibility();
         };
@@ -441,10 +465,57 @@
                 if (oldest.data && typeof oldest.data.action_id === 'number') {
                     history.commandEntries.delete(Number(oldest.data.action_id));
                 }
+                if (typeof oldest.entryId === 'number' && history.entryById) {
+                    history.entryById.delete(Number(oldest.entryId));
+                }
                 if (normalized === currentShell && oldest.element && oldest.element.parentElement === terminal) {
                     terminal.removeChild(oldest.element);
                 }
             }
+        };
+
+        const mergeEntryRecord = (history, record, entry, shell) => {
+            if (!history || !record) {
+                return false;
+            }
+            const normalizedShell = normalizeShell(shell || entry.shell || record.data && record.data.shell) || 'powershell';
+            const mergedData = { ...(record.data || {}), ...entry, shell: normalizedShell };
+            const replacement = createEntryElement(mergedData);
+            if (!replacement) {
+                return false;
+            }
+            const previousLines = record.lineCount
+                || Number.parseInt((record.element && record.element.dataset && record.element.dataset.lineCount) || '1', 10)
+                || 1;
+            const newLines = estimateEntryLineCount(replacement);
+            replacement.dataset.lineCount = String(newLines);
+            if (record.element && record.element.parentElement) {
+                record.element.parentElement.replaceChild(replacement, record.element);
+            }
+            record.element = replacement;
+            record.data = mergedData;
+            record.lineCount = newLines;
+            history.totalLines += newLines - previousLines;
+            if (history.totalLines < 0) {
+                history.totalLines = 0;
+            }
+            const entryId = typeof mergedData.id === 'number' ? mergedData.id : null;
+            if (entryId !== null && history.entryById) {
+                record.entryId = entryId;
+                history.entryById.set(entryId, record);
+            }
+            if (mergedData.kind === 'command') {
+                if (typeof mergedData.action_id === 'number') {
+                    history.commandEntries.set(Number(mergedData.action_id), record);
+                }
+                if (mergedData.prompt) {
+                    shellPrompts[normalizedShell] = mergedData.prompt;
+                    if (normalizedShell === currentShell) {
+                        setPrompt(mergedData.prompt, { shell: normalizedShell });
+                    }
+                }
+            }
+            return true;
         };
 
         const updateExistingCommandEntry = (entry) => {
@@ -465,54 +536,10 @@
                     continue;
                 }
 
-                const merged = {...(record.data || {}), ...entry};
-                const mergedShell = normalizeShell(merged.shell) || shell;
-                merged.shell = mergedShell;
-                const element = record.element;
-                element.dataset.actionId = String(actionId);
-                const promptElement = element.querySelector('.terminal__prompt');
-                const contentElement = element.querySelector('pre');
-                const timestampElement = element.querySelector('.terminal__timestamp');
-
-                if (promptElement && merged.prompt) {
-                    promptElement.textContent = merged.prompt;
-                    if (mergedShell === currentShell) {
-                        setPrompt(merged.prompt);
-                    }
+                const merged = { ...(record.data || {}), ...entry, action_id: actionId };
+                if (!mergeEntryRecord(history, record, merged, shell)) {
+                    continue;
                 }
-                if (contentElement && merged.command !== undefined) {
-                    contentElement.textContent = merged.command || '';
-                }
-                const parts = [];
-                if (merged.status) {
-                    parts.push(merged.status);
-                }
-                if (merged.created_at) {
-                    const formatted = formatDate(merged.created_at);
-                    if (formatted) {
-                        parts.push(formatted);
-                    }
-                }
-
-                if (parts.length > 0) {
-                    let infoElement = timestampElement;
-                    if (!infoElement) {
-                        infoElement = document.createElement('div');
-                        infoElement.className = 'terminal__timestamp';
-                        element.appendChild(infoElement);
-                    }
-                    infoElement.textContent = parts.join(' · ');
-                } else if (timestampElement) {
-                    timestampElement.textContent = '';
-                }
-
-            const previousLines = record.lineCount || Number.parseInt(element.dataset.lineCount || '1', 10) || 1;
-            const newLines = estimateEntryLineCount(element);
-            record.lineCount = newLines;
-                element.dataset.lineCount = String(newLines);
-                history.totalLines += newLines - previousLines;
-                record.data = merged;
-                history.commandEntries.set(actionId, record);
                 pruneShellHistory(shell);
                 if (shell === currentShell) {
                     scrollToBottom();
@@ -528,6 +555,7 @@
                 return;
             }
             let appendedToActiveShell = false;
+            let updatedActiveShell = false;
 
             entries.forEach((rawEntry) => {
                 if (!rawEntry || typeof rawEntry !== 'object') {
@@ -541,6 +569,7 @@
                 if (!history) {
                     return;
                 }
+                const entryId = typeof entry.id === 'number' ? Number(entry.id) : null;
                 if (entry.kind === 'command' && typeof entry.action_id === 'number') {
                     if (updateExistingCommandEntry(entry)) {
                         return;
@@ -548,6 +577,17 @@
                     if (!entry.prompt) {
                         entry.prompt = getShellPrompt(entryShell);
                     }
+                }
+
+                if (entryId !== null && history.entryById && history.entryById.has(entryId)) {
+                    const existingRecord = history.entryById.get(entryId);
+                    if (existingRecord) {
+                        if (mergeEntryRecord(history, existingRecord, entry, entryShell) && entryShell === currentShell) {
+                            updatedActiveShell = true;
+                        }
+                        pruneShellHistory(entryShell);
+                    }
+                    return;
                 }
 
                 if (entry.kind === 'command' && !entry.command) {
@@ -567,12 +607,20 @@
                 const record = { element, data: entry, lineCount };
                 history.entries.push(record);
                 history.totalLines += lineCount;
+                if (history.totalLines < 0) {
+                    history.totalLines = 0;
+                }
+
+                if (entryId !== null && history.entryById) {
+                    record.entryId = entryId;
+                    history.entryById.set(entryId, record);
+                }
 
                 if (entry.kind === 'command' && typeof entry.action_id === 'number') {
                     history.commandEntries.set(Number(entry.action_id), record);
-                    if (entry.prompt && entryShell === currentShell) {
-                        setPrompt(entry.prompt);
-                    }
+                }
+                if (entry.kind === 'command' && entry.prompt) {
+                    setPrompt(entry.prompt, { shell: entryShell });
                 }
 
                 pruneShellHistory(entryShell);
@@ -586,7 +634,7 @@
                 }
             });
 
-            if (appendedToActiveShell) {
+            if (appendedToActiveShell || updatedActiveShell) {
                 ensurePlaceholderVisibility();
                 scrollToBottom();
             }
@@ -605,7 +653,8 @@
                 return false;
             }
             defaultPrompt = getShellPrompt(currentShell);
-            setPrompt(defaultPrompt);
+            const targetPrompt = shellPrompts[currentShell] || defaultPrompt;
+            setPrompt(targetPrompt, { shell: currentShell });
             updateShellUi({ focus });
             renderShellHistory(currentShell);
             ensurePlaceholderVisibility();
@@ -631,7 +680,6 @@
 
         const scrollToAlertStack = () => {
             if (!alertStack) {
-                return;
             }
             if (typeof window.scrollTo === 'function') {
                 window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -688,20 +736,23 @@
             }
         };
 
-            const setFlash = (message, tone = 'info') => {
-                if (!message) {
-                    removeAlertByKey(ALERT_FLASH_KEY);
-                    return;
-                }
-                showAlert(message, tone, {dedupeKey: ALERT_FLASH_KEY, duration: 0});
-            };
+        const FLASH_DEFAULT_DURATION = 3200;
 
-            const showFlash = (message, tone = 'info', { scroll = false, duration = 6000, dedupeKey = ALERT_RUNTIME_KEY } = {}) => {
-                if (!message) {
-                    return;
-                }
-                showAlert(message, tone, { dedupeKey, duration, scroll });
-            };
+        const setFlash = (message, tone = 'info', options = {}) => {
+            if (!message) {
+                removeAlertByKey(ALERT_FLASH_KEY);
+                return;
+            }
+            const duration = typeof options.duration === 'number' ? options.duration : FLASH_DEFAULT_DURATION;
+            showAlert(message, tone, { dedupeKey: ALERT_FLASH_KEY, duration });
+        };
+
+        const showFlash = (message, tone = 'info', { scroll = false, duration = 6000, dedupeKey = ALERT_RUNTIME_KEY } = {}) => {
+            if (!message) {
+                return;
+            }
+            showAlert(message, tone, { dedupeKey, duration, scroll });
+        };
 
         const applyWidthState = (wide, { save = false, announce = false, force = false } = {}) => {
             const nextState = Boolean(wide);
@@ -905,6 +956,12 @@
                     throw new Error(data && data.message ? data.message : 'Nie udało się pobrać danych.');
                 }
 
+                if (!incremental) {
+                    clearTerminal('powershell', { preservePrompt: true });
+                    clearTerminal('cmd', { preservePrompt: true });
+                    ensurePlaceholderVisibility();
+                }
+
                 if (Array.isArray(data.entries)) {
                     appendEntries(data.entries);
                     const lastEntry = data.entries[data.entries.length - 1];
@@ -928,10 +985,8 @@
                         status.last_heartbeat_label
                     );
                 }
-
-                setFlash('');
             } catch (error) {
-                setFlash(error instanceof Error ? error.message : 'Wystąpił nieznany błąd.', 'error');
+                setFlash(error instanceof Error ? error.message : 'Wystąpił nieznany błąd.', 'error', { duration: 6000 });
             } finally {
                 isFetching = false;
                 schedulePoll();

@@ -10,18 +10,18 @@ body.layout--terminal {
     flex: 1;
     display: flex;
     flex-direction: column;
-    padding: 1.5rem clamp(1.5rem, 5vw, 3.5rem) 12rem;
+    padding: 1.5rem clamp(1.25rem, 4.5vw, 3.5rem) 12rem;
     gap: 1.5rem;
     width: 100%;
-    max-width: min(1600px, 96vw);
+    max-width: clamp(720px, 64vw, 1280px);
     margin: 0 auto;
 }
 
 .layout--terminal.layout--terminal-wide .terminal-page {
     width: 100%;
-    max-width: none;
-    padding-left: clamp(1rem, 3vw, 2.75rem);
-    padding-right: clamp(1rem, 3vw, 2.75rem);
+    max-width: clamp(960px, 92vw, 1680px);
+    padding-left: clamp(0.75rem, 2.5vw, 2.5rem);
+    padding-right: clamp(0.75rem, 2.5vw, 2.5rem);
 }
 
 .terminal-shell {
@@ -277,11 +277,13 @@ body.layout--terminal {
     color: #e7f3ff;
     overflow-y: auto;
     scroll-behavior: smooth;
-    max-height: clamp(320px, 60vh, 680px);
+    min-height: clamp(260px, calc(32vh + 6vw), 540px);
+    max-height: clamp(360px, calc(54vh + 10vw), 780px);
 }
 
 .layout--terminal.layout--terminal-wide .terminal {
-    max-height: clamp(320px, 60vh, 680px);
+    min-height: clamp(300px, calc(36vh + 8vw), 600px);
+    max-height: clamp(420px, calc(58vh + 12vw), 840px);
 }
 
 .terminal.terminal--no-smooth {
@@ -364,6 +366,24 @@ body.layout--terminal {
     flex-shrink: 0;
 }
 
+.terminal__input .btn:disabled,
+.terminal__input .btn[disabled],
+body[data-status-state='offline'] .terminal__input .btn {
+    background: rgba(71, 85, 105, 0.45);
+    color: rgba(226, 232, 240, 0.7);
+    border-color: rgba(148, 163, 184, 0.4);
+    box-shadow: none;
+    cursor: not-allowed;
+    opacity: 0.85;
+}
+
+body[data-status-state='offline'] .terminal__input .btn:hover,
+.terminal__input .btn:disabled:hover,
+.terminal__input .btn[disabled]:hover {
+    background: rgba(71, 85, 105, 0.45);
+    color: rgba(226, 232, 240, 0.7);
+}
+
 .terminal__prompt {
     font-weight: 600;
     color: #38bdf8;
@@ -385,6 +405,7 @@ body.layout--terminal {
     opacity: 0;
     transform: scale(0.98);
     transition: opacity 0.2s ease, transform 0.2s ease;
+    z-index: 3;
 }
 
 .terminal__overlay.is-active {
