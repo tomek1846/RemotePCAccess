@@ -59,13 +59,18 @@ $initialAdminState = isset($computer['agent_is_admin'])
     ? ($computer['agent_is_admin'] ? 'true' : 'false')
     : 'unknown';
 $now = new DateTimeImmutable('now');
+$initialPath = isset($_GET['path']) ? trim((string) $_GET['path']) : '';
+$initialNameParam = isset($_GET['name']) ? trim((string) $_GET['name']) : '';
+$initialName = $initialNameParam !== ''
+    ? $initialNameParam
+    : ($initialPath !== '' ? basename(str_replace('\\', '/', $initialPath)) : '');
 ?>
 <!DOCTYPE html>
 <html lang="pl">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title><?= htmlspecialchars($displayName) ?> – Edytor tekstu – Systeminfo</title>
+    <title><?= htmlspecialchars($displayName) ?> – Edytor tekstu</title>
     <link rel="stylesheet" href="../assets/styles.css?v=<?= urlencode((string) $stylesVersion) ?>">
     <link rel="stylesheet" href="styles.css?v=<?= urlencode((string) $pageStylesVersion) ?>">
     <script defer src="../assets/app.js?v=<?= urlencode((string) $appScriptsVersion) ?>"></script>
@@ -80,7 +85,9 @@ $now = new DateTimeImmutable('now');
       data-viewer-token="<?= htmlspecialchars((string) ($_GET['token'] ?? '')) ?>"
       data-back-url="<?= htmlspecialchars($backUrl) ?>"
       data-admin-request-url="<?= htmlspecialchars($adminRequestUrl) ?>"
-      data-initial-admin="<?= htmlspecialchars($initialAdminState) ?>">
+      data-initial-admin="<?= htmlspecialchars($initialAdminState) ?>"
+      data-initial-path="<?= htmlspecialchars($initialPath) ?>"
+      data-initial-name="<?= htmlspecialchars($initialName) ?>">
 <header class="topbar">
     <div class="topbar__brand">
         <div class="topbar__logo">SI</div>
@@ -101,6 +108,7 @@ $now = new DateTimeImmutable('now');
     </nav>
 </header>
 <main class="file-viewer">
+    <div class="file-viewer__alerts" data-alert-stack></div>
     <div class="file-viewer__workspace">
         <?php if ($pdoError): ?>
             <div class="alert alert--error file-viewer__alert">
@@ -108,12 +116,10 @@ $now = new DateTimeImmutable('now');
                 <span><?= htmlspecialchars($pdoError->getMessage()) ?></span>
             </div>
         <?php endif; ?>
-        <div class="file-viewer__alerts" data-alert-stack></div>
         <section class="viewer-shell viewer-shell--text">
             <header class="viewer-shell__header">
                 <div class="viewer-shell__top">
                     <div class="viewer-shell__title">
-                        <span class="viewer-shell__program">Systeminfo</span>
                         <h2 class="viewer-shell__heading">Edytor tekstu</h2>
                     </div>
                     <div class="viewer-shell__fields">

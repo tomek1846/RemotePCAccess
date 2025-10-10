@@ -545,6 +545,9 @@
             if (path) {
                 url.searchParams.set('path', path);
             }
+            if (name) {
+                url.searchParams.set('name', name);
+            }
             window.location.href = url.toString();
             return true;
         };
@@ -570,6 +573,12 @@
             url.searchParams.set('token', token);
             if (kind) {
                 url.searchParams.set('kind', kind);
+            }
+            if (path) {
+                url.searchParams.set('path', path);
+            }
+            if (name) {
+                url.searchParams.set('name', name);
             }
             window.location.href = url.toString();
             return true;

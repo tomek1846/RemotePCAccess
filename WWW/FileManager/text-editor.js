@@ -204,6 +204,8 @@
         const pollInterval = Number.isFinite(pollAttr) && pollAttr > 0 ? Math.max(800, pollAttr) : 1500;
         const viewerToken = body.getAttribute('data-viewer-token') || '';
         const backUrl = body.getAttribute('data-back-url') || '';
+        const fallbackPath = body.getAttribute('data-initial-path') || '';
+        const fallbackName = body.getAttribute('data-initial-name') || '';
         const statusChip = document.querySelector('[data-status-chip]');
         const alerts = document.querySelector('[data-alert-stack]');
         const viewerStatus = document.querySelector('[data-viewer-status]');
@@ -360,8 +362,8 @@
 
         const viewerData = loadViewerPayload(viewerToken, 'text');
         let currentFile = {
-            path: viewerData?.path || '',
-            name: viewerData?.name || 'Nowy plik tekstowy',
+            path: viewerData?.path || fallbackPath || '',
+            name: viewerData?.name || fallbackName || fallbackPath.split(/[\\/]/).pop() || 'Nowy plik tekstowy',
             isNew: Boolean(viewerData?.isNew),
             lastSavedContent: viewerData?.content ?? '',
             dirty: false,
@@ -527,11 +529,13 @@
 
         const handleDownload = async () => {
             if (!currentFile || !currentFile.path) {
-                showAlert(alerts, 'warning', 'Brak ścieżki pliku – zapisz plik przed pobraniem.');
+                updateStatus('Brak ścieżki pliku – zapisz plik przed pobraniem.', 'warning');
+                updateViewerStatus('Brak ścieżki pliku – zapisz plik przed pobraniem.', 'warning');
                 return;
             }
             if (!agentOnline) {
-                showAlert(alerts, 'error', 'Agent jest offline. Nie można pobrać pliku.');
+                updateStatus('Agent jest offline. Nie można pobrać pliku.', 'error');
+                updateViewerStatus('Agent offline – pobieranie niedostępne.', 'error');
                 return;
             }
             updateViewerStatus('Zlecanie pobrania pliku.', 'info');
@@ -547,13 +551,13 @@
                 const offline = error && error.payload && error.payload.error === 'agent_offline';
                 if (offline) {
                     setAgentOnline(false);
-                    showAlert(alerts, 'error', 'Agent jest offline. Nie można pobrać pliku.');
+                    updateStatus('Agent jest offline. Nie można pobrać pliku.', 'error');
                     updateViewerStatus('Agent offline – pobieranie niedostępne.', 'error');
                 } else if (error && error.payload && error.payload.message) {
-                    showAlert(alerts, 'error', error.payload.message);
+                    updateStatus(error.payload.message, 'error');
                     updateViewerStatus(error.payload.message, 'error');
                 } else {
-                    showAlert(alerts, 'error', 'Nie udało się zlecić pobrania pliku.');
+                    updateStatus('Nie udało się zlecić pobrania pliku.', 'error');
                     updateViewerStatus('Nie udało się zlecić pobrania pliku.', 'error');
                 }
             }
