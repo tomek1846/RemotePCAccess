@@ -121,10 +121,12 @@ $now = new DateTimeImmutable('now');
             <section class="file-viewer__panel file-viewer__panel--text">
                 <div class="file-viewer__panel-layer" aria-hidden="true"></div>
                 <div class="file-viewer__surface">
-                    <header class="file-viewer__header">
-                        <div>
+                    <header class="file-viewer__header file-viewer__header--text">
+                        <div class="file-viewer__header-meta">
                             <p class="file-viewer__label">Tryb</p>
                             <h2 class="file-viewer__title">Edytor tekstu</h2>
+                        </div>
+                        <div class="file-viewer__header-center">
                             <p class="file-viewer__name" data-editor-name></p>
                             <p class="file-viewer__path" data-editor-path></p>
                         </div>

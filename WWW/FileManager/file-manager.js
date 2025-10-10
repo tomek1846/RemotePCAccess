@@ -113,6 +113,7 @@
 
     const VIEWER_STORAGE_PREFIX = 'systeminfo:file-viewer:';
     const EVENT_CURSOR_STORAGE_PREFIX = 'systeminfo:file-events:';
+    const WINDOW_TRANSFER_STORAGE_KEY = 'systeminfoViewerPayload';
 
     const createViewerToken = () => {
         if (window.crypto && window.crypto.getRandomValues) {
@@ -123,27 +124,132 @@
         return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
     };
 
-    const storeViewerPayload = (type, payload) => {
-        if (!type) {
-            return null;
+    const isQuotaExceededError = (error) => {
+        if (!error) {
+            return false;
         }
-        if (!window.sessionStorage) {
-            return null;
+        const name = error.name || '';
+        return name === 'QuotaExceededError'
+            || name === 'NS_ERROR_DOM_QUOTA_REACHED'
+            || error.code === 22
+            || error.code === 1014
+            || error.number === -2147024882;
+    };
+
+    const cleanupViewerStorage = (storage) => {
+        if (!storage) {
+            return;
         }
+        const now = Date.now();
+        const entries = [];
+        for (let i = storage.length - 1; i >= 0; i -= 1) {
+            const key = storage.key(i);
+            if (!key || !key.startsWith(VIEWER_STORAGE_PREFIX)) {
+                continue;
+            }
+            try {
+                const raw = storage.getItem(key);
+                if (!raw) {
+                    storage.removeItem(key);
+                    continue;
+                }
+                const parsed = JSON.parse(raw);
+                const createdAt = Number(parsed?.createdAt ?? 0);
+                if (Number.isFinite(createdAt) && createdAt > 0 && now - createdAt > 10 * 60 * 1000) {
+                    storage.removeItem(key);
+                    continue;
+                }
+                entries.push({ key, createdAt: Number.isFinite(createdAt) ? createdAt : 0 });
+            } catch (error) {
+                console.warn('Nie udało się oczyścić wpisu podglądu:', error);
+                storage.removeItem(key);
+            }
+        }
+        entries.sort((a, b) => a.createdAt - b.createdAt);
+        while (entries.length > 5) {
+            const entry = entries.shift();
+            if (entry) {
+                storage.removeItem(entry.key);
+            }
+        }
+    };
+
+    const storeViewerPayloadInWindowName = (type, payload) => {
         try {
-            const token = createViewerToken();
-            const key = `${VIEWER_STORAGE_PREFIX}${token}`;
+            const token = `window:${createViewerToken()}`;
             const data = {
+                token,
                 type,
                 createdAt: Date.now(),
                 payload,
             };
-            window.sessionStorage.setItem(key, JSON.stringify(data));
+            let existing = {};
+            try {
+                if (window.name) {
+                    const parsed = JSON.parse(window.name);
+                    if (parsed && typeof parsed === 'object') {
+                        existing = parsed;
+                    }
+                }
+            } catch (error) {
+                existing = {};
+            }
+            existing[WINDOW_TRANSFER_STORAGE_KEY] = data;
+            window.name = JSON.stringify(existing);
             return token;
         } catch (error) {
-            console.warn('Nie udało się zapisać danych podglądu w sessionStorage:', error);
+            console.warn('Nie udało się zapisać danych podglądu w window.name:', error);
             return null;
         }
+    };
+
+    const storeViewerPayloadInSessionStorage = (type, payload) => {
+        if (!type) {
+            return null;
+        }
+        const storage = window.sessionStorage;
+        if (!storage) {
+            return null;
+        }
+        const token = createViewerToken();
+        const key = `${VIEWER_STORAGE_PREFIX}${token}`;
+        const data = {
+            type,
+            createdAt: Date.now(),
+            payload,
+        };
+        try {
+            cleanupViewerStorage(storage);
+            storage.setItem(key, JSON.stringify(data));
+            return token;
+        } catch (error) {
+            if (isQuotaExceededError(error)) {
+                try {
+                    storage.removeItem(key);
+                } catch (removeError) {
+                    console.warn('Nie udało się usunąć wpisu podglądu po błędzie limitu:', removeError);
+                }
+                return null;
+            }
+            console.warn('Nie udało się zapisać danych podglądu w sessionStorage:', error);
+            try {
+                storage.removeItem(key);
+            } catch (removeError) {
+                console.warn('Nie udało się usunąć wpisu podglądu:', removeError);
+            }
+            return null;
+        }
+    };
+
+    const storeViewerPayload = (type, payload) => {
+        if (!type) {
+            return null;
+        }
+        const sessionToken = storeViewerPayloadInSessionStorage(type, payload);
+        if (sessionToken) {
+            return sessionToken;
+        }
+        return storeViewerPayloadInWindowName(type, payload);
     };
 
     const readEventCursor = (appId) => {

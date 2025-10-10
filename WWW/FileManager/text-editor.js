@@ -9,28 +9,81 @@
 
     const VIEWER_STORAGE_PREFIX = 'systeminfo:file-viewer:';
     const EVENT_CURSOR_STORAGE_PREFIX = 'systeminfo:file-events:';
+    const WINDOW_TRANSFER_STORAGE_KEY = 'systeminfoViewerPayload';
 
-    const loadViewerPayload = (token, expectedType) => {
-        if (!token) {
+    const loadWindowNamePayload = (expectedType, expectedToken = null) => {
+        const raw = window.name;
+        if (!raw) {
+            return null;
+        }
+        let payloadEntry = null;
+        let parsed = null;
+        try {
+            parsed = JSON.parse(raw);
+            if (parsed && typeof parsed === 'object' && parsed[WINDOW_TRANSFER_STORAGE_KEY]) {
+                payloadEntry = parsed[WINDOW_TRANSFER_STORAGE_KEY];
+            }
+        } catch (error) {
+            console.warn('Nie udało się odczytać danych edytora z window.name:', error);
+            return null;
+        }
+        if (!payloadEntry || typeof payloadEntry !== 'object') {
+            return null;
+        }
+        if (expectedToken && payloadEntry.token && payloadEntry.token !== expectedToken) {
+            return null;
+        }
+        if (expectedType && payloadEntry.type && payloadEntry.type !== expectedType) {
             return null;
         }
         try {
-            const raw = window.sessionStorage?.getItem(`${VIEWER_STORAGE_PREFIX}${token}`);
-            if (!raw) {
-                return null;
+            if (parsed && typeof parsed === 'object') {
+                delete parsed[WINDOW_TRANSFER_STORAGE_KEY];
+                const remainingKeys = parsed && Object.keys(parsed).length > 0;
+                window.name = remainingKeys ? JSON.stringify(parsed) : '';
+            } else {
+                window.name = '';
             }
-            const parsed = JSON.parse(raw);
-            if (!parsed || typeof parsed !== 'object') {
-                return null;
-            }
-            if (expectedType && parsed.type && parsed.type !== expectedType) {
-                return null;
-            }
-            return parsed.payload || null;
         } catch (error) {
-            console.warn('Nie udało się odczytać danych edytora:', error);
-            return null;
+            console.warn('Nie udało się wyczyścić window.name:', error);
         }
+        return payloadEntry.payload || null;
+    };
+
+    const loadViewerPayload = (token, expectedType) => {
+        const storage = window.sessionStorage;
+        if (token && token.startsWith('window:')) {
+            const windowPayload = loadWindowNamePayload(expectedType, token);
+            if (windowPayload) {
+                return windowPayload;
+            }
+        }
+        if (token && storage) {
+            const key = `${VIEWER_STORAGE_PREFIX}${token}`;
+            try {
+                const raw = storage.getItem(key);
+                if (raw) {
+                    storage.removeItem(key);
+                    const parsed = JSON.parse(raw);
+                    if (!parsed || typeof parsed !== 'object') {
+                        return loadWindowNamePayload(expectedType);
+                    }
+                    if (expectedType && parsed.type && parsed.type !== expectedType) {
+                        return loadWindowNamePayload(expectedType);
+                    }
+                    return parsed.payload || loadWindowNamePayload(expectedType);
+                }
+            } catch (error) {
+                console.warn('Nie udało się odczytać danych edytora:', error);
+                try {
+                    storage.removeItem(key);
+                } catch (cleanupError) {
+                    console.warn('Nie udało się usunąć uszkodzonego wpisu edytora:', cleanupError);
+                }
+                return loadWindowNamePayload(expectedType);
+            }
+        }
+        return loadWindowNamePayload(expectedType);
     };
 
     const readEventCursor = (appId) => {
