@@ -1,0 +1,385 @@
+(function () {
+    const ready = (fn) => {
+        if (document.readyState !== 'loading') {
+            fn();
+        } else {
+            document.addEventListener('DOMContentLoaded', fn, { once: true });
+        }
+    };
+
+    const VIEWER_STORAGE_PREFIX = 'systeminfo:file-viewer:';
+
+    const loadViewerPayload = (token, expectedType) => {
+        if (!token) {
+            return null;
+        }
+        try {
+            const raw = window.sessionStorage?.getItem(`${VIEWER_STORAGE_PREFIX}${token}`);
+            if (!raw) {
+                return null;
+            }
+            const parsed = JSON.parse(raw);
+            if (!parsed || typeof parsed !== 'object') {
+                return null;
+            }
+            if (expectedType && parsed.type && parsed.type !== expectedType) {
+                return null;
+            }
+            return parsed.payload || null;
+        } catch (error) {
+            console.warn('Nie udało się odczytać danych podglądu:', error);
+            return null;
+        }
+    };
+
+    const triggerDownload = (payload) => {
+        if (!payload || !payload.file) {
+            return;
+        }
+        const base64 = payload.file;
+        const fileName = payload.file_name || 'plik.bin';
+        const contentType = payload.content_type || 'application/octet-stream';
+        const binary = window.atob(base64);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i += 1) {
+            bytes[i] = binary.charCodeAt(i);
+        }
+        const blob = new Blob([bytes], { type: contentType });
+        const url = window.URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = fileName;
+        document.body.appendChild(link);
+        link.click();
+        window.setTimeout(() => {
+            document.body.removeChild(link);
+            window.URL.revokeObjectURL(url);
+        }, 100);
+    };
+
+    const normalizeOperation = (value) => {
+        if (!value) {
+            return '';
+        }
+        const text = value.toString().trim().toLowerCase();
+        switch (text) {
+            case 'file_download':
+                return 'download';
+            case 'file_preview':
+                return 'preview';
+            default:
+                return text;
+        }
+    };
+
+    const showAlert = (container, type, message) => {
+        if (!container || !message) {
+            return;
+        }
+        const alert = document.createElement('div');
+        alert.className = `alert alert--${type}`;
+        alert.textContent = message;
+        container.appendChild(alert);
+        window.setTimeout(() => {
+            alert.classList.add('is-hidden');
+            window.setTimeout(() => alert.remove(), 300);
+        }, 6000);
+    };
+
+    ready(() => {
+        const body = document.body;
+        const appId = body.getAttribute('data-app-id');
+        const fetchUrlAttr = body.getAttribute('data-fetch-url');
+        if (!appId || !fetchUrlAttr) {
+            return;
+        }
+
+        const fetchUrl = new URL(fetchUrlAttr, window.location.href).toString();
+        const pollAttr = Number(body.getAttribute('data-poll-interval') || '0');
+        const pollInterval = Number.isFinite(pollAttr) && pollAttr > 0 ? Math.max(800, pollAttr) : 1500;
+        const viewerToken = body.getAttribute('data-viewer-token') || '';
+        const backUrl = body.getAttribute('data-back-url') || '';
+        const statusChip = document.querySelector('[data-status-chip]');
+        const alerts = document.querySelector('[data-alert-stack]');
+        const statusMessage = document.querySelector('[data-status-message]');
+        const titleElement = document.querySelector('[data-media-title]');
+        const pathElement = document.querySelector('[data-media-path]');
+        const container = document.querySelector('[data-media-container]');
+        const placeholder = document.querySelector('[data-media-placeholder]');
+        const downloadButton = document.querySelector('[data-media-download]');
+        const exitButton = document.querySelector('[data-media-exit]');
+        const kindAttr = body.getAttribute('data-media-kind') || '';
+
+        const initialState = body.getAttribute('data-status-state') || 'unknown';
+        const statusLabels = {
+            online: initialState === 'online' && statusChip ? statusChip.textContent || 'Online' : 'Online',
+            offline: initialState === 'offline' && statusChip ? statusChip.textContent || 'Offline' : 'Offline',
+        };
+
+        let agentOnline = initialState === 'online';
+        let lastEventId = 0;
+        let isPolling = false;
+        let pollTimer = null;
+        let pollErrorAnnounced = false;
+
+        const updateStatus = (message, tone = 'info') => {
+            if (!statusMessage) {
+                return;
+            }
+            statusMessage.textContent = message || '';
+            statusMessage.dataset.tone = tone;
+            statusMessage.classList.toggle('is-hidden', !message);
+        };
+
+        const setAgentOnline = (online, { announce = true } = {}) => {
+            const normalized = Boolean(online);
+            const changed = agentOnline !== normalized;
+            agentOnline = normalized;
+            body.setAttribute('data-status-state', normalized ? 'online' : 'offline');
+            if (statusChip) {
+                statusChip.className = `status-chip status-chip--${normalized ? 'online' : 'offline'}`;
+                statusChip.textContent = normalized ? statusLabels.online : statusLabels.offline;
+            }
+            if (!normalized) {
+                updateStatus('Agent offline – odśwież stronę po połączeniu.', 'warning');
+            }
+            if (announce && changed) {
+                showAlert(alerts, normalized ? 'success' : 'warning', normalized
+                    ? 'Agent połączony – funkcje podglądu dostępne.'
+                    : 'Agent offline – działania zostały wstrzymane.');
+            }
+            setButtonsState();
+        };
+
+        const viewerData = loadViewerPayload(viewerToken, 'media');
+        let currentFile = {
+            path: viewerData?.path || '',
+            name: viewerData?.name || 'Podgląd pliku',
+            base64: viewerData?.base64 || '',
+            contentType: viewerData?.contentType || '',
+            kind: viewerData?.kind || kindAttr || '',
+        };
+
+        const setButtonsState = () => {
+            const canDownload = agentOnline && Boolean(currentFile.path);
+            downloadButton?.toggleAttribute('disabled', !canDownload);
+        };
+
+        const schedulePoll = (delay = pollInterval) => {
+            if (pollTimer) {
+                window.clearTimeout(pollTimer);
+            }
+            pollTimer = window.setTimeout(() => {
+                void poll();
+            }, Math.max(0, delay));
+        };
+
+        const renderMedia = () => {
+            if (!container) {
+                return;
+            }
+            container.innerHTML = '';
+            if (!currentFile || !currentFile.base64) {
+                const info = document.createElement('p');
+                info.className = 'file-viewer__placeholder';
+                info.textContent = 'Brak danych do wyświetlenia – wróć do eksploratora.';
+                container.appendChild(info);
+                updateStatus('Nie udało się odczytać podglądu pliku.', 'error');
+                return;
+            }
+            const kind = (currentFile.kind || '').toLowerCase();
+            const contentType = currentFile.contentType || (kind === 'image' ? 'image/*' : 'video/mp4');
+            const dataUrl = `data:${contentType};base64,${currentFile.base64}`;
+            if (kind === 'image') {
+                const img = document.createElement('img');
+                img.src = dataUrl;
+                img.alt = currentFile.name || 'Podgląd';
+                img.className = 'file-viewer__media-image';
+                container.appendChild(img);
+                updateStatus('Wyświetlono obraz.', 'success');
+            } else {
+                const video = document.createElement('video');
+                video.src = dataUrl;
+                video.controls = true;
+                video.autoplay = false;
+                video.className = 'file-viewer__media-video';
+                video.setAttribute('playsinline', 'true');
+                container.appendChild(video);
+                updateStatus('Gotowe do odtwarzania.', 'info');
+            }
+        };
+
+        if (placeholder) {
+            placeholder.remove();
+        }
+
+        if (!viewerData || !currentFile.base64) {
+            updateStatus('Brak danych pliku – wróć do eksploratora.', 'error');
+            showAlert(alerts, 'error', 'Nie udało się wczytać danych podglądu.');
+        } else {
+            if (titleElement) {
+                titleElement.textContent = currentFile.name || '';
+                titleElement.classList.toggle('is-hidden', !currentFile.name);
+            }
+            if (pathElement) {
+                pathElement.textContent = currentFile.path || '';
+                pathElement.classList.toggle('is-hidden', !currentFile.path);
+            }
+            renderMedia();
+        }
+
+        setButtonsState();
+
+        const postOperation = async (payload) => {
+            const response = await fetch(fetchUrl, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Accept: 'application/json',
+                },
+                credentials: 'same-origin',
+                body: JSON.stringify(payload),
+            });
+            let data = null;
+            try {
+                data = await response.json();
+            } catch (error) {
+                data = null;
+            }
+            if (!response.ok) {
+                const err = new Error(data && data.message ? data.message : `Żądanie zakończone kodem ${response.status}`);
+                err.payload = data;
+                err.status = response.status;
+                throw err;
+            }
+            if (data && data.success) {
+                schedulePoll(200);
+            }
+            setAgentOnline(true, { announce: false });
+            return data;
+        };
+
+        const handleDownload = async () => {
+            if (!currentFile || !currentFile.path) {
+                showAlert(alerts, 'warning', 'Brak ścieżki pliku – wróć do eksploratora.');
+                return;
+            }
+            if (!agentOnline) {
+                showAlert(alerts, 'error', 'Agent jest offline. Nie można pobrać pliku.');
+                return;
+            }
+            updateStatus('Zlecanie pobrania pliku.', 'info');
+            try {
+                await postOperation({
+                    application_id: appId,
+                    operation: 'download',
+                    path: currentFile.path,
+                });
+            } catch (error) {
+                console.error('Nie udało się pobrać pliku:', error);
+                const offline = error && error.payload && error.payload.error === 'agent_offline';
+                if (offline) {
+                    setAgentOnline(false);
+                    showAlert(alerts, 'error', 'Agent jest offline. Nie można pobrać pliku.');
+                    updateStatus('Agent offline – pobieranie niedostępne.', 'error');
+                } else if (error && error.payload && error.payload.message) {
+                    showAlert(alerts, 'error', error.payload.message);
+                    updateStatus(error.payload.message, 'error');
+                } else {
+                    showAlert(alerts, 'error', 'Nie udało się zlecić pobrania pliku.');
+                    updateStatus('Nie udało się zlecić pobrania pliku.', 'error');
+                }
+            }
+        };
+
+        const processEvent = (entry) => {
+            if (!entry || !entry.payload) {
+                return;
+            }
+            const payload = entry.payload;
+            const operation = normalizeOperation(payload.operation || payload.action || '');
+            const kind = (payload.payload_kind || payload.kind || '').toString().toLowerCase();
+            const success = (payload.status || entry.status || '').toString().toLowerCase() === 'success';
+
+            if (kind === 'request') {
+                setAgentOnline(true, { announce: false });
+                return;
+            }
+
+            if (kind !== 'result') {
+                return;
+            }
+
+            if (operation === 'download') {
+                if (success) {
+                    triggerDownload(payload);
+                    updateStatus('Plik pobrano na urządzenie.', 'success');
+                    showAlert(alerts, 'success', 'Pobieranie zakończone powodzeniem.');
+                } else {
+                    const message = payload.message || 'Nie udało się pobrać pliku.';
+                    updateStatus(message, 'error');
+                    showAlert(alerts, 'error', message);
+                }
+            }
+        };
+
+        const poll = async () => {
+            if (isPolling) {
+                return;
+            }
+            isPolling = true;
+            try {
+                const params = new URLSearchParams({ application_id: appId });
+                if (lastEventId > 0) {
+                    params.set('since_id', String(lastEventId));
+                }
+                const response = await fetch(`${fetchUrl}?${params.toString()}`, {
+                    method: 'GET',
+                    headers: { Accept: 'application/json' },
+                    credentials: 'same-origin',
+                });
+                const data = await response.json();
+                if (data && data.success && Array.isArray(data.entries)) {
+                    data.entries.forEach((entry) => {
+                        if (entry && entry.id) {
+                            lastEventId = Math.max(lastEventId, Number(entry.id));
+                        }
+                        processEvent(entry);
+                    });
+                    pollErrorAnnounced = false;
+                } else if (!pollErrorAnnounced) {
+                    showAlert(alerts, 'error', 'Nie udało się pobrać komunikatów od agenta.');
+                    pollErrorAnnounced = true;
+                }
+                if (data && typeof data.last_event_id === 'number') {
+                    lastEventId = Math.max(lastEventId, Number(data.last_event_id));
+                }
+            } catch (error) {
+                console.error('Błąd podczas odpytywania agenta:', error);
+                if (!pollErrorAnnounced) {
+                    showAlert(alerts, 'error', 'Błąd połączenia z serwerem zdarzeń.');
+                    pollErrorAnnounced = true;
+                }
+            } finally {
+                isPolling = false;
+                schedulePoll(pollInterval);
+            }
+        };
+
+        schedulePoll(0);
+
+        downloadButton?.addEventListener('click', (event) => {
+            event.preventDefault();
+            void handleDownload();
+        });
+
+        exitButton?.addEventListener('click', (event) => {
+            event.preventDefault();
+            if (backUrl) {
+                window.location.href = backUrl;
+            } else {
+                window.history.back();
+            }
+        });
+    });
+})();

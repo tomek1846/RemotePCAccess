@@ -37,6 +37,9 @@ function normalize_action(string $value): string
         'rename', 'mv' => 'rename',
         'download', 'get' => 'download',
         'upload', 'put', 'send' => 'upload',
+        'preview', 'view', 'open', 'read' => 'preview',
+        'create_directory', 'create_dir', 'mkdir', 'new_directory', 'new_folder' => 'create_directory',
+        'save_text', 'savefile', 'save_file', 'write_text', 'writefile' => 'save_text',
         default => $normalized,
     };
 }
@@ -243,6 +246,9 @@ function handle_mutation(): void
         'rename' => 'FILE_RENAME',
         'download' => 'FILE_DOWNLOAD',
         'upload' => 'FILE_UPLOAD',
+        'preview' => 'FILE_PREVIEW',
+        'create_directory' => 'FILE_CREATE_DIRECTORY',
+        'save_text' => 'FILE_SAVE_TEXT',
         default => null,
     };
 
@@ -257,6 +263,16 @@ function handle_mutation(): void
     }
 
     $actionPayload = ['path' => $path];
+
+        if ($operation === 'preview' && $path === '') {
+            http_response_code(422);
+            echo json_encode([
+                'success' => false,
+                'error' => 'invalid_payload',
+                'message' => 'Brak ścieżki pliku do podglądu.',
+            ], JSON_THROW_ON_ERROR);
+            return;
+        }
 
     if ($operation === 'rename') {
         $newName = isset($payload['new_name']) ? trim((string) $payload['new_name']) : '';
@@ -298,6 +314,29 @@ function handle_mutation(): void
         $actionPayload['data'] = base64_encode($fileData);
         $overwrite = isset($payload['overwrite']) ? (string) $payload['overwrite'] : 'false';
         $actionPayload['overwrite'] = in_array(strtolower($overwrite), ['1', 'true', 'yes'], true);
+    } elseif ($operation === 'create_directory') {
+        $name = isset($payload['name']) ? trim((string) $payload['name']) : '';
+        if ($name === '') {
+            http_response_code(422);
+            echo json_encode([
+                'success' => false,
+                'error' => 'invalid_payload',
+                'message' => 'Brak nazwy katalogu do utworzenia.',
+            ], JSON_THROW_ON_ERROR);
+            return;
+        }
+        $actionPayload['name'] = $name;
+    } elseif ($operation === 'save_text') {
+        if ($path === '') {
+            http_response_code(422);
+            echo json_encode([
+                'success' => false,
+                'error' => 'invalid_payload',
+                'message' => 'Brak ścieżki pliku do zapisania.',
+            ], JSON_THROW_ON_ERROR);
+            return;
+        }
+        $actionPayload['content'] = isset($payload['content']) ? (string) $payload['content'] : '';
     }
 
     try {

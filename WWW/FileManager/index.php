@@ -132,6 +132,13 @@ $now = new DateTimeImmutable('now');
                 </div>
                 <div class="file-manager__actions">
                     <button type="button" class="btn btn--ghost" data-refresh>Odśwież</button>
+                    <div class="file-manager__create" data-create-wrapper>
+                        <button type="button" class="btn" data-create-toggle>Utwórz</button>
+                        <div class="file-manager__create-menu" data-create-menu>
+                            <button type="button" class="file-manager__create-item" data-create-directory>Nowy folder</button>
+                            <button type="button" class="file-manager__create-item" data-create-file>Nowy plik tekstowy</button>
+                        </div>
+                    </div>
                     <button type="button" class="btn btn--ghost" data-download disabled>Pobierz</button>
                     <button type="button" class="btn btn--ghost" data-rename disabled>Zmień nazwę</button>
                     <button type="button" class="btn btn--ghost btn--danger" data-delete disabled>Usuń</button>

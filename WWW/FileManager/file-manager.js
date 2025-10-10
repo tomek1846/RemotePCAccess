@@ -111,25 +111,129 @@
         }, 100);
     };
 
-        const getParentPath = (path) => {
-            if (!path) {
-                return '';
+    const VIEWER_STORAGE_PREFIX = 'systeminfo:file-viewer:';
+
+    const createViewerToken = () => {
+        if (window.crypto && window.crypto.getRandomValues) {
+            const bytes = new Uint8Array(12);
+            window.crypto.getRandomValues(bytes);
+            return Array.from(bytes, (value) => value.toString(16).padStart(2, '0')).join('');
+        }
+        return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    };
+
+    const storeViewerPayload = (type, payload) => {
+        if (!type) {
+            return null;
+        }
+        if (!window.sessionStorage) {
+            return null;
+        }
+        try {
+            const token = createViewerToken();
+            const key = `${VIEWER_STORAGE_PREFIX}${token}`;
+            const data = {
+                type,
+                createdAt: Date.now(),
+                payload,
+            };
+            window.sessionStorage.setItem(key, JSON.stringify(data));
+            return token;
+        } catch (error) {
+            console.warn('Nie udało się zapisać danych podglądu w sessionStorage:', error);
+            return null;
+        }
+    };
+
+    const TEXT_EXTENSIONS = new Set([
+        'txt', 'log', 'md', 'json', 'xml', 'yaml', 'yml', 'csv', 'ini', 'cfg', 'conf', 'config', 'bat', 'cmd', 'ps1', 'cs',
+        'java', 'kt', 'kts', 'py', 'sh', 'zsh', 'bash', 'php', 'html', 'htm', 'css', 'scss', 'sass', 'less', 'js', 'mjs', 'ts',
+        'tsx', 'jsx', 'rs', 'go', 'c', 'h', 'cpp', 'hpp', 'sql', 'env', 'properties', 'toml', 'graphql', 'prisma', 'gradle',
+        'gitignore', 'dockerfile', 'rb', 'swift', 'scala', 'vue'
+    ]);
+
+    const TEXT_FILENAMES = new Set([
+        'dockerfile',
+        'makefile',
+        'readme',
+        'license',
+        '.env',
+        '.env.local',
+        '.env.example',
+        '.gitignore',
+        '.gitattributes',
+        '.editorconfig',
+        '.npmrc',
+        '.yarnrc',
+        '.babelrc',
+        '.prettierrc',
+        '.stylelintrc',
+        '.eslintrc',
+        '.clang-format',
+        '.clang-tidy',
+        '.pylintrc',
+    ]);
+
+    const IMAGE_EXTENSIONS = new Set([
+        'png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp', 'svg', 'ico', 'avif', 'heic', 'heif', 'tiff', 'tif'
+    ]);
+
+    const VIDEO_EXTENSIONS = new Set([
+        'mp4', 'm4v', 'mov', 'avi', 'mkv', 'webm', 'ogg', 'ogv', 'wmv', 'flv'
+    ]);
+
+    const normalizeExtension = (value) => (value || '').toString().trim().toLowerCase();
+
+    const isTextExtension = (value) => TEXT_EXTENSIONS.has(normalizeExtension(value));
+    const isImageExtension = (value) => IMAGE_EXTENSIONS.has(normalizeExtension(value));
+    const isVideoExtension = (value) => VIDEO_EXTENSIONS.has(normalizeExtension(value));
+
+    const getPathSeparator = (value) => {
+        if (!value) {
+            return '/';
+        }
+        if (/^[A-Za-z]:$/.test(value)) {
+            return '\\';
+        }
+        return value.includes('\\') && !value.includes('/') ? '\\' : '/';
+    };
+
+    const joinPath = (base, name) => {
+        if (!base) {
+            return name || '';
+        }
+        const separator = getPathSeparator(base);
+        const trimmed = base.replace(/[\\/]+$/, '');
+        return `${trimmed}${separator}${name || ''}`;
+    };
+
+    const getParentPath = (path) => {
+        if (!path) {
+            return '';
+        }
+        const trimmed = path.toString().replace(/[\\/]+$/, '');
+        const separator = trimmed.includes('\\') ? '\\' : '/';
+        const parts = trimmed.split(separator).filter(Boolean);
+        if (!parts.length) {
+            if (separator === '\\') {
+                return trimmed.length >= 2 ? `${trimmed.substring(0, 2)}\\` : '\\';
             }
-            const trimmed = path.toString().replace(/[\\/]+$/, '');
-            const separator = trimmed.includes('\\') ? '\\' : '/';
-            const parts = trimmed.split(separator).filter(Boolean);
-            if (!parts.length) {
-                if (separator === '\\') {
-                    return trimmed.length >= 2 ? `${trimmed.substring(0, 2)}\\` : '\\';
-                }
-                return '/';
-            }
-            parts.pop();
-            if (!parts.length) {
-                return separator === '\\' ? `${trimmed.substring(0, 2)}\\` : '/';
-            }
-            return parts.join(separator);
-        };
+            return '/';
+        }
+        parts.pop();
+        if (!parts.length) {
+            return separator === '\\' ? `${trimmed.substring(0, 2)}\\` : '/';
+        }
+        return parts.join(separator);
+    };
+
+    const getFileNameFromPath = (path) => {
+        if (!path) {
+            return '';
+        }
+        const segments = path.toString().split(/[\\/]+/).filter(Boolean);
+        return segments.length ? segments[segments.length - 1] : '';
+    };
 
         const normalizeOperation = (value) => {
             if (!value) {
@@ -147,6 +251,12 @@
                     return 'delete';
                 case 'file_rename':
                     return 'rename';
+                case 'file_preview':
+                    return 'preview';
+                case 'file_create_directory':
+                    return 'create_directory';
+                case 'file_save_text':
+                    return 'save_text';
                 default:
                     return text;
             }
@@ -164,6 +274,12 @@
                     return 'Usuwanie elementu';
                 case 'rename':
                     return 'Zmiana nazwy';
+                case 'preview':
+                    return 'Podgląd pliku';
+                case 'create_directory':
+                    return 'Tworzenie katalogu';
+                case 'save_text':
+                    return 'Zapis pliku tekstowego';
                 default:
                     return operation ? operation.toUpperCase() : 'Operacja';
             }
@@ -213,6 +329,11 @@
         const uploadLabel = document.querySelector('.file-manager__upload');
         const uploadInput = document.querySelector('[data-upload-input]');
         const uploadButton = document.querySelector('[data-upload]');
+        const createWrapper = document.querySelector('[data-create-wrapper]');
+        const createToggle = document.querySelector('[data-create-toggle]');
+        const createMenu = document.querySelector('[data-create-menu]');
+        const createDirectoryButton = document.querySelector('[data-create-directory]');
+        const createFileButton = document.querySelector('[data-create-file]');
         const logOutput = document.querySelector('[data-log-output]');
         const logPlaceholder = document.querySelector('[data-log-placeholder]');
         const clearLogButton = document.querySelector('[data-log-clear]');
@@ -221,6 +342,20 @@
         const adminBadge = document.querySelector('[data-file-manager-admin-badge]');
         const adminForm = document.querySelector('[data-file-manager-admin-form]');
         const adminButton = document.querySelector('[data-file-manager-admin-button]');
+        const mediaViewer = document.querySelector('[data-media-viewer]');
+        const mediaTitle = document.querySelector('[data-media-title]');
+        const mediaPath = document.querySelector('[data-media-path]');
+        const mediaBody = document.querySelector('[data-media-body]');
+        const mediaDownloadButton = document.querySelector('[data-media-download]');
+        const mediaCloseButtons = document.querySelectorAll('[data-media-close]');
+        const editorOverlay = document.querySelector('[data-text-editor]');
+        const editorTitle = document.querySelector('[data-editor-title]');
+        const editorPath = document.querySelector('[data-editor-path]');
+        const editorTextarea = document.querySelector('[data-editor-text]');
+        const editorSaveButton = document.querySelector('[data-editor-save]');
+        const editorDownloadButton = document.querySelector('[data-editor-download]');
+        const editorStatus = document.querySelector('[data-editor-status]');
+        const editorCloseButtons = document.querySelectorAll('[data-editor-close]');
 
         const adminRequestUrl = body.getAttribute('data-admin-request-url') || '';
         const initialAdminAttr = (body.getAttribute('data-initial-admin') || '').toLowerCase();
@@ -245,8 +380,59 @@
         let uploadFile = null;
         let lastAnnouncedAgentOnline = null;
         let adminActionState = 'ready';
+        const previewRequests = new Map();
+        let currentPreview = null;
+        let currentEditorState = null;
+        const pendingSaveActions = new Set();
 
         const LOG_MAX_ENTRIES = 250;
+
+        const openTextEditorPage = ({ path, name, content, isNew = false }) => {
+            const token = storeViewerPayload('text', {
+                path: path || '',
+                name: name || getFileNameFromPath(path) || 'Nowy plik tekstowy',
+                content: content ?? '',
+                isNew: Boolean(isNew),
+            });
+            if (!token) {
+                showAlert(alerts, 'error', 'Nie udało się otworzyć edytora tekstu.');
+                return false;
+            }
+            const url = new URL('text-editor.php', window.location.href);
+            url.searchParams.set('application_id', appId);
+            url.searchParams.set('token', token);
+            if (path) {
+                url.searchParams.set('path', path);
+            }
+            window.location.href = url.toString();
+            return true;
+        };
+
+        const openMediaViewerPage = ({ path, name, base64, contentType, kind }) => {
+            if (!base64) {
+                showAlert(alerts, 'error', 'Brak danych do otwarcia podglądu.');
+                return false;
+            }
+            const token = storeViewerPayload('media', {
+                path: path || '',
+                name: name || getFileNameFromPath(path) || 'Podgląd pliku',
+                base64,
+                contentType: contentType || '',
+                kind: kind || '',
+            });
+            if (!token) {
+                showAlert(alerts, 'error', 'Nie udało się otworzyć podglądu pliku.');
+                return false;
+            }
+            const url = new URL('media-viewer.php', window.location.href);
+            url.searchParams.set('application_id', appId);
+            url.searchParams.set('token', token);
+            if (kind) {
+                url.searchParams.set('kind', kind);
+            }
+            window.location.href = url.toString();
+            return true;
+        };
 
         const ensureLogPlaceholder = () => {
             if (!logOutput || !logPlaceholder) {
@@ -326,6 +512,544 @@
             }, Math.max(0, delay));
         };
 
+        const ensureBodyModalState = () => {
+            if (!body) {
+                return;
+            }
+            const hasActiveModal = Boolean(
+                mediaViewer?.classList.contains('is-active') || editorOverlay?.classList.contains('is-active')
+            );
+            body.classList.toggle('has-modal-open', hasActiveModal);
+        };
+
+        const setModalVisibility = (element, visible) => {
+            if (!element) {
+                return;
+            }
+            if (visible) {
+                element.classList.add('is-active');
+                element.removeAttribute('hidden');
+            } else {
+                element.classList.remove('is-active');
+                element.setAttribute('hidden', 'hidden');
+            }
+            ensureBodyModalState();
+        };
+
+        const closeCreateMenu = () => {
+            if (createMenu) {
+                createMenu.classList.remove('is-open');
+            }
+        };
+
+        const toggleCreateMenu = () => {
+            if (!createMenu || createToggle?.hasAttribute('disabled')) {
+                return;
+            }
+            createMenu.classList.toggle('is-open');
+        };
+
+        const clearMediaViewer = () => {
+            if (!mediaBody) {
+                return;
+            }
+            Array.from(mediaBody.children).forEach((child) => child.remove());
+        };
+
+        const closeMediaViewer = () => {
+            if (!mediaViewer) {
+                return;
+            }
+            const video = mediaBody?.querySelector('video');
+            if (video && typeof video.pause === 'function') {
+                try {
+                    video.pause();
+                } catch (error) {
+                    console.warn('Nie udało się zatrzymać odtwarzania filmu:', error);
+                }
+            }
+            clearMediaViewer();
+            currentPreview = null;
+            setModalVisibility(mediaViewer, false);
+        };
+
+        const openMediaViewer = ({ name, path, base64, contentType, kind }) => {
+            if (!mediaViewer || !mediaBody) {
+                return openMediaViewerPage({ name, path, base64, contentType, kind });
+            }
+            if (!base64) {
+                showAlert(alerts, 'error', 'Brak danych do wyświetlenia pliku.');
+                return false;
+            }
+            clearMediaViewer();
+            const safeName = name || getFileNameFromPath(path) || 'Podgląd pliku';
+            if (mediaTitle) {
+                mediaTitle.textContent = safeName;
+            }
+            if (mediaPath) {
+                mediaPath.textContent = path || '';
+                mediaPath.classList.toggle('is-hidden', !path);
+            }
+            const effectiveContentType = contentType || (kind === 'image' ? 'image/*' : 'video/mp4');
+            const dataUrl = `data:${effectiveContentType};base64,${base64}`;
+            let element;
+            if (kind === 'image') {
+                element = document.createElement('img');
+                element.src = dataUrl;
+                element.alt = safeName;
+            } else {
+                element = document.createElement('video');
+                element.src = dataUrl;
+                element.controls = true;
+                element.autoplay = true;
+                element.setAttribute('playsinline', 'true');
+                element.setAttribute('controlsList', 'nodownload');
+            }
+            mediaBody.appendChild(element);
+            currentPreview = {
+                kind,
+                name: safeName,
+                path,
+                payload: {
+                    file: base64,
+                    file_name: safeName,
+                    content_type: effectiveContentType,
+                },
+            };
+            setModalVisibility(mediaViewer, true);
+            return true;
+        };
+
+        const updateEditorStatus = (message, tone = 'muted') => {
+            if (!editorStatus) {
+                return;
+            }
+            editorStatus.textContent = message || '';
+            editorStatus.dataset.tone = tone;
+            editorStatus.classList.toggle('is-hidden', !message);
+        };
+
+        const updateEditorControls = () => {
+            const hasEditor = Boolean(currentEditorState);
+            if (editorDownloadButton) {
+                editorDownloadButton.toggleAttribute('disabled', !hasEditor);
+            }
+            if (editorSaveButton) {
+                const canSave = agentOnline && hasEditor && (
+                    currentEditorState.isNew || currentEditorState.dirty || currentEditorState.saving
+                );
+                editorSaveButton.toggleAttribute('disabled', !canSave || Boolean(currentEditorState?.saving));
+            }
+        };
+
+        const setEditorDirty = (dirty) => {
+            if (currentEditorState) {
+                currentEditorState.dirty = Boolean(dirty);
+            }
+            updateEditorControls();
+        };
+
+        const setEditorSaving = (saving) => {
+            if (currentEditorState) {
+                currentEditorState.saving = Boolean(saving);
+            }
+            updateEditorControls();
+        };
+
+        const closeTextEditor = ({ force = false } = {}) => {
+            if (!editorOverlay) {
+                return;
+            }
+            if (!force && currentEditorState && currentEditorState.dirty) {
+                const confirmed = window.confirm('Masz niezapisane zmiany. Czy na pewno chcesz zamknąć edytor?');
+                if (!confirmed) {
+                    return;
+                }
+            }
+            currentEditorState = null;
+            if (editorTextarea) {
+                editorTextarea.value = '';
+            }
+            updateEditorStatus('');
+            setModalVisibility(editorOverlay, false);
+            updateEditorControls();
+        };
+
+        const openTextEditor = ({ path, name, content, isNew = false }) => {
+            if (!editorOverlay || !editorTextarea) {
+                return openTextEditorPage({ path, name, content, isNew });
+            }
+            const fileName = name || getFileNameFromPath(path) || 'Nowy plik tekstowy';
+            if (currentEditorState && currentEditorState.dirty && currentEditorState.path !== path) {
+                const confirmed = window.confirm('Masz niezapisane zmiany. Czy chcesz je porzucić i otworzyć inny plik?');
+                if (!confirmed) {
+                    return false;
+                }
+            }
+            currentEditorState = {
+                path: path || '',
+                name: fileName,
+                dirty: false,
+                isNew: Boolean(isNew),
+                saving: false,
+                lastSavedContent: content ?? '',
+                pendingContent: null,
+            };
+            if (editorTitle) {
+                editorTitle.textContent = fileName;
+            }
+            if (editorPath) {
+                editorPath.textContent = path || '';
+                editorPath.classList.toggle('is-hidden', !path);
+            }
+            editorTextarea.value = content ?? '';
+            window.setTimeout(() => {
+                try {
+                    editorTextarea.focus();
+                } catch (error) {
+                    console.warn('Nie udało się ustawić fokusu na edytorze:', error);
+                }
+            }, 60);
+            setEditorDirty(false);
+            setEditorSaving(false);
+            updateEditorStatus(isNew ? 'Nowy plik – zapisz, aby utworzyć.' : 'Wczytano zawartość pliku.', 'info');
+            setModalVisibility(editorOverlay, true);
+            updateEditorControls();
+            return true;
+        };
+
+        const decodeBase64ToUint8Array = (base64) => {
+            if (!base64) {
+                return new Uint8Array();
+            }
+            const binary = window.atob(base64);
+            const bytes = new Uint8Array(binary.length);
+            for (let i = 0; i < binary.length; i += 1) {
+                bytes[i] = binary.charCodeAt(i);
+            }
+            return bytes;
+        };
+
+        const decodeBase64ToText = (base64) => {
+            if (!base64) {
+                return '';
+            }
+            try {
+                if (window.TextDecoder) {
+                    return new TextDecoder('utf-8', { fatal: false }).decode(decodeBase64ToUint8Array(base64));
+                }
+            } catch (error) {
+                console.warn('Dekoder tekstu nieobsługiwany:', error);
+            }
+            try {
+                return decodeURIComponent(escape(window.atob(base64)));
+            } catch (error) {
+                try {
+                    return window.atob(base64);
+                } catch (fallbackError) {
+                    console.error('Nie udało się zdekodować danych tekstowych:', fallbackError);
+                    return '';
+                }
+            }
+        };
+
+        const inferKindFromContentType = (contentType) => {
+            if (!contentType) {
+                return null;
+            }
+            const lowered = contentType.toString().toLowerCase();
+            if (lowered.startsWith('text/')) {
+                return 'text';
+            }
+            if (lowered.startsWith('image/')) {
+                return 'image';
+            }
+            if (lowered.startsWith('video/')) {
+                return 'video';
+            }
+            if (['application/json', 'application/xml', 'application/javascript'].includes(lowered)) {
+                return 'text';
+            }
+            return null;
+        };
+
+        const inferPreviewKind = (extension, contentType, fallback) => {
+            if (fallback) {
+                return fallback;
+            }
+            const normalized = normalizeExtension(extension);
+            if (isTextExtension(normalized)) {
+                return 'text';
+            }
+            if (isImageExtension(normalized)) {
+                return 'image';
+            }
+            if (isVideoExtension(normalized)) {
+                return 'video';
+            }
+            return inferKindFromContentType(contentType);
+        };
+
+        const downloadTextContent = (name, content) => {
+            const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+            const url = window.URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = name || 'plik.txt';
+            document.body.appendChild(link);
+            link.click();
+            window.setTimeout(() => {
+                document.body.removeChild(link);
+                window.URL.revokeObjectURL(url);
+            }, 100);
+        };
+
+        const requestPreview = async (path, kind) => {
+            if (!path) {
+                return;
+            }
+            if (!agentOnline) {
+                showAlert(alerts, 'error', 'Agent jest offline. Nie można otworzyć pliku.');
+                return;
+            }
+            try {
+                const response = await postOperation({
+                    application_id: appId,
+                    operation: 'preview',
+                    path,
+                });
+                if (response && typeof response.action_id === 'number') {
+                    previewRequests.set(Number(response.action_id), { path, kind });
+                }
+                showAlert(alerts, 'info', 'Polecenie otwarcia pliku zostało wysłane.');
+                updateStatus(statusMessage, 'Oczekiwanie na dane pliku...', { tone: 'info' });
+            } catch (error) {
+                console.error('Podgląd pliku nie powiódł się:', error);
+                const offline = error && typeof error === 'object' && error.payload && error.payload.error === 'agent_offline';
+                if (offline) {
+                    setAgentOnline(false, { announce: true });
+                    showAlert(alerts, 'error', 'Agent jest offline. Nie można otworzyć pliku.');
+                } else {
+                    showAlert(alerts, 'error', 'Nie udało się wysłać polecenia podglądu pliku.');
+                }
+            }
+        };
+
+        const handlePreviewResult = (payload, success) => {
+            const actionId = Number(payload?.action_id ?? payload?.actionId ?? NaN);
+            const meta = Number.isFinite(actionId) ? previewRequests.get(actionId) : null;
+            if (Number.isFinite(actionId)) {
+                previewRequests.delete(actionId);
+            }
+            if (!success) {
+                const message = payload?.message || 'Nie udało się otworzyć pliku.';
+                showAlert(alerts, 'error', message);
+                updateStatus(statusMessage, message, { tone: 'error' });
+                return;
+            }
+            const base64 = payload?.file || '';
+            const contentType = payload?.content_type || '';
+            const path = payload?.path || meta?.path || '';
+            const fileName = payload?.file_name || getFileNameFromPath(path) || 'plik';
+            const extension = fileName.includes('.') ? fileName.split('.').pop() : '';
+            const kind = inferPreviewKind(extension, contentType, meta?.kind);
+            if (kind === 'text') {
+                const text = decodeBase64ToText(base64);
+                currentPreview = null;
+                const opened = openTextEditor({ path, name: fileName, content: text, isNew: false });
+                if (opened) {
+                    updateEditorStatus('Wczytano plik z agenta.', 'info');
+                    updateStatus(statusMessage, 'Plik otwarto w edytorze.', { tone: 'success' });
+                } else {
+                    triggerDownload({
+                        file: base64,
+                        file_name: fileName,
+                        content_type: contentType || 'text/plain',
+                    });
+                    showAlert(alerts, 'warning', 'Nie udało się otworzyć edytora – pobrano plik.');
+                }
+            } else if (kind === 'image' || kind === 'video') {
+                const opened = openMediaViewer({ path, name: fileName, base64, contentType, kind });
+                if (opened) {
+                    updateStatus(statusMessage, 'Podgląd pliku został otwarty.', { tone: 'success' });
+                } else {
+                    triggerDownload({
+                        file: base64,
+                        file_name: fileName,
+                        content_type: contentType || 'application/octet-stream',
+                    });
+                    showAlert(alerts, 'warning', 'Nie udało się otworzyć podglądu – plik został pobrany.');
+                    updateStatus(statusMessage, 'Pobrano plik na urządzenie.', { tone: 'warning' });
+                }
+            } else if (base64) {
+                triggerDownload({
+                    file: base64,
+                    file_name: fileName,
+                    content_type: contentType || 'application/octet-stream',
+                });
+                showAlert(alerts, 'warning', 'Typ pliku nieobsługiwany w podglądzie – pobrano plik.');
+                updateStatus(statusMessage, 'Typ pliku nieobsługiwany – plik pobrano na urządzenie.', { tone: 'warning' });
+            } else {
+                showAlert(alerts, 'error', 'Nie otrzymano danych do podglądu pliku.');
+            }
+        };
+
+        const handleOpenFile = (row, entry) => {
+            if (!row) {
+                return;
+            }
+            const path = row.dataset.path || entry.path || '';
+            if (!path) {
+                return;
+            }
+            if (currentEditorState && currentEditorState.dirty && currentEditorState.path !== path) {
+                const confirmed = window.confirm('Masz niezapisane zmiany w innym pliku. Otworzyć kolejny plik?');
+                if (!confirmed) {
+                    return;
+                }
+            }
+            const fileName = entry.name || getFileNameFromPath(path) || '';
+            const normalizedName = fileName.toLowerCase();
+            if (TEXT_FILENAMES.has(normalizedName)
+                || normalizedName.startsWith('.env')
+                || normalizedName.startsWith('.gitignore')) {
+                void requestPreview(path, 'text');
+                return;
+            }
+            const extension = entry.extension || (fileName.includes('.') ? fileName.split('.').pop() : '');
+            const normalized = normalizeExtension(extension);
+            if (isTextExtension(normalized)) {
+                void requestPreview(path, 'text');
+                return;
+            }
+            if (isImageExtension(normalized)) {
+                void requestPreview(path, 'image');
+                return;
+            }
+            if (isVideoExtension(normalized)) {
+                void requestPreview(path, 'video');
+                return;
+            }
+            showAlert(alerts, 'warning', 'Ten typ pliku nie ma podglądu – użyj przycisku Pobierz.');
+        };
+
+        const handleCreateDirectory = async () => {
+            closeCreateMenu();
+            if (!agentOnline) {
+                showAlert(alerts, 'error', 'Agent jest offline. Nie można utworzyć katalogu.');
+                updateStatus(statusMessage, 'Agent jest offline – nie można utworzyć katalogu.', { tone: 'error' });
+                return;
+            }
+            const basePath = currentPath || pathInput?.value || '';
+            const name = window.prompt('Podaj nazwę nowego katalogu:');
+            const trimmedName = name ? name.trim() : '';
+            if (!trimmedName) {
+                return;
+            }
+            try {
+                await postOperation({
+                    application_id: appId,
+                    operation: 'create_directory',
+                    path: basePath,
+                    name: trimmedName,
+                });
+                showAlert(alerts, 'info', 'Polecenie utworzenia katalogu zostało wysłane.');
+                updateStatus(statusMessage, 'Tworzenie katalogu w toku...', { tone: 'info' });
+            } catch (error) {
+                console.error('Tworzenie katalogu nie powiodło się:', error);
+                const offline = error && typeof error === 'object' && error.payload && error.payload.error === 'agent_offline';
+                if (offline) {
+                    setAgentOnline(false, { announce: true });
+                    showAlert(alerts, 'error', 'Agent jest offline. Nie można utworzyć katalogu.');
+                    updateStatus(statusMessage, 'Agent jest offline – nie można utworzyć katalogu.', { tone: 'error' });
+                } else if (error && error.payload && error.payload.message) {
+                    showAlert(alerts, 'error', error.payload.message);
+                    updateStatus(statusMessage, error.payload.message, { tone: 'error' });
+                } else {
+                    showAlert(alerts, 'error', 'Nie udało się wysłać polecenia utworzenia katalogu.');
+                    updateStatus(statusMessage, 'Nie udało się wysłać polecenia utworzenia katalogu.', { tone: 'error' });
+                }
+            }
+        };
+
+        const handleCreateFile = () => {
+            closeCreateMenu();
+            if (!agentOnline) {
+                showAlert(alerts, 'error', 'Agent jest offline. Nie można utworzyć pliku.');
+                updateStatus(statusMessage, 'Agent jest offline – nie można utworzyć pliku.', { tone: 'error' });
+                return;
+            }
+            const basePath = currentPath || pathInput?.value || '';
+            if (!basePath) {
+                showAlert(alerts, 'warning', 'Najpierw wybierz katalog, w którym chcesz utworzyć plik.');
+                updateStatus(statusMessage, 'Najpierw wybierz katalog, w którym chcesz utworzyć plik.', { tone: 'warning' });
+            }
+            const name = window.prompt('Podaj nazwę pliku tekstowego (np. notatki.txt):');
+            const trimmedName = name ? name.trim() : '';
+            if (!trimmedName) {
+                return;
+            }
+            const extension = trimmedName.includes('.') ? trimmedName.split('.').pop() : '';
+            if (!isTextExtension(extension)) {
+                showAlert(alerts, 'error', 'Obsługiwane są wyłącznie pliki tekstowe – dodaj odpowiednie rozszerzenie.');
+                updateStatus(statusMessage, 'Obsługiwane są wyłącznie pliki tekstowe – dodaj rozszerzenie.', { tone: 'error' });
+                return;
+            }
+            const targetPath = joinPath(basePath || currentPath || '', trimmedName);
+            const opened = openTextEditor({ path: targetPath, name: trimmedName, content: '', isNew: true });
+            if (opened) {
+                updateStatus(statusMessage, 'Nowy plik gotowy do edycji.', { tone: 'info' });
+            }
+        };
+
+        const handleEditorSave = async () => {
+            if (!currentEditorState || !editorTextarea) {
+                return;
+            }
+            if (!agentOnline) {
+                showAlert(alerts, 'error', 'Agent jest offline. Nie można zapisać pliku.');
+                return;
+            }
+            const targetPath = currentEditorState.path
+                || joinPath(currentPath || pathInput?.value || '', currentEditorState.name);
+            if (!targetPath) {
+                showAlert(alerts, 'error', 'Brak ścieżki pliku do zapisania.');
+                return;
+            }
+            const content = editorTextarea.value ?? '';
+            currentEditorState.pendingContent = content;
+            setEditorSaving(true);
+            updateEditorStatus('Zapisywanie pliku...', 'info');
+            try {
+                const response = await postOperation({
+                    application_id: appId,
+                    operation: 'save_text',
+                    path: targetPath,
+                    content,
+                });
+                currentEditorState.path = targetPath;
+                if (response && typeof response.action_id === 'number') {
+                    pendingSaveActions.add(Number(response.action_id));
+                }
+                showAlert(alerts, 'info', 'Polecenie zapisu zostało wysłane do agenta.');
+            } catch (error) {
+                setEditorSaving(false);
+                console.error('Zapis pliku nie powiódł się:', error);
+                const offline = error && typeof error === 'object' && error.payload && error.payload.error === 'agent_offline';
+                if (offline) {
+                    setAgentOnline(false, { announce: true });
+                    showAlert(alerts, 'error', 'Agent jest offline. Nie można zapisać pliku.');
+                    updateEditorStatus('Agent jest offline – nie można zapisać pliku.', 'error');
+                } else if (error && error.payload && error.payload.message) {
+                    showAlert(alerts, 'error', error.payload.message);
+                    updateEditorStatus(error.payload.message, 'error');
+                } else {
+                    showAlert(alerts, 'error', 'Nie udało się wysłać polecenia zapisu pliku.');
+                    updateEditorStatus('Nie udało się wysłać polecenia zapisu pliku.', 'error');
+                }
+            }
+        };
+
         const setButtonsState = () => {
             const selectedRow = tableBody?.querySelector('.is-selected');
             const selectionIsUp = selectedRow?.classList.contains('file-manager__row--up');
@@ -353,6 +1077,16 @@
             if (uploadLabel) {
                 uploadLabel.classList.toggle('is-disabled', !agentOnline);
             }
+            if (createToggle) {
+                createToggle.toggleAttribute('disabled', !agentOnline);
+            }
+            if (createWrapper) {
+                createWrapper.classList.toggle('is-disabled', !agentOnline);
+            }
+            if (!agentOnline) {
+                closeCreateMenu();
+            }
+            updateEditorControls();
         };
 
         const clearSelection = () => {
@@ -637,6 +1371,7 @@
                 const row = createElement('tr', { className: 'file-manager__row' });
                 row.dataset.path = entry.path || '';
                 row.dataset.type = entry.is_directory ? 'directory' : entry.is_file ? 'file' : 'other';
+                row.dataset.extension = entry.extension || '';
 
                 const nameCell = createElement('td');
                 const label = createElement('span', {
@@ -672,6 +1407,9 @@
                 row.addEventListener('dblclick', () => {
                     if (entry.is_directory) {
                         requestList(row.dataset.path || effectiveRoot);
+                    } else if (entry.is_file) {
+                        markSelection(row, row.dataset.path || null);
+                        handleOpenFile(row, entry);
                     } else {
                         markSelection(row, row.dataset.path || null);
                     }
@@ -769,7 +1507,9 @@
                 return;
             }
 
-            if (operation === 'download' && success) {
+            if (operation === 'preview') {
+                handlePreviewResult(payload, success);
+            } else if (operation === 'download' && success) {
                 triggerDownload(payload);
             } else if (operation === 'upload' && success) {
                 requestList(currentPath || payload.path || '');
@@ -778,6 +1518,42 @@
             } else if (operation === 'rename' && success) {
                 const refreshPath = payload.parent_path || (payload.path ? getParentPath(payload.path) : currentPath);
                 requestList(refreshPath);
+            } else if (operation === 'create_directory' && success) {
+                const refreshPath = payload.parent_path || currentPath || payload.path || '';
+                requestList(refreshPath);
+            } else if (operation === 'save_text') {
+                const actionId = Number(payload.action_id ?? payload.actionId ?? NaN);
+                if (Number.isFinite(actionId)) {
+                    pendingSaveActions.delete(actionId);
+                }
+                setEditorSaving(false);
+                if (success) {
+                    const savedPath = payload.path || currentEditorState?.path || '';
+                    const savedName = payload.file_name || getFileNameFromPath(savedPath) || currentEditorState?.name;
+                    if (currentEditorState) {
+                        currentEditorState.isNew = false;
+                        currentEditorState.path = savedPath;
+                        currentEditorState.name = savedName || currentEditorState.name;
+                        currentEditorState.lastSavedContent = currentEditorState.pendingContent ?? editorTextarea?.value ?? '';
+                        currentEditorState.pendingContent = null;
+                        setEditorDirty(false);
+                    }
+                    if (editorTitle && savedName) {
+                        editorTitle.textContent = savedName;
+                    }
+                    if (editorPath) {
+                        editorPath.textContent = savedPath;
+                        editorPath.classList.toggle('is-hidden', !savedPath);
+                    }
+                    updateEditorStatus('Zmiany zapisane.', 'success');
+                    updateStatus(statusMessage, 'Plik tekstowy zapisany.', { tone: 'success' });
+                    const refreshPath = payload.parent_path || getParentPath(savedPath) || currentPath;
+                    requestList(refreshPath);
+                } else {
+                    const message = payload.message || 'Nie udało się zapisać pliku tekstowego.';
+                    updateEditorStatus(message, 'error');
+                    showAlert(alerts, 'error', message);
+                }
             }
 
             const message = payload.message || (success ? `${operationLabel} zakończona.` : `${operationLabel} zakończyła się niepowodzeniem.`);
@@ -978,6 +1754,98 @@
         }
 
         uploadButton?.addEventListener('click', handleUpload);
+        createToggle?.addEventListener('click', (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            toggleCreateMenu();
+        });
+
+        createDirectoryButton?.addEventListener('click', (event) => {
+            event.preventDefault();
+            void handleCreateDirectory();
+        });
+
+        createFileButton?.addEventListener('click', (event) => {
+            event.preventDefault();
+            handleCreateFile();
+        });
+
+        document.addEventListener('click', (event) => {
+            if (!createMenu?.classList.contains('is-open')) {
+                return;
+            }
+            if (createWrapper && createWrapper.contains(event.target)) {
+                return;
+            }
+            closeCreateMenu();
+        });
+
+        document.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape') {
+                if (createMenu?.classList.contains('is-open')) {
+                    closeCreateMenu();
+                } else if (mediaViewer?.classList.contains('is-active')) {
+                    event.preventDefault();
+                    closeMediaViewer();
+                } else if (editorOverlay?.classList.contains('is-active')) {
+                    event.preventDefault();
+                    closeTextEditor();
+                }
+            }
+        });
+
+        mediaDownloadButton?.addEventListener('click', (event) => {
+            event.preventDefault();
+            if (currentPreview && currentPreview.payload) {
+                triggerDownload(currentPreview.payload);
+            }
+        });
+
+        mediaCloseButtons.forEach((button) => {
+            button.addEventListener('click', (event) => {
+                event.preventDefault();
+                closeMediaViewer();
+            });
+        });
+
+        mediaViewer?.addEventListener('click', (event) => {
+            if (event.target === mediaViewer) {
+                closeMediaViewer();
+            }
+        });
+
+        editorCloseButtons.forEach((button) => {
+            button.addEventListener('click', (event) => {
+                event.preventDefault();
+                closeTextEditor();
+            });
+        });
+
+        editorDownloadButton?.addEventListener('click', (event) => {
+            event.preventDefault();
+            if (currentEditorState && editorTextarea) {
+                downloadTextContent(currentEditorState.name, editorTextarea.value ?? '');
+            }
+        });
+
+        editorSaveButton?.addEventListener('click', (event) => {
+            event.preventDefault();
+            void handleEditorSave();
+        });
+
+        editorTextarea?.addEventListener('input', () => {
+            if (!currentEditorState || currentEditorState.saving) {
+                return;
+            }
+            const text = editorTextarea.value ?? '';
+            const isDirty = currentEditorState.isNew || text !== (currentEditorState.lastSavedContent ?? '');
+            setEditorDirty(isDirty);
+            if (isDirty) {
+                updateEditorStatus('Zmiany nie zostały zapisane.', 'warning');
+            } else if (!currentEditorState.isNew) {
+                updateEditorStatus('Wszystkie zmiany zapisane.', 'success');
+            }
+        });
         renameButton?.addEventListener('click', handleRename);
         deleteButton?.addEventListener('click', handleDelete);
         downloadButton?.addEventListener('click', handleDownload);

@@ -1,0 +1,499 @@
+(function () {
+    const ready = (fn) => {
+        if (document.readyState !== 'loading') {
+            fn();
+        } else {
+            document.addEventListener('DOMContentLoaded', fn, { once: true });
+        }
+    };
+
+    const VIEWER_STORAGE_PREFIX = 'systeminfo:file-viewer:';
+
+    const loadViewerPayload = (token, expectedType) => {
+        if (!token) {
+            return null;
+        }
+        try {
+            const raw = window.sessionStorage?.getItem(`${VIEWER_STORAGE_PREFIX}${token}`);
+            if (!raw) {
+                return null;
+            }
+            const parsed = JSON.parse(raw);
+            if (!parsed || typeof parsed !== 'object') {
+                return null;
+            }
+            if (expectedType && parsed.type && parsed.type !== expectedType) {
+                return null;
+            }
+            return parsed.payload || null;
+        } catch (error) {
+            console.warn('Nie udało się odczytać danych edytora:', error);
+            return null;
+        }
+    };
+
+    const triggerDownload = (payload) => {
+        if (!payload || !payload.file) {
+            return;
+        }
+        const base64 = payload.file;
+        const fileName = payload.file_name || 'plik.bin';
+        const contentType = payload.content_type || 'application/octet-stream';
+        const binary = window.atob(base64);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i += 1) {
+            bytes[i] = binary.charCodeAt(i);
+        }
+        const blob = new Blob([bytes], { type: contentType });
+        const url = window.URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = fileName;
+        document.body.appendChild(link);
+        link.click();
+        window.setTimeout(() => {
+            document.body.removeChild(link);
+            window.URL.revokeObjectURL(url);
+        }, 100);
+    };
+
+    const normalizeOperation = (value) => {
+        if (!value) {
+            return '';
+        }
+        const text = value.toString().trim().toLowerCase();
+        switch (text) {
+            case 'file_save_text':
+                return 'save_text';
+            case 'file_download':
+                return 'download';
+            case 'file_preview':
+                return 'preview';
+            default:
+                return text;
+        }
+    };
+
+    const getOperationLabel = (operation) => {
+        switch (operation) {
+            case 'save_text':
+                return 'Zapis pliku tekstowego';
+            case 'download':
+                return 'Pobieranie pliku';
+            case 'preview':
+                return 'Podgląd pliku';
+            default:
+                return 'Operacja';
+        }
+    };
+
+    const showAlert = (container, type, message) => {
+        if (!container || !message) {
+            return;
+        }
+        const alert = document.createElement('div');
+        alert.className = `alert alert--${type}`;
+        alert.textContent = message;
+        container.appendChild(alert);
+        window.setTimeout(() => {
+            alert.classList.add('is-hidden');
+            window.setTimeout(() => alert.remove(), 300);
+        }, 6000);
+    };
+
+    ready(() => {
+        const body = document.body;
+        const appId = body.getAttribute('data-app-id');
+        const fetchUrlAttr = body.getAttribute('data-fetch-url');
+        if (!appId || !fetchUrlAttr) {
+            return;
+        }
+
+        const fetchUrl = new URL(fetchUrlAttr, window.location.href).toString();
+        const pollAttr = Number(body.getAttribute('data-poll-interval') || '0');
+        const pollInterval = Number.isFinite(pollAttr) && pollAttr > 0 ? Math.max(800, pollAttr) : 1500;
+        const viewerToken = body.getAttribute('data-viewer-token') || '';
+        const backUrl = body.getAttribute('data-back-url') || '';
+        const statusChip = document.querySelector('[data-status-chip]');
+        const alerts = document.querySelector('[data-alert-stack]');
+        const statusMessage = document.querySelector('[data-status-message]');
+        const viewerStatus = document.querySelector('[data-viewer-status]');
+        const editorName = document.querySelector('[data-editor-name]');
+        const editorPath = document.querySelector('[data-editor-path]');
+        const textarea = document.querySelector('[data-editor-text]');
+        const downloadButton = document.querySelector('[data-editor-download]');
+        const saveButton = document.querySelector('[data-editor-save]');
+        const exitButton = document.querySelector('[data-editor-exit]');
+
+        const initialState = body.getAttribute('data-status-state') || 'unknown';
+        const statusLabels = {
+            online: initialState === 'online' && statusChip ? statusChip.textContent || 'Online' : 'Online',
+            offline: initialState === 'offline' && statusChip ? statusChip.textContent || 'Offline' : 'Offline',
+        };
+
+        let agentOnline = initialState === 'online';
+        let lastEventId = 0;
+        let pollTimer = null;
+        let isPolling = false;
+        let pollErrorAnnounced = false;
+        const pendingSaveActions = new Set();
+
+        const updateStatus = (message, tone = 'info') => {
+            if (!statusMessage) {
+                return;
+            }
+            statusMessage.textContent = message || '';
+            statusMessage.dataset.tone = tone;
+            statusMessage.classList.toggle('is-hidden', !message);
+        };
+
+        const updateViewerStatus = (message, tone = 'muted') => {
+            if (!viewerStatus) {
+                return;
+            }
+            viewerStatus.textContent = message || '';
+            viewerStatus.dataset.tone = tone;
+            viewerStatus.classList.toggle('is-hidden', !message);
+        };
+
+        const setAgentOnline = (online, { announce = true } = {}) => {
+            const normalized = Boolean(online);
+            const changed = agentOnline !== normalized;
+            agentOnline = normalized;
+            body.setAttribute('data-status-state', normalized ? 'online' : 'offline');
+            if (statusChip) {
+                statusChip.className = `status-chip status-chip--${normalized ? 'online' : 'offline'}`;
+                statusChip.textContent = normalized ? statusLabels.online : statusLabels.offline;
+            }
+            if (!normalized) {
+                updateStatus('Agent offline – nie można wykonać operacji.', 'warning');
+            }
+            if (announce && changed) {
+                showAlert(alerts, normalized ? 'success' : 'warning', normalized
+                    ? 'Agent połączony – zapisywanie dostępne.'
+                    : 'Agent offline – funkcje zostały wstrzymane.');
+            }
+            setButtonsState();
+        };
+
+        const viewerData = loadViewerPayload(viewerToken, 'text');
+        let currentFile = {
+            path: viewerData?.path || '',
+            name: viewerData?.name || 'Nowy plik tekstowy',
+            isNew: Boolean(viewerData?.isNew),
+            lastSavedContent: viewerData?.content ?? '',
+            dirty: false,
+            saving: false,
+            pendingContent: null,
+        };
+
+        if (!viewerData) {
+            updateStatus('Brak danych pliku – wróć do eksploratora.', 'error');
+            updateViewerStatus('Nie udało się odczytać danych pliku.', 'error');
+            if (textarea) {
+                textarea.value = '';
+                textarea.setAttribute('disabled', 'true');
+            }
+            downloadButton?.setAttribute('disabled', 'true');
+            saveButton?.setAttribute('disabled', 'true');
+        } else if (textarea) {
+            textarea.value = viewerData.content ?? '';
+        }
+
+        const updatePathLabel = () => {
+            if (editorName) {
+                editorName.textContent = currentFile.name || '';
+                editorName.classList.toggle('is-hidden', !currentFile.name);
+            }
+            if (!editorPath) {
+                return;
+            }
+            editorPath.textContent = currentFile.path || '';
+            editorPath.classList.toggle('is-hidden', !currentFile.path);
+        };
+
+        const setButtonsState = () => {
+            const hasFile = Boolean(currentFile);
+            const canDownload = hasFile && Boolean(currentFile.path) && agentOnline;
+            downloadButton?.toggleAttribute('disabled', !canDownload);
+            const canSave = hasFile && textarea && agentOnline;
+            saveButton?.toggleAttribute('disabled', !canSave || currentFile.saving);
+        };
+
+        updateViewerStatus(currentFile.isNew
+            ? 'Nowy plik – zapisz, aby utworzyć na dysku.'
+            : 'Zawartość wczytana z agenta.', 'info');
+        updatePathLabel();
+        setButtonsState();
+
+        const schedulePoll = (delay = pollInterval) => {
+            if (pollTimer) {
+                window.clearTimeout(pollTimer);
+            }
+            pollTimer = window.setTimeout(() => {
+                void poll();
+            }, Math.max(0, delay));
+        };
+
+        const postOperation = async (payload) => {
+            const response = await fetch(fetchUrl, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Accept: 'application/json',
+                },
+                credentials: 'same-origin',
+                body: JSON.stringify(payload),
+            });
+            let data = null;
+            try {
+                data = await response.json();
+            } catch (error) {
+                data = null;
+            }
+            if (!response.ok) {
+                const err = new Error(data && data.message ? data.message : `Żądanie zakończone kodem ${response.status}`);
+                err.payload = data;
+                err.status = response.status;
+                throw err;
+            }
+            if (data && data.success) {
+                schedulePoll(200);
+            }
+            setAgentOnline(true, { announce: false });
+            return data;
+        };
+
+        const handleSave = async () => {
+            if (!textarea || !currentFile) {
+                return;
+            }
+            if (!agentOnline) {
+                showAlert(alerts, 'error', 'Agent jest offline. Nie można zapisać pliku.');
+                return;
+            }
+            const path = currentFile.path || '';
+            if (!path) {
+                showAlert(alerts, 'error', 'Brak ścieżki pliku do zapisania. Wróć do eksploratora.');
+                return;
+            }
+            const content = textarea.value ?? '';
+            currentFile.saving = true;
+            updateViewerStatus('Proszę czekać trwa zapisywanie.', 'info');
+            setButtonsState();
+            try {
+                const response = await postOperation({
+                    application_id: appId,
+                    operation: 'save_text',
+                    path,
+                    content,
+                });
+                if (response && typeof response.action_id === 'number') {
+                    pendingSaveActions.add(Number(response.action_id));
+                }
+                currentFile.pendingContent = content;
+                updateStatus('Polecenie zapisu wysłane do agenta.', 'info');
+            } catch (error) {
+                currentFile.saving = false;
+                setButtonsState();
+                console.error('Zapis pliku nie powiódł się:', error);
+                const offline = error && error.payload && error.payload.error === 'agent_offline';
+                if (offline) {
+                    setAgentOnline(false);
+                    showAlert(alerts, 'error', 'Agent jest offline. Nie można zapisać pliku.');
+                    updateViewerStatus('Agent offline – zapis niedostępny.', 'error');
+                } else if (error && error.payload && error.payload.message) {
+                    updateViewerStatus(error.payload.message, 'error');
+                    showAlert(alerts, 'error', error.payload.message);
+                } else {
+                    updateViewerStatus('Błąd podczas zapisywania.', 'error');
+                    showAlert(alerts, 'error', 'Nie udało się wysłać polecenia zapisu pliku.');
+                }
+            }
+        };
+
+        const handleDownload = async () => {
+            if (!currentFile || !currentFile.path) {
+                showAlert(alerts, 'warning', 'Brak ścieżki pliku – zapisz plik przed pobraniem.');
+                return;
+            }
+            if (!agentOnline) {
+                showAlert(alerts, 'error', 'Agent jest offline. Nie można pobrać pliku.');
+                return;
+            }
+            updateViewerStatus('Zlecanie pobrania pliku.', 'info');
+            updateStatus('Żądanie pobrania wysłane do agenta.', 'info');
+            try {
+                await postOperation({
+                    application_id: appId,
+                    operation: 'download',
+                    path: currentFile.path,
+                });
+            } catch (error) {
+                console.error('Pobieranie pliku nie powiodło się:', error);
+                const offline = error && error.payload && error.payload.error === 'agent_offline';
+                if (offline) {
+                    setAgentOnline(false);
+                    showAlert(alerts, 'error', 'Agent jest offline. Nie można pobrać pliku.');
+                    updateViewerStatus('Agent offline – pobieranie niedostępne.', 'error');
+                } else if (error && error.payload && error.payload.message) {
+                    showAlert(alerts, 'error', error.payload.message);
+                    updateViewerStatus(error.payload.message, 'error');
+                } else {
+                    showAlert(alerts, 'error', 'Nie udało się zlecić pobrania pliku.');
+                    updateViewerStatus('Nie udało się zlecić pobrania pliku.', 'error');
+                }
+            }
+        };
+
+        const processEvent = (entry) => {
+            if (!entry || !entry.payload) {
+                return;
+            }
+            const payload = entry.payload;
+            const operation = normalizeOperation(payload.operation || payload.action || '');
+            const kind = (payload.payload_kind || payload.kind || '').toString().toLowerCase();
+            const success = (payload.status || entry.status || '').toString().toLowerCase() === 'success';
+            const actionId = Number(payload.action_id ?? payload.actionId ?? NaN);
+
+            if (kind === 'request') {
+                setAgentOnline(true, { announce: false });
+                if (operation === 'save_text') {
+                    updateViewerStatus('Proszę czekać trwa zapisywanie.', 'info');
+                }
+                return;
+            }
+
+            if (kind !== 'result') {
+                return;
+            }
+
+            if (operation === 'save_text') {
+                if (Number.isFinite(actionId)) {
+                    pendingSaveActions.delete(actionId);
+                }
+                currentFile.saving = false;
+                setButtonsState();
+                if (success) {
+                    currentFile.isNew = false;
+                    currentFile.path = payload.path || currentFile.path;
+                    currentFile.name = payload.file_name || currentFile.name;
+                    currentFile.lastSavedContent = currentFile.pendingContent ?? textarea?.value ?? '';
+                    currentFile.pendingContent = null;
+                    currentFile.dirty = false;
+                    updateViewerStatus('Zmiany zapisane.', 'success');
+                    updateStatus('Zapis pliku zakończony powodzeniem.', 'success');
+                    updatePathLabel();
+                } else {
+                    const message = payload.message || 'Błąd podczas zapisywania.';
+                    updateViewerStatus(message, 'error');
+                    showAlert(alerts, 'error', message);
+                }
+                return;
+            }
+
+            if (operation === 'download') {
+                if (success) {
+                    triggerDownload(payload);
+                    updateViewerStatus('Plik pobrany.', 'success');
+                    updateStatus('Plik pobrano na urządzenie.', 'success');
+                } else {
+                    const message = payload.message || 'Nie udało się pobrać pliku.';
+                    updateViewerStatus(message, 'error');
+                    showAlert(alerts, 'error', message);
+                }
+                return;
+            }
+        };
+
+        const poll = async () => {
+            if (isPolling) {
+                return;
+            }
+            isPolling = true;
+            try {
+                const params = new URLSearchParams({
+                    application_id: appId,
+                });
+                if (lastEventId > 0) {
+                    params.set('since_id', String(lastEventId));
+                }
+                const response = await fetch(`${fetchUrl}?${params.toString()}`, {
+                    method: 'GET',
+                    headers: { Accept: 'application/json' },
+                    credentials: 'same-origin',
+                });
+                const data = await response.json();
+                if (data && data.success && Array.isArray(data.entries)) {
+                    data.entries.forEach((entry) => {
+                        if (entry && entry.id) {
+                            lastEventId = Math.max(lastEventId, Number(entry.id));
+                        }
+                        processEvent(entry);
+                    });
+                    pollErrorAnnounced = false;
+                } else {
+                    if (!pollErrorAnnounced) {
+                        showAlert(alerts, 'error', 'Nie udało się pobrać komunikatów od agenta.');
+                        pollErrorAnnounced = true;
+                    }
+                }
+                if (data && typeof data.last_event_id === 'number') {
+                    lastEventId = Math.max(lastEventId, Number(data.last_event_id));
+                }
+            } catch (error) {
+                console.error('Błąd podczas odpytywania agenta:', error);
+                if (!pollErrorAnnounced) {
+                    showAlert(alerts, 'error', 'Błąd połączenia z serwerem zdarzeń.');
+                    pollErrorAnnounced = true;
+                }
+            } finally {
+                isPolling = false;
+                schedulePoll(pollInterval);
+            }
+        };
+
+        schedulePoll(0);
+
+        textarea?.addEventListener('input', () => {
+            if (!currentFile) {
+                return;
+            }
+            const text = textarea.value ?? '';
+            currentFile.dirty = currentFile.isNew || text !== (currentFile.lastSavedContent ?? '');
+            updateViewerStatus(currentFile.dirty ? 'Wprowadzone zmiany nie są zapisane.' : 'Wszystkie zmiany zapisane.', currentFile.dirty ? 'warning' : 'success');
+        });
+
+        saveButton?.addEventListener('click', (event) => {
+            event.preventDefault();
+            void handleSave();
+        });
+
+        downloadButton?.addEventListener('click', (event) => {
+            event.preventDefault();
+            void handleDownload();
+        });
+
+        exitButton?.addEventListener('click', (event) => {
+            event.preventDefault();
+            if (currentFile && currentFile.dirty) {
+                const confirmed = window.confirm('Masz niezapisane zmiany. Czy na pewno chcesz wyjść?');
+                if (!confirmed) {
+                    return;
+                }
+            }
+            if (backUrl) {
+                window.location.href = backUrl;
+            } else {
+                window.history.back();
+            }
+        });
+
+        window.addEventListener('beforeunload', (event) => {
+            if (currentFile && currentFile.dirty) {
+                event.preventDefault();
+                event.returnValue = '';
+            }
+        });
+    });
+})();

@@ -4,6 +4,7 @@ import pl.tomekf1846.Agent.Logging.AgentLogger;
 import pl.tomekf1846.Agent.Logging.LogCategory;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.FileTime;
@@ -25,7 +26,10 @@ public final class FileManager {
         DELETE,
         RENAME,
         DOWNLOAD,
-        UPLOAD;
+        UPLOAD,
+        PREVIEW,
+        CREATE_DIRECTORY,
+        SAVE_TEXT;
 
         public static Operation fromAction(String actionType) {
             if (actionType == null) {
@@ -121,6 +125,9 @@ public final class FileManager {
                 case RENAME -> renamePath(payload);
                 case DOWNLOAD -> downloadFile(payload);
                 case UPLOAD -> uploadFile(payload);
+                case PREVIEW -> previewFile(payload);
+                case CREATE_DIRECTORY -> createDirectory(payload);
+                case SAVE_TEXT -> saveTextFile(payload);
             };
         } catch (AccessDeniedException denied) {
             AgentLogger.log(LogCategory.WARNING, "File manager access denied: " + denied.getMessage(), denied);
@@ -226,22 +233,30 @@ public final class FileManager {
     }
 
     private static Result downloadFile(Map<String, Object> payload) throws IOException {
+        return fetchFile(payload, Operation.DOWNLOAD);
+    }
+
+    private static Result previewFile(Map<String, Object> payload) throws IOException {
+        return fetchFile(payload, Operation.PREVIEW);
+    }
+
+    private static Result fetchFile(Map<String, Object> payload, Operation operation) throws IOException {
         Path target = resolvePath(payload.get("path"));
         if (target == null) {
-            return new Result(false, Operation.DOWNLOAD, "Nieprawidłowa ścieżka", null, null, null, null, null, null);
+            return new Result(false, operation, "Nieprawidłowa ścieżka", null, null, null, null, null, null);
         }
         Path normalized = target.toAbsolutePath().normalize();
         if (!Files.exists(normalized) || !Files.isRegularFile(normalized)) {
-            return new Result(false, Operation.DOWNLOAD, "Plik nie istnieje", normalized, parentOf(normalized), null, null, null, null);
+            return new Result(false, operation, "Plik nie istnieje", normalized, parentOf(normalized), null, null, null, null);
         }
         if (!Files.isReadable(normalized)) {
-            return permissionDenied(Operation.DOWNLOAD, normalized);
+            return permissionDenied(operation, normalized);
         }
         byte[] content = Files.readAllBytes(normalized);
         String base64 = Base64.getEncoder().encodeToString(content);
         String fileName = normalized.getFileName() != null ? normalized.getFileName().toString() : "download.bin";
         String contentType = Files.probeContentType(normalized);
-        return new Result(true, Operation.DOWNLOAD, null, normalized, parentOf(normalized), null, fileName, base64, contentType);
+        return new Result(true, operation, null, normalized, parentOf(normalized), null, fileName, base64, contentType);
     }
 
     private static Result uploadFile(Map<String, Object> payload) throws IOException {
@@ -278,6 +293,73 @@ public final class FileManager {
                 : new OpenOption[]{StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE};
         Files.write(destination, bytes, options);
         return new Result(true, Operation.UPLOAD, "Wysłano", destination, parentOf(destination), null, fileName, null, null);
+    }
+
+    private static Result createDirectory(Map<String, Object> payload) throws IOException {
+        Path targetDirectory = resolvePath(payload.get("path"));
+        if (targetDirectory == null) {
+            targetDirectory = defaultRoot();
+        }
+        Path normalizedDir = targetDirectory.toAbsolutePath().normalize();
+        if (!Files.exists(normalizedDir)) {
+            return new Result(false, Operation.CREATE_DIRECTORY, "Katalog nadrzędny nie istnieje", normalizedDir,
+                    parentOf(normalizedDir), null, null, null, null);
+        }
+        if (!Files.isDirectory(normalizedDir)) {
+            return new Result(false, Operation.CREATE_DIRECTORY, "Ścieżka nadrzędna nie jest katalogiem", normalizedDir,
+                    parentOf(normalizedDir), null, null, null, null);
+        }
+        if (!Files.isWritable(normalizedDir)) {
+            return permissionDenied(Operation.CREATE_DIRECTORY, normalizedDir);
+        }
+        String name = Objects.toString(payload.get("name"), "").trim();
+        if (name.isEmpty()) {
+            return new Result(false, Operation.CREATE_DIRECTORY, "Brak nazwy katalogu", normalizedDir,
+                    parentOf(normalizedDir), null, null, null, null);
+        }
+        Path newDirectory = normalizedDir.resolve(name).normalize();
+        if (!newDirectory.startsWith(normalizedDir)) {
+            return new Result(false, Operation.CREATE_DIRECTORY, "Nazwa katalogu jest nieprawidłowa", normalizedDir,
+                    parentOf(normalizedDir), null, null, null, null);
+        }
+        if (Files.exists(newDirectory)) {
+            return new Result(false, Operation.CREATE_DIRECTORY, "Katalog o podanej nazwie już istnieje", newDirectory,
+                    parentOf(newDirectory), null, null, null, null);
+        }
+        Files.createDirectory(newDirectory);
+        return new Result(true, Operation.CREATE_DIRECTORY, "Utworzono katalog", newDirectory,
+                parentOf(newDirectory), null, null, null, null);
+    }
+
+    private static Result saveTextFile(Map<String, Object> payload) throws IOException {
+        Path target = resolvePath(payload.get("path"));
+        if (target == null) {
+            return new Result(false, Operation.SAVE_TEXT, "Nieprawidłowa ścieżka pliku", null, null, null, null, null, null);
+        }
+        Path normalized = target.toAbsolutePath().normalize();
+        Path parent = normalized.getParent();
+        if (parent != null) {
+            if (!Files.exists(parent)) {
+                Files.createDirectories(parent);
+            }
+            if (!Files.isDirectory(parent)) {
+                return new Result(false, Operation.SAVE_TEXT, "Ścieżka nadrzędna nie jest katalogiem", normalized,
+                        parentOf(normalized), null, null, null, null);
+            }
+            if (!Files.isWritable(parent)) {
+                return permissionDenied(Operation.SAVE_TEXT, parent);
+            }
+        }
+        if (Files.exists(normalized) && !Files.isWritable(normalized)) {
+            return permissionDenied(Operation.SAVE_TEXT, normalized);
+        }
+        String content = Objects.toString(payload.get("content"), "");
+        Files.writeString(normalized, content, StandardCharsets.UTF_8,
+                StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE);
+        return new Result(true, Operation.SAVE_TEXT, "Zapisano plik tekstowy", normalized,
+                parentOf(normalized), null,
+                normalized.getFileName() != null ? normalized.getFileName().toString() : null,
+                null, "text/plain; charset=utf-8");
     }
 
     private static Entry toEntry(Path path) {
@@ -360,10 +442,10 @@ public final class FileManager {
         Path normalized = target != null ? target.toAbsolutePath().normalize() : null;
         String message = switch (operation) {
             case LIST -> "Brak dostępu do katalogu. Wymagane uprawnienia administratora.";
-            case DOWNLOAD -> "Brak dostępu do pliku. Wymagane uprawnienia administratora.";
+            case DOWNLOAD, PREVIEW -> "Brak dostępu do pliku. Wymagane uprawnienia administratora.";
             case DELETE -> "Brak uprawnień do usunięcia wskazanego elementu. Wymagane uprawnienia administratora.";
             case RENAME -> "Brak uprawnień do zmiany nazwy. Wymagane uprawnienia administratora.";
-            case UPLOAD -> "Brak uprawnień do zapisu w tym katalogu. Wymagane uprawnienia administratora.";
+            case UPLOAD, CREATE_DIRECTORY, SAVE_TEXT -> "Brak uprawnień do zapisu w tym katalogu. Wymagane uprawnienia administratora.";
         };
         return new Result(false, operation, message, normalized, parentOf(normalized), null, null, null, null);
     }
