@@ -1,0 +1,191 @@
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/../bootstrap.php';
+require_once __DIR__ . '/../lib/computers.php';
+require_once __DIR__ . '/../lib/utils.php';
+
+$applicationId = isset($_GET['application_id']) ? trim((string) $_GET['application_id']) : '';
+if ($applicationId === '') {
+    http_response_code(400);
+    echo '<p>Brak parametru application_id.</p>';
+    return;
+}
+
+$pdo = null;
+$computer = null;
+$pdoError = null;
+
+try {
+    $pdo = systeminfo_pdo();
+    $computer = fetch_computer($pdo, $applicationId);
+} catch (Throwable $exception) {
+    $pdoError = $exception;
+}
+
+if (!$computer) {
+    $computer = [
+        'application_id' => $applicationId,
+        'computer_name' => 'Nieznany komputer',
+        'status_summary' => [
+            'state' => 'unknown',
+            'label' => 'Brak danych',
+        ],
+    ];
+}
+
+$status = $computer['status_summary'] ?? determine_status($computer);
+$statusState = strtolower((string) ($status['state'] ?? 'unknown'));
+if (!in_array($statusState, ['online', 'offline', 'unknown'], true)) {
+    $statusState = 'unknown';
+}
+$statusLabel = (string) ($status['label'] ?? 'Brak danych');
+$isOnline = $statusState === 'online';
+$agentIsAdmin = array_key_exists('agent_is_admin', $computer) ? $computer['agent_is_admin'] : null;
+if (!$isOnline) {
+    $agentIsAdmin = null;
+}
+$adminBadgeLabel = 'Nieokreślono';
+$adminBadgeClass = 'badge badge--muted';
+if ($agentIsAdmin === true) {
+    $adminBadgeLabel = 'Administrator';
+    $adminBadgeClass = 'badge badge--success';
+} elseif ($agentIsAdmin === false) {
+    $adminBadgeLabel = 'Zwykły użytkownik';
+    $adminBadgeClass = 'badge badge--warning';
+}
+$preferredTimezone = $computer['display_timezone'] ?? $computer['timezone'] ?? null;
+$lastHeartbeatLabel = null;
+if (isset($status['last_heartbeat']) && $status['last_heartbeat'] instanceof DateTimeImmutable) {
+    $lastHeartbeatLabel = format_datetime($status['last_heartbeat'], $preferredTimezone);
+}
+
+$customName = $computer['custom_display_name'] ?? null;
+$baseName = $computer['computer_name'] ?? $computer['hostname'] ?? 'Komputer';
+$displayName = $customName ? $customName . ' (' . $baseName . ')' : $baseName;
+
+$stylesVersion = @filemtime(__DIR__ . '/../assets/styles.css') ?: time();
+$pageStylesVersion = @filemtime(__DIR__ . '/styles.css') ?: time();
+$scriptsVersion = @filemtime(__DIR__ . '/file-manager.js') ?: time();
+$appScriptsVersion = @filemtime(__DIR__ . '/../assets/app.js') ?: time();
+
+$pollInterval = 1200;
+$backUrl = '../computer.php?application_id=' . urlencode($applicationId);
+$apiUrl = '../API/file_manager.php';
+$adminRequestUrl = '../API/request_admin_privileges.php';
+$initialAdminState = $agentIsAdmin === null ? 'unknown' : ($agentIsAdmin ? 'true' : 'false');
+$now = new DateTimeImmutable('now');
+?>
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title><?= htmlspecialchars($displayName) ?> – Menedżer plików – Systeminfo</title>
+    <link rel="stylesheet" href="../assets/styles.css?v=<?= urlencode((string) $stylesVersion) ?>">
+    <link rel="stylesheet" href="styles.css?v=<?= urlencode((string) $pageStylesVersion) ?>">
+    <script defer src="../assets/app.js?v=<?= urlencode((string) $appScriptsVersion) ?>"></script>
+    <script defer src="file-manager.js?v=<?= urlencode((string) $scriptsVersion) ?>"
+        data-poll-interval="<?= (int) $pollInterval ?>"></script>
+</head>
+<body class="layout layout--file-manager"
+      data-app-id="<?= htmlspecialchars($applicationId) ?>"
+      data-fetch-url="<?= htmlspecialchars($apiUrl) ?>"
+      data-status-state="<?= htmlspecialchars($statusState) ?>"
+      data-poll-interval="<?= (int) $pollInterval ?>"
+      data-initial-admin="<?= htmlspecialchars($initialAdminState) ?>"
+      data-admin-request-url="<?= htmlspecialchars($adminRequestUrl) ?>">
+<header class="topbar">
+    <div class="topbar__brand">
+        <div class="topbar__logo">SI</div>
+        <div>
+            <h1><?= htmlspecialchars($displayName) ?></h1>
+            <p class="topbar__alias">ID: <?= htmlspecialchars($applicationId) ?></p>
+            <p class="topbar__alias<?= $customName ? '' : ' is-hidden' ?>" data-system-name>
+                <?= $customName ? 'Nazwa systemowa: ' . htmlspecialchars($baseName) : '' ?>
+            </p>
+        </div>
+    </div>
+    <div class="topbar__meta">
+        <span>Godzina i Data: <strong data-live-clock><?= htmlspecialchars($now->format('d.m.Y H:i:s')) ?></strong></span>
+    </div>
+    <nav class="topbar__actions">
+        <span class="status-chip status-chip--<?= htmlspecialchars($statusState) ?>" data-status-chip><?= htmlspecialchars($statusLabel) ?></span>
+        <a class="btn btn--ghost" href="<?= htmlspecialchars($backUrl) ?>">&larr; Powrót do panelu</a>
+    </nav>
+</header>
+<main class="file-manager">
+    <?php if ($pdoError): ?>
+        <div class="alert alert--error">
+            <strong>Brak połączenia z bazą danych.</strong>
+            <span><?= htmlspecialchars($pdoError->getMessage()) ?></span>
+        </div>
+    <?php endif; ?>
+    <div class="file-manager__alerts" data-alert-stack></div>
+    <div class="file-manager__layout">
+        <section class="file-manager__panel">
+            <header class="file-manager__toolbar">
+                <div class="file-manager__path">
+                    <button type="button" class="btn btn--ghost btn--icon" data-nav-up title="Katalog nadrzędny">&#8679;</button>
+                    <input type="text" class="file-manager__path-input" data-path-input placeholder="Ścieżka" />
+                    <button type="button" class="btn" data-path-go>Przejdź</button>
+                </div>
+                <div class="file-manager__actions">
+                    <button type="button" class="btn btn--ghost" data-refresh>Odśwież</button>
+                    <button type="button" class="btn btn--ghost" data-download disabled>Pobierz</button>
+                    <button type="button" class="btn btn--ghost" data-rename disabled>Zmień nazwę</button>
+                    <button type="button" class="btn btn--ghost btn--danger" data-delete disabled>Usuń</button>
+                    <label class="btn btn--ghost file-manager__upload">
+                        <input type="file" data-upload-input hidden />
+                        <span>Wybierz plik</span>
+                    </label>
+                    <button type="button" class="btn" data-upload disabled>Wyślij</button>
+                </div>
+            </header>
+            <div class="file-manager__status" data-status-message></div>
+            <div class="file-manager__admin">
+                <span class="<?= htmlspecialchars($adminBadgeClass) ?>" data-file-manager-admin-badge><?= htmlspecialchars($adminBadgeLabel) ?></span>
+                <form class="file-manager__admin-form" data-file-manager-admin-form method="post">
+                    <input type="hidden" name="application_id" value="<?= htmlspecialchars($applicationId) ?>">
+                    <button type="submit" class="btn btn--ghost btn--small" data-file-manager-admin-button>Wymuś uprawnienia administratora</button>
+                </form>
+            </div>
+            <div class="file-manager__table">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Nazwa</th>
+                            <th>Typ</th>
+                            <th>Rozmiar</th>
+                            <th>Zmodyfikowano</th>
+                            <th>Prawa</th>
+                        </tr>
+                    </thead>
+                    <tbody data-file-rows>
+                        <tr class="file-manager__empty" data-empty-state>
+                            <td colspan="5">Brak danych – wybierz katalog do wyświetlenia.</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="file-manager__overlay<?= $isOnline ? '' : ' is-active' ?>" data-file-manager-overlay>
+                <div>
+                    <h3>Agent offline</h3>
+                    <p>Połącz komputer, aby zarządzać plikami.</p>
+                </div>
+            </div>
+        </section>
+        <aside class="file-manager__log-panel">
+            <header class="file-manager__log-header">
+                <h2>Komunikaty</h2>
+                <button type="button" class="btn btn--ghost btn--small" data-log-clear>Wyczyść</button>
+            </header>
+            <div class="file-manager__log" data-log-output>
+                <div class="file-manager__log-placeholder" data-log-placeholder>
+                    <p>Brak komunikatów – wykonaj operację, aby zobaczyć historię.</p>
+                </div>
+            </div>
+        </aside>
+    </div>
+</main>
+</body>

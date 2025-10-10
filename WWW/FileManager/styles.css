@@ -1,0 +1,391 @@
+body.layout--file-manager {
+    background: radial-gradient(circle at top left, rgba(30, 58, 138, 0.8), rgba(15, 23, 42, 0.95));
+    backdrop-filter: blur(18px);
+}
+
+.file-manager {
+    padding: 1.5rem clamp(1.5rem, 5vw, 3.5rem) 3rem;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+}
+
+.file-manager__panel {
+    background: rgba(15, 23, 42, 0.75);
+    border-radius: 18px;
+    border: 1px solid rgba(96, 165, 250, 0.12);
+    box-shadow: 0 18px 30px rgba(15, 23, 42, 0.35);
+    padding: 1.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    position: relative;
+    overflow: hidden;
+}
+
+.file-manager__layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.65fr) minmax(260px, 1fr);
+    gap: 1.5rem;
+    align-items: start;
+}
+
+.file-manager__admin {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+
+.file-manager__admin-form {
+    display: flex;
+    gap: 0.75rem;
+    align-items: center;
+}
+
+.file-manager__admin .badge {
+    font-size: 0.85rem;
+    padding: 0.35rem 0.75rem;
+}
+
+.file-manager__overlay {
+    position: absolute;
+    inset: 0;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 2rem;
+    background: linear-gradient(180deg, rgba(15, 23, 42, 0.9), rgba(30, 41, 59, 0.92));
+    backdrop-filter: blur(6px);
+    border-radius: inherit;
+    z-index: 3;
+}
+
+.file-manager__overlay.is-active {
+    display: flex;
+}
+
+.file-manager__overlay h3 {
+    font-size: 1.4rem;
+    margin-bottom: 0.5rem;
+}
+
+.file-manager__overlay p {
+    color: var(--text-muted);
+    font-size: 0.95rem;
+    margin: 0;
+}
+
+.file-manager__toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.file-manager__path {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex: 1 1 320px;
+}
+
+.file-manager__path-input {
+    flex: 1;
+    padding: 0.65rem 0.85rem;
+    border-radius: 0.9rem;
+    border: 1px solid rgba(148, 163, 184, 0.3);
+    background: rgba(15, 23, 42, 0.6);
+    color: var(--text);
+    font-size: 0.95rem;
+}
+
+.file-manager__path-input:focus {
+    outline: none;
+    border-color: rgba(96, 165, 250, 0.9);
+    box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2);
+}
+
+.file-manager__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+    justify-content: flex-end;
+}
+
+.file-manager__upload span {
+    pointer-events: none;
+}
+
+.file-manager__status {
+    min-height: 1.2rem;
+    font-size: 0.9rem;
+    color: var(--text-muted);
+}
+
+.file-manager__status[data-tone="error"] {
+    color: #f87171;
+}
+
+.file-manager__status[data-tone="success"] {
+    color: #34d399;
+}
+
+.file-manager__status[data-tone="info"] {
+    color: var(--text-muted);
+}
+
+.file-manager__status[data-tone="warning"] {
+    color: #fbbf24;
+}
+
+.file-manager__table {
+    overflow: hidden;
+    border-radius: 14px;
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    background: rgba(15, 23, 42, 0.55);
+}
+
+.file-manager__table table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.file-manager__table thead {
+    background: rgba(30, 41, 59, 0.9);
+}
+
+.file-manager__table th,
+.file-manager__table td {
+    padding: 0.75rem 1rem;
+    text-align: left;
+    font-size: 0.95rem;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+}
+
+.file-manager__table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.file-manager__table tbody tr {
+    transition: background 0.2s ease;
+}
+
+.file-manager__table tbody tr:hover {
+    background: rgba(59, 130, 246, 0.08);
+}
+
+.file-manager__table tbody tr.is-selected {
+    background: rgba(59, 130, 246, 0.2);
+}
+
+.file-manager__row--up td {
+    color: #bfdbfe;
+    font-weight: 600;
+}
+
+.file-manager__name {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.file-manager__name--directory::before {
+    content: '📁';
+}
+
+.file-manager__name:not(.file-manager__name--directory)::before {
+    content: '📄';
+}
+
+.file-manager__row--up .file-manager__name::before {
+    content: '↩';
+}
+
+.btn--icon {
+    width: 2.5rem;
+    height: 2.5rem;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    font-size: 1.2rem;
+}
+
+.btn--danger {
+    color: #fca5a5;
+    border-color: rgba(248, 113, 113, 0.4);
+}
+
+.btn--danger:hover {
+    color: #fecaca;
+    border-color: rgba(252, 165, 165, 0.6);
+}
+
+.file-manager__upload.is-disabled {
+    opacity: 0.5;
+    pointer-events: none;
+}
+
+.alert {
+    padding: 0.85rem 1rem;
+    border-radius: 12px;
+    background: rgba(30, 41, 59, 0.9);
+    border: 1px solid rgba(148, 163, 184, 0.3);
+}
+
+.alert--success {
+    border-color: rgba(74, 222, 128, 0.45);
+    color: #bbf7d0;
+}
+
+.alert--error {
+    border-color: rgba(248, 113, 113, 0.45);
+    color: #fecaca;
+}
+
+.alert--info {
+    border-color: rgba(59, 130, 246, 0.35);
+    color: #bfdbfe;
+}
+
+.file-manager__log-panel {
+    background: rgba(15, 23, 42, 0.72);
+    border-radius: 18px;
+    border: 1px solid rgba(96, 165, 250, 0.12);
+    box-shadow: 0 18px 30px rgba(15, 23, 42, 0.35);
+    padding: 1.25rem 1.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    min-height: 100%;
+}
+
+.file-manager__log-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.file-manager__log {
+    flex: 1;
+    background: rgba(15, 23, 42, 0.55);
+    border: 1px solid rgba(148, 163, 184, 0.18);
+    border-radius: 14px;
+    padding: 0.75rem;
+    overflow: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    max-height: clamp(280px, 55vh, 520px);
+}
+
+.file-manager__log-placeholder {
+    color: var(--text-muted);
+    font-size: 0.9rem;
+}
+
+.file-manager__log-placeholder p {
+    margin: 0;
+}
+
+.file-manager__log-placeholder.is-hidden {
+    display: none;
+}
+
+.file-manager__log-entry {
+    display: flex;
+    gap: 0.75rem;
+    padding: 0.35rem 0.6rem;
+    border-radius: 10px;
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    background: rgba(30, 41, 59, 0.7);
+    font-family: 'JetBrains Mono', 'Fira Code', 'Source Code Pro', Menlo, Monaco, Consolas, monospace;
+    font-size: 0.85rem;
+    line-height: 1.4;
+    word-break: break-word;
+}
+
+.file-manager__log-entry--request {
+    border-color: rgba(59, 130, 246, 0.5);
+}
+
+.file-manager__log-entry--success {
+    border-color: rgba(74, 222, 128, 0.45);
+    background: rgba(22, 101, 52, 0.22);
+}
+
+.file-manager__log-entry--error {
+    border-color: rgba(248, 113, 113, 0.55);
+    background: rgba(153, 27, 27, 0.22);
+}
+
+.file-manager__log-entry--info {
+    border-color: rgba(148, 163, 184, 0.35);
+}
+
+.file-manager__log-prompt {
+    min-width: 2.5rem;
+    text-align: right;
+    opacity: 0.75;
+}
+
+.file-manager__log-content {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+}
+
+.file-manager__log-message {
+    color: var(--text);
+}
+
+.file-manager__log-detail {
+    color: var(--text-muted);
+    font-size: 0.8rem;
+}
+
+.file-manager__log-path {
+    color: #93c5fd;
+    font-size: 0.8rem;
+}
+
+.file-manager__log-meta {
+    color: var(--text-muted);
+    font-size: 0.72rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.file-manager__log-meta span + span::before {
+    content: ' · ';
+}
+
+@media (max-width: 768px) {
+    .file-manager__toolbar {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .file-manager__actions {
+        justify-content: stretch;
+    }
+
+    .file-manager__actions .btn,
+    .file-manager__actions .btn--ghost {
+        flex: 1 1 auto;
+    }
+
+    .file-manager__layout {
+        grid-template-columns: 1fr;
+    }
+
+    .file-manager__log {
+        max-height: clamp(220px, 45vh, 420px);
+    }
+}

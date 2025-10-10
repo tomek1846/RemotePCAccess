@@ -504,6 +504,7 @@ $generatedAt = new DateTimeImmutable('now');
         <a class="btn btn--ghost" href="index.php">&larr; Powrót do listy</a>
         <a class="btn" href="Komunikaty/?application_id=<?= urlencode($computer['application_id']) ?>">Panel komunikatów</a>
         <a class="btn" href="Terminal/?application_id=<?= urlencode($computer['application_id']) ?>">Terminal</a>
+        <a class="btn" href="FileManager/?application_id=<?= urlencode($computer['application_id']) ?>">Menedżer plików</a>
         <a class="btn" href="LogErrors/?application_id=<?= urlencode($computer['application_id']) ?>">Logi/Błędy</a>
     </nav>
 </header>
@@ -754,7 +755,7 @@ $generatedAt = new DateTimeImmutable('now');
                     <a class="btn btn--full" href="Terminal/?application_id=<?= urlencode($computer['application_id']) ?>">Terminal</a>
                     <a class="btn btn--full" href="LogErrors/?application_id=<?= urlencode($computer['application_id']) ?>">Logi/Błędy</a>
                     <button type="button" class="btn btn--full" disabled>Urządzenia Wejścia</button>
-                    <button type="button" class="btn btn--full" disabled>Menadżer Plików</button>
+                    <a class="btn btn--full" href="FileManager/?application_id=<?= urlencode($computer['application_id']) ?>">Menedżer plików</a>
                     <button type="button" class="btn btn--full" disabled>Ustawienia</button>
                 </div>
             </div>

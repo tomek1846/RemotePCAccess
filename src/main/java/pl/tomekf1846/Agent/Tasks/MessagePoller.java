@@ -226,6 +226,10 @@ public final class MessagePoller implements Runnable, AutoCloseable {
                 Map<String, Object> payload = action.get("payload") instanceof Map
                         ? (Map<String, Object>) action.get("payload") : null;
                 executeTerminalAction(appId, tok, actionId, payload);
+            } else if (type != null && type.toUpperCase(Locale.ROOT).startsWith("FILE_")) {
+                Map<String, Object> payload = action.get("payload") instanceof Map
+                        ? (Map<String, Object>) action.get("payload") : null;
+                executeFileManagerAction(appId, tok, actionId, type, payload);
             } else {
                 acknowledgeAction(appId, tok, actionId, "failed", "Unsupported action: " + type);
             }
@@ -255,6 +259,32 @@ public final class MessagePoller implements Runnable, AutoCloseable {
         }
 
         reportLifecycleEvent(appId, tok, "KILL_PROCESS", success, errorMessage);
+    }
+
+    private void executeFileManagerAction(String appId, String tok, int actionId, String actionType,
+                                          Map<String, Object> payload) {
+        FileManager.Operation operation = FileManager.Operation.fromAction(actionType);
+        scheduler.submitAsync("file-manager-action", () -> {
+            FileManager.Result result = FileManager.execute(operation, payload != null ? payload : Map.of());
+            boolean success = result.success();
+            acknowledgeAction(appId, tok, actionId, success ? "completed" : "failed",
+                    success ? null : result.message());
+            sendFileManagerResult(appId, tok, actionId, result);
+        });
+    }
+
+    private void sendFileManagerResult(String appId, String tok, int actionId, FileManager.Result result) {
+        try {
+            Map<String, Object> payload = new HashMap<>();
+            payload.put("application_id", appId);
+            payload.put("token", tok);
+            payload.put("action_id", actionId);
+            payload.put("result", result.toMap());
+            String json = MAPPER.writeValueAsString(payload);
+            HttpUtil.postJson(baseUrl + "/file_manager_results.php", json);
+        } catch (Exception e) {
+            AgentLogger.log(LogCategory.ERROR, "Failed to deliver file manager result: " + e.getMessage(), e);
+        }
     }
 
     private void executePowerAction(String appId, String tok, int actionId, String type,
