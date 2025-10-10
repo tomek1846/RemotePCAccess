@@ -191,6 +191,7 @@
         const statusMessage = document.querySelector('[data-status-message]');
         const viewerStatus = document.querySelector('[data-viewer-status]');
         const titleElement = document.querySelector('[data-media-title]');
+        const extensionElement = document.querySelector('[data-media-extension]');
         const pathElement = document.querySelector('[data-media-path]');
         const container = document.querySelector('[data-media-container]');
         const placeholder = document.querySelector('[data-media-placeholder]');
@@ -227,6 +228,40 @@
             viewerStatus.textContent = message || '';
             viewerStatus.dataset.tone = tone;
             viewerStatus.classList.toggle('is-hidden', !message);
+        };
+
+        const computeExtensionLabel = (file) => {
+            if (!file) {
+                return '';
+            }
+            const sourceName = (file.name || '').toString();
+            const path = (file.path || '').toString();
+            const candidate = sourceName || (path.split(/[\\/]/).pop() || '');
+            if (!candidate) {
+                return '';
+            }
+            const lastDot = candidate.lastIndexOf('.');
+            if (lastDot <= 0 || lastDot === candidate.length - 1) {
+                return '';
+            }
+            return candidate.slice(lastDot + 1).toUpperCase();
+        };
+
+        const updateMetadata = () => {
+            if (titleElement) {
+                titleElement.textContent = currentFile.name || '';
+                titleElement.classList.toggle('is-hidden', !currentFile.name);
+            }
+            if (pathElement) {
+                pathElement.textContent = currentFile.path || '';
+                pathElement.classList.toggle('is-hidden', !currentFile.path);
+            }
+            if (extensionElement) {
+                const extension = computeExtensionLabel(currentFile);
+                const label = extension || 'Brak';
+                extensionElement.textContent = label;
+                extensionElement.dataset.empty = extension ? 'false' : 'true';
+            }
         };
 
         const setAgentOnline = (online, { announce = true } = {}) => {
@@ -319,19 +354,13 @@
             placeholder.remove();
         }
 
+        updateMetadata();
+
         if (!viewerData || !currentFile.base64) {
             updateStatus('Brak danych pliku – wróć do eksploratora.', 'error');
             showAlert(alerts, 'error', 'Nie udało się wczytać danych podglądu.');
             updateViewerStatus('Brak danych do wyświetlenia.', 'error');
         } else {
-            if (titleElement) {
-                titleElement.textContent = currentFile.name || '';
-                titleElement.classList.toggle('is-hidden', !currentFile.name);
-            }
-            if (pathElement) {
-                pathElement.textContent = currentFile.path || '';
-                pathElement.classList.toggle('is-hidden', !currentFile.path);
-            }
             renderMedia();
         }
 

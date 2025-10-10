@@ -116,25 +116,42 @@ $kind = isset($_GET['kind']) ? trim((string) $_GET['kind']) : '';
             <section class="file-viewer__panel file-viewer__panel--media">
                 <div class="file-viewer__panel-layer" aria-hidden="true"></div>
                 <div class="file-viewer__surface">
-                    <header class="file-viewer__header">
-                        <div>
-                            <p class="file-viewer__label">Tryb</p>
-                            <h2 class="file-viewer__title">Odtwarzacz wideo/obrazów</h2>
-                            <p class="file-viewer__name" data-media-title></p>
-                            <p class="file-viewer__path" data-media-path></p>
-                        </div>
-                        <div class="file-viewer__controls">
-                            <span class="file-viewer__status" data-viewer-status></span>
-                            <button type="button" class="btn btn--ghost" data-media-download>Pobierz</button>
-                            <button type="button" class="btn btn--ghost" data-media-exit>Wyjście</button>
-                        </div>
-                    </header>
-                    <div class="file-viewer__status-bar file-viewer__status-bar--media">
-                        <div class="file-viewer__status-message" data-status-message></div>
-                    </div>
-                    <div class="file-viewer__body file-viewer__body--media">
-                        <div class="file-viewer__canvas file-viewer__canvas--media">
-                            <div class="file-viewer__document file-viewer__document--media" data-media-container>
+                    <div class="viewer-shell viewer-shell--media">
+                        <header class="viewer-shell__header">
+                            <div class="viewer-shell__top">
+                                <div class="viewer-shell__title">
+                                    <span class="viewer-shell__program">Systeminfo</span>
+                                    <h2 class="viewer-shell__heading">Odtwarzacz multimediów</h2>
+                                </div>
+                                <div class="viewer-shell__fields">
+                                    <div class="viewer-field">
+                                        <span class="viewer-field__label">Nazwa pliku</span>
+                                        <span class="viewer-field__value viewer-field__value--primary" data-media-title></span>
+                                    </div>
+                                    <div class="viewer-field">
+                                        <span class="viewer-field__label">Rozszerzenie</span>
+                                        <span class="viewer-field__value" data-media-extension></span>
+                                    </div>
+                                    <div class="viewer-field viewer-field--status">
+                                        <span class="viewer-field__label">Stan</span>
+                                        <span class="viewer-field__value file-viewer__status is-hidden" data-viewer-status></span>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="viewer-shell__meta">
+                                <div class="viewer-shell__path">
+                                    <span class="viewer-shell__path-label">Ścieżka:</span>
+                                    <span class="viewer-shell__path-value file-viewer__path is-hidden" data-media-path></span>
+                                </div>
+                                <div class="viewer-shell__toolbar viewer-shell__toolbar--media">
+                                    <div class="viewer-shell__buttons">
+                                        <button type="button" class="btn btn--ghost" data-media-download>Pobierz</button>
+                                        <button type="button" class="btn btn--ghost" data-media-exit>Wyjście</button>
+                                    </div>
+                                </div>
+                            </div>
+                        <div class="viewer-shell__body viewer-shell__body--media">
+                            <div class="viewer-media" data-media-container>
                                 <div class="file-viewer__placeholder" data-media-placeholder>Ładowanie podglądu…</div>
                             </div>
                         </div>

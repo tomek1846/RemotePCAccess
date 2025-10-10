@@ -207,12 +207,14 @@
         const viewerStatus = document.querySelector('[data-viewer-status]');
         const editorName = document.querySelector('[data-editor-name]');
         const editorPath = document.querySelector('[data-editor-path]');
+        const editorExtension = document.querySelector('[data-editor-extension]');
         const textarea = document.querySelector('[data-editor-text]');
         const downloadButton = document.querySelector('[data-editor-download]');
         const saveButton = document.querySelector('[data-editor-save]');
         const exitButton = document.querySelector('[data-editor-exit]');
         const searchButton = document.querySelector('[data-editor-search]');
         const lineIndicator = document.querySelector('[data-editor-line]');
+        const lineNumbers = document.querySelector('[data-editor-lines]');
 
         const initialState = body.getAttribute('data-status-state') || 'unknown';
         const statusLabels = {
@@ -246,6 +248,28 @@
             viewerStatus.classList.toggle('is-hidden', !message);
         };
 
+        const syncLineNumbersScroll = () => {
+            if (!textarea || !lineNumbers) {
+                return;
+            }
+            lineNumbers.style.transform = `translateY(${-textarea.scrollTop}px)`;
+        };
+
+        const refreshLineNumbers = () => {
+            if (!textarea || !lineNumbers) {
+                return;
+            }
+            const value = textarea.value ?? '';
+            const lines = value ? value.split(/\r\n|\r|\n/).length : 1;
+            const count = Math.max(1, lines);
+            const numbers = [];
+            for (let index = 1; index <= count; index += 1) {
+                numbers.push(index);
+            }
+            lineNumbers.textContent = numbers.length > 0 ? numbers.join('\n') : '1';
+            syncLineNumbersScroll();
+        };
+
         const updateLineIndicator = () => {
             if (!textarea || !lineIndicator) {
                 return;
@@ -263,6 +287,7 @@
             const prefix = value.slice(0, normalizedCaret);
             const lineNumber = prefix ? prefix.split(/\r\n|\r|\n/).length : 1;
             lineIndicator.textContent = `Linia ${lineNumber}`;
+            syncLineNumbersScroll();
         };
 
         let lastSearchQuery = '';
@@ -341,6 +366,7 @@
             updateViewerStatus('Nie udało się odczytać danych pliku.', 'error');
             if (textarea) {
                 textarea.value = '';
+                refreshLineNumbers();
                 updateLineIndicator();
                 textarea.setAttribute('disabled', 'true');
             }
@@ -348,20 +374,43 @@
             saveButton?.setAttribute('disabled', 'true');
         } else if (textarea) {
             textarea.value = viewerData.content ?? '';
+            refreshLineNumbers();
             updateLineIndicator();
             textarea.removeAttribute('disabled');
         }
 
-        const updatePathLabel = () => {
+        const computeExtensionLabel = (file) => {
+            if (!file) {
+                return '';
+            }
+            const sourceName = (file.name || '').toString();
+            const path = (file.path || '').toString();
+            const candidate = sourceName || (path.split(/[\\/]/).pop() || '');
+            if (!candidate) {
+                return '';
+            }
+            const lastDot = candidate.lastIndexOf('.');
+            if (lastDot <= 0 || lastDot === candidate.length - 1) {
+                return '';
+            }
+            return candidate.slice(lastDot + 1).toUpperCase();
+        };
+
+        const updateFileMetadata = () => {
             if (editorName) {
                 editorName.textContent = currentFile.name || '';
                 editorName.classList.toggle('is-hidden', !currentFile.name);
             }
-            if (!editorPath) {
-                return;
+            if (editorPath) {
+                editorPath.textContent = currentFile.path || '';
+                editorPath.classList.toggle('is-hidden', !currentFile.path);
             }
-            editorPath.textContent = currentFile.path || '';
-            editorPath.classList.toggle('is-hidden', !currentFile.path);
+            if (editorExtension) {
+                const extension = computeExtensionLabel(currentFile);
+                const label = extension || 'Brak';
+                editorExtension.textContent = label;
+                editorExtension.dataset.empty = extension ? 'false' : 'true';
+            }
         };
 
         const setButtonsState = () => {
@@ -377,8 +426,9 @@
         updateViewerStatus(currentFile.isNew
             ? 'Nowy plik – zapisz, aby utworzyć na dysku.'
             : 'Zawartość wczytana z agenta.', 'info');
-        updatePathLabel();
+        updateFileMetadata();
         setButtonsState();
+        refreshLineNumbers();
         updateLineIndicator();
 
         const schedulePoll = (delay = pollInterval) => {
@@ -538,7 +588,8 @@
                     currentFile.dirty = false;
                     updateViewerStatus('Zmiany zapisane.', 'success');
                     updateStatus('Zapis pliku zakończony powodzeniem.', 'success');
-                    updatePathLabel();
+                    updateFileMetadata();
+                    refreshLineNumbers();
                     updateLineIndicator();
                 } else {
                     const message = payload.message || 'Błąd podczas zapisywania.';
@@ -618,7 +669,11 @@
             }
             const text = textarea.value ?? '';
             currentFile.dirty = currentFile.isNew || text !== (currentFile.lastSavedContent ?? '');
-            updateViewerStatus(currentFile.dirty ? 'Wprowadzone zmiany nie są zapisane.' : 'Wszystkie zmiany zapisane.', currentFile.dirty ? 'warning' : 'success');
+            updateViewerStatus(
+                currentFile.dirty ? 'Wprowadzone zmiany nie są zapisane.' : 'Wszystkie zmiany zapisane.',
+                currentFile.dirty ? 'warning' : 'success',
+            );
+            refreshLineNumbers();
             updateLineIndicator();
         });
 
@@ -626,6 +681,7 @@
         textarea?.addEventListener('click', updateLineIndicator);
         textarea?.addEventListener('select', updateLineIndicator);
         textarea?.addEventListener('focus', updateLineIndicator);
+        textarea?.addEventListener('scroll', syncLineNumbersScroll);
 
         searchButton?.addEventListener('click', (event) => {
             event.preventDefault();
