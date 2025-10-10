@@ -3,6 +3,44 @@ body.layout--file-manager {
     backdrop-filter: blur(18px);
 }
 
+.layout--file-manager .alert,
+.layout--file-viewer .alert {
+    background: rgba(15, 23, 42, 0.78);
+    border-radius: 1rem;
+    border-width: 1px;
+    border-style: solid;
+    padding: 1.1rem 1.35rem;
+    box-shadow: 0 18px 30px rgba(2, 6, 23, 0.45);
+}
+
+.layout--file-manager .alert--success,
+.layout--file-viewer .alert--success {
+    border-color: rgba(34, 197, 94, 0.45);
+    background: rgba(34, 197, 94, 0.15);
+    color: #bbf7d0;
+}
+
+.layout--file-manager .alert--info,
+.layout--file-viewer .alert--info {
+    border-color: rgba(96, 165, 250, 0.45);
+    background: rgba(96, 165, 250, 0.18);
+    color: #bfdbfe;
+}
+
+.layout--file-manager .alert--warning,
+.layout--file-viewer .alert--warning {
+    border-color: rgba(59, 130, 246, 0.45);
+    background: rgba(59, 130, 246, 0.12);
+    color: #bfdbfe;
+}
+
+.layout--file-manager .alert--error,
+.layout--file-viewer .alert--error {
+    border-color: rgba(239, 68, 68, 0.45);
+    background: rgba(239, 68, 68, 0.12);
+    color: #fecaca;
+}
+
 .file-manager {
     padding: 1.5rem clamp(1.5rem, 5vw, 3.5rem) 3rem;
     flex: 1;
@@ -617,7 +655,7 @@ body.layout--file-manager {
         background: linear-gradient(160deg, rgba(13, 23, 42, 0.92), rgba(7, 11, 23, 0.94));
         border: 1px solid rgba(96, 165, 250, 0.12);
         box-shadow: 0 38px 80px rgba(2, 6, 23, 0.6);
-        overflow: hidden;
+        overflow: visible;
     }
 
     .file-viewer__terminal::before {
@@ -675,64 +713,87 @@ body.layout--file-manager {
         color: rgba(226, 232, 240, 0.8);
     }
 
-    .file-viewer__layout {
+    .file-viewer__panel {
+        position: relative;
+        display: flex;
+        justify-content: center;
+        width: 100%;
+        padding-top: clamp(2.75rem, 4vw, 3.5rem);
+    }
+
+    .file-viewer__panel-layer {
+        position: absolute;
+        inset: 0;
+        width: min(100%, 940px);
+        margin: 0 auto;
+        border-radius: 30px;
+        background: linear-gradient(180deg, rgba(15, 23, 42, 0.85), rgba(6, 11, 23, 0.88));
+        border: 1px solid rgba(96, 165, 250, 0.28);
+        transform: translateY(-2.35rem);
+        opacity: 0.75;
+        pointer-events: none;
+        filter: drop-shadow(0 30px 60px rgba(2, 6, 23, 0.55));
+    }
+
+    .file-viewer__surface {
         position: relative;
         z-index: 1;
-        display: grid;
-        grid-template-columns: minmax(0, 1.6fr) minmax(220px, 0.85fr);
-        gap: clamp(1.5rem, 3vw, 2.25rem);
-        align-items: stretch;
-    }
-
-    @media (max-width: 1024px) {
-        .file-viewer__layout {
-            grid-template-columns: minmax(0, 1fr);
-        }
-    }
-
-    .file-viewer__panel {
-        background: linear-gradient(180deg, rgba(15, 23, 42, 0.94), rgba(17, 24, 39, 0.85));
-        border-radius: 20px;
-        border: 1px solid rgba(59, 130, 246, 0.15);
-        box-shadow: 0 26px 45px rgba(2, 6, 23, 0.55);
+        width: min(100%, 940px);
+        border-radius: 30px;
+        border: 1px solid rgba(56, 189, 248, 0.35);
+        background: linear-gradient(180deg, rgba(10, 21, 42, 0.92), rgba(6, 12, 24, 0.94));
+        box-shadow: 0 48px 90px rgba(2, 6, 23, 0.65);
         display: flex;
         flex-direction: column;
-        min-height: 520px;
-        overflow: hidden;
+        gap: clamp(1.5rem, 3vw, 2.25rem);
+        padding: clamp(1.75rem, 3vw, 2.5rem);
     }
 
-    .file-viewer__panel--media {
-        min-height: 460px;
+    .file-viewer__panel--media .file-viewer__surface {
+        width: min(100%, 960px);
+    }
+
+    .file-viewer__panel--media .file-viewer__panel-layer {
+        width: min(100%, 960px);
     }
 
     .file-viewer__header {
         display: flex;
         justify-content: space-between;
         align-items: flex-start;
-        gap: 1.5rem;
-        padding: 1.75rem clamp(1.25rem, 2.5vw, 1.75rem);
-        border-bottom: 1px solid rgba(148, 163, 184, 0.15);
+        gap: clamp(1.25rem, 2.5vw, 1.75rem);
+        padding: clamp(1.5rem, 2.5vw, 1.85rem);
+        border-radius: 22px;
+        background: linear-gradient(160deg, rgba(15, 23, 42, 0.9), rgba(30, 41, 59, 0.85));
+        border: 1px solid rgba(148, 163, 184, 0.25);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
     }
 
     .file-viewer__label {
-        font-size: 0.8rem;
+        font-size: 0.75rem;
         font-weight: 600;
         text-transform: uppercase;
-        color: rgba(148, 163, 184, 0.7);
-        letter-spacing: 0.08em;
-        margin: 0 0 0.35rem;
+        color: rgba(148, 163, 184, 0.75);
+        letter-spacing: 0.12em;
+        margin-bottom: 0.35rem;
     }
 
     .file-viewer__title {
         margin: 0;
-        font-size: 1.6em;
-        font-weight: 700;
+        font-size: clamp(1.5rem, 2vw, 1.85rem);
+        letter-spacing: -0.015em;
+    }
+
+    .file-viewer__name {
+        margin: 0.25rem 0 0;
+        color: rgba(191, 219, 254, 0.9);
+        font-weight: 600;
     }
 
     .file-viewer__path {
-        margin: 0.5rem 0 0;
+        margin: 0.15rem 0 0;
         color: rgba(148, 163, 184, 0.8);
-        font-size: 0.85rem;
+        font-size: 0.95rem;
         word-break: break-all;
     }
 
@@ -742,63 +803,116 @@ body.layout--file-manager {
 
     .file-viewer__controls {
         display: flex;
-        align-items: center;
-        gap: 0.75rem;
         flex-wrap: wrap;
+        justify-content: flex-end;
+        align-items: center;
+        gap: 0.65rem;
     }
 
     .file-viewer__status {
-        font-size: 0.85rem;
-        color: rgba(148, 163, 184, 0.8);
+        font-size: 0.9rem;
+        font-weight: 600;
+        padding: 0.5rem 1rem;
+        border-radius: 999px;
+        border: 1px solid rgba(59, 130, 246, 0.4);
+        background: rgba(15, 23, 42, 0.8);
+        color: rgba(148, 163, 184, 0.88);
+        transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
     }
 
     .file-viewer__status[data-tone="info"] {
-        color: var(--color-info);
+        color: rgba(191, 219, 254, 0.95);
+        border-color: rgba(96, 165, 250, 0.6);
+        background: rgba(37, 99, 235, 0.16);
     }
 
     .file-viewer__status[data-tone="success"] {
-        color: var(--color-success);
+        color: rgba(187, 247, 208, 0.95);
+        border-color: rgba(34, 197, 94, 0.55);
+        background: rgba(22, 101, 52, 0.22);
     }
 
     .file-viewer__status[data-tone="warning"] {
-        color: var(--color-warning);
+        color: rgba(254, 240, 138, 0.95);
+        border-color: rgba(250, 204, 21, 0.55);
+        background: rgba(250, 204, 21, 0.18);
     }
 
     .file-viewer__status[data-tone="error"] {
-        color: var(--color-danger);
+        color: rgba(254, 202, 202, 0.95);
+        border-color: rgba(239, 68, 68, 0.55);
+        background: rgba(239, 68, 68, 0.2);
+    }
+
+    .file-viewer__status.is-hidden {
+        display: none;
+    }
+
+    .file-viewer__status-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+        padding: 0.9rem 1.5rem;
+        border-radius: 18px;
+        background: linear-gradient(135deg, rgba(15, 23, 42, 0.9), rgba(8, 13, 28, 0.85));
+        border: 1px solid rgba(59, 130, 246, 0.25);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    }
+
+    .file-viewer__status-bar--media {
+        justify-content: flex-start;
     }
 
     .file-viewer__status-message {
-        padding: 1.1rem clamp(1.25rem, 2.5vw, 1.75rem);
-        border-bottom: 1px solid rgba(148, 163, 184, 0.1);
         font-size: 0.95rem;
-        color: rgba(148, 163, 184, 0.85);
-        min-height: 3.1rem;
+        color: rgba(191, 219, 254, 0.88);
+        min-height: 1.4em;
+    }
+
+    .file-viewer__status-message.is-hidden {
+        opacity: 0;
+        pointer-events: none;
     }
 
     .file-viewer__status-message[data-tone="info"] {
-        color: var(--color-info);
+        color: rgba(191, 219, 254, 0.95);
     }
 
     .file-viewer__status-message[data-tone="success"] {
-        color: var(--color-success);
+        color: rgba(187, 247, 208, 0.95);
     }
 
     .file-viewer__status-message[data-tone="warning"] {
-        color: var(--color-warning);
+        color: rgba(254, 240, 138, 0.95);
     }
 
     .file-viewer__status-message[data-tone="error"] {
-        color: var(--color-danger);
+        color: rgba(254, 202, 202, 0.95);
+    }
+
+    .file-viewer__line {
+        font-size: 0.85rem;
+        font-weight: 600;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: rgba(148, 163, 184, 0.85);
+        padding: 0.35rem 0.8rem;
+        border-radius: 999px;
+        border: 1px solid rgba(148, 163, 184, 0.35);
+        background: rgba(15, 23, 42, 0.85);
+        white-space: nowrap;
     }
 
     .file-viewer__body {
-        flex: 1;
-        padding: clamp(1.5rem, 3vw, 2.25rem);
         display: flex;
         flex-direction: column;
-        gap: 1.25rem;
-        background: linear-gradient(180deg, rgba(10, 15, 28, 0.92), rgba(15, 23, 42, 0.88));
+        gap: 1.5rem;
+        padding: clamp(1.5rem, 2.5vw, 2.25rem);
+        border-radius: 22px;
+        background: linear-gradient(180deg, rgba(6, 11, 23, 0.9), rgba(13, 19, 33, 0.92));
+        border: 1px solid rgba(37, 99, 235, 0.2);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
     }
 
     .file-viewer__canvas {
@@ -806,50 +920,55 @@ body.layout--file-manager {
         display: flex;
         align-items: center;
         justify-content: center;
-        padding: clamp(1rem, 2vw, 1.75rem);
-        border-radius: 18px;
-        border: 1px dashed rgba(96, 165, 250, 0.25);
-        background: rgba(8, 13, 28, 0.75);
+    }
+
+    .file-viewer__document {
+        width: 100%;
+        display: flex;
+        justify-content: center;
     }
 
     .file-viewer__canvas--media {
         padding: clamp(1rem, 3vw, 2.25rem);
     }
 
-    .file-viewer__document {
-        width: min(100%, 860px);
-        min-height: clamp(360px, 55vh, 640px);
-        background: linear-gradient(180deg, rgba(2, 6, 23, 0.92), rgba(15, 23, 42, 0.9));
-        border-radius: 18px;
-        border: 1px solid rgba(59, 130, 246, 0.22);
-        box-shadow: 0 26px 60px rgba(2, 6, 23, 0.55);
-        padding: clamp(1.25rem, 2.5vw, 2rem);
-        display: flex;
-    }
-
     .file-viewer__document--media {
         align-items: center;
         justify-content: center;
-        min-height: clamp(320px, 50vh, 560px);
-        padding: clamp(1rem, 3vw, 2.5rem);
+        padding: clamp(1.25rem, 3vw, 2.75rem);
+        min-height: clamp(360px, 55vh, 640px);
+        width: min(100%, 900px);
+    }
+
+    .file-viewer__scroll {
+        width: min(100%, 780px);
+        height: clamp(420px, 60vh, 780px);
+        border-radius: 22px;
+        border: 1px solid rgba(59, 130, 246, 0.4);
+        background: linear-gradient(180deg, rgba(5, 11, 24, 0.92), rgba(10, 18, 34, 0.92));
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 30px 60px rgba(2, 6, 23, 0.55);
+        overflow: hidden;
+        position: relative;
     }
 
     .file-viewer__textarea {
-        flex: 1;
         width: 100%;
         height: 100%;
+        min-height: 100%;
         border: none;
         background: transparent;
         color: #e2e8f0;
         font-family: var(--font-mono);
         font-size: 1.05rem;
         line-height: 1.65;
+        padding: clamp(1.35rem, 2.5vw, 1.75rem);
         resize: none;
         outline: none;
+        overflow: auto;
     }
 
     .file-viewer__textarea:focus {
-        box-shadow: none;
+        box-shadow: inset 0 0 0 1px rgba(96, 165, 250, 0.4);
     }
 
     .file-viewer__body--media {
@@ -876,47 +995,12 @@ body.layout--file-manager {
         text-align: center;
     }
 
-    .file-viewer__info {
-        display: flex;
-        flex-direction: column;
-        gap: 1.25rem;
-        padding: clamp(1.35rem, 2.5vw, 1.85rem);
-        border-radius: 18px;
-        border: 1px solid rgba(148, 163, 184, 0.18);
-        background: linear-gradient(180deg, rgba(15, 23, 42, 0.85), rgba(17, 24, 39, 0.82));
-        box-shadow: 0 24px 40px rgba(2, 6, 23, 0.5);
-        color: rgba(226, 232, 240, 0.92);
-    }
-
-    .file-viewer__info h3 {
-        margin: 0;
-        font-size: 1.1rem;
-        letter-spacing: 0.04em;
-        text-transform: uppercase;
-        color: rgba(148, 163, 184, 0.85);
-    }
-
-    .file-viewer__messages {
-        margin: 0;
-        color: rgba(148, 163, 184, 0.85);
-        font-size: 0.95rem;
-        line-height: 1.65;
-    }
-
-    .file-viewer__description {
-        margin: 0;
-        color: rgba(148, 163, 184, 0.85);
-        font-size: 0.95rem;
-        line-height: 1.65;
-    }
-
     .file-viewer__alerts {
         position: relative;
         z-index: 1;
-    }
-
-    .file-viewer__alert {
-        margin-bottom: 1.5rem;
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
     }
 
     .file-viewer__name {

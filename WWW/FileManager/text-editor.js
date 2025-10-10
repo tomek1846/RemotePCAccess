@@ -158,6 +158,8 @@
         const downloadButton = document.querySelector('[data-editor-download]');
         const saveButton = document.querySelector('[data-editor-save]');
         const exitButton = document.querySelector('[data-editor-exit]');
+        const searchButton = document.querySelector('[data-editor-search]');
+        const lineIndicator = document.querySelector('[data-editor-line]');
 
         const initialState = body.getAttribute('data-status-state') || 'unknown';
         const statusLabels = {
@@ -189,6 +191,61 @@
             viewerStatus.textContent = message || '';
             viewerStatus.dataset.tone = tone;
             viewerStatus.classList.toggle('is-hidden', !message);
+        };
+
+        const updateLineIndicator = () => {
+            if (!textarea || !lineIndicator) {
+                return;
+            }
+            const value = textarea.value ?? '';
+            let caret = 0;
+            try {
+                caret = textarea.selectionStart ?? 0;
+            } catch (error) {
+                caret = 0;
+            }
+            const normalizedCaret = Number.isFinite(caret)
+                ? Math.max(0, Math.min(caret, value.length))
+                : 0;
+            const prefix = value.slice(0, normalizedCaret);
+            const lineNumber = prefix ? prefix.split(/\r\n|\r|\n/).length : 1;
+            lineIndicator.textContent = `Linia ${lineNumber}`;
+        };
+
+        let lastSearchQuery = '';
+
+        const handleSearch = () => {
+            if (!textarea) {
+                return;
+            }
+            const promptValue = window.prompt('Wprowadź szukany tekst:', lastSearchQuery);
+            if (promptValue === null) {
+                return;
+            }
+            const query = promptValue.trim();
+            if (!query) {
+                return;
+            }
+            lastSearchQuery = query;
+            const content = textarea.value || '';
+            if (!content) {
+                updateStatus('Dokument jest pusty.', 'warning');
+                return;
+            }
+            const startIndex = textarea.selectionEnd ?? 0;
+            const forwardIndex = content.indexOf(query, startIndex === content.length ? 0 : startIndex);
+            const foundIndex = forwardIndex !== -1 ? forwardIndex : content.indexOf(query);
+            if (foundIndex === -1) {
+                updateStatus('Nie znaleziono szukanej frazy.', 'warning');
+                return;
+            }
+            const endIndex = foundIndex + query.length;
+            textarea.focus();
+            textarea.setSelectionRange(foundIndex, endIndex);
+            const preceding = content.slice(0, foundIndex);
+            const lineNumber = preceding ? preceding.split(/\r\n|\r|\n/).length : 1;
+            updateStatus(`Znaleziono frazę na linii ${lineNumber}.`, 'info');
+            updateLineIndicator();
         };
 
         const setAgentOnline = (online, { announce = true } = {}) => {
@@ -231,12 +288,15 @@
             updateViewerStatus('Nie udało się odczytać danych pliku.', 'error');
             if (textarea) {
                 textarea.value = '';
+                updateLineIndicator();
                 textarea.setAttribute('disabled', 'true');
             }
             downloadButton?.setAttribute('disabled', 'true');
             saveButton?.setAttribute('disabled', 'true');
         } else if (textarea) {
             textarea.value = viewerData.content ?? '';
+            updateLineIndicator();
+            textarea.removeAttribute('disabled');
         }
 
         const updatePathLabel = () => {
@@ -257,6 +317,8 @@
             downloadButton?.toggleAttribute('disabled', !canDownload);
             const canSave = hasFile && textarea && agentOnline;
             saveButton?.toggleAttribute('disabled', !canSave || currentFile.saving);
+            const canSearch = hasFile && textarea && !textarea.hasAttribute('disabled');
+            searchButton?.toggleAttribute('disabled', !canSearch);
         };
 
         updateViewerStatus(currentFile.isNew
@@ -264,6 +326,7 @@
             : 'Zawartość wczytana z agenta.', 'info');
         updatePathLabel();
         setButtonsState();
+        updateLineIndicator();
 
         const schedulePoll = (delay = pollInterval) => {
             if (pollTimer) {
@@ -423,6 +486,7 @@
                     updateViewerStatus('Zmiany zapisane.', 'success');
                     updateStatus('Zapis pliku zakończony powodzeniem.', 'success');
                     updatePathLabel();
+                    updateLineIndicator();
                 } else {
                     const message = payload.message || 'Błąd podczas zapisywania.';
                     updateViewerStatus(message, 'error');
@@ -502,6 +566,17 @@
             const text = textarea.value ?? '';
             currentFile.dirty = currentFile.isNew || text !== (currentFile.lastSavedContent ?? '');
             updateViewerStatus(currentFile.dirty ? 'Wprowadzone zmiany nie są zapisane.' : 'Wszystkie zmiany zapisane.', currentFile.dirty ? 'warning' : 'success');
+            updateLineIndicator();
+        });
+
+        textarea?.addEventListener('keyup', updateLineIndicator);
+        textarea?.addEventListener('click', updateLineIndicator);
+        textarea?.addEventListener('select', updateLineIndicator);
+        textarea?.addEventListener('focus', updateLineIndicator);
+
+        searchButton?.addEventListener('click', (event) => {
+            event.preventDefault();
+            handleSearch();
         });
 
         saveButton?.addEventListener('click', (event) => {

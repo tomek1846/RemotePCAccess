@@ -113,8 +113,9 @@ $kind = isset($_GET['kind']) ? trim((string) $_GET['kind']) : '';
                 </div>
             <?php endif; ?>
             <div class="file-viewer__alerts" data-alert-stack></div>
-            <div class="file-viewer__layout">
-                <section class="file-viewer__panel file-viewer__panel--media">
+            <section class="file-viewer__panel file-viewer__panel--media">
+                <div class="file-viewer__panel-layer" aria-hidden="true"></div>
+                <div class="file-viewer__surface">
                     <header class="file-viewer__header">
                         <div>
                             <p class="file-viewer__label">Tryb</p>
@@ -128,7 +129,9 @@ $kind = isset($_GET['kind']) ? trim((string) $_GET['kind']) : '';
                             <button type="button" class="btn btn--ghost" data-media-exit>Wyjście</button>
                         </div>
                     </header>
-                    <div class="file-viewer__status-message" data-status-message></div>
+                    <div class="file-viewer__status-bar file-viewer__status-bar--media">
+                        <div class="file-viewer__status-message" data-status-message></div>
+                    </div>
                     <div class="file-viewer__body file-viewer__body--media">
                         <div class="file-viewer__canvas file-viewer__canvas--media">
                             <div class="file-viewer__document file-viewer__document--media" data-media-container>
@@ -136,12 +139,8 @@ $kind = isset($_GET['kind']) ? trim((string) $_GET['kind']) : '';
                             </div>
                         </div>
                     </div>
-                </section>
-                <aside class="file-viewer__info">
-                    <h3>Informacje</h3>
-                    <p class="file-viewer__description">Odtwarzacz wideo/obrazów wyświetla zawartość otrzymaną z agenta. Użyj przycisku „Pobierz”, aby zapisać plik.</p>
-                </aside>
-            </div>
+                </div>
+            </section>
         </div>
 </main>
 </body>

@@ -118,8 +118,9 @@ $now = new DateTimeImmutable('now');
                 </div>
             <?php endif; ?>
             <div class="file-viewer__alerts" data-alert-stack></div>
-            <div class="file-viewer__layout">
-                <section class="file-viewer__panel">
+            <section class="file-viewer__panel file-viewer__panel--text">
+                <div class="file-viewer__panel-layer" aria-hidden="true"></div>
+                <div class="file-viewer__surface">
                     <header class="file-viewer__header">
                         <div>
                             <p class="file-viewer__label">Tryb</p>
@@ -129,6 +130,7 @@ $now = new DateTimeImmutable('now');
                         </div>
                         <div class="file-viewer__controls">
                             <span class="file-viewer__status" data-viewer-status></span>
+                            <button type="button" class="btn btn--ghost" data-editor-search>Szukaj</button>
                             <button type="button" class="btn btn--ghost" data-editor-download>Pobierz</button>
                             <button type="button" class="btn" data-editor-save>Zapisz</button>
                             <button type="button" class="btn btn--ghost" data-editor-exit>Wyjście</button>
@@ -138,28 +140,14 @@ $now = new DateTimeImmutable('now');
                     <div class="file-viewer__body">
                         <div class="file-viewer__canvas">
                             <div class="file-viewer__document">
-                                <textarea class="file-viewer__textarea" data-editor-text spellcheck="false"></textarea>
+                                <div class="file-viewer__scroll">
+                                    <textarea class="file-viewer__textarea" data-editor-text spellcheck="false"></textarea>
+                                </div>
                             </div>
                         </div>
                     </div>
-                </section>
-                <aside class="file-viewer__info">
-                    <h3>Komunikaty</h3>
-                    <ul class="file-viewer__messages" data-viewer-messages>
-                        <li>Proszę czekać trwa zapisywanie.</li>
-                        <li>Błąd podczas zapisywania.</li>
-                        <li>Zlecanie pobrania pliku.</li>
-                    </ul>
-                    <p class="file-viewer__description">Edytor tekstu pozwala przeglądać i zapisywać pliki przesłane przez agenta. Użyj przycisków nad dokumentem, aby pobrać lub zapisać zmiany.</p>
-                    <div class="file-viewer__meta" data-admin-panel hidden>
-                        <span class="badge badge--muted" data-file-manager-admin-badge>Nieokreślono</span>
-                        <form class="file-viewer__admin-form" data-file-manager-admin-form method="post">
-                            <input type="hidden" name="application_id" value="<?= htmlspecialchars($applicationId) ?>">
-                            <button type="submit" class="btn btn--ghost btn--small" data-file-manager-admin-button>Wymuś uprawnienia administratora</button>
-                        </form>
-                    </div>
-                </aside>
-            </div>
+                </div>
+            </section>
         </div>
     </div>
 </main>
