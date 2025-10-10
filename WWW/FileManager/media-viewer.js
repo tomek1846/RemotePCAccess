@@ -167,6 +167,9 @@
         alert.className = `alert alert--${type}`;
         alert.textContent = message;
         container.appendChild(alert);
+        while (container.children.length > 4) {
+            container.removeChild(container.firstElementChild);
+        }
         window.setTimeout(() => {
             alert.classList.add('is-hidden');
             window.setTimeout(() => alert.remove(), 300);
@@ -188,7 +191,6 @@
         const backUrl = body.getAttribute('data-back-url') || '';
         const statusChip = document.querySelector('[data-status-chip]');
         const alerts = document.querySelector('[data-alert-stack]');
-        const statusMessage = document.querySelector('[data-status-message]');
         const viewerStatus = document.querySelector('[data-viewer-status]');
         const titleElement = document.querySelector('[data-media-title]');
         const extensionElement = document.querySelector('[data-media-extension]');
@@ -198,6 +200,53 @@
         const downloadButton = document.querySelector('[data-media-download]');
         const exitButton = document.querySelector('[data-media-exit]');
         const kindAttr = body.getAttribute('data-media-kind') || '';
+
+        const zoomClass = 'viewer-media--zoomed';
+        const bodyZoomClass = 'viewer-media-is-zoomed';
+
+        const closeZoom = () => {
+            container?.classList.remove(zoomClass);
+            document.body.classList.remove(bodyZoomClass);
+        };
+
+        const toggleZoom = (force) => {
+            if (!container) {
+                return;
+            }
+            const shouldZoom = typeof force === 'boolean'
+                ? force
+                : !container.classList.contains(zoomClass);
+            container.classList.toggle(zoomClass, shouldZoom);
+            document.body.classList.toggle(bodyZoomClass, shouldZoom);
+        };
+
+        const attachZoom = (element) => {
+            if (!element) {
+                return;
+            }
+            element.classList.add('viewer-media__content');
+            element.addEventListener('click', (event) => {
+                if (event.button !== 0) {
+                    return;
+                }
+                toggleZoom();
+            });
+        };
+
+        container?.addEventListener('click', (event) => {
+            if (!container.classList.contains(zoomClass)) {
+                return;
+            }
+            if (event.target === container) {
+                toggleZoom(false);
+            }
+        });
+
+        document.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape') {
+                closeZoom();
+            }
+        });
 
         const initialState = body.getAttribute('data-status-state') || 'unknown';
         const statusLabels = {
@@ -213,12 +262,18 @@
         let pollErrorAnnounced = false;
 
         const updateStatus = (message, tone = 'info') => {
-            if (!statusMessage) {
+            if (!message) {
                 return;
             }
-            statusMessage.textContent = message || '';
-            statusMessage.dataset.tone = tone;
-            statusMessage.classList.toggle('is-hidden', !message);
+            const toneMap = {
+                success: 'success',
+                warning: 'warning',
+                error: 'error',
+                info: 'info',
+                muted: 'info',
+            };
+            const variant = toneMap[tone] || 'info';
+            showAlert(alerts, variant, message);
         };
 
         const updateViewerStatus = (message, tone = 'muted') => {
@@ -315,6 +370,7 @@
             if (!container) {
                 return;
             }
+            closeZoom();
             container.innerHTML = '';
             updateViewerStatus('Przygotowywanie podglądu…', 'info');
             if (!currentFile || !currentFile.base64) {
@@ -346,6 +402,7 @@
                 video.setAttribute('playsinline', 'true');
                 container.appendChild(video);
                 updateStatus('Gotowe do odtwarzania.', 'info');
+                attachZoom(video);
                 updateViewerStatus('Odtwarzacz wideo gotowy.', 'info');
             }
         };
@@ -520,6 +577,7 @@
         exitButton?.addEventListener('click', (event) => {
             event.preventDefault();
             if (backUrl) {
+                closeZoom();
                 window.location.href = backUrl;
             } else {
                 window.history.back();

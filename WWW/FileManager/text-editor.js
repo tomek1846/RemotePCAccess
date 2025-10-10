@@ -183,6 +183,9 @@
         alert.textContent = message;
         container.appendChild(alert);
         window.setTimeout(() => {
+            while (container.children.length > 4) {
+                container.removeChild(container.firstElementChild);
+            }
             alert.classList.add('is-hidden');
             window.setTimeout(() => alert.remove(), 300);
         }, 6000);
@@ -203,7 +206,6 @@
         const backUrl = body.getAttribute('data-back-url') || '';
         const statusChip = document.querySelector('[data-status-chip]');
         const alerts = document.querySelector('[data-alert-stack]');
-        const statusMessage = document.querySelector('[data-status-message]');
         const viewerStatus = document.querySelector('[data-viewer-status]');
         const editorName = document.querySelector('[data-editor-name]');
         const editorPath = document.querySelector('[data-editor-path]');
@@ -231,12 +233,18 @@
         const pendingSaveActions = new Set();
 
         const updateStatus = (message, tone = 'info') => {
-            if (!statusMessage) {
+            if (!message) {
                 return;
             }
-            statusMessage.textContent = message || '';
-            statusMessage.dataset.tone = tone;
-            statusMessage.classList.toggle('is-hidden', !message);
+            const toneMap = {
+                success: 'success',
+                warning: 'warning',
+                error: 'error',
+                info: 'info',
+                muted: 'info',
+            };
+            const variant = toneMap[tone] || 'info';
+            showAlert(alerts, variant, message);
         };
 
         const updateViewerStatus = (message, tone = 'muted') => {

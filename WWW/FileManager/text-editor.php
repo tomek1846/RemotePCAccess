@@ -102,78 +102,61 @@ $now = new DateTimeImmutable('now');
 </header>
 <main class="file-viewer">
     <div class="file-viewer__workspace">
-        <div class="file-viewer__terminal">
-            <div class="file-viewer__terminal-header">
-                <div class="file-viewer__terminal-lights" aria-hidden="true">
-                    <span class="file-viewer__light file-viewer__light--close"></span>
-                    <span class="file-viewer__light file-viewer__light--minimize"></span>
-                    <span class="file-viewer__light file-viewer__light--maximize"></span>
-                </div>
-                <p class="file-viewer__terminal-title">Systeminfo – Edytor tekstu</p>
+        <?php if ($pdoError): ?>
+            <div class="alert alert--error file-viewer__alert">
+                <strong>Brak połączenia z bazą danych.</strong>
+                <span><?= htmlspecialchars($pdoError->getMessage()) ?></span>
             </div>
-            <?php if ($pdoError): ?>
-                <div class="alert alert--error file-viewer__alert">
-                    <strong>Brak połączenia z bazą danych.</strong>
-                    <span><?= htmlspecialchars($pdoError->getMessage()) ?></span>
-                </div>
-            <?php endif; ?>
-            <div class="file-viewer__alerts" data-alert-stack></div>
-            <section class="file-viewer__panel file-viewer__panel--text">
-                <div class="file-viewer__panel-layer" aria-hidden="true"></div>
-                <div class="file-viewer__surface">
-                    <div class="viewer-shell viewer-shell--text">
-                        <header class="viewer-shell__header">
-                            <div class="viewer-shell__top">
-                                <div class="viewer-shell__title">
-                                    <span class="viewer-shell__program">Systeminfo</span>
-                                    <h2 class="viewer-shell__heading">Edytor tekstu</h2>
-                                </div>
-                                <div class="viewer-shell__fields">
-                                    <div class="viewer-field">
-                                        <span class="viewer-field__label">Nazwa pliku</span>
-                                        <span class="viewer-field__value viewer-field__value--primary" data-editor-name></span>
-                                    </div>
-                                    <div class="viewer-field">
-                                        <span class="viewer-field__label">Rozszerzenie</span>
-                                        <span class="viewer-field__value" data-editor-extension></span>
-                                    </div>
-                                    <div class="viewer-field viewer-field--status">
-                                        <span class="viewer-field__label">Stan zapisu</span>
-                                        <span class="viewer-field__value file-viewer__status is-hidden" data-viewer-status></span>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="viewer-shell__meta">
-                                <div class="viewer-shell__path">
-                                    <span class="viewer-shell__path-label">Ścieżka:</span>
-                                    <span class="viewer-shell__path-value file-viewer__path is-hidden" data-editor-path></span>
-                                </div>
-                                <div class="viewer-shell__toolbar">
-                                    <span class="viewer-shell__line file-viewer__line" data-editor-line>Linia 1</span>
-                                    <div class="viewer-shell__buttons">
-                                        <button type="button" class="btn btn--ghost" data-editor-search>Szukaj</button>
-                                        <button type="button" class="btn btn--ghost" data-editor-download>Pobierz</button>
-                                        <button type="button" class="btn" data-editor-save>Zapisz</button>
-                                        <button type="button" class="btn btn--ghost" data-editor-exit>Wyjście</button>
-                                    </div>
-                                </div>
-                            </div>
-                        </header>
-                        <div class="viewer-shell__status">
-                            <div class="file-viewer__status-message is-hidden" data-status-message></div>
+        <?php endif; ?>
+        <div class="file-viewer__alerts" data-alert-stack></div>
+        <section class="viewer-shell viewer-shell--text">
+            <header class="viewer-shell__header">
+                <div class="viewer-shell__top">
+                    <div class="viewer-shell__title">
+                        <span class="viewer-shell__program">Systeminfo</span>
+                        <h2 class="viewer-shell__heading">Edytor tekstu</h2>
+                    </div>
+                    <div class="viewer-shell__fields">
+                        <div class="viewer-field">
+                            <span class="viewer-field__label">Nazwa pliku</span>
+                            <span class="viewer-field__value viewer-field__value--primary" data-editor-name></span>
                         </div>
-                        <div class="viewer-shell__body">
-                            <div class="viewer-shell__editor">
-                                <div class="viewer-shell__gutter">
-                                    <pre class="viewer-shell__lines" data-editor-lines>1</pre>
-                                </div>
-                            <textarea class="file-viewer__textarea" data-editor-text spellcheck="false"></textarea>
+                        <div class="viewer-field">
+                            <span class="viewer-field__label">Rozszerzenie</span>
+                            <span class="viewer-field__value" data-editor-extension></span>
+                        </div>
+                        <div class="viewer-field viewer-field--status">
+                            <span class="viewer-field__label">Stan zapisu</span>
+                            <span class="viewer-field__value file-viewer__status is-hidden" data-viewer-status></span>
                             </div>
                         </div>
                     </div>
                 </div>
-            </section>
-        </div>
+              <div class="viewer-shell__meta">
+                    <div class="viewer-shell__path">
+                        <span class="viewer-shell__path-label">Ścieżka:</span>
+                        <span class="viewer-shell__path-value file-viewer__path is-hidden" data-editor-path></span>
+                    </div>
+                    <div class="viewer-shell__toolbar">
+                        <span class="viewer-shell__line file-viewer__line" data-editor-line>Linia 1</span>
+                        <div class="viewer-shell__buttons">
+                            <button type="button" class="btn btn--ghost" data-editor-search>Szukaj</button>
+                            <button type="button" class="btn btn--ghost" data-editor-download>Pobierz</button>
+                            <button type="button" class="btn" data-editor-save>Zapisz</button>
+                            <button type="button" class="btn btn--ghost" data-editor-exit>Wyjście</button>
+                        </div>
+                    </div>
+                </div>
+            </header>
+            <div class="viewer-shell__body">
+                <div class="viewer-shell__editor">
+                    <div class="viewer-shell__gutter">
+                        <pre class="viewer-shell__lines" data-editor-lines>1</pre>
+                    </div>
+                    <textarea class="file-viewer__textarea" data-editor-text spellcheck="false"></textarea>
+                </div>
+            </div>
+        </section>
     </div>
 </main>
 </body>
