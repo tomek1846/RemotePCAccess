@@ -98,11 +98,11 @@ $kind = isset($_GET['kind']) ? trim((string) $_GET['kind']) : '';
 <main class="file-viewer">
     <div class="file-viewer__workspace">
             </div>
-            <?php if ($pdoError): ?>
-                <div class="alert alert--error file-viewer__alert">
-                    <strong>Brak połączenia z bazą danych.</strong>
-                    <span><?= htmlspecialchars($pdoError->getMessage()) ?></span>
-                </div>
+        <?php if ($pdoError): ?>
+            <div class="alert alert--error file-viewer__alert">
+                <strong>Brak połączenia z bazą danych.</strong>
+                <span><?= htmlspecialchars($pdoError->getMessage()) ?></span>
+            </div>
         <?php endif; ?>
         <div class="file-viewer__alerts" data-alert-stack></div>
         <section class="viewer-shell viewer-shell--media">
@@ -116,6 +116,7 @@ $kind = isset($_GET['kind']) ? trim((string) $_GET['kind']) : '';
                         <div class="viewer-field">
                             <span class="viewer-field__label">Nazwa pliku</span>
                             <span class="viewer-field__value viewer-field__value--primary" data-media-title></span>
+                        </div>
                         <div class="viewer-field">
                             <span class="viewer-field__label">Rozszerzenie</span>
                             <span class="viewer-field__value" data-media-extension></span>

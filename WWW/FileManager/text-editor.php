@@ -128,11 +128,10 @@ $now = new DateTimeImmutable('now');
                         <div class="viewer-field viewer-field--status">
                             <span class="viewer-field__label">Stan zapisu</span>
                             <span class="viewer-field__value file-viewer__status is-hidden" data-viewer-status></span>
-                            </div>
                         </div>
                     </div>
                 </div>
-              <div class="viewer-shell__meta">
+                <div class="viewer-shell__meta">
                     <div class="viewer-shell__path">
                         <span class="viewer-shell__path-label">Ścieżka:</span>
                         <span class="viewer-shell__path-value file-viewer__path is-hidden" data-editor-path></span>
