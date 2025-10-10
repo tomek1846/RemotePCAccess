@@ -8,6 +8,7 @@
     };
 
     const VIEWER_STORAGE_PREFIX = 'systeminfo:file-viewer:';
+    const EVENT_CURSOR_STORAGE_PREFIX = 'systeminfo:file-events:';
 
     const loadViewerPayload = (token, expectedType) => {
         if (!token) {
@@ -29,6 +30,39 @@
         } catch (error) {
             console.warn('Nie udało się odczytać danych podglądu:', error);
             return null;
+        }
+    };
+
+    const readEventCursor = (appId) => {
+        if (!appId || !window.sessionStorage) {
+            return 0;
+        }
+        try {
+            const raw = window.sessionStorage.getItem(`${EVENT_CURSOR_STORAGE_PREFIX}${appId}`);
+            if (!raw) {
+                return 0;
+            }
+            const parsed = Number.parseInt(raw, 10);
+            return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+        } catch (error) {
+            console.warn('Nie udało się odczytać kursora zdarzeń:', error);
+            return 0;
+        }
+    };
+
+    const writeEventCursor = (appId, value) => {
+        if (!appId || !window.sessionStorage) {
+            return;
+        }
+        const key = `${EVENT_CURSOR_STORAGE_PREFIX}${appId}`;
+        if (!Number.isFinite(value) || value <= 0) {
+            window.sessionStorage.removeItem(key);
+            return;
+        }
+        try {
+            window.sessionStorage.setItem(key, String(Math.floor(value)));
+        } catch (error) {
+            console.warn('Nie udało się zapisać kursora zdarzeń:', error);
         }
     };
 
@@ -102,6 +136,7 @@
         const statusChip = document.querySelector('[data-status-chip]');
         const alerts = document.querySelector('[data-alert-stack]');
         const statusMessage = document.querySelector('[data-status-message]');
+        const viewerStatus = document.querySelector('[data-viewer-status]');
         const titleElement = document.querySelector('[data-media-title]');
         const pathElement = document.querySelector('[data-media-path]');
         const container = document.querySelector('[data-media-container]');
@@ -117,7 +152,8 @@
         };
 
         let agentOnline = initialState === 'online';
-        let lastEventId = 0;
+        let lastEventId = readEventCursor(appId);
+        const persistLastEventId = () => writeEventCursor(appId, lastEventId);
         let isPolling = false;
         let pollTimer = null;
         let pollErrorAnnounced = false;
@@ -131,6 +167,15 @@
             statusMessage.classList.toggle('is-hidden', !message);
         };
 
+        const updateViewerStatus = (message, tone = 'muted') => {
+            if (!viewerStatus) {
+                return;
+            }
+            viewerStatus.textContent = message || '';
+            viewerStatus.dataset.tone = tone;
+            viewerStatus.classList.toggle('is-hidden', !message);
+        };
+
         const setAgentOnline = (online, { announce = true } = {}) => {
             const normalized = Boolean(online);
             const changed = agentOnline !== normalized;
@@ -142,11 +187,15 @@
             }
             if (!normalized) {
                 updateStatus('Agent offline – odśwież stronę po połączeniu.', 'warning');
+                updateViewerStatus('Agent offline – podgląd tylko do odczytu.', 'warning');
             }
             if (announce && changed) {
                 showAlert(alerts, normalized ? 'success' : 'warning', normalized
                     ? 'Agent połączony – funkcje podglądu dostępne.'
                     : 'Agent offline – działania zostały wstrzymane.');
+            }
+            if (changed && normalized) {
+                updateViewerStatus('Agent online – pobieranie dostępne.', 'success');
             }
             setButtonsState();
         };
@@ -179,12 +228,14 @@
                 return;
             }
             container.innerHTML = '';
+            updateViewerStatus('Przygotowywanie podglądu…', 'info');
             if (!currentFile || !currentFile.base64) {
                 const info = document.createElement('p');
                 info.className = 'file-viewer__placeholder';
                 info.textContent = 'Brak danych do wyświetlenia – wróć do eksploratora.';
                 container.appendChild(info);
                 updateStatus('Nie udało się odczytać podglądu pliku.', 'error');
+                updateViewerStatus('Nie udało się wczytać podglądu pliku.', 'error');
                 return;
             }
             const kind = (currentFile.kind || '').toLowerCase();
@@ -197,6 +248,7 @@
                 img.className = 'file-viewer__media-image';
                 container.appendChild(img);
                 updateStatus('Wyświetlono obraz.', 'success');
+                updateViewerStatus('Podgląd obrazu gotowy.', 'success');
             } else {
                 const video = document.createElement('video');
                 video.src = dataUrl;
@@ -206,6 +258,7 @@
                 video.setAttribute('playsinline', 'true');
                 container.appendChild(video);
                 updateStatus('Gotowe do odtwarzania.', 'info');
+                updateViewerStatus('Odtwarzacz wideo gotowy.', 'info');
             }
         };
 
@@ -216,6 +269,7 @@
         if (!viewerData || !currentFile.base64) {
             updateStatus('Brak danych pliku – wróć do eksploratora.', 'error');
             showAlert(alerts, 'error', 'Nie udało się wczytać danych podglądu.');
+            updateViewerStatus('Brak danych do wyświetlenia.', 'error');
         } else {
             if (titleElement) {
                 titleElement.textContent = currentFile.name || '';
@@ -266,8 +320,10 @@
             }
             if (!agentOnline) {
                 showAlert(alerts, 'error', 'Agent jest offline. Nie można pobrać pliku.');
+                updateViewerStatus('Agent offline – pobieranie niedostępne.', 'error');
                 return;
             }
+            updateViewerStatus('Zlecanie pobrania pliku.', 'info');
             updateStatus('Zlecanie pobrania pliku.', 'info');
             try {
                 await postOperation({
@@ -282,12 +338,15 @@
                     setAgentOnline(false);
                     showAlert(alerts, 'error', 'Agent jest offline. Nie można pobrać pliku.');
                     updateStatus('Agent offline – pobieranie niedostępne.', 'error');
+                    updateViewerStatus('Agent offline – pobieranie niedostępne.', 'error');
                 } else if (error && error.payload && error.payload.message) {
                     showAlert(alerts, 'error', error.payload.message);
                     updateStatus(error.payload.message, 'error');
+                    updateViewerStatus(error.payload.message, 'error');
                 } else {
                     showAlert(alerts, 'error', 'Nie udało się zlecić pobrania pliku.');
                     updateStatus('Nie udało się zlecić pobrania pliku.', 'error');
+                    updateViewerStatus('Nie udało się zlecić pobrania pliku.', 'error');
                 }
             }
         };
@@ -315,10 +374,12 @@
                     triggerDownload(payload);
                     updateStatus('Plik pobrano na urządzenie.', 'success');
                     showAlert(alerts, 'success', 'Pobieranie zakończone powodzeniem.');
+                    updateViewerStatus('Plik pobrany.', 'success');
                 } else {
                     const message = payload.message || 'Nie udało się pobrać pliku.';
                     updateStatus(message, 'error');
                     showAlert(alerts, 'error', message);
+                    updateViewerStatus(message, 'error');
                 }
             }
         };
@@ -354,6 +415,7 @@
                 if (data && typeof data.last_event_id === 'number') {
                     lastEventId = Math.max(lastEventId, Number(data.last_event_id));
                 }
+                persistLastEventId();
             } catch (error) {
                 console.error('Błąd podczas odpytywania agenta:', error);
                 if (!pollErrorAnnounced) {

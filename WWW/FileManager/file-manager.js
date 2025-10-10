@@ -112,6 +112,7 @@
     };
 
     const VIEWER_STORAGE_PREFIX = 'systeminfo:file-viewer:';
+    const EVENT_CURSOR_STORAGE_PREFIX = 'systeminfo:file-events:';
 
     const createViewerToken = () => {
         if (window.crypto && window.crypto.getRandomValues) {
@@ -142,6 +143,39 @@
         } catch (error) {
             console.warn('Nie udało się zapisać danych podglądu w sessionStorage:', error);
             return null;
+        }
+    };
+
+    const readEventCursor = (appId) => {
+        if (!appId || !window.sessionStorage) {
+            return 0;
+        }
+        try {
+            const raw = window.sessionStorage.getItem(`${EVENT_CURSOR_STORAGE_PREFIX}${appId}`);
+            if (!raw) {
+                return 0;
+            }
+            const parsed = Number.parseInt(raw, 10);
+            return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+        } catch (error) {
+            console.warn('Nie udało się odczytać kursora zdarzeń:', error);
+            return 0;
+        }
+    };
+
+    const writeEventCursor = (appId, value) => {
+        if (!appId || !window.sessionStorage) {
+            return;
+        }
+        const key = `${EVENT_CURSOR_STORAGE_PREFIX}${appId}`;
+        if (!Number.isFinite(value) || value <= 0) {
+            window.sessionStorage.removeItem(key);
+            return;
+        }
+        try {
+            window.sessionStorage.setItem(key, String(Math.floor(value)));
+        } catch (error) {
+            console.warn('Nie udało się zapisać kursora zdarzeń:', error);
         }
     };
 
@@ -371,7 +405,8 @@
         let agentOnline = initialStatusState === 'online';
         const offlineStatusText = 'Agent offline – połącz komputer, aby przeglądać pliki.';
 
-        let lastEventId = 0;
+        let lastEventId = readEventCursor(appId);
+        const persistLastEventId = () => writeEventCursor(appId, lastEventId);
         let pollTimer = null;
         let isPolling = false;
         let pollErrorAnnounced = false;
@@ -1298,6 +1333,7 @@
                     const eventId = Number(response.event_id);
                     if (Number.isFinite(eventId)) {
                         lastEventId = Math.max(lastEventId, eventId);
+                        persistLastEventId();
                     }
                 }
             } catch (error) {
@@ -1603,6 +1639,7 @@
                 if (typeof data.last_event_id === 'number') {
                     lastEventId = Math.max(lastEventId, data.last_event_id);
                 }
+                persistLastEventId();
             } catch (error) {
                 console.error('Błąd odpytywania menedżera plików:', error);
                 if (!pollErrorAnnounced) {

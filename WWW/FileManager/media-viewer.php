@@ -96,35 +96,53 @@ $kind = isset($_GET['kind']) ? trim((string) $_GET['kind']) : '';
     </nav>
 </header>
 <main class="file-viewer">
-    <?php if ($pdoError): ?>
-        <div class="alert alert--error file-viewer__alert">
-            <strong>Brak połączenia z bazą danych.</strong>
-            <span><?= htmlspecialchars($pdoError->getMessage()) ?></span>
-        </div>
-    <?php endif; ?>
-    <div class="file-viewer__alerts" data-alert-stack></div>
-    <section class="file-viewer__panel file-viewer__panel--media">
-        <header class="file-viewer__header">
-            <div>
-                <p class="file-viewer__label">Tryb</p>
-                <h2 class="file-viewer__title">Odtwarzacz wideo/obrazów</h2>
-                <p class="file-viewer__name" data-media-title></p>
-                <p class="file-viewer__path" data-media-path></p>
+    <div class="file-viewer__workspace">
+        <div class="file-viewer__terminal">
+            <div class="file-viewer__terminal-header">
+                <div class="file-viewer__terminal-lights" aria-hidden="true">
+                    <span class="file-viewer__light file-viewer__light--close"></span>
+                    <span class="file-viewer__light file-viewer__light--minimize"></span>
+                    <span class="file-viewer__light file-viewer__light--maximize"></span>
+                </div>
+                <p class="file-viewer__terminal-title">Systeminfo – Odtwarzacz multimediów</p>
             </div>
-            <div class="file-viewer__controls">
-                <button type="button" class="btn btn--ghost" data-media-download>Pobierz</button>
-                <button type="button" class="btn btn--ghost" data-media-exit>Wyjście</button>
+            <?php if ($pdoError): ?>
+                <div class="alert alert--error file-viewer__alert">
+                    <strong>Brak połączenia z bazą danych.</strong>
+                    <span><?= htmlspecialchars($pdoError->getMessage()) ?></span>
+                </div>
+            <?php endif; ?>
+            <div class="file-viewer__alerts" data-alert-stack></div>
+            <div class="file-viewer__layout">
+                <section class="file-viewer__panel file-viewer__panel--media">
+                    <header class="file-viewer__header">
+                        <div>
+                            <p class="file-viewer__label">Tryb</p>
+                            <h2 class="file-viewer__title">Odtwarzacz wideo/obrazów</h2>
+                            <p class="file-viewer__name" data-media-title></p>
+                            <p class="file-viewer__path" data-media-path></p>
+                        </div>
+                        <div class="file-viewer__controls">
+                            <span class="file-viewer__status" data-viewer-status></span>
+                            <button type="button" class="btn btn--ghost" data-media-download>Pobierz</button>
+                            <button type="button" class="btn btn--ghost" data-media-exit>Wyjście</button>
+                        </div>
+                    </header>
+                    <div class="file-viewer__status-message" data-status-message></div>
+                    <div class="file-viewer__body file-viewer__body--media">
+                        <div class="file-viewer__canvas file-viewer__canvas--media">
+                            <div class="file-viewer__document file-viewer__document--media" data-media-container>
+                                <div class="file-viewer__placeholder" data-media-placeholder>Ładowanie podglądu…</div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+                <aside class="file-viewer__info">
+                    <h3>Informacje</h3>
+                    <p class="file-viewer__description">Odtwarzacz wideo/obrazów wyświetla zawartość otrzymaną z agenta. Użyj przycisku „Pobierz”, aby zapisać plik.</p>
+                </aside>
             </div>
-        </header>
-        <div class="file-viewer__status-message" data-status-message></div>
-        <div class="file-viewer__body file-viewer__body--media" data-media-container>
-            <div class="file-viewer__placeholder" data-media-placeholder>Ładowanie podglądu…</div>
         </div>
-    </section>
-    <aside class="file-viewer__info">
-        <h3>Informacje</h3>
-        <p class="file-viewer__description">Odtwarzacz wideo/obrazów wyświetla zawartość otrzymaną z agenta. Użyj przycisku „Pobierz”, aby zapisać plik.</p>
-    </aside>
 </main>
 </body>
 </html>
