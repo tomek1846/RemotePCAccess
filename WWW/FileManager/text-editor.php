@@ -104,7 +104,7 @@ $initialName = $initialNameParam !== ''
     </div>
     <nav class="topbar__actions">
         <span class="status-chip status-chip--<?= htmlspecialchars($statusState) ?>" data-status-chip><?= htmlspecialchars($statusLabel) ?></span>
-        <a class="btn btn--ghost" href="<?= htmlspecialchars($backUrl) ?>">&larr; Powrót do eksploratora</a>
+        <a class="btn btn--ghost" href="<?= htmlspecialchars($backUrl) ?>" data-viewer-back-link>&larr; Powrót do eksploratora</a>
     </nav>
 </header>
 <main class="file-viewer">

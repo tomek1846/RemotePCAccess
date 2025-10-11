@@ -159,6 +159,26 @@
         }
     };
 
+    const getParentPath = (path) => {
+        if (!path) {
+            return '';
+        }
+        const normalized = path.replace(/\\/g, '/');
+        const segments = normalized.split('/');
+        if (segments.length <= 1) {
+            return '';
+        }
+        segments.pop();
+        let parent = segments.join('/');
+        if (/^[A-Za-z]:$/.test(parent)) {
+            parent += '/';
+        }
+        if (path.includes('\\') && !path.includes('/')) {
+            parent = parent.replace(/\//g, '\\');
+        }
+        return parent;
+    };
+
     const showAlert = (container, type, message) => {
         if (!container || !message) {
             return;
@@ -184,6 +204,36 @@
             return;
         }
 
+        const storageAvailable = (() => {
+            try {
+                const { localStorage } = window;
+                if (!localStorage) {
+                    return false;
+                }
+                const testKey = 'systeminfo:file-manager:test';
+                localStorage.setItem(testKey, '1');
+                localStorage.removeItem(testKey);
+                return true;
+            } catch (error) {
+                return false;
+            }
+        })();
+
+        const makeStorageKey = (name) => `systeminfo:file-manager:${name}:${appId || ''}`;
+        const lastPathKey = makeStorageKey('last-path');
+
+        const rememberLastPath = (path) => {
+            if (!storageAvailable) {
+                return;
+            }
+            try {
+                const value = typeof path === 'string' ? path : '';
+                window.localStorage.setItem(lastPathKey, value);
+            } catch (error) {
+                console.warn('Nie udało się zapisać ścieżki powrotu:', error);
+            }
+        };
+
         const fetchUrl = new URL(fetchUrlAttr, window.location.href).toString();
         const pollAttr = Number(body.getAttribute('data-poll-interval') || '0');
         const pollInterval = Number.isFinite(pollAttr) && pollAttr > 0 ? Math.max(800, pollAttr) : 1500;
@@ -201,6 +251,7 @@
         const placeholder = document.querySelector('[data-media-placeholder]');
         const downloadButton = document.querySelector('[data-media-download]');
         const exitButton = document.querySelector('[data-media-exit]');
+        const backLink = document.querySelector('[data-viewer-back-link]');
         const kindAttr = body.getAttribute('data-media-kind') || '';
 
         const zoomClass = 'viewer-media--zoomed';
@@ -353,6 +404,14 @@
             contentType: viewerData?.contentType || '',
             kind: viewerData?.kind || kindAttr || '',
         };
+
+        const persistCurrentDirectory = () => {
+            const sourcePath = currentFile?.path || fallbackPath || '';
+            const directory = getParentPath(sourcePath);
+            rememberLastPath(directory || sourcePath || '');
+        };
+
+        persistCurrentDirectory();
 
         const setButtonsState = () => {
             const canDownload = agentOnline && Boolean(currentFile.path);
@@ -573,12 +632,19 @@
             void handleDownload();
         });
 
+        backLink?.addEventListener('click', () => {
+            persistCurrentDirectory();
+        });
+
+
         exitButton?.addEventListener('click', (event) => {
             event.preventDefault();
             if (backUrl) {
+                persistCurrentDirectory();
                 closeZoom();
                 window.location.href = backUrl;
             } else {
+                persistCurrentDirectory();
                 window.history.back();
             }
         });

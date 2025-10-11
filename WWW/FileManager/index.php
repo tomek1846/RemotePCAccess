@@ -122,7 +122,7 @@ $now = new DateTimeImmutable('now');
         </div>
     <?php endif; ?>
     <div class="file-manager__alerts" data-alert-stack></div>
-    <div class="file-manager__layout">
+    <div class="file-manager__layout" data-file-layout>
         <section class="file-manager__panel">
             <header class="file-manager__toolbar">
                 <div class="file-manager__path">
@@ -131,6 +131,7 @@ $now = new DateTimeImmutable('now');
                     <button type="button" class="btn" data-path-go>Przejdź</button>
                 </div>
                 <div class="file-manager__actions">
+                    <button type="button" class="btn btn--ghost" data-log-toggle>Pokaż komunikaty</button>
                     <button type="button" class="btn btn--ghost" data-refresh>Odśwież</button>
                     <div class="file-manager__create" data-create-wrapper>
                         <button type="button" class="btn" data-create-toggle>Utwórz</button>
@@ -166,11 +167,12 @@ $now = new DateTimeImmutable('now');
                             <th>Rozmiar</th>
                             <th>Zmodyfikowano</th>
                             <th>Prawa</th>
+                            <th class="file-manager__actions-column">Opcje</th>
                         </tr>
                     </thead>
                     <tbody data-file-rows>
                         <tr class="file-manager__empty" data-empty-state>
-                            <td colspan="5">Brak danych – wybierz katalog do wyświetlenia.</td>
+                            <td colspan="6">Brak danych – wybierz katalog do wyświetlenia.</td>
                         </tr>
                     </tbody>
                 </table>
@@ -182,7 +184,7 @@ $now = new DateTimeImmutable('now');
                 </div>
             </div>
         </section>
-        <aside class="file-manager__log-panel">
+        <aside class="file-manager__log-panel" data-log-panel hidden>
             <header class="file-manager__log-header">
                 <h2>Komunikaty</h2>
                 <button type="button" class="btn btn--ghost btn--small" data-log-clear>Wyczyść</button>

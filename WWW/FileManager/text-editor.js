@@ -161,6 +161,26 @@
         }
     };
 
+    const getParentPath = (path) => {
+        if (!path) {
+            return '';
+        }
+        const normalized = path.replace(/\\/g, '/');
+        const segments = normalized.split('/');
+        if (segments.length <= 1) {
+            return '';
+        }
+        segments.pop();
+        let parent = segments.join('/');
+        if (/^[A-Za-z]:$/.test(parent)) {
+            parent += '/';
+        }
+        if (path.includes('\\') && !path.includes('/')) {
+            parent = parent.replace(/\//g, '\\');
+        }
+        return parent;
+    };
+
     const getOperationLabel = (operation) => {
         switch (operation) {
             case 'save_text':
@@ -199,6 +219,36 @@
             return;
         }
 
+        const storageAvailable = (() => {
+            try {
+                const { localStorage } = window;
+                if (!localStorage) {
+                    return false;
+                }
+                const testKey = 'systeminfo:file-manager:test';
+                localStorage.setItem(testKey, '1');
+                localStorage.removeItem(testKey);
+                return true;
+            } catch (error) {
+                return false;
+            }
+        })();
+
+        const makeStorageKey = (name) => `systeminfo:file-manager:${name}:${appId || ''}`;
+        const lastPathKey = makeStorageKey('last-path');
+
+        const rememberLastPath = (path) => {
+            if (!storageAvailable) {
+                return;
+            }
+            try {
+                const value = typeof path === 'string' ? path : '';
+                window.localStorage.setItem(lastPathKey, value);
+            } catch (error) {
+                console.warn('Nie udało się zapisać ścieżki powrotu edytora:', error);
+            }
+        };
+
         const fetchUrl = new URL(fetchUrlAttr, window.location.href).toString();
         const pollAttr = Number(body.getAttribute('data-poll-interval') || '0');
         const pollInterval = Number.isFinite(pollAttr) && pollAttr > 0 ? Math.max(800, pollAttr) : 1500;
@@ -216,6 +266,7 @@
         const downloadButton = document.querySelector('[data-editor-download]');
         const saveButton = document.querySelector('[data-editor-save]');
         const exitButton = document.querySelector('[data-editor-exit]');
+        const backLink = document.querySelector('[data-viewer-back-link]');
         const searchButton = document.querySelector('[data-editor-search]');
         const lineIndicator = document.querySelector('[data-editor-line]');
         const lineNumbers = document.querySelector('[data-editor-lines]');
@@ -370,6 +421,14 @@
             saving: false,
             pendingContent: null,
         };
+
+        const persistCurrentDirectory = () => {
+            const sourcePath = currentFile?.path || fallbackPath || '';
+            const directory = getParentPath(sourcePath);
+            rememberLastPath(directory || sourcePath || '');
+        };
+
+        persistCurrentDirectory();
 
         if (!viewerData) {
             updateStatus('Brak danych pliku – wróć do eksploratora.', 'error');
@@ -598,6 +657,7 @@
                     currentFile.lastSavedContent = currentFile.pendingContent ?? textarea?.value ?? '';
                     currentFile.pendingContent = null;
                     currentFile.dirty = false;
+                    persistCurrentDirectory();
                     updateViewerStatus('Zmiany zapisane.', 'success');
                     updateStatus('Zapis pliku zakończony powodzeniem.', 'success');
                     updateFileMetadata();
@@ -710,6 +770,10 @@
             void handleDownload();
         });
 
+        backLink?.addEventListener('click', () => {
+            persistCurrentDirectory();
+        });
+
         exitButton?.addEventListener('click', (event) => {
             event.preventDefault();
             if (currentFile && currentFile.dirty) {
@@ -718,6 +782,7 @@
                     return;
                 }
             }
+            persistCurrentDirectory();
             if (backUrl) {
                 window.location.href = backUrl;
             } else {

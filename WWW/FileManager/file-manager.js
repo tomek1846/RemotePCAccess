@@ -474,6 +474,9 @@
         const createMenu = document.querySelector('[data-create-menu]');
         const createDirectoryButton = document.querySelector('[data-create-directory]');
         const createFileButton = document.querySelector('[data-create-file]');
+        const layoutContainer = document.querySelector('[data-file-layout]');
+        const logPanel = document.querySelector('[data-log-panel]');
+        const logToggleButton = document.querySelector('[data-log-toggle]');
         const logOutput = document.querySelector('[data-log-output]');
         const logPlaceholder = document.querySelector('[data-log-placeholder]');
         const clearLogButton = document.querySelector('[data-log-clear]');
@@ -524,9 +527,122 @@
         const previewRequests = new Map();
         let currentPreview = null;
         let currentEditorState = null;
+        let activeRowActionsMenu = null;
         const pendingSaveActions = new Set();
 
         const LOG_MAX_ENTRIES = 250;
+        const storageAvailable = (() => {
+            try {
+                const { localStorage } = window;
+                if (!localStorage) {
+                    return false;
+                }
+                const testKey = 'systeminfo:file-manager:test';
+                localStorage.setItem(testKey, '1');
+                localStorage.removeItem(testKey);
+                return true;
+            } catch (error) {
+                return false;
+            }
+        })();
+
+        const makeStorageKey = (name) => `systeminfo:file-manager:${name}:${appId || ''}`;
+        const lastPathKey = makeStorageKey('last-path');
+        const logVisibilityKey = makeStorageKey('log-visible');
+
+        const readStoredPath = () => {
+            if (!storageAvailable) {
+                return '';
+            }
+            try {
+                return window.localStorage.getItem(lastPathKey) || '';
+            } catch (error) {
+                console.warn('Nie udało się odczytać ostatniej ścieżki z pamięci przeglądarki:', error);
+                return '';
+            }
+        };
+
+        const writeStoredPath = (value) => {
+            if (!storageAvailable) {
+                return;
+            }
+            try {
+                if (typeof value === 'string') {
+                    window.localStorage.setItem(lastPathKey, value);
+                } else {
+                    window.localStorage.removeItem(lastPathKey);
+                }
+            } catch (error) {
+                console.warn('Nie udało się zapisać ostatniej ścieżki w pamięci przeglądarki:', error);
+            }
+        };
+
+        const readStoredLogVisibility = () => {
+            if (!storageAvailable) {
+                return null;
+            }
+            try {
+                const raw = window.localStorage.getItem(logVisibilityKey);
+                if (raw === null) {
+                    return null;
+                }
+                return raw === 'true';
+            } catch (error) {
+                console.warn('Nie udało się odczytać ustawienia panelu komunikatów:', error);
+                return null;
+            }
+        };
+
+        let logPanelVisible = false;
+
+        const applyLogVisibility = (visible, { save = true } = {}) => {
+            logPanelVisible = Boolean(visible);
+            if (logPanel) {
+                if (logPanelVisible) {
+                    logPanel.removeAttribute('hidden');
+                } else {
+                    logPanel.setAttribute('hidden', 'hidden');
+                }
+            }
+            if (layoutContainer) {
+                layoutContainer.classList.toggle('file-manager__layout--log-hidden', !logPanelVisible);
+            }
+            if (logToggleButton) {
+                logToggleButton.textContent = logPanelVisible ? 'Ukryj komunikaty' : 'Pokaż komunikaty';
+            }
+            if (save && storageAvailable) {
+                try {
+                    window.localStorage.setItem(logVisibilityKey, logPanelVisible ? 'true' : 'false');
+                } catch (error) {
+                    console.warn('Nie udało się zapisać ustawienia panelu komunikatów:', error);
+                }
+            }
+        };
+
+        const rememberLastPath = (path) => {
+            const value = typeof path === 'string' ? path : '';
+            writeStoredPath(value);
+        };
+
+        const closeRowActionsMenu = () => {
+            if (activeRowActionsMenu) {
+                activeRowActionsMenu.classList.remove('is-open');
+                activeRowActionsMenu = null;
+            }
+        };
+
+        const openRowActionsMenu = (wrapper) => {
+            if (!wrapper) {
+                return;
+            }
+            if (activeRowActionsMenu === wrapper && wrapper.classList.contains('is-open')) {
+                return;
+            }
+            closeRowActionsMenu();
+            wrapper.classList.add('is-open');
+            activeRowActionsMenu = wrapper;
+        };
+
 
         const openTextEditorPage = ({ path, name, content, isNew = false }) => {
             const token = storeViewerPayload('text', {
@@ -539,6 +655,8 @@
                 showAlert(alerts, 'error', 'Nie udało się otworzyć edytora tekstu.');
                 return false;
             }
+            const directory = path ? getParentPath(path) : currentPath;
+            rememberLastPath(directory || currentPath || '');
             const url = new URL('text-editor.php', window.location.href);
             url.searchParams.set('application_id', appId);
             url.searchParams.set('token', token);
@@ -568,6 +686,8 @@
                 showAlert(alerts, 'error', 'Nie udało się otworzyć podglądu pliku.');
                 return false;
             }
+            const directory = path ? getParentPath(path) : currentPath;
+            rememberLastPath(directory || currentPath || '');
             const url = new URL('media-viewer.php', window.location.href);
             url.searchParams.set('application_id', appId);
             url.searchParams.set('token', token);
@@ -1236,6 +1356,17 @@
             if (!agentOnline) {
                 closeCreateMenu();
             }
+            Array.from(tableBody?.querySelectorAll('[data-row-actions-wrapper]') || []).forEach((wrapper) => {
+                if (typeof wrapper.__updateMenuState === 'function') {
+                    wrapper.__updateMenuState();
+                }
+                if (!agentOnline && wrapper.classList.contains('is-open')) {
+                    wrapper.classList.remove('is-open');
+                    if (activeRowActionsMenu === wrapper) {
+                        activeRowActionsMenu = null;
+                    }
+                }
+            });
             updateEditorControls();
         };
 
@@ -1244,6 +1375,7 @@
             Array.from(tableBody?.querySelectorAll('.is-selected') || []).forEach((row) => {
                 row.classList.remove('is-selected');
             });
+            closeRowActionsMenu();
             setButtonsState();
         };
 
@@ -1437,12 +1569,14 @@
         }
 
         async function requestList(path) {
+            const targetPath = path || '';
+            rememberLastPath(targetPath);
             updateStatus(statusMessage, 'Ładowanie zawartości katalogu...', { tone: 'info' });
             try {
                 const response = await postOperation({
                     application_id: appId,
                     operation: 'list',
-                    path: path || '',
+                    path: targetPath,
                 });
                 if (response && response.event_id) {
                     const eventId = Number(response.event_id);
@@ -1474,6 +1608,7 @@
             if (!tableBody) {
                 return;
             }
+            closeRowActionsMenu();
             const previousSelection = selectedPath;
             tableBody.innerHTML = '';
             const effectiveRoot = rootPath || currentPath || '';
@@ -1488,10 +1623,16 @@
                 { text: '' },
                 { text: '' },
                 { text: '' },
+                { isActions: true },
             ];
             parentCells.forEach((cell, index) => {
-                const td = createElement('td');
-                if (index === 0) {
+                const options = {};
+                if (cell.isActions) {
+                    options.className = 'file-manager__cell--actions';
+                }
+                const td = createElement('td', options);
+                if (cell.isActions) {
+                } else if (index === 0) {
                     const label = createElement('span', { className: cell.className, text: cell.text });
                     td.appendChild(label);
                 } else if (cell.text) {
@@ -1503,13 +1644,15 @@
                 markSelection(parentRow, parentRow.dataset.path || null);
             });
             parentRow.addEventListener('dblclick', () => {
-                requestList(parentRow.dataset.path || effectiveRoot);
+                const target = parentRow.dataset.path || effectiveRoot;
+                rememberLastPath(target || '');
+                void requestList(target);
             });
             tableBody.appendChild(parentRow);
             if (!entries || !entries.length) {
                 const row = createElement('tr', { className: 'file-manager__empty' });
                 const cell = createElement('td', { text: 'Katalog jest pusty.' });
-                cell.colSpan = 5;
+                cell.colSpan = 6;
                 row.appendChild(cell);
                 tableBody.appendChild(row);
                 clearSelection();
@@ -1523,6 +1666,8 @@
                 row.dataset.path = entry.path || '';
                 row.dataset.type = entry.is_directory ? 'directory' : entry.is_file ? 'file' : 'other';
                 row.dataset.extension = entry.extension || '';
+                row.dataset.readable = entry.is_readable ? 'true' : 'false';
+                row.dataset.writable = entry.is_writable ? 'true' : 'false';
 
                 const nameCell = createElement('td');
                 const label = createElement('span', {
@@ -1551,13 +1696,121 @@
                 const rightsCell = createElement('td', { text: rights.join('') });
                 row.appendChild(rightsCell);
 
+                const actionsCell = createElement('td', { className: 'file-manager__cell--actions' });
+                const actionsWrapper = createElement('div', { className: 'file-manager__row-actions' });
+                actionsWrapper.dataset.rowActionsWrapper = 'true';
+                const toggle = createElement('button', {
+                    className: 'file-manager__row-actions-toggle',
+                    html: '<span aria-hidden="true">⋯</span><span class="sr-only">Więcej działań</span>',
+                });
+                toggle.type = 'button';
+                toggle.setAttribute('data-row-actions-toggle', 'true');
+                const menu = createElement('div', { className: 'file-manager__row-actions-menu' });
+                const openAction = createElement('button', { className: 'file-manager__row-actions-item', text: 'Otwórz' });
+                openAction.type = 'button';
+                const downloadAction = createElement('button', { className: 'file-manager__row-actions-item', text: 'Pobierz' });
+                downloadAction.type = 'button';
+                const renameAction = createElement('button', { className: 'file-manager__row-actions-item', text: 'Zmień nazwę' });
+                renameAction.type = 'button';
+                const deleteAction = createElement('button', { className: 'file-manager__row-actions-item', text: 'Usuń' });
+                deleteAction.type = 'button';
+                menu.appendChild(openAction);
+                menu.appendChild(downloadAction);
+                menu.appendChild(renameAction);
+                menu.appendChild(deleteAction);
+                actionsWrapper.appendChild(toggle);
+                actionsWrapper.appendChild(menu);
+                actionsCell.appendChild(actionsWrapper);
+                row.appendChild(actionsCell);
+
+                const updateMenuState = () => {
+                    const isFile = Boolean(entry.is_file);
+                    const canOpen = Boolean(entry.is_directory || entry.is_file);
+                    const isWritable = Boolean(entry.is_writable);
+                    openAction.toggleAttribute('disabled', !agentOnline || !canOpen);
+                    downloadAction.toggleAttribute('disabled', !agentOnline || !isFile);
+                    renameAction.toggleAttribute('disabled', !agentOnline || !isWritable);
+                    deleteAction.toggleAttribute('disabled', !agentOnline || !isWritable);
+                    toggle.toggleAttribute('disabled', !agentOnline);
+                };
+                actionsWrapper.__updateMenuState = updateMenuState;
+                updateMenuState();
+
+                toggle.addEventListener('click', (event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    if (toggle.hasAttribute('disabled')) {
+                        return;
+                    }
+                    if (actionsWrapper.classList.contains('is-open')) {
+                        closeRowActionsMenu();
+                        return;
+                    }
+                    updateMenuState();
+                    openRowActionsMenu(actionsWrapper);
+                });
+
+                openAction.addEventListener('click', (event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    if (openAction.hasAttribute('disabled')) {
+                        return;
+                    }
+                    markSelection(row, row.dataset.path || null);
+                    closeRowActionsMenu();
+                    if (entry.is_directory) {
+                        const target = row.dataset.path || effectiveRoot;
+                        rememberLastPath(target || '');
+                        void requestList(target);
+                    } else if (entry.is_file) {
+                        handleOpenFile(row, entry);
+                    }
+                });
+
+                downloadAction.addEventListener('click', (event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    if (downloadAction.hasAttribute('disabled')) {
+                        return;
+                    }
+                    markSelection(row, row.dataset.path || null);
+                    closeRowActionsMenu();
+                    void handleDownload();
+                });
+
+                renameAction.addEventListener('click', (event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    if (renameAction.hasAttribute('disabled')) {
+                        return;
+                    }
+                    markSelection(row, row.dataset.path || null);
+                    closeRowActionsMenu();
+                    void handleRename();
+                });
+
+                deleteAction.addEventListener('click', (event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    if (deleteAction.hasAttribute('disabled')) {
+                        return;
+                    }
+                    markSelection(row, row.dataset.path || null);
+                    closeRowActionsMenu();
+                    void handleDelete();
+                });
+
                 row.addEventListener('click', () => {
+                    closeRowActionsMenu();
                     markSelection(row, row.dataset.path || null);
                 });
 
                 row.addEventListener('dblclick', () => {
+                    closeRowActionsMenu();
                     if (entry.is_directory) {
-                        requestList(row.dataset.path || effectiveRoot);
+                        const target = row.dataset.path || effectiveRoot;
+                        rememberLastPath(target || '');
+                        void requestList(target);
                     } else if (entry.is_file) {
                         markSelection(row, row.dataset.path || null);
                         handleOpenFile(row, entry);
@@ -1635,6 +1888,12 @@
                 if (success && Array.isArray(payload.entries)) {
                     setAgentOnline(true, { announce: false });
                     renderEntries(payload.entries, payload.path || currentPath, payload.parent_path);
+                    const effectivePath = payload.path || payload.parent_path || currentPath || '';
+                    currentPath = effectivePath;
+                    if (pathInput) {
+                        pathInput.value = effectivePath;
+                    }
+                    rememberLastPath(effectivePath);
                     updateStatus(statusMessage, `Wyświetlono ${payload.entries.length} elementów`, { tone: 'success' });
                     appendLogEntry('success', payload.message || `${operationLabel} zakończona.`, {
                         path: payload.path || currentPath || '',
@@ -1906,6 +2165,10 @@
         }
 
         uploadButton?.addEventListener('click', handleUpload);
+        logToggleButton?.addEventListener('click', (event) => {
+            event.preventDefault();
+            applyLogVisibility(!logPanelVisible);
+        });
         createToggle?.addEventListener('click', (event) => {
             event.preventDefault();
             event.stopPropagation();
@@ -1923,19 +2186,21 @@
         });
 
         document.addEventListener('click', (event) => {
-            if (!createMenu?.classList.contains('is-open')) {
-                return;
+            const target = event.target;
+            if (createMenu?.classList.contains('is-open') && !(createWrapper && createWrapper.contains(target))) {
+                closeCreateMenu();
             }
-            if (createWrapper && createWrapper.contains(event.target)) {
-                return;
+            if (activeRowActionsMenu && !activeRowActionsMenu.contains(target)) {
+                closeRowActionsMenu();
             }
-            closeCreateMenu();
         });
 
         document.addEventListener('keydown', (event) => {
             if (event.key === 'Escape') {
                 if (createMenu?.classList.contains('is-open')) {
                     closeCreateMenu();
+                } else if (activeRowActionsMenu) {
+                    closeRowActionsMenu();
                 } else if (mediaViewer?.classList.contains('is-active')) {
                     event.preventDefault();
                     closeMediaViewer();
@@ -2054,6 +2319,12 @@
         updateAdminBadge();
         updateAdminControls({ force: true });
         ensureLogPlaceholder();
+        const storedLogVisibility = readStoredLogVisibility();
+        applyLogVisibility(storedLogVisibility === null ? false : storedLogVisibility, { save: false });
+        const initialPath = readStoredPath();
+        if (pathInput && initialPath) {
+            pathInput.value = initialPath;
+        }
         setButtonsState();
         setAgentOnline(agentOnline, { announce: true });
         if (agentOnline) {
@@ -2063,6 +2334,6 @@
         }
 
         schedulePoll(0);
-        void requestList('');
+        void requestList(initialPath || '');
     });
 })();
