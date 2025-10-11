@@ -12,11 +12,17 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 public final class FileManager {
     private static final DateTimeFormatter ISO_FORMATTER = DateTimeFormatter.ISO_OFFSET_DATE_TIME;
+    private static final long DIRECTORY_CACHE_TTL_MILLIS = TimeUnit.SECONDS.toMillis(5);
+    private static final int DIRECTORY_CACHE_MAX_SIZE = 128;
+    private static final ConcurrentMap<String, DirectoryCacheEntry> DIRECTORY_CACHE = new ConcurrentHashMap<>();
 
     private FileManager() {
     }
@@ -159,6 +165,12 @@ public final class FileManager {
             return permissionDenied(Operation.LIST, normalized);
         }
 
+        FileTime lastModified = readDirectoryTimestamp(normalized);
+        List<Entry> cached = getCachedDirectoryEntries(normalized, lastModified);
+        if (cached != null) {
+            return new Result(true, Operation.LIST, null, normalized, parentOf(normalized), cached, null, null, null);
+        }
+
         List<Entry> entries;
         try (Stream<Path> stream = Files.list(normalized)) {
             entries = stream
@@ -168,6 +180,9 @@ public final class FileManager {
         } catch (AccessDeniedException denied) {
             return permissionDenied(Operation.LIST, normalized);
         }
+
+        FileTime refreshedTimestamp = lastModified != null ? lastModified : readDirectoryTimestamp(normalized);
+        storeDirectoryInCache(normalized, entries, refreshedTimestamp);
 
         return new Result(true, Operation.LIST, null, normalized, parentOf(normalized), entries, null, null, null);
     }
@@ -179,6 +194,7 @@ public final class FileManager {
         }
         Path normalized = target.toAbsolutePath().normalize();
         if (!Files.exists(normalized)) {
+            invalidateDirectoryCacheBranch(normalized);
             return new Result(false, Operation.DELETE, "Plik lub katalog nie istnieje", normalized, parentOf(normalized), null, null, null, null);
         }
 
@@ -204,6 +220,7 @@ public final class FileManager {
             Files.deleteIfExists(normalized);
         }
 
+        invalidateDirectoryCacheBranch(normalized);
         return new Result(true, Operation.DELETE, "Usunięto", normalized, parentOf(normalized), null, null, null, null);
     }
 
@@ -218,6 +235,7 @@ public final class FileManager {
         }
         Path normalized = target.toAbsolutePath().normalize();
         if (!Files.exists(normalized)) {
+            invalidateDirectoryCacheBranch(normalized);
             return new Result(false, Operation.RENAME, "Plik lub katalog nie istnieje", normalized, parentOf(normalized), null, null, null, null);
         }
         if (!Files.isWritable(normalized)) {
@@ -229,6 +247,8 @@ public final class FileManager {
         }
         Path destination = parent.resolve(newName).normalize();
         Files.move(normalized, destination, StandardCopyOption.REPLACE_EXISTING);
+        invalidateDirectoryCacheBranch(normalized);
+        invalidateDirectoryCacheBranch(destination);
         return new Result(true, Operation.RENAME, "Zmieniono nazwę", destination, parentOf(destination), null, null, null, null);
     }
 
@@ -292,6 +312,7 @@ public final class FileManager {
                 ? new OpenOption[]{StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE}
                 : new OpenOption[]{StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE};
         Files.write(destination, bytes, options);
+        invalidateDirectoryCacheBranch(destination);
         return new Result(true, Operation.UPLOAD, "Wysłano", destination, parentOf(destination), null, fileName, null, null);
     }
 
@@ -327,6 +348,7 @@ public final class FileManager {
                     parentOf(newDirectory), null, null, null, null);
         }
         Files.createDirectory(newDirectory);
+        invalidateDirectoryCacheBranch(newDirectory);
         return new Result(true, Operation.CREATE_DIRECTORY, "Utworzono katalog", newDirectory,
                 parentOf(newDirectory), null, null, null, null);
     }
@@ -356,6 +378,7 @@ public final class FileManager {
         String content = Objects.toString(payload.get("content"), "");
         Files.writeString(normalized, content, StandardCharsets.UTF_8,
                 StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE);
+        invalidateDirectoryCacheBranch(normalized);
         return new Result(true, Operation.SAVE_TEXT, "Zapisano plik tekstowy", normalized,
                 parentOf(normalized), null,
                 normalized.getFileName() != null ? normalized.getFileName().toString() : null,
@@ -436,6 +459,92 @@ public final class FileManager {
             return null;
         }
         return parent.toString();
+    }
+
+    private static FileTime readDirectoryTimestamp(Path path) {
+        if (path == null) {
+            return null;
+        }
+        try {
+            return Files.getLastModifiedTime(path);
+        } catch (IOException ignored) {
+            return null;
+        }
+    }
+
+    private static List<Entry> getCachedDirectoryEntries(Path normalized, FileTime candidateTimestamp) {
+        if (normalized == null) {
+            return null;
+        }
+        DirectoryCacheEntry entry = DIRECTORY_CACHE.get(normalized.toString());
+        if (entry == null) {
+            return null;
+        }
+        if (!entry.isFresh(candidateTimestamp, Instant.now())) {
+            DIRECTORY_CACHE.remove(normalized.toString(), entry);
+            return null;
+        }
+        return entry.entries();
+    }
+
+    private static void storeDirectoryInCache(Path normalized, List<Entry> entries, FileTime timestamp) {
+        if (normalized == null || entries == null) {
+            return;
+        }
+        FileTime effectiveTimestamp = timestamp != null ? timestamp : readDirectoryTimestamp(normalized);
+        DirectoryCacheEntry cacheEntry = new DirectoryCacheEntry(List.copyOf(entries), effectiveTimestamp, Instant.now());
+        DIRECTORY_CACHE.put(normalized.toString(), cacheEntry);
+        trimDirectoryCache();
+    }
+
+    private static void trimDirectoryCache() {
+        int size = DIRECTORY_CACHE.size();
+        if (size <= DIRECTORY_CACHE_MAX_SIZE) {
+            return;
+        }
+        List<Map.Entry<String, DirectoryCacheEntry>> entries = new ArrayList<>(DIRECTORY_CACHE.entrySet());
+        entries.sort(Comparator.comparing(e -> e.getValue().cachedAt()));
+        for (int i = 0; i < entries.size() - DIRECTORY_CACHE_MAX_SIZE; i++) {
+            Map.Entry<String, DirectoryCacheEntry> candidate = entries.get(i);
+            DIRECTORY_CACHE.remove(candidate.getKey(), candidate.getValue());
+        }
+    }
+
+    private static void invalidateDirectoryCache(Path path) {
+        if (path == null) {
+            return;
+        }
+        try {
+            Path normalized = path.toAbsolutePath().normalize();
+            DIRECTORY_CACHE.remove(normalized.toString());
+        } catch (Exception ignored) {
+        }
+    }
+
+    private static void invalidateDirectoryCacheBranch(Path path) {
+        if (path == null) {
+            return;
+        }
+        invalidateDirectoryCache(path);
+        Path parent = path.getParent();
+        if (parent != null) {
+            invalidateDirectoryCache(parent);
+        }
+    }
+
+    private record DirectoryCacheEntry(List<Entry> entries, FileTime lastModified, Instant cachedAt) {
+        boolean isFresh(FileTime candidateTimestamp, Instant now) {
+            if (cachedAt == null || cachedAt.plusMillis(DIRECTORY_CACHE_TTL_MILLIS).isBefore(now)) {
+                return false;
+            }
+            if (lastModified == null && candidateTimestamp == null) {
+                return true;
+            }
+            if (lastModified != null && candidateTimestamp != null) {
+                return lastModified.equals(candidateTimestamp);
+            }
+            return false;
+        }
     }
 
     private static Result permissionDenied(Operation operation, Path target) {

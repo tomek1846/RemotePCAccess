@@ -375,6 +375,76 @@
         return segments.length ? segments[segments.length - 1] : '';
     };
 
+    const DIRECTORY_CACHE_TTL = 15 * 1000;
+    const DIRECTORY_CACHE_MAX_ENTRIES = 50;
+    const directoryCache = new Map();
+
+    const getDirectoryCacheKey = (path) => (path || '').toString();
+
+    const pruneDirectoryCache = () => {
+        if (directoryCache.size <= DIRECTORY_CACHE_MAX_ENTRIES) {
+            return;
+        }
+        const entries = Array.from(directoryCache.entries());
+        entries.sort((left, right) => {
+            const leftTime = left[1].lastUsed ?? left[1].cachedAt ?? 0;
+            const rightTime = right[1].lastUsed ?? right[1].cachedAt ?? 0;
+            return leftTime - rightTime;
+        });
+        for (let index = 0; index < entries.length - DIRECTORY_CACHE_MAX_ENTRIES; index += 1) {
+            directoryCache.delete(entries[index][0]);
+        }
+    };
+
+    const rememberDirectoryCache = (path, entries) => {
+        const key = getDirectoryCacheKey(path);
+        const snapshot = Array.isArray(entries) ? entries.map((entry) => ({ ...entry })) : [];
+        const now = Date.now();
+        directoryCache.set(key, { entries: snapshot, cachedAt: now, lastUsed: now });
+        pruneDirectoryCache();
+    };
+
+    const getDirectoryCacheEntry = (path) => {
+        const key = getDirectoryCacheKey(path);
+        const entry = directoryCache.get(key);
+        if (!entry) {
+            return null;
+        }
+        if (Date.now() - entry.cachedAt > DIRECTORY_CACHE_TTL) {
+            directoryCache.delete(key);
+            return null;
+        }
+        entry.lastUsed = Date.now();
+        return entry;
+    };
+
+    const invalidateDirectoryCache = (path) => {
+        const key = getDirectoryCacheKey(path);
+        if (directoryCache.has(key)) {
+            directoryCache.delete(key);
+        }
+    };
+
+    const invalidateDirectoryCacheBranch = (path) => {
+        if (!path) {
+            return;
+        }
+        invalidateDirectoryCache(path);
+        const parent = getParentPath(path);
+        if (parent && parent !== path) {
+            invalidateDirectoryCache(parent);
+        }
+    };
+
+    const renderCachedDirectory = (path, parentPath) => {
+        const entry = getDirectoryCacheEntry(path);
+        if (!entry) {
+            return false;
+        }
+        renderEntries(entry.entries, path, parentPath, { reselect: false, fromCache: true });
+        return true;
+    };
+
         const normalizeOperation = (value) => {
             if (!value) {
                 return '';
@@ -1180,6 +1250,7 @@
                 downloadRequests.delete(actionId);
             }, 10 * 60 * 1000);
             downloadRequests.set(actionId, timeoutId);
+            schedulePoll(0);
         };
 
         const resolveDownloadRequest = (actionId) => {
@@ -1606,16 +1677,32 @@
                 throw error;
             }
             if (data && data.success) {
-                schedulePoll(200);
+                schedulePoll(0);
             }
             setAgentOnline(true, { announce: false });
             return data;
         }
 
-        async function requestList(path) {
+        async function requestList(path, options = {}) {
+            const { skipCache = false } = options;
             const targetPath = path || '';
             rememberLastPath(targetPath);
-            updateStatus(statusMessage, 'Ładowanie zawartości katalogu...', { tone: 'info' });
+            const previousPath = currentPath;
+            const parentPath = getParentPath(targetPath) || targetPath || '';
+            if (skipCache) {
+                invalidateDirectoryCache(targetPath);
+            }
+            currentPath = targetPath;
+            if (pathInput) {
+                pathInput.value = targetPath;
+            }
+            const usedCache = !skipCache && renderCachedDirectory(targetPath, parentPath);
+            if (!usedCache) {
+                renderEntries([], targetPath, parentPath, { isLoading: true, reselect: false });
+            }
+            setButtonsState();
+            updateStatus(statusMessage, usedCache ? 'Odświeżanie katalogu...' : 'Ładowanie zawartości katalogu...',
+                { tone: 'info' });
             try {
                 const response = await postOperation({
                     application_id: appId,
@@ -1644,18 +1731,36 @@
                     showAlert(alerts, 'error', 'Nie udało się wysłać żądania listy katalogu.');
                     updateStatus(statusMessage, 'Błąd podczas pobierania katalogu.', { tone: 'error' });
                 }
+                if (!usedCache) {
+                    currentPath = previousPath;
+                    if (pathInput) {
+                        pathInput.value = previousPath || '';
+                    }
+                    const fallbackParent = getParentPath(previousPath) || previousPath || '';
+                    renderCachedDirectory(previousPath || '', fallbackParent);
+                    setButtonsState();
+                }
             }
         }
 
-        function renderEntries(entries, rootPath, parentPath) {
+        function renderEntries(entries, rootPath, parentPath, options = {}) {
             if (!tableBody) {
                 return;
             }
             closeRowActionsMenu();
-            const previousSelection = selectedPath;
+            const { isLoading = false, reselect = true, fromCache = false } = options;
+            const previousSelection = reselect ? selectedPath : null;
+            if (!reselect) {
+                selectedPath = null;
+            }
             tableBody.innerHTML = '';
-            const effectiveRoot = rootPath || currentPath || '';
-            const effectiveParent = parentPath || effectiveRoot || '';
+            const effectiveRoot = typeof rootPath === 'string' ? rootPath : currentPath || '';
+            const computedParent = typeof parentPath === 'string' ? parentPath : getParentPath(effectiveRoot);
+            const effectiveParent = computedParent || effectiveRoot || '';
+
+            if (!fromCache && !isLoading && Array.isArray(entries)) {
+                rememberDirectoryCache(effectiveRoot, entries);
+            }
 
             const parentRow = createElement('tr', { className: 'file-manager__row file-manager__row--up' });
             parentRow.dataset.path = effectiveParent;
@@ -1693,12 +1798,14 @@
             });
             tableBody.appendChild(parentRow);
             if (!entries || !entries.length) {
-                const row = createElement('tr', { className: 'file-manager__empty' });
-                const cell = createElement('td', { text: 'Katalog jest pusty.' });
-                cell.colSpan = 6;
-                row.appendChild(cell);
-                tableBody.appendChild(row);
-                clearSelection();
+                if (!isLoading) {
+                    const row = createElement('tr', { className: 'file-manager__empty' });
+                    const cell = createElement('td', { text: 'Katalog jest pusty.' });
+                    cell.colSpan = 6;
+                    row.appendChild(cell);
+                    tableBody.appendChild(row);
+                    clearSelection();
+                }
                 return;
             }
 
@@ -1971,15 +2078,30 @@
                     return;
                 }
             } else if (operation === 'upload' && success) {
-                requestList(currentPath || payload.path || '');
+                const refreshPath = payload.parent_path || currentPath
+                    || (payload.path ? getParentPath(payload.path) : '') || '';
+                invalidateDirectoryCacheBranch(refreshPath);
+                requestList(refreshPath, { skipCache: true });
             } else if (operation === 'delete' && success) {
-                requestList(currentPath || payload.parent_path || payload.path || '');
+                const refreshPath = payload.parent_path || (payload.path ? getParentPath(payload.path) : currentPath) || '';
+                invalidateDirectoryCacheBranch(refreshPath);
+                requestList(refreshPath, { skipCache: true });
             } else if (operation === 'rename' && success) {
-                const refreshPath = payload.parent_path || (payload.path ? getParentPath(payload.path) : currentPath);
-                requestList(refreshPath);
+                const refreshPath = payload.parent_path || (payload.path ? getParentPath(payload.path) : currentPath) || '';
+                invalidateDirectoryCacheBranch(refreshPath);
+                const legacyKeys = ['previous_path', 'old_path', 'source_path'];
+                legacyKeys.forEach((key) => {
+                    if (payload[key]) {
+                        invalidateDirectoryCacheBranch(payload[key]);
+                    }
+                });
+                if (payload.path) {
+                    invalidateDirectoryCacheBranch(payload.path);
+                }
+                requestList(refreshPath, { skipCache: true });
             } else if (operation === 'create_directory' && success) {
-                const refreshPath = payload.parent_path || currentPath || payload.path || '';
-                requestList(refreshPath);
+                invalidateDirectoryCacheBranch(refreshPath);
+                requestList(refreshPath, { skipCache: true });
             } else if (operation === 'save_text') {
                 const actionId = Number(payload.action_id ?? payload.actionId ?? NaN);
                 if (Number.isFinite(actionId)) {
@@ -2007,7 +2129,8 @@
                     updateEditorStatus('Zmiany zapisane.', 'success');
                     updateStatus(statusMessage, 'Plik tekstowy zapisany.', { tone: 'success' });
                     const refreshPath = payload.parent_path || getParentPath(savedPath) || currentPath;
-                    requestList(refreshPath);
+                    invalidateDirectoryCacheBranch(refreshPath);
+                    requestList(refreshPath, { skipCache: true });
                 } else {
                     const message = payload.message || 'Nie udało się zapisać pliku tekstowego.';
                     updateEditorStatus(message, 'error');
@@ -2319,7 +2442,7 @@
         deleteButton?.addEventListener('click', handleDelete);
         downloadButton?.addEventListener('click', handleDownload);
         refreshButton?.addEventListener('click', () => {
-            void requestList(currentPath || '');
+            void requestList(currentPath || '', { skipCache: true });
         });
         goButton?.addEventListener('click', () => {
             void requestList(pathInput?.value || '');

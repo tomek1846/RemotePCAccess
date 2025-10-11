@@ -9,10 +9,15 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class AgentLogger {
     private static final DateTimeFormatter FORMATTER = DateTimeFormatter.ISO_OFFSET_DATE_TIME;
     private static final AtomicReference<LogContext> CONTEXT = new AtomicReference<>(LogContext.empty());
+    private static final BlockingQueue<LogTask> QUEUE = new LinkedBlockingQueue<>(1024);
+    private static final AtomicBoolean WORKER_STARTED = new AtomicBoolean();
     private static volatile Path localLogFile;
     private static RemoteLogClient remoteClient;
 
@@ -45,14 +50,52 @@ public final class AgentLogger {
 
     public static void log(LogCategory category, String message, Throwable throwable) {
         Objects.requireNonNull(category, "category");
+        ensureWorker();
         Instant now = Instant.now();
-        String printable = '[' + category.name() + "] " + message;
-        System.out.println(printable);
-        if (throwable != null) {
-            throwable.printStackTrace(System.out);
+        LogTask task = new LogTask(category, message, throwable, now);
+        if (!QUEUE.offer(task)) {
+            processLog(task);
         }
-        writeLocal(category, message, now, throwable);
-        sendRemote(category, message, now, throwable);
+    }
+
+    private static void ensureWorker() {
+        if (WORKER_STARTED.compareAndSet(false, true)) {
+            Thread worker = new Thread(() -> {
+                try {
+                    while (true) {
+                        LogTask task = QUEUE.take();
+                        processLog(task);
+                    }
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                } finally {
+                    WORKER_STARTED.set(false);
+                    if (!QUEUE.isEmpty()) {
+                        ensureWorker();
+                    }
+                }
+            }, "agent-log-writer");
+            worker.setDaemon(true);
+            worker.start();
+        }
+    }
+
+    private static void processLog(LogTask task) {
+        if (task == null) {
+            return;
+        }
+        String message = task.message();
+        String printable = '[' + task.category().name() + "] " + (message == null ? "null" : message);
+        System.out.println(printable);
+        if (task.throwable() != null) {
+            task.throwable().printStackTrace(System.out);
+        }
+        writeLocal(task.category(), message, task.timestamp(), task.throwable());
+        try {
+            sendRemote(task.category(), message, task.timestamp(), task.throwable());
+        } catch (Exception error) {
+            System.err.println("[AgentLogger] Failed to send remote log: " + error.getMessage());
+        }
     }
 
     private static void writeLocal(LogCategory category, String message, Instant timestamp, Throwable throwable) {
@@ -101,6 +144,9 @@ public final class AgentLogger {
                 timestamp
         );
         client.sendLog(entry);
+    }
+
+    private record LogTask(LogCategory category, String message, Throwable throwable, Instant timestamp) {
     }
 
     private record LogContext(String applicationId, String token, String responseId, Instant lastHeartbeatAt) {
