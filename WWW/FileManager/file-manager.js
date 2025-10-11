@@ -525,6 +525,7 @@
         let lastAnnouncedAgentOnline = null;
         let adminActionState = 'ready';
         const previewRequests = new Map();
+        const downloadRequests = new Map();
         let currentPreview = null;
         let currentEditorState = null;
         let activeRowActionsMenu = null;
@@ -1111,11 +1112,17 @@
             if (Number.isFinite(actionId)) {
                 previewRequests.delete(actionId);
             }
+            if (!meta) {
+                if (success) {
+                    console.info('Ignoruję wynik podglądu bez powiązanego żądania.');
+                }
+                return false;
+            }
             if (!success) {
                 const message = payload?.message || 'Nie udało się otworzyć pliku.';
                 showAlert(alerts, 'error', message);
                 updateStatus(statusMessage, message, { tone: 'error' });
-                return;
+                return true;
             }
             const base64 = payload?.file || '';
             const contentType = payload?.content_type || '';
@@ -1162,6 +1169,43 @@
             } else {
                 showAlert(alerts, 'error', 'Nie otrzymano danych do podglądu pliku.');
             }
+            return true;
+        };
+
+        const registerDownloadRequest = (actionId) => {
+            if (!Number.isFinite(actionId)) {
+                return;
+            }
+            const timeoutId = window.setTimeout(() => {
+                downloadRequests.delete(actionId);
+            }, 10 * 60 * 1000);
+            downloadRequests.set(actionId, timeoutId);
+        };
+
+        const resolveDownloadRequest = (actionId) => {
+            if (!Number.isFinite(actionId)) {
+                return false;
+            }
+            const timeoutId = downloadRequests.get(actionId);
+            if (timeoutId) {
+                window.clearTimeout(timeoutId);
+            }
+            return downloadRequests.delete(actionId);
+        };
+
+        const handleDownloadResult = (payload, success) => {
+            const actionId = Number(payload?.action_id ?? payload?.actionId ?? NaN);
+            const hasPending = resolveDownloadRequest(actionId);
+            if (!hasPending) {
+                if (success) {
+                    console.info('Ignoruję wynik pobierania bez powiązanego żądania.');
+                }
+                return false;
+            }
+            if (success) {
+                triggerDownload(payload);
+            }
+            return true;
         };
 
         const handleOpenFile = (row, entry) => {
@@ -1592,7 +1636,6 @@
                     setAgentOnline(false, { announce: true });
                     const message = 'Agent jest offline – połącz komputer, aby pobrać listę katalogów.';
                     updateStatus(statusMessage, message, { tone: 'error' });
-                    showAlert(alerts, 'error', message);
                     appendLogEntry('error', message, {
                         operation: 'list',
                         timestamp: new Date().toISOString(),
@@ -1918,9 +1961,15 @@
             }
 
             if (operation === 'preview') {
-                handlePreviewResult(payload, success);
-            } else if (operation === 'download' && success) {
-                triggerDownload(payload);
+                const handled = handlePreviewResult(payload, success);
+                if (!handled) {
+                    return;
+                }
+            } else if (operation === 'download') {
+                const handled = handleDownloadResult(payload, success);
+                if (!handled) {
+                    return;
+                }
             } else if (operation === 'upload' && success) {
                 requestList(currentPath || payload.path || '');
             } else if (operation === 'delete' && success) {
@@ -2094,11 +2143,14 @@
                 return;
             }
             try {
-                await postOperation({
+                const response = await postOperation({
                     application_id: appId,
                     operation: 'download',
                     path: selectedPath,
                 });
+                if (response && typeof response.action_id === 'number') {
+                    registerDownloadRequest(Number(response.action_id));
+                }
                 showAlert(alerts, 'info', 'Rozpoczęto przygotowanie pobierania.');
             } catch (error) {
                 console.error('Pobieranie nie powiodło się:', error);
