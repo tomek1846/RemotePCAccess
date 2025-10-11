@@ -250,6 +250,10 @@
         };
 
         const fetchUrl = new URL(fetchUrlAttr, window.location.href).toString();
+        const downloadUrlAttr = body.getAttribute('data-download-url');
+        const downloadUrl = downloadUrlAttr
+            ? new URL(downloadUrlAttr, window.location.href).toString()
+            : '';
         const pollAttr = Number(body.getAttribute('data-poll-interval') || '0');
         const pollInterval = Number.isFinite(pollAttr) && pollAttr > 0 ? Math.max(800, pollAttr) : 1500;
         const viewerToken = body.getAttribute('data-viewer-token') || '';
@@ -284,6 +288,7 @@
         let isPolling = false;
         let pollErrorAnnounced = false;
         const pendingSaveActions = new Set();
+        const pendingDownloadActions = new Map();
 
         const updateStatus = (message, tone = 'info') => {
             if (!message) {
@@ -509,6 +514,67 @@
             }, Math.max(0, delay));
         };
 
+        const startDownloadStream = (actionId, path) => {
+            if (!downloadUrl || !Number.isFinite(actionId)) {
+                return false;
+            }
+            try {
+                const url = new URL(downloadUrl);
+                url.searchParams.set('application_id', appId);
+                url.searchParams.set('action_id', String(actionId));
+                if (path) {
+                    url.searchParams.set('path', path);
+                }
+                url.searchParams.set('_', Date.now().toString());
+                const link = document.createElement('a');
+                link.href = url.toString();
+                link.rel = 'noopener';
+                link.setAttribute('download', '');
+                link.style.display = 'none';
+                document.body.appendChild(link);
+                link.click();
+                window.setTimeout(() => {
+                    if (link.parentNode) {
+                        link.parentNode.removeChild(link);
+                    }
+                }, 1000);
+                return true;
+            } catch (error) {
+                console.error('Nie udało się rozpocząć pobierania pliku:', error);
+                return false;
+            }
+        };
+
+        const registerDownloadAction = (actionId, path) => {
+            if (!Number.isFinite(actionId)) {
+                return;
+            }
+            const record = {
+                path: path || null,
+                started: false,
+            };
+            if (downloadUrl) {
+                record.started = startDownloadStream(actionId, record.path || undefined);
+                if (!record.started) {
+                    console.warn('Nie udało się zainicjować strumieniowego pobierania – oczekiwanie na dane od agenta.');
+                }
+            }
+            pendingDownloadActions.set(actionId, record);
+            schedulePoll(0);
+        };
+
+        const resolveDownloadAction = (actionId) => {
+            if (!Number.isFinite(actionId)) {
+                return null;
+            }
+            const record = pendingDownloadActions.get(actionId);
+            if (!record) {
+                return null;
+            }
+            pendingDownloadActions.delete(actionId);
+            return record;
+        };
+
         const postOperation = async (payload) => {
             const response = await fetch(fetchUrl, {
                 method: 'POST',
@@ -600,11 +666,16 @@
             updateViewerStatus('Zlecanie pobrania pliku.', 'info');
             updateStatus('Żądanie pobrania wysłane do agenta.', 'info');
             try {
-                await postOperation({
+                const response = await postOperation({
                     application_id: appId,
                     operation: 'download',
                     path: currentFile.path,
                 });
+                if (response && typeof response.action_id === 'number') {
+                    registerDownloadAction(Number(response.action_id), currentFile.path);
+                    updateViewerStatus('Przygotowywanie pliku do pobrania.', 'info');
+                    updateStatus('Przygotowywanie pliku do pobrania.', 'info');
+                }
             } catch (error) {
                 console.error('Pobieranie pliku nie powiodło się:', error);
                 const offline = error && error.payload && error.payload.error === 'agent_offline';
@@ -672,8 +743,11 @@
             }
 
             if (operation === 'download') {
+                const downloadMeta = resolveDownloadAction(actionId);
                 if (success) {
-                    triggerDownload(payload);
+                    if ((!downloadMeta || !downloadMeta.started) && payload.file) {
+                        triggerDownload(payload);
+                    }
                     updateViewerStatus('Plik pobrany.', 'success');
                     updateStatus('Plik pobrano na urządzenie.', 'success');
                 } else {

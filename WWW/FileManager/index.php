@@ -91,6 +91,7 @@ $now = new DateTimeImmutable('now');
 <body class="layout layout--file-manager"
       data-app-id="<?= htmlspecialchars($applicationId) ?>"
       data-fetch-url="<?= htmlspecialchars($apiUrl) ?>"
+      data-download-url="../API/file_manager_download.php"
       data-status-state="<?= htmlspecialchars($statusState) ?>"
       data-poll-interval="<?= (int) $pollInterval ?>"
       data-initial-admin="<?= htmlspecialchars($initialAdminState) ?>"

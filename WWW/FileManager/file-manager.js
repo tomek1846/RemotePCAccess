@@ -351,20 +351,44 @@
         if (!path) {
             return '';
         }
-        const trimmed = path.toString().replace(/[\\/]+$/, '');
-        const separator = trimmed.includes('\\') ? '\\' : '/';
-        const parts = trimmed.split(separator).filter(Boolean);
-        if (!parts.length) {
-            if (separator === '\\') {
-                return trimmed.length >= 2 ? `${trimmed.substring(0, 2)}\\` : '\\';
+        const raw = path.toString();
+        const trimmed = raw.replace(/[\\/]+$/, '');
+        const effective = trimmed === '' ? raw : trimmed;
+
+        if (/^[A-Za-z]:$/i.test(effective)) {
+            return `${effective}\\`;
+        }
+
+        const isUnc = effective.startsWith('\\\\');
+        const segments = effective.split(/[\\/]+/).filter(Boolean);
+        const separator = effective.includes('\\') && !effective.includes('/') ? '\\' : '/';
+
+        if (!segments.length) {
+            if (isUnc) {
+                return effective;
             }
-            return '/';
+            return separator === '\\' ? '\\' : '/';
         }
-        parts.pop();
-        if (!parts.length) {
-            return separator === '\\' ? `${trimmed.substring(0, 2)}\\` : '/';
+
+        if ((isUnc && segments.length <= 2) || (!isUnc && segments.length <= 1)) {
+            if (isUnc) {
+                return `\\\\${segments.join('\\')}`;
+            }
+            if (/^[A-Za-z]:$/i.test(segments[0])) {
+                return `${segments[0]}\\`;
+            }
+            return raw.startsWith('/') ? '/' : '';
         }
-        return parts.join(separator);
+        segments.pop();
+        let parent = segments.join(separator);
+        if (isUnc) {
+            parent = `\\\\${parent}`;
+        } else if (separator === '\\' && /^[A-Za-z]:$/i.test(parent)) {
+            parent = `${parent}\\`;
+        } else if (separator === '/' && raw.startsWith('/') && !parent.startsWith('/')) {
+            parent = `/${parent}`;
+        }
+        return parent || (separator === '\\' ? '\\' : '/');
     };
 
     const getFileNameFromPath = (path) => {
@@ -524,6 +548,10 @@
         }
 
         const fetchUrl = new URL(fetchUrlAttr, window.location.href).toString();
+        const downloadUrlAttr = body.getAttribute('data-download-url');
+        const downloadUrl = downloadUrlAttr
+            ? new URL(downloadUrlAttr, window.location.href).toString()
+            : '';
         const pollAttr = Number(body.getAttribute('data-poll-interval') || '0');
         const pollInterval = Number.isFinite(pollAttr) && pollAttr > 0 ? Math.max(800, pollAttr) : 1500;
         const alerts = document.querySelector('[data-alert-stack]');
@@ -600,6 +628,37 @@
         let currentEditorState = null;
         let activeRowActionsMenu = null;
         const pendingSaveActions = new Set();
+
+        const openDownloadStream = (actionId, { path } = {}) => {
+            if (!downloadUrl || !Number.isFinite(actionId)) {
+                return false;
+            }
+            try {
+                const url = new URL(downloadUrl);
+                url.searchParams.set('application_id', appId);
+                url.searchParams.set('action_id', String(actionId));
+                if (path) {
+                    url.searchParams.set('path', path);
+                }
+                url.searchParams.set('_', Date.now().toString());
+                const link = document.createElement('a');
+                link.href = url.toString();
+                link.rel = 'noopener';
+                link.setAttribute('download', '');
+                link.style.display = 'none';
+                document.body.appendChild(link);
+                link.click();
+                window.setTimeout(() => {
+                    if (link.parentNode) {
+                        link.parentNode.removeChild(link);
+                    }
+                }, 1000);
+                return true;
+            } catch (error) {
+                console.error('Nie udało się rozpocząć pobierania pliku:', error);
+                return false;
+            }
+        };
 
         const LOG_MAX_ENTRIES = 250;
         const storageAvailable = (() => {
@@ -1242,33 +1301,51 @@
             return true;
         };
 
-        const registerDownloadRequest = (actionId) => {
+        const registerDownloadRequest = (actionId, meta = {}) => {
             if (!Number.isFinite(actionId)) {
                 return;
             }
-            const timeoutId = window.setTimeout(() => {
-                downloadRequests.delete(actionId);
-            }, 10 * 60 * 1000);
-            downloadRequests.set(actionId, timeoutId);
+            const record = {
+                timeoutId: window.setTimeout(() => {
+                    downloadRequests.delete(actionId);
+                }, 10 * 60 * 1000),
+                path: meta?.path || null,
+                started: false,
+            };
+            downloadRequests.set(actionId, record);
+            if (downloadUrl) {
+                record.started = openDownloadStream(actionId, { path: record.path || undefined });
+                if (!record.started) {
+                    console.warn('Nie udało się zainicjować strumieniowego pobierania – oczekiwanie na dane od agenta.');
+                }
+            }
             schedulePoll(0);
         };
 
         const resolveDownloadRequest = (actionId) => {
             if (!Number.isFinite(actionId)) {
-                return false;
+                return null;
             }
-            const timeoutId = downloadRequests.get(actionId);
-            if (timeoutId) {
-                window.clearTimeout(timeoutId);
+            const record = downloadRequests.get(actionId);
+            if (!record) {
+                return null;
             }
-            return downloadRequests.delete(actionId);
+            if (record.timeoutId) {
+                window.clearTimeout(record.timeoutId);
+            }
+            downloadRequests.delete(actionId);
+            return record;
         };
 
         const handleDownloadResult = (payload, success) => {
             const actionId = Number(payload?.action_id ?? payload?.actionId ?? NaN);
-            const hasPending = resolveDownloadRequest(actionId);
-            if (!hasPending) {
-                if (success) {
+            const record = resolveDownloadRequest(actionId);
+            if (!record) {
+                if (success && payload?.file) {
+                    triggerDownload(payload);
+                    return true;
+                }
+                if (success && !record.started && payload?.file) {
                     console.info('Ignoruję wynik pobierania bez powiązanego żądania.');
                 }
                 return false;
@@ -2272,9 +2349,12 @@
                     path: selectedPath,
                 });
                 if (response && typeof response.action_id === 'number') {
-                    registerDownloadRequest(Number(response.action_id));
+                    registerDownloadRequest(Number(response.action_id), { path: selectedPath });
+                    updateStatus(statusMessage, 'Przygotowywanie pliku do pobrania...', { tone: 'info' });
+                    showAlert(alerts, 'info', 'Przygotowywanie pliku – pobieranie rozpocznie się automatycznie.');
+                } else {
+                    showAlert(alerts, 'info', 'Rozpoczęto przygotowanie pobierania.');
                 }
-                showAlert(alerts, 'info', 'Rozpoczęto przygotowanie pobierania.');
             } catch (error) {
                 console.error('Pobieranie nie powiodło się:', error);
                 const offline = error && typeof error === 'object' && error.payload && error.payload.error === 'agent_offline';

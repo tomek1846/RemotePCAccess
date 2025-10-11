@@ -80,6 +80,7 @@ $initialName = $initialNameParam !== ''
 <body class="layout layout--file-viewer layout--text-editor"
       data-app-id="<?= htmlspecialchars($applicationId) ?>"
       data-fetch-url="<?= htmlspecialchars($apiUrl) ?>"
+      data-download-url="../API/file_manager_download.php"
       data-status-state="<?= htmlspecialchars($statusState) ?>"
       data-poll-interval="<?= (int) $pollInterval ?>"
       data-viewer-token="<?= htmlspecialchars((string) ($_GET['token'] ?? '')) ?>"
