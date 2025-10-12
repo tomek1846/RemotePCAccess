@@ -66,6 +66,24 @@ public class SystemInfo {
         map.put("timezone_offset_seconds", currentOffset.getTotalSeconds());
         collectMonitorInfo(map);
 
+        Map<String, Object> gpsSnapshot = GpsProbe.isSupported() ? GpsProbe.collect() : null;
+        if (gpsSnapshot != null && !gpsSnapshot.isEmpty()) {
+            Object moduleName = gpsSnapshot.get("module_name");
+            if (moduleName instanceof String module && !module.isBlank()) {
+                map.put("gps_module_name", module.trim());
+            }
+
+            Object location = gpsSnapshot.get("location");
+            if (location instanceof Map<?, ?> locationMap && !locationMap.isEmpty()) {
+                map.put("gps_location", locationMap);
+            }
+
+            Object provider = gpsSnapshot.get("provider");
+            if (provider instanceof String prov && !prov.isBlank()) {
+                map.put("gps_provider", prov.trim());
+            }
+        }
+
         System.out.println("[SystemInfo] Snapshot -> computer=" + computerName
                 + ", cpu=" + cpu
                 + ", gpu=" + gpu

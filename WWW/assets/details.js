@@ -398,6 +398,31 @@
         element.classList.add('is-hidden');
     };
 
+    const formatCoordinates = (latitude, longitude) => {
+        if (latitude === null || typeof latitude === 'undefined' || longitude === null || typeof longitude === 'undefined') {
+            return null;
+        }
+        const lat = String(latitude).trim();
+        const lng = String(longitude).trim();
+        if (!lat || !lng) {
+            return null;
+        }
+        return `${lat}, ${lng}`;
+    };
+
+    const formatAccuracyMeters = (value) => {
+        if (value === null || typeof value === 'undefined') {
+            return null;
+        }
+        const numeric = Number(value);
+        if (Number.isNaN(numeric) || numeric <= 0) {
+            return null;
+        }
+        const absValue = Math.abs(numeric);
+        const precision = absValue >= 100 ? 0 : (absValue >= 10 ? 0 : 1);
+        return `±${absValue.toFixed(precision)} m`;
+    };
+
     const updateRelativeElements = () => {
         document.querySelectorAll('[data-relative]').forEach((element) => {
             const iso = element.getAttribute('data-relative');
@@ -491,179 +516,351 @@
             }
         }
 
-        lastKnownStatus = mergedStatus;
-        lastKnownStatus.state = state;
+        lastKnownStatus = { ...mergedStatus, state };
+        lastKnownStatus.offline_reason = mergedStatus.offline_reason ?? null;
         setStatusState(state);
     };
 
     const updateLocation = (computer) => {
         const location = computer.location || {};
+        const sources = location.sources || {};
+        const timezone = location.timezone
+            || computer.timezone
+            || computer.display_timezone
+            || null;
 
-        const labelWrap = document.querySelector('[data-location-label]');
-        if (labelWrap) {
-            const valueEl = ensureDataElement(labelWrap, 'data-location-label-value');
-            const emptyEl = ensureDataElement(labelWrap, 'data-location-label-empty', { className: 'muted' });
-            if (location.label) {
-                setText(valueEl, location.label);
-                setVisible(valueEl, true);
-                setVisible(emptyEl, false);
-            } else {
-                setVisible(valueEl, false);
-                setVisible(emptyEl, true);
+        const ipSource = sources.ip || {};
+        const ipData = {
+            label: ipSource.label || location.label || null,
+            timezone: ipSource.timezone || timezone || null,
+            latitude: ipSource.latitude || location.latitude || null,
+            longitude: ipSource.longitude || location.longitude || null,
+            ip: ipSource.ip || location.ip || computer.ip || computer.ip_address || null,
+            map_url: ipSource.map_url || location.map_url || computer.map_url || null,
+        };
+
+        const rawGps = sources.gps || location.gps || null;
+        const gpsData = rawGps ? { ...rawGps } : null;
+        if (gpsData) {
+            if (!gpsData.map_url && gpsData.latitude && gpsData.longitude) {
+                gpsData.map_url = `https://www.google.com/maps?q=${gpsData.latitude},${gpsData.longitude}`;
+            }
+            if (!gpsData.module && (computer.gps_module_name || location.gps_module_name)) {
+                gpsData.module = computer.gps_module_name || location.gps_module_name;
             }
         }
 
-        const timezoneWrap = document.querySelector('[data-timezone]');
-        if (timezoneWrap) {
-            const valueEl = ensureDataElement(timezoneWrap, 'data-timezone-value');
-            const emptyEl = ensureDataElement(timezoneWrap, 'data-timezone-empty', { className: 'muted' });
-            if (computer.timezone) {
-                setText(valueEl, computer.timezone);
-                setVisible(valueEl, true);
-                setVisible(emptyEl, false);
-            } else {
-                setVisible(valueEl, false);
-                setVisible(emptyEl, true);
-            }
+        const panel = document.querySelector('[data-location-panel]');
+        const hasGps = Boolean(gpsData && gpsData.latitude && gpsData.longitude);
+        if (panel) {
+            panel.setAttribute('data-location-has-gps', hasGps ? 'true' : 'false');
+        }
+        if (!hasGps && activeLocationSource === 'gps') {
+            activeLocationSource = 'ip';
         }
 
-        const coordsWrap = document.querySelector('[data-location-coordinates]');
-        if (coordsWrap) {
-            const valueEl = ensureDataElement(coordsWrap, 'data-location-coordinates-value');
-            const emptyEl = ensureDataElement(coordsWrap, 'data-location-coordinates-empty', { className: 'muted' });
-            if (location.latitude && location.longitude) {
-                setText(valueEl, `${location.latitude}, ${location.longitude}`);
-                setVisible(valueEl, true);
-                setVisible(emptyEl, false);
-            } else {
-                setVisible(valueEl, false);
-                setVisible(emptyEl, true);
-            }
+        const updateField = (source, field, value) => {
+            document
+                .querySelectorAll(`[data-location-field="${field}"][data-location-source="${source}"]`)
+                .forEach((wrapper) => {
+                    if (!wrapper) {
+                        return;
+                    }
+                    const valueEl = wrapper.querySelector('[data-location-value]');
+                    const emptyEl = wrapper.querySelector('[data-location-empty]');
+                    const hasValue = value !== null && typeof value !== 'undefined' && value !== '';
+                    if (valueEl) {
+                        setText(valueEl, hasValue ? String(value) : '');
+                        setVisible(valueEl, hasValue);
+                    }
+                    if (emptyEl) {
+                        emptyEl.classList.toggle('is-hidden', hasValue);
+                    }
+                });
+        };
+
+        const updateGpsTimestamp = (data) => {
+            document
+                .querySelectorAll('[data-location-field="updated_at"][data-location-source="gps"]')
+                .forEach((wrapper) => {
+                    if (!wrapper) {
+                        return;
+                    }
+                    const valueEl = wrapper.querySelector('[data-location-updated-value]');
+                    const emptyEl = wrapper.querySelector('[data-location-empty]');
+                    const diffEl = wrapper.querySelector('[data-location-updated-diff]');
+                    const iso = data && data.captured_at ? data.captured_at : null;
+                    const localLabel = (data && data.captured_at_local)
+                        || (iso ? formatDateTime(iso) : null);
+                    if (valueEl) {
+                        setText(valueEl, localLabel || '');
+                        setVisible(valueEl, Boolean(localLabel));
+                    }
+                    if (diffEl) {
+                        setRelative(diffEl, iso, { prefix: ' ', suffix: ' temu' });
+                    }
+                    if (emptyEl) {
+                        const hasValue = Boolean(localLabel)
+                            || (diffEl && !diffEl.classList.contains('is-hidden'));
+                        emptyEl.classList.toggle('is-hidden', hasValue);
+                    }
+                });
+        };
+
+        updateField('ip', 'label', ipData.label);
+        updateField('ip', 'timezone', ipData.timezone);
+        updateField('ip', 'coordinates', formatCoordinates(ipData.latitude, ipData.longitude));
+        updateField('ip', 'ip', ipData.ip);
+
+        if (gpsData) {
+            updateField('gps', 'label', gpsData.label || null);
+            updateField('gps', 'coordinates', formatCoordinates(gpsData.latitude, gpsData.longitude));
+            updateField('gps', 'accuracy', formatAccuracyMeters(gpsData.accuracy_m));
+            updateField('gps', 'module', gpsData.module || computer.gps_module_name || null);
+            updateGpsTimestamp(gpsData);
+        } else {
+            ['label', 'coordinates', 'accuracy', 'module'].forEach((field) => updateField('gps', field, null));
+            updateGpsTimestamp(null);
         }
 
-        const ipWrap = document.querySelector('[data-ip-address]');
-        if (ipWrap) {
-            const valueEl = ensureDataElement(ipWrap, 'data-ip-address-value');
-            const emptyEl = ensureDataElement(ipWrap, 'data-ip-address-empty', { className: 'muted' });
-            if (location.ip) {
-                setText(valueEl, location.ip);
-                setVisible(valueEl, true);
-                setVisible(emptyEl, false);
-            } else {
-                setVisible(valueEl, false);
-                setVisible(emptyEl, true);
-            }
-        }
+        updateMap(computer, { allowFrameUpdate: false, source: activeLocationSource });
     };
 
-    const makeMapSignature = (mapUrl, ip) => {
+    const makeMapSignature = (mapUrl, meta = {}) => {
         if (!mapUrl) {
             return null;
         }
-        return `${mapUrl}||${ip || ''}`;
+        const parts = [mapUrl];
+        if (meta.source) {
+            parts.push(`source:${meta.source}`);
+        }
+        if (meta.ip) {
+            parts.push(`ip:${meta.ip}`);
+        }
+        if (meta.module) {
+            parts.push(`module:${meta.module}`);
+        }
+        return parts.join('||');
     };
 
     let lastMapSignature = null;
 
-    const updateMap = (computer, { allowFrameUpdate = true } = {}) => {
-        const mapContainer = document.querySelector('.panel__map');
+    const ensureMapStructure = (mapContainer) => {
+        let frame = mapContainer.querySelector('[data-map-frame]');
+        if (frame) {
+            return frame;
+        }
+
+        const placeholder = mapContainer.querySelector('.panel__map-placeholder');
+        if (placeholder) {
+            placeholder.remove();
+        }
+
+        const frameWrapper = document.createElement('div');
+        frameWrapper.className = 'panel__map-frame';
+        frame = document.createElement('iframe');
+        frame.setAttribute('data-map-frame', '');
+        frame.loading = 'lazy';
+        frame.allowFullscreen = true;
+        frame.referrerPolicy = 'no-referrer-when-downgrade';
+        frameWrapper.appendChild(frame);
+        mapContainer.prepend(frameWrapper);
+
+        const footer = document.createElement('div');
+        footer.className = 'panel__map-footer';
+
+        const description = document.createElement('p');
+        description.setAttribute('data-map-description', '');
+        const title = document.createElement('strong');
+        title.setAttribute('data-map-title', '');
+        description.appendChild(title);
+        const context = document.createElement('span');
+        context.setAttribute('data-map-context', '');
+        const contextIp = document.createElement('span');
+        contextIp.setAttribute('data-map-context-ip', '');
+        contextIp.className = 'is-hidden';
+        const contextIpLabel = document.createTextNode(' na podstawie adresu IP ');
+        const contextIpValue = document.createElement('span');
+        contextIpValue.setAttribute('data-map-ip', '');
+        contextIp.appendChild(contextIpLabel);
+        contextIp.appendChild(contextIpValue);
+        const contextModule = document.createElement('span');
+        contextModule.setAttribute('data-map-context-module', '');
+        contextModule.className = 'is-hidden';
+        const moduleText = document.createTextNode(' z modułu ');
+        const moduleValue = document.createElement('span');
+        moduleValue.setAttribute('data-map-module', '');
+        contextModule.appendChild(moduleText);
+        contextModule.appendChild(moduleValue);
+        context.appendChild(contextIp);
+        context.appendChild(contextModule);
+        description.appendChild(context);
+        description.appendChild(document.createTextNode('.'));
+        footer.appendChild(description);
+
+        const accuracy = document.createElement('p');
+        accuracy.className = 'muted is-hidden';
+        accuracy.setAttribute('data-map-accuracy', '');
+        footer.appendChild(accuracy);
+
+        const updated = document.createElement('p');
+        updated.className = 'muted is-hidden';
+        updated.setAttribute('data-map-updated', '');
+        const updatedLabel = document.createElement('span');
+        updatedLabel.setAttribute('data-map-updated-label', '');
+        updatedLabel.className = 'is-hidden';
+        updated.appendChild(updatedLabel);
+        const updatedDiff = document.createElement('span');
+        updatedDiff.setAttribute('data-map-updated-diff', '');
+        updatedDiff.className = 'is-hidden';
+        updated.appendChild(updatedDiff);
+        footer.appendChild(updated);
+
+        const link = document.createElement('a');
+        link.className = 'btn btn--ghost btn--small';
+        link.target = '_blank';
+        link.rel = 'noopener';
+        link.textContent = 'Otwórz w Mapach Google';
+        link.setAttribute('data-map-link', '');
+        footer.appendChild(link);
+
+        mapContainer.appendChild(footer);
+
+        return frame;
+    };
+
+    const updateMap = (computer, { allowFrameUpdate = true, source = null } = {}) => {
+        const mapContainer = document.querySelector('[data-map]');
         if (!mapContainer) {
             return;
         }
 
         const location = computer.location || {};
-        const mapUrl = computer.map_url || null;
-        const signature = makeMapSignature(mapUrl, location.ip);
+        const sources = location.sources || {};
+        const ipLocation = sources.ip || {};
+        const gpsLocation = sources.gps || location.gps || null;
+
+        const ipMapUrl = ipLocation.map_url || location.map_url || computer.map_url || null;
+        const gpsMapUrl = gpsLocation?.map_url || null;
+
+        mapContainer.setAttribute('data-map-has-gps', gpsLocation ? 'true' : 'false');
+
+        if (ipMapUrl) {
+            mapContainer.setAttribute('data-map-ip-url', ipMapUrl);
+        } else {
+            mapContainer.removeAttribute('data-map-ip-url');
+        }
+        if (gpsMapUrl) {
+            mapContainer.setAttribute('data-map-gps-url', gpsMapUrl);
+        } else {
+            mapContainer.removeAttribute('data-map-gps-url');
+        }
+
+        let desiredSource = source || activeLocationSource || 'ip';
+        if (desiredSource === 'gps' && !gpsLocation) {
+            desiredSource = 'ip';
+        }
+        activeLocationSource = desiredSource;
+        mapContainer.setAttribute('data-map-active-source', activeLocationSource);
+
+        const mapData = activeLocationSource === 'gps' ? gpsLocation : ipLocation;
+        const mapUrl = activeLocationSource === 'gps' ? gpsMapUrl : ipMapUrl;
+        const signature = makeMapSignature(mapUrl, {
+            source: activeLocationSource,
+            ip: activeLocationSource === 'ip' ? (ipLocation.ip || null) : null,
+            module: activeLocationSource === 'gps' ? (mapData?.module || computer.gps_module_name || null) : null,
+        });
 
         if (!mapUrl) {
             lastMapSignature = null;
             return;
         }
 
-        let frame = mapContainer.querySelector('[data-map-frame]');
-        if (!frame) {
-            const placeholder = mapContainer.querySelector('.panel__map-placeholder');
-            if (placeholder) {
-                placeholder.remove();
-            }
-
-            const frameWrapper = document.createElement('div');
-            frameWrapper.className = 'panel__map-frame';
-            frame = document.createElement('iframe');
-            frame.setAttribute('data-map-frame', '');
-            frame.loading = 'lazy';
-            frame.allowFullscreen = true;
-            frame.referrerPolicy = 'no-referrer-when-downgrade';
-            frameWrapper.appendChild(frame);
-            mapContainer.prepend(frameWrapper);
-
-            const footer = document.createElement('div');
-            footer.className = 'panel__map-footer';
-            const paragraph = document.createElement('p');
-            const strong = document.createElement('strong');
-            strong.textContent = 'Przybliżona lokalizacja';
-            paragraph.appendChild(strong);
-            paragraph.appendChild(document.createTextNode(' '));
-            const ipTextWrapper = document.createElement('span');
-            ipTextWrapper.setAttribute('data-map-ip-wrapper', '');
-            paragraph.appendChild(ipTextWrapper);
-            footer.appendChild(paragraph);
-
-            const link = document.createElement('a');
-            link.className = 'btn btn--ghost btn--small';
-            link.target = '_blank';
-            link.rel = 'noopener';
-            link.textContent = 'Otwórz w Mapach Google';
-            link.setAttribute('data-map-link', '');
-            footer.appendChild(link);
-
-            mapContainer.appendChild(footer);
-        }
+        const frame = ensureMapStructure(mapContainer);
 
         const nextSrc = `${mapUrl}&output=embed`;
         const shouldSkipFrameUpdate = !allowFrameUpdate
             && signature !== null
             && signature === lastMapSignature;
 
-        if (!shouldSkipFrameUpdate) {
-            if (frame.getAttribute('data-map-src') !== nextSrc) {
-                frame.src = nextSrc;
-            }
+        if (!shouldSkipFrameUpdate && frame.getAttribute('data-map-src') !== nextSrc) {
+            frame.src = nextSrc;
         }
         frame.setAttribute('data-map-src', nextSrc);
 
         const linkEl = mapContainer.querySelector('[data-map-link]');
-        if (linkEl) {
-            if (linkEl.getAttribute('href') !== mapUrl) {
-                linkEl.href = mapUrl;
+        if (linkEl && linkEl.getAttribute('href') !== mapUrl) {
+            linkEl.href = mapUrl;
+        }
+
+        const titleEl = mapContainer.querySelector('[data-map-title]');
+        if (titleEl) {
+            titleEl.textContent = activeLocationSource === 'gps' ? 'Dokładna lokalizacja' : 'Przybliżona lokalizacja';
+        }
+
+        const contextIpWrapper = mapContainer.querySelector('[data-map-context-ip]');
+        const ipSpan = mapContainer.querySelector('[data-map-ip]');
+        const showIpContext = activeLocationSource !== 'gps' && Boolean(ipLocation.ip);
+        if (contextIpWrapper) {
+            contextIpWrapper.classList.toggle('is-hidden', !showIpContext);
+        }
+        if (ipSpan) {
+            ipSpan.textContent = showIpContext ? ipLocation.ip : '';
+        }
+
+        const contextModuleWrapper = mapContainer.querySelector('[data-map-context-module]');
+        const moduleSpan = mapContainer.querySelector('[data-map-module]');
+        const moduleLabel = gpsLocation?.module || computer.gps_module_name || null;
+        const showModuleContext = activeLocationSource === 'gps' && Boolean(moduleLabel);
+        if (contextModuleWrapper) {
+            contextModuleWrapper.classList.toggle('is-hidden', !showModuleContext);
+        }
+        if (moduleSpan) {
+            moduleSpan.textContent = showModuleContext ? moduleLabel : '';
+        }
+
+        const accuracyEl = mapContainer.querySelector('[data-map-accuracy]');
+        if (accuracyEl) {
+            const accuracyLabel = activeLocationSource === 'gps'
+                ? formatAccuracyMeters(gpsLocation?.accuracy_m)
+                : null;
+            if (accuracyLabel) {
+                accuracyEl.textContent = `Dokładność: ${accuracyLabel}`;
+                accuracyEl.classList.remove('is-hidden');
+            } else {
+                accuracyEl.textContent = '';
+                accuracyEl.classList.add('is-hidden');
             }
         }
 
-        const paragraph = mapContainer.querySelector('.panel__map-footer p');
-        if (paragraph) {
-            let ipSpan = paragraph.querySelector('[data-map-ip]');
-            if (!ipSpan) {
-                ipSpan = document.createElement('span');
-                ipSpan.setAttribute('data-map-ip', '');
-            }
-
-            let wrapper = paragraph.querySelector('[data-map-ip-wrapper]');
-            if (!wrapper) {
-                wrapper = document.createElement('span');
-                wrapper.setAttribute('data-map-ip-wrapper', '');
-                paragraph.appendChild(wrapper);
-            }
-
-            if (location.ip) {
-                ipSpan.textContent = location.ip;
-                wrapper.textContent = ' na podstawie adresu IP ';
-                wrapper.appendChild(ipSpan);
-                if (!paragraph.textContent.trim().endsWith('.')) {
-                    paragraph.appendChild(document.createTextNode('.'));
+        const updatedWrapper = mapContainer.querySelector('[data-map-updated]');
+        if (updatedWrapper) {
+            const iso = activeLocationSource === 'gps' ? gpsLocation?.captured_at : null;
+            const localLabel = activeLocationSource === 'gps'
+                ? (gpsLocation?.captured_at_local || (iso ? formatDateTime(iso) : null))
+                : null;
+            const labelEl = mapContainer.querySelector('[data-map-updated-label]');
+            const diffEl = mapContainer.querySelector('[data-map-updated-diff]');
+            if (labelEl) {
+                if (localLabel) {
+                    labelEl.textContent = `Zaktualizowano ${localLabel}`;
+                    labelEl.classList.remove('is-hidden');
+                } else {
+                    labelEl.textContent = '';
+                    labelEl.classList.add('is-hidden');
                 }
-            } else {
-                wrapper.textContent = '';
             }
+            if (diffEl) {
+                if (iso) {
+                    setRelative(diffEl, iso, { prefix: ' ', suffix: ' temu' });
+                    diffEl.classList.remove('is-hidden');
+                } else {
+                    setRelative(diffEl, null, { prefix: ' ', suffix: ' temu' });
+                    diffEl.classList.add('is-hidden');
+                }
+            }
+            const hasUpdated = Boolean(localLabel) || (diffEl && !diffEl.classList.contains('is-hidden'));
+            updatedWrapper.classList.toggle('is-hidden', !hasUpdated);
         }
 
         lastMapSignature = signature;
@@ -857,6 +1054,10 @@
             }
 
             const computer = payload.computer || {};
+            lastKnownComputer = computer;
+            if (!computer?.location?.sources?.gps && activeLocationSource === 'gps') {
+                activeLocationSource = 'ip';
+            }
             const status = payload.status || computer.status || {};
 
             updateTopbar(computer);
@@ -1036,6 +1237,8 @@
     let currentStatusState = 'unknown';
     let isStatusRefreshing = false;
     let lastKnownStatus = null;
+    let lastKnownComputer = null;
+    let activeLocationSource = 'ip';
 
     const otherRefreshButtons = [];
     const remoteActionButtons = [];
@@ -1129,7 +1332,7 @@
     };
 
     const updateRefreshLocks = () => {
-        const shouldLockRefresh = isStatusRefreshing || currentStatusState === 'offline';
+        const shouldLockRefresh = isStatusRefreshing;
         setButtonsDisabled(otherRefreshButtons, shouldLockRefresh);
         const shouldDisableRemoteActions = currentStatusState !== 'online';
         remoteActionsDisabled = shouldDisableRemoteActions;
@@ -1171,8 +1374,9 @@
         updateStatusCard({
             ...fallback,
             state: 'offline',
-            label: 'Offline',
-            last_status: 'OFFLINE',
+            label: 'Offline (Brak odpowiedzi)',
+            last_status: fallback.last_status || 'OFFLINE',
+            offline_reason: 'no_response',
         });
     };
 
@@ -1289,6 +1493,31 @@
                             }
                         });
                         section.classList.add('is-open');
+                    } else {
+                        section.classList.remove('is-open');
+                    }
+                });
+            });
+        }
+
+        const locationAccordion = document.querySelector('[data-location-accordion]');
+        if (locationAccordion) {
+            const sections = locationAccordion.querySelectorAll('details[data-location-section-wrapper]');
+            sections.forEach((section) => {
+                section.classList.toggle('is-open', section.open);
+                section.addEventListener('toggle', () => {
+                    if (section.open) {
+                        sections.forEach((other) => {
+                            if (other !== section && other.open) {
+                                other.open = false;
+                            }
+                        });
+                        section.classList.add('is-open');
+                        const source = section.getAttribute('data-location-source') || 'ip';
+                        activeLocationSource = source;
+                        if (lastKnownComputer) {
+                            updateMap(lastKnownComputer, { allowFrameUpdate: false, source });
+                        }
                     } else {
                         section.classList.remove('is-open');
                     }

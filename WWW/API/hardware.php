@@ -98,6 +98,57 @@ $monitors = $hardware['monitors'] ?? null;
 $collectedAt = $hardware['collected_at'] ?? $payload['timestamp'] ?? gmdate('Y-m-d H:i:s');
 $agentIsAdmin = filter_var($hardware['agent_is_admin'] ?? null, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
 $agentAutostart = filter_var($hardware['agent_autostart_enabled'] ?? $hardware['agent_autostart'] ?? null, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+$gpsModuleName = $hardware['gps_module_name']
+    ?? $hardware['gps_module']
+    ?? $hardware['gps_device']
+    ?? $hardware['gps_device_name']
+    ?? null;
+
+$gpsLocationPayload = $hardware['gps_location']
+    ?? $hardware['gps']
+    ?? $hardware['gps_location_json']
+    ?? null;
+
+if (!$gpsLocationPayload && (isset($hardware['gps_latitude']) || isset($hardware['gps_longitude']))) {
+    $gpsLocationPayload = [
+        'latitude' => $hardware['gps_latitude'] ?? null,
+        'longitude' => $hardware['gps_longitude'] ?? null,
+        'accuracy' => $hardware['gps_accuracy'] ?? $hardware['gps_accuracy_m'] ?? null,
+        'captured_at' => $hardware['gps_captured_at'] ?? $hardware['gps_updated_at'] ?? null,
+    ];
+}
+
+$gpsNormalized = normalize_incoming_gps_location($gpsLocationPayload, $payload['timestamp'] ?? null);
+
+if ($gpsNormalized && $gpsModuleName === null && isset($gpsNormalized['module'])) {
+    $gpsModuleName = $gpsNormalized['module'];
+}
+
+if ($gpsModuleName !== null) {
+    $gpsModuleName = trim((string) $gpsModuleName);
+    if ($gpsModuleName === '') {
+        $gpsModuleName = null;
+    }
+}
+
+$gpsLatitudeValue = $gpsNormalized['latitude'] ?? null;
+$gpsLongitudeValue = $gpsNormalized['longitude'] ?? null;
+$gpsAccuracyValue = $gpsNormalized['accuracy_m'] ?? null;
+$gpsCapturedAtValue = $gpsNormalized['captured_at'] ?? null;
+$gpsAltitudeValue = $gpsNormalized['altitude_m'] ?? null;
+$gpsSpeedValue = $gpsNormalized['speed_mps'] ?? null;
+$gpsProviderValue = $gpsNormalized['provider'] ?? null;
+
+$gpsJson = null;
+if ($gpsNormalized) {
+    try {
+        $gpsJson = json_encode($gpsNormalized, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+    } catch (Throwable $e) {
+        $gpsJson = null;
+    }
+}
+
+$gpsUpdatedAtValue = $gpsCapturedAtValue ?? ($payload['timestamp'] ?? gmdate('Y-m-d H:i:s'));
 
 if (is_array($monitors) || is_object($monitors)) {
     try {
@@ -124,8 +175,8 @@ if (is_numeric($ramMb)) {
     $ramValue = (float) $ramMb;
 }
 
-$insert = $pdo->prepare('INSERT INTO agent_hardware (agent_id, cpu_model, gpu_model, ram_mb, os_name, os_version, agent_version, monitor_count, monitors, collected_at, updated_at)
-    VALUES (:agent_id, :cpu, :gpu, :ram, :os_name, :os_version, :agent_version, :monitor_count, :monitors, :collected_at, NOW())
+$insert = $pdo->prepare('INSERT INTO agent_hardware (agent_id, cpu_model, gpu_model, ram_mb, os_name, os_version, agent_version, monitor_count, monitors, gps_module_name, gps_location_json, gps_latitude, gps_longitude, gps_accuracy_m, gps_captured_at, gps_updated_at, collected_at, updated_at)
+    VALUES (:agent_id, :cpu, :gpu, :ram, :os_name, :os_version, :agent_version, :monitor_count, :monitors, :gps_module_name, :gps_location_json, :gps_latitude, :gps_longitude, :gps_accuracy_m, :gps_captured_at, :gps_updated_at, :collected_at, NOW())
     ON DUPLICATE KEY UPDATE
         cpu_model = VALUES(cpu_model),
         gpu_model = VALUES(gpu_model),
@@ -137,6 +188,13 @@ $insert = $pdo->prepare('INSERT INTO agent_hardware (agent_id, cpu_model, gpu_mo
         agent_autostart_enabled = VALUES(agent_autostart_enabled),
         monitor_count = VALUES(monitor_count),
         monitors = VALUES(monitors),
+        gps_module_name = COALESCE(VALUES(gps_module_name), gps_module_name),
+        gps_location_json = COALESCE(VALUES(gps_location_json), gps_location_json),
+        gps_latitude = COALESCE(VALUES(gps_latitude), gps_latitude),
+        gps_longitude = COALESCE(VALUES(gps_longitude), gps_longitude),
+        gps_accuracy_m = COALESCE(VALUES(gps_accuracy_m), gps_accuracy_m),
+        gps_captured_at = COALESCE(VALUES(gps_captured_at), gps_captured_at),
+        gps_updated_at = COALESCE(VALUES(gps_updated_at), gps_updated_at),
         collected_at = VALUES(collected_at),
         updated_at = NOW()');
 
@@ -152,8 +210,36 @@ $insert->execute([
     ':agent_autostart_enabled' => $agentAutostart === null ? null : ($agentAutostart ? 1 : 0),
     ':monitor_count' => $monitorCountValue,
     ':monitors' => $monitors,
+    ':gps_module_name' => $gpsModuleName,
+    ':gps_location_json' => $gpsJson,
+    ':gps_latitude' => $gpsLatitudeValue !== null ? (float) $gpsLatitudeValue : null,
+    ':gps_longitude' => $gpsLongitudeValue !== null ? (float) $gpsLongitudeValue : null,
+    ':gps_accuracy_m' => $gpsAccuracyValue !== null ? (float) $gpsAccuracyValue : null,
+    ':gps_captured_at' => $gpsCapturedAtValue,
+    ':gps_updated_at' => $gpsUpdatedAtValue,
     ':collected_at' => $collectedAt ? (string) $collectedAt : null,
 ]);
+
+if ($gpsNormalized) {
+    try {
+        $insertGps = $pdo->prepare('INSERT INTO agent_gps_locations (agent_id, latitude, longitude, accuracy_m, altitude_m, speed_mps, provider, module_name, captured_at, raw_payload, created_at)'
+            . ' VALUES (:agent_id, :latitude, :longitude, :accuracy, :altitude, :speed, :provider, :module, :captured_at, :raw_payload, NOW())');
+        $insertGps->execute([
+            ':agent_id' => $agentId,
+            ':latitude' => $gpsLatitudeValue !== null ? (float) $gpsLatitudeValue : null,
+            ':longitude' => $gpsLongitudeValue !== null ? (float) $gpsLongitudeValue : null,
+            ':accuracy' => $gpsAccuracyValue !== null ? (float) $gpsAccuracyValue : null,
+            ':altitude' => $gpsAltitudeValue !== null ? (float) $gpsAltitudeValue : null,
+            ':speed' => $gpsSpeedValue !== null ? (float) $gpsSpeedValue : null,
+            ':provider' => $gpsProviderValue !== null ? (string) $gpsProviderValue : null,
+            ':module' => $gpsModuleName,
+            ':captured_at' => $gpsCapturedAtValue ?? gmdate('Y-m-d H:i:s'),
+            ':raw_payload' => $gpsJson,
+        ]);
+    } catch (Throwable $e) {
+        // gps table missing – ignore
+    }
+}
 
 echo json_encode([
     'success' => true,
