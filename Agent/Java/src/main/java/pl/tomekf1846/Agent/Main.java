@@ -9,15 +9,22 @@ import pl.tomekf1846.Agent.System.SystemInfo;
 import pl.tomekf1846.Agent.System.WinAPI;
 import pl.tomekf1846.Agent.Tasks.MessagePoller;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public final class Main {
     public static final String API_BASE_URL = "https://api.tomekf1846.com.pl/Systeminfo/API";
-    public static final String AGENT_VERSION = "1.0.0";
+    private static final String DEFAULT_AGENT_VERSION = "1.0.0";
+    private static final String VERSION_RESOURCE = "/Agent-Data.yml";
+    private static final Pattern VERSION_PATTERN = Pattern.compile("agentVersion\\s*:\\s*(.+)");
+    public static final String AGENT_VERSION = loadAgentVersion();
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     private Main() {
@@ -96,6 +103,42 @@ public final class Main {
         } else {
             AgentLogger.log(LogCategory.ERROR, "Brak id/token w odpowiedzi.");
         }
+    }
+
+    private static String loadAgentVersion() {
+        String resourceVersion = readAgentVersionFromResource();
+        if (resourceVersion != null) {
+            return resourceVersion;
+        }
+
+        Package pkg = Main.class.getPackage();
+        if (pkg != null) {
+            String implementationVersion = pkg.getImplementationVersion();
+            if (implementationVersion != null && !implementationVersion.isBlank()) {
+                return implementationVersion.trim();
+            }
+        }
+
+        return DEFAULT_AGENT_VERSION;
+    }
+
+    private static String readAgentVersionFromResource() {
+        try (InputStream stream = Main.class.getResourceAsStream(VERSION_RESOURCE)) {
+            if (stream == null) {
+                return null;
+            }
+            String content = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+            Matcher matcher = VERSION_PATTERN.matcher(content);
+            if (matcher.find()) {
+                String value = matcher.group(1).trim();
+                if (!value.isEmpty() && !value.startsWith("${")) {
+                    return value;
+                }
+            }
+        } catch (IOException e) {
+            System.err.println("Failed to read agent version from " + VERSION_RESOURCE + ": " + e.getMessage());
+        }
+        return null;
     }
 
     private static boolean validateRegistration(String applicationId, String token) {
