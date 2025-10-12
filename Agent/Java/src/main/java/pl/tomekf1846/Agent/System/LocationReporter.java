@@ -46,7 +46,6 @@ public final class LocationReporter {
             AgentLogger.log(LogCategory.ERROR, "Failed to send location snapshot: " + e.getMessage(), e);
             e.printStackTrace();
         }
-        boolean gpsSuccess = GpsReporter.sendSnapshot(baseUrl, applicationId, token);
-        return success || gpsSuccess;
+        return success;
     }
 }

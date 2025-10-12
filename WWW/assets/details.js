@@ -539,26 +539,6 @@
             map_url: ipSource.map_url || location.map_url || computer.map_url || null,
         };
 
-        const rawGps = sources.gps || location.gps || null;
-        const gpsData = rawGps ? { ...rawGps } : null;
-        if (gpsData) {
-            if (!gpsData.map_url && gpsData.latitude && gpsData.longitude) {
-                gpsData.map_url = `https://www.google.com/maps?q=${gpsData.latitude},${gpsData.longitude}`;
-            }
-            if (!gpsData.module && (computer.gps_module_name || location.gps_module_name)) {
-                gpsData.module = computer.gps_module_name || location.gps_module_name;
-            }
-        }
-
-        const panel = document.querySelector('[data-location-panel]');
-        const hasGps = Boolean(gpsData && gpsData.latitude && gpsData.longitude);
-        if (panel) {
-            panel.setAttribute('data-location-has-gps', hasGps ? 'true' : 'false');
-        }
-        if (!hasGps && activeLocationSource === 'gps') {
-            activeLocationSource = 'ip';
-        }
-
         const updateField = (source, field, value) => {
             document
                 .querySelectorAll(`[data-location-field="${field}"][data-location-source="${source}"]`)
@@ -579,51 +559,12 @@
                 });
         };
 
-        const updateGpsTimestamp = (data) => {
-            document
-                .querySelectorAll('[data-location-field="updated_at"][data-location-source="gps"]')
-                .forEach((wrapper) => {
-                    if (!wrapper) {
-                        return;
-                    }
-                    const valueEl = wrapper.querySelector('[data-location-updated-value]');
-                    const emptyEl = wrapper.querySelector('[data-location-empty]');
-                    const diffEl = wrapper.querySelector('[data-location-updated-diff]');
-                    const iso = data && data.captured_at ? data.captured_at : null;
-                    const localLabel = (data && data.captured_at_local)
-                        || (iso ? formatDateTime(iso) : null);
-                    if (valueEl) {
-                        setText(valueEl, localLabel || '');
-                        setVisible(valueEl, Boolean(localLabel));
-                    }
-                    if (diffEl) {
-                        setRelative(diffEl, iso, { prefix: ' ', suffix: ' temu' });
-                    }
-                    if (emptyEl) {
-                        const hasValue = Boolean(localLabel)
-                            || (diffEl && !diffEl.classList.contains('is-hidden'));
-                        emptyEl.classList.toggle('is-hidden', hasValue);
-                    }
-                });
-        };
-
         updateField('ip', 'label', ipData.label);
         updateField('ip', 'timezone', ipData.timezone);
         updateField('ip', 'coordinates', formatCoordinates(ipData.latitude, ipData.longitude));
         updateField('ip', 'ip', ipData.ip);
 
-        if (gpsData) {
-            updateField('gps', 'label', gpsData.label || null);
-            updateField('gps', 'coordinates', formatCoordinates(gpsData.latitude, gpsData.longitude));
-            updateField('gps', 'accuracy', formatAccuracyMeters(gpsData.accuracy_m));
-            updateField('gps', 'module', gpsData.module || computer.gps_module_name || null);
-            updateGpsTimestamp(gpsData);
-        } else {
-            ['label', 'coordinates', 'accuracy', 'module'].forEach((field) => updateField('gps', field, null));
-            updateGpsTimestamp(null);
-        }
-
-        updateMap(computer, { allowFrameUpdate: false, source: activeLocationSource });
+        updateMap(computer, { allowFrameUpdate: false });
     };
 
     const makeMapSignature = (mapUrl, meta = {}) => {
@@ -631,14 +572,8 @@
             return null;
         }
         const parts = [mapUrl];
-        if (meta.source) {
-            parts.push(`source:${meta.source}`);
-        }
         if (meta.ip) {
             parts.push(`ip:${meta.ip}`);
-        }
-        if (meta.module) {
-            parts.push(`module:${meta.module}`);
         }
         return parts.join('||');
     };
@@ -684,37 +619,10 @@
         contextIpValue.setAttribute('data-map-ip', '');
         contextIp.appendChild(contextIpLabel);
         contextIp.appendChild(contextIpValue);
-        const contextModule = document.createElement('span');
-        contextModule.setAttribute('data-map-context-module', '');
-        contextModule.className = 'is-hidden';
-        const moduleText = document.createTextNode(' z modułu ');
-        const moduleValue = document.createElement('span');
-        moduleValue.setAttribute('data-map-module', '');
-        contextModule.appendChild(moduleText);
-        contextModule.appendChild(moduleValue);
         context.appendChild(contextIp);
-        context.appendChild(contextModule);
         description.appendChild(context);
         description.appendChild(document.createTextNode('.'));
         footer.appendChild(description);
-
-        const accuracy = document.createElement('p');
-        accuracy.className = 'muted is-hidden';
-        accuracy.setAttribute('data-map-accuracy', '');
-        footer.appendChild(accuracy);
-
-        const updated = document.createElement('p');
-        updated.className = 'muted is-hidden';
-        updated.setAttribute('data-map-updated', '');
-        const updatedLabel = document.createElement('span');
-        updatedLabel.setAttribute('data-map-updated-label', '');
-        updatedLabel.className = 'is-hidden';
-        updated.appendChild(updatedLabel);
-        const updatedDiff = document.createElement('span');
-        updatedDiff.setAttribute('data-map-updated-diff', '');
-        updatedDiff.className = 'is-hidden';
-        updated.appendChild(updatedDiff);
-        footer.appendChild(updated);
 
         const link = document.createElement('a');
         link.className = 'btn btn--ghost btn--small';
@@ -729,7 +637,7 @@
         return frame;
     };
 
-    const updateMap = (computer, { allowFrameUpdate = true, source = null } = {}) => {
+    const updateMap = (computer, { allowFrameUpdate = true } = {}) => {
         const mapContainer = document.querySelector('[data-map]');
         if (!mapContainer) {
             return;
@@ -738,37 +646,19 @@
         const location = computer.location || {};
         const sources = location.sources || {};
         const ipLocation = sources.ip || {};
-        const gpsLocation = sources.gps || location.gps || null;
+        const mapUrl = ipLocation.map_url || location.map_url || computer.map_url || null;
 
-        const ipMapUrl = ipLocation.map_url || location.map_url || computer.map_url || null;
-        const gpsMapUrl = gpsLocation?.map_url || null;
-
-        mapContainer.setAttribute('data-map-has-gps', gpsLocation ? 'true' : 'false');
-
-        if (ipMapUrl) {
-            mapContainer.setAttribute('data-map-ip-url', ipMapUrl);
+        if (mapUrl) {
+            mapContainer.setAttribute('data-map-ip-url', mapUrl);
         } else {
             mapContainer.removeAttribute('data-map-ip-url');
         }
-        if (gpsMapUrl) {
-            mapContainer.setAttribute('data-map-gps-url', gpsMapUrl);
-        } else {
-            mapContainer.removeAttribute('data-map-gps-url');
-        }
 
-        let desiredSource = source || activeLocationSource || 'ip';
-        if (desiredSource === 'gps' && !gpsLocation) {
-            desiredSource = 'ip';
-        }
-        activeLocationSource = desiredSource;
+        activeLocationSource = 'ip';
         mapContainer.setAttribute('data-map-active-source', activeLocationSource);
 
-        const mapData = activeLocationSource === 'gps' ? gpsLocation : ipLocation;
-        const mapUrl = activeLocationSource === 'gps' ? gpsMapUrl : ipMapUrl;
         const signature = makeMapSignature(mapUrl, {
-            source: activeLocationSource,
-            ip: activeLocationSource === 'ip' ? (ipLocation.ip || null) : null,
-            module: activeLocationSource === 'gps' ? (mapData?.module || computer.gps_module_name || null) : null,
+            ip: ipLocation.ip || null,
         });
 
         if (!mapUrl) {
@@ -795,72 +685,17 @@
 
         const titleEl = mapContainer.querySelector('[data-map-title]');
         if (titleEl) {
-            titleEl.textContent = activeLocationSource === 'gps' ? 'Dokładna lokalizacja' : 'Przybliżona lokalizacja';
+            titleEl.textContent = 'Przybliżona lokalizacja';
         }
 
         const contextIpWrapper = mapContainer.querySelector('[data-map-context-ip]');
         const ipSpan = mapContainer.querySelector('[data-map-ip]');
-        const showIpContext = activeLocationSource !== 'gps' && Boolean(ipLocation.ip);
+        const hasIp = Boolean(ipLocation.ip);
         if (contextIpWrapper) {
-            contextIpWrapper.classList.toggle('is-hidden', !showIpContext);
+            contextIpWrapper.classList.toggle('is-hidden', !hasIp);
         }
         if (ipSpan) {
-            ipSpan.textContent = showIpContext ? ipLocation.ip : '';
-        }
-
-        const contextModuleWrapper = mapContainer.querySelector('[data-map-context-module]');
-        const moduleSpan = mapContainer.querySelector('[data-map-module]');
-        const moduleLabel = gpsLocation?.module || computer.gps_module_name || null;
-        const showModuleContext = activeLocationSource === 'gps' && Boolean(moduleLabel);
-        if (contextModuleWrapper) {
-            contextModuleWrapper.classList.toggle('is-hidden', !showModuleContext);
-        }
-        if (moduleSpan) {
-            moduleSpan.textContent = showModuleContext ? moduleLabel : '';
-        }
-
-        const accuracyEl = mapContainer.querySelector('[data-map-accuracy]');
-        if (accuracyEl) {
-            const accuracyLabel = activeLocationSource === 'gps'
-                ? formatAccuracyMeters(gpsLocation?.accuracy_m)
-                : null;
-            if (accuracyLabel) {
-                accuracyEl.textContent = `Dokładność: ${accuracyLabel}`;
-                accuracyEl.classList.remove('is-hidden');
-            } else {
-                accuracyEl.textContent = '';
-                accuracyEl.classList.add('is-hidden');
-            }
-        }
-
-        const updatedWrapper = mapContainer.querySelector('[data-map-updated]');
-        if (updatedWrapper) {
-            const iso = activeLocationSource === 'gps' ? gpsLocation?.captured_at : null;
-            const localLabel = activeLocationSource === 'gps'
-                ? (gpsLocation?.captured_at_local || (iso ? formatDateTime(iso) : null))
-                : null;
-            const labelEl = mapContainer.querySelector('[data-map-updated-label]');
-            const diffEl = mapContainer.querySelector('[data-map-updated-diff]');
-            if (labelEl) {
-                if (localLabel) {
-                    labelEl.textContent = `Zaktualizowano ${localLabel}`;
-                    labelEl.classList.remove('is-hidden');
-                } else {
-                    labelEl.textContent = '';
-                    labelEl.classList.add('is-hidden');
-                }
-            }
-            if (diffEl) {
-                if (iso) {
-                    setRelative(diffEl, iso, { prefix: ' ', suffix: ' temu' });
-                    diffEl.classList.remove('is-hidden');
-                } else {
-                    setRelative(diffEl, null, { prefix: ' ', suffix: ' temu' });
-                    diffEl.classList.add('is-hidden');
-                }
-            }
-            const hasUpdated = Boolean(localLabel) || (diffEl && !diffEl.classList.contains('is-hidden'));
-            updatedWrapper.classList.toggle('is-hidden', !hasUpdated);
+            ipSpan.textContent = hasIp ? ipLocation.ip : '';
         }
 
         lastMapSignature = signature;
@@ -1055,9 +890,6 @@
 
             const computer = payload.computer || {};
             lastKnownComputer = computer;
-            if (!computer?.location?.sources?.gps && activeLocationSource === 'gps') {
-                activeLocationSource = 'ip';
-            }
             const status = payload.status || computer.status || {};
 
             updateTopbar(computer);
@@ -1493,32 +1325,6 @@
                             }
                         });
                         section.classList.add('is-open');
-                    } else {
-                        section.classList.remove('is-open');
-                    }
-                });
-            });
-        }
-
-
-        const locationAccordion = document.querySelector('[data-location-accordion]');
-        if (locationAccordion) {
-            const sections = locationAccordion.querySelectorAll('details[data-location-section-wrapper]');
-            sections.forEach((section) => {
-                section.classList.toggle('is-open', section.open);
-                section.addEventListener('toggle', () => {
-                    if (section.open) {
-                        sections.forEach((other) => {
-                            if (other !== section && other.open) {
-                                other.open = false;
-                            }
-                        });
-                        section.classList.add('is-open');
-                        const source = section.getAttribute('data-location-source') || 'ip';
-                        activeLocationSource = source;
-                        if (lastKnownComputer) {
-                            updateMap(lastKnownComputer, { allowFrameUpdate: false, source });
-                        }
                     } else {
                         section.classList.remove('is-open');
                     }
