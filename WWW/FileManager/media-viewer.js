@@ -151,6 +151,26 @@
         return Math.min(Math.max(value, min), max);
     };
 
+    const WAITING_PREVIEW_MESSAGE = 'Agent przygotowuje podgląd – proszę czekać.';
+    const PREPARING_DOWNLOAD_MESSAGE = 'Agent przygotowuje plik do pobrania.';
+
+    const getFileNameFromPath = (path) => {
+        if (!path) {
+            return '';
+        }
+        const normalized = path.replace(/\\/g, '/');
+        const segments = normalized.split('/').filter(Boolean);
+        if (!segments.length) {
+            return '';
+        }
+        return segments[segments.length - 1];
+    };
+
+    const deriveDownloadName = (path, fallbackName = '') => {
+        const candidate = getFileNameFromPath(path) || fallbackName;
+        return candidate || 'pobieranie.bin';
+    };
+
     const extractProgress = (payload) => {
         if (!payload || typeof payload !== 'object') {
             return null;
@@ -219,13 +239,6 @@
         return null;
     };
 
-    const formatProgressPercent = (value) => {
-        if (!Number.isFinite(value)) {
-            return '';
-        }
-        return `${Math.round(value)}%`;
-    };
-
     const normalizeOperation = (value) => {
         if (!value) {
             return '';
@@ -263,7 +276,7 @@
 
     const showAlert = (container, type, message) => {
         if (!container || !message) {
-            return;
+            return null;
         }
         const alert = document.createElement('div');
         alert.className = `alert alert--${type}`;
@@ -276,6 +289,7 @@
             alert.classList.add('is-hidden');
             window.setTimeout(() => alert.remove(), 300);
         }, 6000);
+        return alert;
     };
 
     ready(() => {
@@ -402,7 +416,8 @@
         const pendingDownloadActions = new Map();
 
         const updateStatus = (message, tone = 'info') => {
-            if (!message) {
+            const normalizedMessage = (message || '').toString().trim();
+            if (!normalizedMessage) {
                 return;
             }
             const toneMap = {
@@ -413,7 +428,18 @@
                 muted: 'info',
             };
             const variant = toneMap[tone] || 'info';
-            showAlert(alerts, variant, message);
+            if (alerts) {
+                const statusAlerts = alerts.querySelectorAll('.alert[data-status-alert="true"]');
+                statusAlerts.forEach((node) => {
+                    if (node && node.parentElement === alerts) {
+                        node.remove();
+                    }
+                });
+            }
+            const alert = showAlert(alerts, variant, normalizedMessage);
+            if (alert) {
+                alert.dataset.statusAlert = 'true';
+            }
         };
 
         const updateViewerStatus = (message, tone = 'muted') => {
@@ -484,15 +510,22 @@
         };
 
         const viewerData = loadViewerPayload(viewerToken, 'media');
+        const pendingActionIdAttr = Number(body?.dataset?.pendingActionId
+            ?? body?.getAttribute?.('data-pending-action-id') ?? NaN);
+        let initialPendingActionId = Number(viewerData?.pendingActionId
+            ?? viewerData?.pending_action_id ?? NaN);
+        if (!Number.isFinite(initialPendingActionId) && Number.isFinite(pendingActionIdAttr)) {
+            initialPendingActionId = pendingActionIdAttr;
+        }
         let currentFile = {
             path: viewerData?.path || fallbackPath || '',
             name: viewerData?.name || fallbackName || fallbackPath.split(/[\\/]/).pop() || 'Podgląd pliku',
             base64: viewerData?.base64 || '',
             contentType: viewerData?.contentType || '',
             kind: viewerData?.kind || kindAttr || '',
-            pendingActionId: Number(viewerData?.pendingActionId ?? viewerData?.pending_action_id ?? NaN),
+            pendingActionId: Number(initialPendingActionId),
         };
-        if (!Number.isFinite(currentFile.pendingActionId)) {
+        if (!Number.isFinite(currentFile.pendingActionId) || currentFile.pendingActionId <= 0) {
             currentFile.pendingActionId = null;
         }
 
@@ -505,7 +538,7 @@
         persistCurrentDirectory();
 
         if (currentFile.pendingActionId) {
-            updateViewerStatus(`Oczekiwanie na pobranie pliku (${formatProgressPercent(0)})`, 'info');
+            updateViewerStatus(WAITING_PREVIEW_MESSAGE, 'info');
         }
 
         const setButtonsState = () => {
@@ -537,7 +570,8 @@
                 const link = document.createElement('a');
                 link.href = url.toString();
                 link.rel = 'noopener';
-                link.setAttribute('download', '');
+                const suggestedName = deriveDownloadName(path || currentFile?.path, currentFile?.name);
+                link.setAttribute('download', suggestedName);
                 link.style.display = 'none';
                 document.body.appendChild(link);
                 link.click();
@@ -590,14 +624,14 @@
             closeZoom();
             container.innerHTML = '';
             if (currentFile?.pendingActionId && !currentFile.base64) {
-                updateViewerStatus('Oczekiwanie na pobranie pliku…', 'info');
+                updateViewerStatus(WAITING_PREVIEW_MESSAGE, 'info');
                 const info = document.createElement('p');
                 info.className = 'file-viewer__placeholder';
-                info.textContent = 'Agent przygotowuje podgląd – proszę czekać.';
+                info.textContent = WAITING_PREVIEW_MESSAGE;
                 container.appendChild(info);
                 return;
             }
-            updateViewerStatus('Przygotowywanie podglądu…', 'info');
+            updateViewerStatus('Wczytywanie podglądu…', 'info');
             if (!currentFile || !currentFile.base64) {
                 const info = document.createElement('p');
                 info.className = 'file-viewer__placeholder';
@@ -697,8 +731,8 @@
                 });
                 if (response && typeof response.action_id === 'number') {
                     registerDownloadAction(Number(response.action_id), currentFile.path);
-                    updateViewerStatus(`Przygotowywanie pliku do pobrania (${formatProgressPercent(0)})`, 'info');
-                    updateStatus(`Przygotowywanie pliku do pobrania (${formatProgressPercent(0)})`, 'info');
+                    updateViewerStatus(PREPARING_DOWNLOAD_MESSAGE, 'info');
+                    updateStatus(PREPARING_DOWNLOAD_MESSAGE, 'info');
                 }
             } catch (error) {
                 console.error('Nie udało się pobrać pliku:', error);
@@ -730,11 +764,11 @@
             if (kind === 'request') {
                 setAgentOnline(true, { announce: false });
                 if (operation === 'download') {
-                    updateViewerStatus(`Przygotowywanie pliku do pobrania (${formatProgressPercent(0)})`, 'info');
-                    updateStatus(`Przygotowywanie pliku do pobrania (${formatProgressPercent(0)})`, 'info');
+                    updateViewerStatus(PREPARING_DOWNLOAD_MESSAGE, 'info');
+                    updateStatus(PREPARING_DOWNLOAD_MESSAGE, 'info');
                 } else if (operation === 'preview' && currentFile.pendingActionId
                     && Number.isFinite(actionId) && actionId === currentFile.pendingActionId) {
-                    updateViewerStatus(`Oczekiwanie na pobranie pliku (${formatProgressPercent(0)})`, 'info');
+                    updateViewerStatus(WAITING_PREVIEW_MESSAGE, 'info');
                 }
                 return;
             }
@@ -743,11 +777,11 @@
                 const progress = extractProgress(payload);
                 if (progress) {
                     if (operation === 'download') {
-                        updateViewerStatus(`Przygotowywanie pliku do pobrania (${formatProgressPercent(progress.percent)})`, 'info');
-                        updateStatus(`Przygotowywanie pliku do pobrania (${formatProgressPercent(progress.percent)})`, 'info');
+                        updateViewerStatus(PREPARING_DOWNLOAD_MESSAGE, 'info');
+                        updateStatus(PREPARING_DOWNLOAD_MESSAGE, 'info');
                     } else if (operation === 'preview' && currentFile.pendingActionId
                         && Number.isFinite(actionId) && actionId === currentFile.pendingActionId) {
-                        updateViewerStatus(`Oczekiwanie na pobranie pliku (${formatProgressPercent(progress.percent)})`, 'info');
+                        updateViewerStatus(WAITING_PREVIEW_MESSAGE, 'info');
                     }
                 }
                 return;
