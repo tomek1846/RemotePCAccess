@@ -239,6 +239,47 @@
         return null;
     };
 
+    const parseSuccessLike = (value) => {
+        if (typeof value === 'boolean') {
+            return value;
+        }
+        if (typeof value === 'number') {
+            if (Number.isFinite(value)) {
+                return value > 0;
+            }
+            return null;
+        }
+        if (typeof value === 'string') {
+            const normalized = value.trim().toLowerCase();
+            if (!normalized) {
+                return null;
+            }
+            if (['1', 'true', 'yes', 'y', 'on', 'ok', 'success', 'completed', 'complete', 'done'].includes(normalized)) {
+                return true;
+            }
+            if (['0', 'false', 'no', 'n', 'off', 'failed', 'failure', 'error', 'errored', 'canceled', 'cancelled'].includes(normalized)) {
+                return false;
+            }
+        }
+        return null;
+    };
+
+    const isOperationSuccessful = (payload, fallbackStatus = '') => {
+        const direct = parseSuccessLike(payload?.success);
+        if (direct !== null) {
+            return direct;
+        }
+        const status = parseSuccessLike(payload?.status);
+        if (status !== null) {
+            return status;
+        }
+        const entryStatus = parseSuccessLike(fallbackStatus);
+        if (entryStatus !== null) {
+            return entryStatus;
+        }
+        return false;
+    };
+
     const normalizeOperation = (value) => {
         if (!value) {
             return '';
@@ -758,7 +799,7 @@
             const payload = entry.payload;
             const operation = normalizeOperation(payload.operation || payload.action || '');
             const kind = (payload.payload_kind || payload.kind || '').toString().toLowerCase();
-            const success = (payload.status || entry.status || '').toString().toLowerCase() === 'success';
+            const success = isOperationSuccessful(payload, entry.status);
             const actionId = Number(payload.action_id ?? payload.actionId ?? NaN);
 
             if (kind === 'request') {

@@ -161,6 +161,47 @@
         return null;
     };
 
+    const parseSuccessLike = (value) => {
+        if (typeof value === 'boolean') {
+            return value;
+        }
+        if (typeof value === 'number') {
+            if (Number.isFinite(value)) {
+                return value > 0;
+            }
+            return null;
+        }
+        if (typeof value === 'string') {
+            const normalized = value.trim().toLowerCase();
+            if (!normalized) {
+                return null;
+            }
+            if (['1', 'true', 'yes', 'y', 'on', 'ok', 'success', 'completed', 'complete', 'done'].includes(normalized)) {
+                return true;
+            }
+            if (['0', 'false', 'no', 'n', 'off', 'failed', 'failure', 'error', 'errored', 'canceled', 'cancelled'].includes(normalized)) {
+                return false;
+            }
+        }
+        return null;
+    };
+
+    const isOperationSuccessful = (payload, fallbackStatus = '') => {
+        const direct = parseSuccessLike(payload?.success);
+        if (direct !== null) {
+            return direct;
+        }
+        const status = parseSuccessLike(payload?.status);
+        if (status !== null) {
+            return status;
+        }
+        const entryStatus = parseSuccessLike(fallbackStatus);
+        if (entryStatus !== null) {
+            return entryStatus;
+        }
+        return false;
+    };
+
     const WAITING_PREVIEW_MESSAGE = 'Agent przygotowuje podgląd – proszę czekać.';
     const PREPARING_DOWNLOAD_MESSAGE = 'Agent przygotowuje plik do pobrania.';
 
@@ -2090,7 +2131,7 @@
             const payload = entry.payload;
             const operation = normalizeOperation(payload.operation || payload.action || '');
             const payloadKind = (payload.kind || '').toString().toLowerCase();
-            const success = Boolean(payload.success);
+            const success = isOperationSuccessful(payload, entry.status);
 
             if (payload.path) {
                 currentPath = payload.path;
