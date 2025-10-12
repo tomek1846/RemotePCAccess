@@ -144,6 +144,88 @@
         }, 100);
     };
 
+    const clamp = (value, min, max) => {
+        if (!Number.isFinite(value)) {
+            return min;
+        }
+        return Math.min(Math.max(value, min), max);
+    };
+
+    const extractProgress = (payload) => {
+        if (!payload || typeof payload !== 'object') {
+            return null;
+        }
+
+        const pickNumber = (source, keys) => {
+            if (!source) {
+                return null;
+            }
+            for (let i = 0; i < keys.length; i += 1) {
+                const key = keys[i];
+                if (Object.prototype.hasOwnProperty.call(source, key)) {
+                    const value = Number(source[key]);
+                    if (Number.isFinite(value)) {
+                        return value;
+                    }
+                }
+            }
+            return null;
+        };
+
+        const direct = pickNumber(payload, [
+            'progress_percent',
+            'progress_percentage',
+            'progressPercent',
+            'progressPercentage',
+            'percent',
+            'percentage',
+        ]);
+        if (Number.isFinite(direct)) {
+            return { percent: clamp(direct, 0, 100) };
+        }
+
+        if (payload.progress && typeof payload.progress === 'object') {
+            const nested = pickNumber(payload.progress, [
+                'progress_percent',
+                'progress_percentage',
+                'percent',
+                'percentage',
+            ]);
+            if (Number.isFinite(nested)) {
+                return { percent: clamp(nested, 0, 100) };
+            }
+        }
+
+        const current = pickNumber(payload, [
+            'progress_current',
+            'progress_value',
+            'bytes_transferred',
+            'processed_bytes',
+            'done',
+            'current',
+        ]);
+        const total = pickNumber(payload, [
+            'progress_total',
+            'progress_max',
+            'bytes_total',
+            'total_bytes',
+            'total',
+            'size',
+        ]);
+        if (Number.isFinite(current) && Number.isFinite(total) && total > 0) {
+            return { percent: clamp((current / total) * 100, 0, 100) };
+        }
+
+        return null;
+    };
+
+    const formatProgressPercent = (value) => {
+        if (!Number.isFinite(value)) {
+            return '';
+        }
+        return `${Math.round(value)}%`;
+    };
+
     const normalizeOperation = (value) => {
         if (!value) {
             return '';
@@ -408,7 +490,11 @@
             base64: viewerData?.base64 || '',
             contentType: viewerData?.contentType || '',
             kind: viewerData?.kind || kindAttr || '',
+            pendingActionId: Number(viewerData?.pendingActionId ?? viewerData?.pending_action_id ?? NaN),
         };
+        if (!Number.isFinite(currentFile.pendingActionId)) {
+            currentFile.pendingActionId = null;
+        }
 
         const persistCurrentDirectory = () => {
             const sourcePath = currentFile?.path || fallbackPath || '';
@@ -417,6 +503,10 @@
         };
 
         persistCurrentDirectory();
+
+        if (currentFile.pendingActionId) {
+            updateViewerStatus(`Oczekiwanie na pobranie pliku (${formatProgressPercent(0)})`, 'info');
+        }
 
         const setButtonsState = () => {
             const canDownload = agentOnline && Boolean(currentFile.path);
@@ -499,6 +589,14 @@
             }
             closeZoom();
             container.innerHTML = '';
+            if (currentFile?.pendingActionId && !currentFile.base64) {
+                updateViewerStatus('Oczekiwanie na pobranie pliku…', 'info');
+                const info = document.createElement('p');
+                info.className = 'file-viewer__placeholder';
+                info.textContent = 'Agent przygotowuje podgląd – proszę czekać.';
+                container.appendChild(info);
+                return;
+            }
             updateViewerStatus('Przygotowywanie podglądu…', 'info');
             if (!currentFile || !currentFile.base64) {
                 const info = document.createElement('p');
@@ -539,7 +637,7 @@
 
         updateMetadata();
 
-        if (!viewerData || !currentFile.base64) {
+        if (!viewerData || (!currentFile.base64 && !currentFile.pendingActionId)) {
             updateStatus('Brak danych pliku – wróć do eksploratora.', 'error');
             showAlert(alerts, 'error', 'Nie udało się wczytać danych podglądu.');
             updateViewerStatus('Brak danych do wyświetlenia.', 'error');
@@ -599,8 +697,8 @@
                 });
                 if (response && typeof response.action_id === 'number') {
                     registerDownloadAction(Number(response.action_id), currentFile.path);
-                    updateViewerStatus('Przygotowywanie pliku do pobrania.', 'info');
-                    updateStatus('Przygotowywanie pliku do pobrania.', 'info');
+                    updateViewerStatus(`Przygotowywanie pliku do pobrania (${formatProgressPercent(0)})`, 'info');
+                    updateStatus(`Przygotowywanie pliku do pobrania (${formatProgressPercent(0)})`, 'info');
                 }
             } catch (error) {
                 console.error('Nie udało się pobrać pliku:', error);
@@ -631,10 +729,53 @@
 
             if (kind === 'request') {
                 setAgentOnline(true, { announce: false });
+                if (operation === 'download') {
+                    updateViewerStatus(`Przygotowywanie pliku do pobrania (${formatProgressPercent(0)})`, 'info');
+                    updateStatus(`Przygotowywanie pliku do pobrania (${formatProgressPercent(0)})`, 'info');
+                } else if (operation === 'preview' && currentFile.pendingActionId
+                    && Number.isFinite(actionId) && actionId === currentFile.pendingActionId) {
+                    updateViewerStatus(`Oczekiwanie na pobranie pliku (${formatProgressPercent(0)})`, 'info');
+                }
+                return;
+            }
+
+            if (kind === 'progress') {
+                const progress = extractProgress(payload);
+                if (progress) {
+                    if (operation === 'download') {
+                        updateViewerStatus(`Przygotowywanie pliku do pobrania (${formatProgressPercent(progress.percent)})`, 'info');
+                        updateStatus(`Przygotowywanie pliku do pobrania (${formatProgressPercent(progress.percent)})`, 'info');
+                    } else if (operation === 'preview' && currentFile.pendingActionId
+                        && Number.isFinite(actionId) && actionId === currentFile.pendingActionId) {
+                        updateViewerStatus(`Oczekiwanie na pobranie pliku (${formatProgressPercent(progress.percent)})`, 'info');
+                    }
+                }
                 return;
             }
 
             if (kind !== 'result') {
+                return;
+            }
+
+            if (operation === 'preview' && currentFile.pendingActionId
+                && Number.isFinite(actionId) && actionId === currentFile.pendingActionId) {
+                if (success && payload.file) {
+                    currentFile.base64 = payload.file;
+                    currentFile.contentType = payload.content_type || currentFile.contentType || '';
+                    currentFile.path = payload.path || currentFile.path || '';
+                    currentFile.name = payload.file_name || currentFile.name;
+                    currentFile.kind = (payload.preview_kind || payload.kind || currentFile.kind || '').toString().toLowerCase();
+                    currentFile.pendingActionId = null;
+                    updateMetadata();
+                    renderMedia();
+                    updateViewerStatus('Podgląd pliku gotowy.', 'success');
+                    updateStatus('Podgląd pliku został wczytany.', 'success');
+                } else {
+                    const message = payload.message || 'Nie udało się wczytać podglądu.';
+                    currentFile.pendingActionId = null;
+                    updateViewerStatus(message, 'error');
+                    updateStatus(message, 'error');
+                }
                 return;
             }
 
