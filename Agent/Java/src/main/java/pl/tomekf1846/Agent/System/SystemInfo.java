@@ -30,6 +30,8 @@ public class SystemInfo {
         System.out.println("[SystemInfo] Collecting local hardware information");
         Map<String, Object> map = new HashMap<>();
 
+        map.put("gps_supported", GpsProbe.isSupported());
+
         String computerName = System.getenv("COMPUTERNAME");
         if (computerName == null) {
             try {

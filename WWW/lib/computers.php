@@ -134,6 +134,11 @@ function apply_hardware_data(array &$computer, array $hardware): void
         $computer['agent_autostart_enabled'] = $autostart;
     }
 
+    $gpsSupported = $normalizeBool($hardware['gps_supported'] ?? null);
+    if ($gpsSupported !== null) {
+        $computer['gps_supported'] = $gpsSupported;
+    }
+
     if (isset($hardware['monitor_count']) && $hardware['monitor_count'] !== null && $hardware['monitor_count'] !== '') {
             $computer['monitor_count'] = (int) $hardware['monitor_count'];
         }
@@ -161,6 +166,10 @@ function apply_hardware_data(array &$computer, array $hardware): void
 
     if (!empty($gpsLocationPayload) && empty($computer['gps_location'])) {
         $computer['gps_location'] = $gpsLocationPayload;
+    }
+
+    if (!empty($gpsLocationPayload) && !array_key_exists('gps_supported', $computer)) {
+        $computer['gps_supported'] = true;
     }
 }
 
@@ -391,7 +400,47 @@ function hydrate_gps_location(PDO $pdo, array &$computer): void
 
 function fetch_computers(PDO $pdo): array
 {
-    $sql = <<<SQL
+    $sqlWithGps = <<<SQL
+        SELECT
+            a.id,
+            a.application_id,
+            a.computer_name,
+            a.hostname,
+            a.display_timezone,
+            a.country_code,
+            a.country_name,
+            a.region,
+            a.city,
+            a.latitude,
+            a.longitude,
+            a.ip_address,
+            a.last_seen_at,
+            a.created_at,
+            lbl.display_name AS custom_display_name,
+            st.last_status,
+            st.last_heartbeat_at,
+            st.status_changed_at,
+            st.heartbeat_interval_seconds,
+            hw.cpu_model,
+            hw.gpu_model,
+            hw.ram_mb,
+            hw.os_name,
+            hw.os_version,
+            hw.agent_version,
+            hw.agent_is_admin,
+            hw.agent_autostart_enabled,
+            hw.monitor_count,
+            hw.monitors,
+            hw.collected_at,
+            hw.gps_supported
+        FROM agents a
+        LEFT JOIN agent_labels lbl ON lbl.agent_id = a.id
+        LEFT JOIN agent_status st ON st.agent_id = a.id
+        LEFT JOIN agent_hardware hw ON hw.agent_id = a.id
+        ORDER BY a.application_id ASC
+    SQL;
+
+    $sqlWithoutGps = <<<SQL
         SELECT
             a.id,
             a.application_id,
@@ -430,7 +479,16 @@ function fetch_computers(PDO $pdo): array
         ORDER BY a.application_id ASC
     SQL;
 
-    $stmt = $pdo->query($sql);
+    try {
+        $stmt = $pdo->query($sqlWithGps);
+    } catch (Throwable $exception) {
+        if (!$exception instanceof PDOException
+            || ($exception->getCode() !== '42S22'
+                && (stripos((string) $exception->getMessage(), 'gps_supported') === false))) {
+            throw $exception;
+        }
+        $stmt = $pdo->query($sqlWithoutGps);
+    }
     $computers = [];
 
     while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
@@ -479,8 +537,19 @@ function fetch_computer(PDO $pdo, string $applicationId): ?array
     }
 
     try {
-        $hardwareStmt = $pdo->prepare('SELECT cpu_model, gpu_model, ram_mb, os_name, os_version, agent_version, agent_is_admin, agent_autostart_enabled, monitor_count, monitors, collected_at FROM agent_hardware WHERE agent_id = :id LIMIT 1');
-        $hardwareStmt->execute([':id' => $agent['id'] ?? 0]);
+        $hardwareSqlWithGps = 'SELECT cpu_model, gpu_model, ram_mb, os_name, os_version, agent_version, agent_is_admin, agent_autostart_enabled, monitor_count, monitors, collected_at, gps_supported FROM agent_hardware WHERE agent_id = :id LIMIT 1';
+        try {
+            $hardwareStmt = $pdo->prepare($hardwareSqlWithGps);
+            $hardwareStmt->execute([':id' => $agent['id'] ?? 0]);
+        } catch (Throwable $exception) {
+            if (!$exception instanceof PDOException
+                || ($exception->getCode() !== '42S22'
+                    && (stripos((string) $exception->getMessage(), 'gps_supported') === false))) {
+                throw $exception;
+            }
+            $hardwareStmt = $pdo->prepare('SELECT cpu_model, gpu_model, ram_mb, os_name, os_version, agent_version, agent_is_admin, agent_autostart_enabled, monitor_count, monitors, collected_at FROM agent_hardware WHERE agent_id = :id LIMIT 1');
+            $hardwareStmt->execute([':id' => $agent['id'] ?? 0]);
+        }
         if ($hardware = $hardwareStmt->fetch(PDO::FETCH_ASSOC)) {
             apply_hardware_data($agent, normalize_array_keys_lower($hardware));
         }
@@ -649,6 +718,14 @@ function serialize_computer_payload(array $computer, ?string $preferredTimezone 
         $gpsLocation['module'] = $computer['gps_module_name'];
     }
 
+    $gpsSupported = isset($computer['gps_supported']) ? (bool) $computer['gps_supported'] : null;
+    if ($gpsSupported === null && $gpsLocation !== null) {
+        $gpsSupported = true;
+    }
+    if ($gpsSupported === null) {
+        $gpsSupported = false;
+    }
+
     $lastHeartbeat = $summary['last_heartbeat'] ?? null;
 
     return [
@@ -689,6 +766,7 @@ function serialize_computer_payload(array $computer, ?string $preferredTimezone 
             ]),
             'gps' => $gpsLocation,
         ],
+        'gps_supported' => $gpsSupported,
         'hardware' => [
             'cpu' => $computer['cpu_name'] ?? null,
             'gpu' => $computer['gpu_name'] ?? null,
@@ -710,6 +788,7 @@ function serialize_computer_payload(array $computer, ?string $preferredTimezone 
             'monitor_count' => isset($computer['monitor_count']) ? (int) $computer['monitor_count'] : null,
             'monitors' => normalize_monitor_payload($computer['monitors'] ?? null),
             'collected_at' => $computer['hardware_collected_at'] ?? null,
+            'gps_supported' => $gpsSupported,
         ],
         'agent' => [
             'version' => $computer['agent_version'] ?? null,
