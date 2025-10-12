@@ -117,8 +117,36 @@ $agentVersion = $local['agent_version'] ?? null;
 $monitorCount = $local['monitor_count'] ?? null;
 $monitors = $local['monitors'] ?? null;
 $collectedAt = $local['collected_at'] ?? gmdate('Y-m-d H:i:s');
-$agentIsAdmin = filter_var($local['agent_is_admin'] ?? null, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
-$agentAutostart = filter_var($local['agent_autostart_enabled'] ?? $local['agent_autostart'] ?? null, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+$normalizeBooleanFlag = static function ($value): ?bool {
+    if ($value === null) {
+        return null;
+    }
+    if (is_bool($value)) {
+        return $value;
+    }
+    if (is_int($value) || is_float($value)) {
+        return ((int) $value) !== 0;
+    }
+    if (is_string($value)) {
+        $normalized = trim($value);
+        if ($normalized === '') {
+            return null;
+        }
+        $lower = function_exists('mb_strtolower') ? mb_strtolower($normalized) : strtolower($normalized);
+        if (in_array($lower, ['1', 'true', 'yes', 'tak', 'y', 'on', 'enabled'], true)) {
+            return true;
+        }
+        if (in_array($lower, ['0', 'false', 'no', 'nie', 'n', 'off', 'disabled'], true)) {
+            return false;
+        }
+    }
+
+    return null;
+};
+
+$agentIsAdmin = $normalizeBooleanFlag($local['agent_is_admin'] ?? null);
+$agentAutostart = $normalizeBooleanFlag($local['agent_autostart_enabled'] ?? $local['agent_autostart'] ?? null);
+$gpsSupportedFlag = $normalizeBooleanFlag($local['gps_supported'] ?? null);
 
 $gpsModuleName = $local['gps_module_name']
     ?? $local['gps_module']
@@ -216,15 +244,7 @@ try {
 
     $agentId = (int) $pdo->lastInsertId();
 
-    $insertHardware = $pdo->prepare(
-        'INSERT INTO agent_hardware (agent_id, cpu_model, gpu_model, ram_mb, os_name, os_version, agent_version, '
-        . 'agent_is_admin, agent_autostart_enabled, monitor_count, monitors, gps_module_name, gps_location_json, '
-        . 'gps_latitude, gps_longitude, gps_accuracy_m, gps_captured_at, gps_updated_at, collected_at, updated_at) '
-        . 'VALUES (:agent_id, :cpu, :gpu, :ram, :os_name, :os_version, :agent_version, :agent_is_admin, '
-        . ':agent_autostart_enabled, :monitor_count, :monitors, :gps_module_name, :gps_location_json, :gps_latitude, '
-        . ':gps_longitude, :gps_accuracy_m, :gps_captured_at, :gps_updated_at, :collected_at, NOW())'
-    );
-    $insertHardware->execute([
+    $hardwareParams = [
         ':agent_id' => $agentId,
         ':cpu' => $cpu !== null ? (string) $cpu : null,
         ':gpu' => $gpu !== null ? (string) $gpu : null,
@@ -244,7 +264,38 @@ try {
         ':gps_captured_at' => $gpsCapturedAtValue,
         ':gps_updated_at' => $gpsCapturedAtValue ?? $collectedAt,
         ':collected_at' => $collectedAt ? (string) $collectedAt : null,
-    ]);
+    ];
+
+    $hardwareParamsWithGps = $hardwareParams;
+    $hardwareParamsWithGps[':gps_supported'] = $gpsSupportedFlag === null ? null : ($gpsSupportedFlag ? 1 : 0);
+
+    $insertHardwareSqlWithGps = 'INSERT INTO agent_hardware (agent_id, cpu_model, gpu_model, ram_mb, os_name, os_version, agent_version, agent_is_admin, agent_autostart_enabled, monitor_count, monitors, gps_module_name, gps_location_json, gps_latitude, gps_longitude, gps_accuracy_m, gps_captured_at, gps_updated_at, collected_at, updated_at, gps_supported)
+        VALUES (:agent_id, :cpu, :gpu, :ram, :os_name, :os_version, :agent_version, :agent_is_admin, :agent_autostart_enabled, :monitor_count, :monitors, :gps_module_name, :gps_location_json, :gps_latitude, :gps_longitude, :gps_accuracy_m, :gps_captured_at, :gps_updated_at, :collected_at, NOW(), :gps_supported)';
+
+    try {
+        $insertHardware = $pdo->prepare($insertHardwareSqlWithGps);
+        $insertHardware->execute($hardwareParamsWithGps);
+    } catch (Throwable $exception) {
+        $shouldFallback = false;
+        if ($exception instanceof PDOException) {
+            $code = $exception->getCode();
+            $shouldFallback = $code === '42S22' || (is_string($exception->getMessage()) && stripos($exception->getMessage(), 'gps_supported') !== false);
+        }
+
+        if (!$shouldFallback) {
+            throw $exception;
+        }
+
+        $insertHardware = $pdo->prepare(
+            'INSERT INTO agent_hardware (agent_id, cpu_model, gpu_model, ram_mb, os_name, os_version, agent_version, '
+            . 'agent_is_admin, agent_autostart_enabled, monitor_count, monitors, gps_module_name, gps_location_json, '
+            . 'gps_latitude, gps_longitude, gps_accuracy_m, gps_captured_at, gps_updated_at, collected_at, updated_at) '
+            . 'VALUES (:agent_id, :cpu, :gpu, :ram, :os_name, :os_version, :agent_version, :agent_is_admin, '
+            . ':agent_autostart_enabled, :monitor_count, :monitors, :gps_module_name, :gps_location_json, :gps_latitude, '
+            . ':gps_longitude, :gps_accuracy_m, :gps_captured_at, :gps_updated_at, :collected_at, NOW())'
+        );
+        $insertHardware->execute($hardwareParams);
+    }
 
     if ($gpsNormalized) {
         try {

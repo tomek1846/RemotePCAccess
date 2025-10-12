@@ -52,6 +52,39 @@ if (!function_exists('format_agent_badge')) {
     }
 }
 
+if (!function_exists('normalize_flag_bool')) {
+    function normalize_flag_bool($value): ?bool
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        if (is_bool($value)) {
+            return $value;
+        }
+
+        if (is_int($value) || is_float($value)) {
+            return ((int) $value) !== 0;
+        }
+
+        if (is_string($value)) {
+            $normalized = trim($value);
+            if ($normalized === '') {
+                return null;
+            }
+            $lower = function_exists('mb_strtolower') ? mb_strtolower($normalized) : strtolower($normalized);
+            if (in_array($lower, ['1', 'true', 'yes', 'tak', 'y', 'on', 'enabled'], true)) {
+                return true;
+            }
+            if (in_array($lower, ['0', 'false', 'no', 'nie', 'n', 'off', 'disabled'], true)) {
+                return false;
+            }
+        }
+
+        return null;
+    }
+}
+
 $applicationId = isset($_GET['application_id']) ? trim((string) $_GET['application_id']) : '';
 if ($applicationId === '') {
     http_response_code(400);
@@ -367,11 +400,11 @@ $skipMetaKeys = [
     'loc','location','latitude','longitude','city','region','country',
     'ip','ip_address','public_ip','timezone','display_timezone',
     'cpu','cpu_name','gpu','gpu_name','ram_mb','os','os_name','os_version','agent_version','agent_is_admin','agent_autostart','agent_autostart_enabled','map_url',
-    'gps','gps_location','gps_latitude','gps_longitude','gps_accuracy','gps_accuracy_m','gps_captured_at','gps_updated_at','gps_module','gps_module_name','gps_city','gps_region','gps_country','gps_location_json',
+    'gps','gps_location','gps_latitude','gps_longitude','gps_accuracy','gps_accuracy_m','gps_captured_at','gps_updated_at','gps_module','gps_module_name','gps_city','gps_region','gps_country','gps_location_json','gps_supported',
 ];
 $skipMetaLabels = array_map('mb_strtolower', [
     'Lokalizacja','Strefa czasowa','Współrzędne','Adres IP',
-    'cpu','cpu_name','gpu','gpu_name','ram','ram_mb','os','os_name','os_version','agent_version','agent_is_admin','agent_autostart','agent_autostart_enabled','map_url','hardware_collected_at','collected_at','readme','gps','gps module','gps_module','gps_module_name','gps location','gps_location',
+    'cpu','cpu_name','gpu','gpu_name','ram','ram_mb','os','os_name','os_version','agent_version','agent_is_admin','agent_autostart','agent_autostart_enabled','map_url','hardware_collected_at','collected_at','readme','gps','gps module','gps_module','gps_module_name','gps location','gps_location','gps supported',
 ]);
 
 $addMetaRow = static function (string $label, string $value) use (&$metaRows, $skipMetaLabels): void {
@@ -395,6 +428,15 @@ $addMetaRow = static function (string $label, string $value) use (&$metaRows, $s
 if ($gpsModuleName) {
     $addMetaRow('Moduł GPS', $gpsModuleName);
 }
+
+$gpsSupportedFlag = normalize_flag_bool($computer['gps_supported'] ?? null);
+if ($gpsSupportedFlag === null && $hasGps) {
+    $gpsSupportedFlag = true;
+}
+$metaRows[] = [
+    'label' => 'GPS',
+    'value' => $gpsSupportedFlag === true ? 'Tak' : 'Nie',
+];
 
 foreach ($exposedMeta as $key => $value) {
     if (in_array($key, $skipMetaKeys, true)) {
