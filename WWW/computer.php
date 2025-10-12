@@ -795,10 +795,33 @@ $generatedAt = new DateTimeImmutable('now');
                 <h2>Strefa multimediów</h2>
             </header>
             <div class="panel__body panel__body--compact">
-                <p>Dedykowane miejsce na stream z pulpitu, zrzuty ekranu lub inne multimedia. Można tu w przyszłości osadzić np. moduł WebRTC.</p>
-                <div class="media-placeholder">
-                    <span class="media-placeholder__badge">W przygotowaniu</span>
+                <?php $mediaStreamEndpoint = 'API/media_stream.php?application_id=' . rawurlencode($computer['application_id']); ?>
+                <div class="media-stream" data-media-stream data-media-stream-base="<?= htmlspecialchars($mediaStreamEndpoint, ENT_QUOTES) ?>">
+                    <div class="media-stream__viewer" data-media-stream-viewer>
+                        <img data-media-stream-frame alt="Podgląd monitora" loading="eager" decoding="async" fetchpriority="high" />
+                        <button type="button" class="media-stream__expand" data-media-stream-expand aria-label="Powiększ podgląd" title="Powiększ podgląd">
+                            <span aria-hidden="true">&#x26F6;</span>
+                        </button>
+                        <div class="media-stream__status" data-media-stream-status>Oczekiwanie na dane wideo…</div>
+                    </div>
+                    <div class="media-stream__controls">
+                        <div class="media-stream__monitors" data-media-stream-monitors role="tablist" aria-label="Monitory"></div>
+                        <div class="media-stream__info">
+                            <span class="media-stream__info-item" data-media-stream-resolution></span>
+                            <span class="media-stream__info-item" data-media-stream-fps></span>
+                            <span class="media-stream__info-item media-stream__info-item--muted" data-media-stream-last-frame></span>
+                        </div>
+                    </div>
+                    <div class="media-stream__overlay" data-media-stream-overlay aria-hidden="true">
+                        <div class="media-stream__overlay-content" role="dialog" aria-modal="true" aria-label="Powiększony podgląd monitora">
+                            <button type="button" class="media-stream__overlay-close" data-media-stream-overlay-close aria-label="Zamknij powiększenie">&times;</button>
+                            <img data-media-stream-overlay-frame alt="Powiększony podgląd monitora" />
+                        </div>
+                    </div>
                 </div>
+                <noscript>
+                    <p class="muted">Podgląd wymaga włączonej obsługi JavaScript.</p>
+                </noscript>
             </div>
         </article>
 

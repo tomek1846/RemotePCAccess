@@ -214,6 +214,626 @@
         return parts.length ? parts.join('; ') : null;
     };
 
+    const buildUrl = (base, params = {}) => {
+        try {
+            const url = new URL(base, window.location.href);
+            Object.entries(params).forEach(([key, value]) => {
+                if (value === null || typeof value === 'undefined') {
+                    return;
+                }
+                url.searchParams.set(key, value);
+            });
+            return url.toString();
+        } catch (error) {
+            const query = Object.entries(params)
+                .filter(([, value]) => value !== null && typeof value !== 'undefined')
+                .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`)
+                .join('&');
+            if (!query) {
+                return base;
+            }
+            const separator = base.includes('?') ? '&' : '?';
+            return `${base}${separator}${query}`;
+        }
+    };
+
+    const escapeHtml = (value) => {
+        const stringValue = String(value);
+        const map = {
+            '&': '&amp;',
+            '<': '&lt;',
+            '>': '&gt;',
+            '"': '&quot;',
+            "'": '&#39;',
+        };
+        return stringValue.replace(/[&<>"']/g, (char) => map[char] || char);
+    };
+
+    const arraysEqual = (a = [], b = []) => {
+        if (a === b) {
+            return true;
+        }
+        if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) {
+            return false;
+        }
+        return a.every((value, index) => value === b[index]);
+    };
+
+    const initMediaStream = () => {
+        const container = document.querySelector('[data-media-stream]');
+        if (!container) {
+            return null;
+        }
+
+        const baseAttr = (container.getAttribute('data-media-stream-base') || '').trim();
+        if (!baseAttr) {
+            return null;
+        }
+
+        const viewerElement = container.querySelector('[data-media-stream-viewer]');
+        const frameElement = container.querySelector('[data-media-stream-frame]');
+        const statusElement = container.querySelector('[data-media-stream-status]');
+        const monitorsContainer = container.querySelector('[data-media-stream-monitors]');
+        const resolutionElement = container.querySelector('[data-media-stream-resolution]');
+        const fpsElement = container.querySelector('[data-media-stream-fps]');
+        const lastFrameElement = container.querySelector('[data-media-stream-last-frame]');
+        const overlay = container.querySelector('[data-media-stream-overlay]');
+        const overlayFrame = container.querySelector('[data-media-stream-overlay-frame]');
+        const overlayCloseButtons = container.querySelectorAll('[data-media-stream-overlay-close]');
+        const expandButton = container.querySelector('[data-media-stream-expand]');
+
+        const state = {
+            baseUrl: baseAttr,
+            monitors: [],
+            knownMonitors: {},
+            currentMonitor: null,
+            preferredMonitor: null,
+            hasUserSelection: false,
+            metadataTimer: null,
+            metadataInFlight: false,
+            frameTimer: null,
+            frameFailureCount: 0,
+            isStreaming: false,
+            pendingFrameUrl: null,
+            lastFrameUrl: null,
+            restoringFrame: false,
+            lastStatusLines: [],
+            lastStatusTone: 'info',
+            lastStatusState: '',
+        };
+
+        const FRAME_INTERVAL = 18;
+        const RETRY_INTERVAL = 600;
+        const METADATA_INTERVAL = 5000;
+
+        const normalizeStatusLines = (message) => {
+            if (!message) {
+                return [];
+            }
+            const lines = Array.isArray(message) ? message : [message];
+            return lines
+                .map((line) => {
+                    if (line === null || typeof line === 'undefined') {
+                        return '';
+                    }
+                    return String(line).trim();
+                })
+                .filter((line) => line.length > 0);
+        };
+
+        const setViewerEmpty = (empty) => {
+            const isEmpty = Boolean(empty);
+            if (viewerElement) {
+                viewerElement.classList.toggle('media-stream__viewer--empty', isEmpty);
+            }
+            if (frameElement) {
+                const hasFrame = Boolean(state.lastFrameUrl) || Boolean(frameElement.getAttribute('src'));
+                const shouldHide = !hasFrame;
+                frameElement.classList.toggle('is-hidden', shouldHide);
+            }
+        };
+
+        const getMonitorMeta = (monitorId) => {
+            if (!monitorId) {
+                return null;
+            }
+            const id = String(monitorId);
+            return state.monitors.find((item) => item && item.id === id)
+                || state.knownMonitors[id]
+                || null;
+        };
+
+        const getMonitorLabel = (monitorId) => {
+            if (!monitorId) {
+                return '';
+            }
+            const monitor = getMonitorMeta(monitorId);
+            if (monitor && monitor.label) {
+                return String(monitor.label).trim();
+            }
+            return monitorId;
+        };
+
+        setViewerEmpty(true);
+
+        const clearTimer = (timerId) => {
+            if (timerId) {
+                window.clearTimeout(timerId);
+            }
+        };
+
+        const setStatus = (message, { tone = 'info', state: statusState = '' } = {}) => {
+            if (!statusElement) {
+                return;
+            }
+            const normalizedTone = tone === 'error' ? 'error' : tone === 'warning' ? 'warning' : 'info';
+            const lines = normalizeStatusLines(message);
+            const hasLines = lines.length > 0;
+
+            statusElement.classList.remove('media-stream__status--error', 'media-stream__status--warning');
+
+            if (!hasLines) {
+                statusElement.classList.add('is-hidden');
+                statusElement.innerHTML = '';
+                statusElement.removeAttribute('data-status');
+                state.lastStatusLines = [];
+                state.lastStatusTone = 'info';
+                state.lastStatusState = '';
+                return;
+            }
+
+            if (normalizedTone === 'error') {
+                statusElement.classList.add('media-stream__status--error');
+            } else if (normalizedTone === 'warning') {
+                statusElement.classList.add('media-stream__status--warning');
+            }
+
+            statusElement.classList.remove('is-hidden');
+            if (statusState) {
+                statusElement.setAttribute('data-status', statusState);
+            } else {
+                statusElement.removeAttribute('data-status');
+            }
+
+            if (!arraysEqual(lines, state.lastStatusLines)
+                || normalizedTone !== state.lastStatusTone
+                || statusState !== state.lastStatusState) {
+                statusElement.innerHTML = lines
+                    .map((line) => `<span class="media-stream__status-line">${escapeHtml(line)}</span>`)
+                    .join('');
+                state.lastStatusLines = lines.slice();
+            }
+
+            state.lastStatusTone = normalizedTone;
+            state.lastStatusState = statusState;
+        };
+
+        const scheduleMetadata = ({ delay = METADATA_INTERVAL } = {}) => {
+            clearTimer(state.metadataTimer);
+            if (delay <= 0) {
+                state.metadataTimer = window.setTimeout(fetchMetadata, 0);
+                return;
+            }
+            state.metadataTimer = window.setTimeout(fetchMetadata, delay);
+        };
+
+        const updateMonitorActiveState = () => {
+            if (!monitorsContainer) {
+                return;
+            }
+            const buttons = monitorsContainer.querySelectorAll('.media-stream__monitor-button');
+            buttons.forEach((button) => {
+                const id = button.getAttribute('data-monitor-id');
+                const isActive = id === state.currentMonitor;
+                button.classList.toggle('is-active', isActive);
+                button.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+            });
+        };
+
+        const updateLastFrameLabel = (isoString) => {
+            if (!lastFrameElement) {
+                return;
+            }
+            if (!isoString) {
+                lastFrameElement.textContent = '';
+                return;
+            }
+            const diff = diffForHumans(isoString);
+            lastFrameElement.textContent = diff ? `Ostatnia klatka: ${diff} temu` : '';
+        };
+
+        const updateMonitorMeta = (monitorId) => {
+            if (!monitorId) {
+                if (resolutionElement) {
+                    resolutionElement.textContent = '';
+                }
+                if (fpsElement) {
+                    fpsElement.textContent = '';
+                }
+                updateLastFrameLabel(null);
+                return;
+            }
+            const monitor = getMonitorMeta(monitorId);
+            if (!monitor) {
+                if (resolutionElement) {
+                    resolutionElement.textContent = '';
+                }
+                if (fpsElement) {
+                    fpsElement.textContent = '';
+                }
+                updateLastFrameLabel(null);
+                return;
+            }
+            if (resolutionElement) {
+                const hasResolution = Number.isFinite(Number(monitor.width)) && Number.isFinite(Number(monitor.height));
+                resolutionElement.textContent = hasResolution
+                    ? `${monitor.width} × ${monitor.height}`
+                    : '';
+            }
+            if (fpsElement) {
+                const parts = [];
+                if (typeof monitor.target_fps !== 'undefined' && monitor.target_fps !== null) {
+                    const numericFps = Number(monitor.target_fps);
+                    if (Number.isFinite(numericFps) && numericFps > 0) {
+                        const decimals = numericFps >= 15 ? 0 : 1;
+                        parts.push(`${numericFps.toFixed(decimals)} FPS`);
+                    }
+                }
+                if (typeof monitor.quality !== 'undefined' && monitor.quality !== null) {
+                    const numericQuality = Number(monitor.quality);
+                    if (Number.isFinite(numericQuality) && numericQuality > 0) {
+                        parts.push(`Q${Math.round(numericQuality * 100)}`);
+                    }
+                }
+                fpsElement.textContent = parts.join(' • ');
+            }
+            updateLastFrameLabel(monitor.last_frame_at || null);
+        };
+
+        const stopFrameLoop = () => {
+            clearTimer(state.frameTimer);
+            state.frameTimer = null;
+            state.pendingFrameUrl = null;
+        };
+
+        const scheduleNextFrame = (delay = FRAME_INTERVAL) => {
+            stopFrameLoop();
+            if (!frameElement || !state.currentMonitor || !state.isStreaming || document.hidden) {
+                return;
+            }
+            state.frameTimer = window.setTimeout(() => {
+                if (!frameElement || !state.currentMonitor || !state.isStreaming || document.hidden) {
+                    return;
+                }
+                const nextUrl = buildUrl(state.baseUrl, {
+                    monitor: state.currentMonitor,
+                    frame: '1',
+                    _: Date.now().toString(),
+                });
+                state.pendingFrameUrl = nextUrl;
+                frameElement.src = nextUrl;
+            }, delay);
+        };
+
+        const ensureOverlayListeners = () => {
+            if (!overlay) {
+                return;
+            }
+            overlay.addEventListener('click', (event) => {
+                if (event.target === overlay) {
+                    closeOverlay();
+                }
+            });
+        };
+
+        const handleOverlayKeydown = (event) => {
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                closeOverlay();
+            }
+        };
+
+        const openOverlay = () => {
+            if (!overlay || !overlayFrame) {
+                return;
+            }
+            overlay.classList.add('is-active');
+            overlay.setAttribute('aria-hidden', 'false');
+            overlayFrame.src = frameElement?.currentSrc || frameElement?.src || '';
+            document.addEventListener('keydown', handleOverlayKeydown);
+        };
+
+        const closeOverlay = () => {
+            if (!overlay) {
+                return;
+            }
+            overlay.classList.remove('is-active');
+            overlay.setAttribute('aria-hidden', 'true');
+            document.removeEventListener('keydown', handleOverlayKeydown);
+        };
+
+        const selectMonitor = (monitorId, { force = false, source = 'auto' } = {}) => {
+            const normalizedId = monitorId ? String(monitorId) : '';
+            if (!normalizedId) {
+                if (!force && state.currentMonitor === null) {
+                    return;
+                }
+                state.currentMonitor = null;
+                if (source === 'user') {
+                    state.hasUserSelection = false;
+                    state.preferredMonitor = null;
+                }
+                stopFrameLoop();
+                updateMonitorActiveState();
+                updateMonitorMeta(null);
+                if (overlayFrame) {
+                    overlayFrame.alt = 'Powiększony podgląd monitora';
+                }
+                return;
+            }
+            if (!force && normalizedId === state.currentMonitor) {
+                if (state.isStreaming && !document.hidden) {
+                    scheduleNextFrame();
+                }
+                return;
+            }
+
+            const previousMonitor = state.currentMonitor;
+            state.currentMonitor = normalizedId;
+            if (source === 'user') {
+                state.hasUserSelection = true;
+                state.preferredMonitor = normalizedId;
+            } else if (!state.hasUserSelection && !state.preferredMonitor) {
+                state.preferredMonitor = normalizedId;
+            }
+
+            if (previousMonitor !== normalizedId) {
+                state.lastFrameUrl = null;
+                state.pendingFrameUrl = null;
+                if (frameElement) {
+                    frameElement.removeAttribute('src');
+                }
+                setViewerEmpty(true);
+            }
+
+            updateMonitorActiveState();
+            updateMonitorMeta(normalizedId);
+
+            if (overlayFrame) {
+                const label = getMonitorLabel(normalizedId) || normalizedId;
+                overlayFrame.alt = `Powiększony podgląd monitora ${label}`;
+            }
+
+            if (state.isStreaming && !document.hidden) {
+                scheduleNextFrame(0);
+            }
+        };
+
+        const renderMonitorButtons = () => {
+            if (!monitorsContainer) {
+                return;
+            }
+            monitorsContainer.innerHTML = '';
+            if (!state.monitors.length) {
+                const placeholder = document.createElement('span');
+                placeholder.className = 'muted';
+                placeholder.textContent = 'Brak danych o monitorach';
+                monitorsContainer.appendChild(placeholder);
+                return;
+            }
+            state.monitors.forEach((monitor) => {
+                if (!monitor || typeof monitor !== 'object') {
+                    return;
+                }
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'media-stream__monitor-button';
+                button.textContent = monitor.label || monitor.id || 'Monitor';
+                button.setAttribute('data-monitor-id', monitor.id);
+                if (monitor.label) {
+                    button.setAttribute('title', monitor.label);
+                }
+                button.addEventListener('click', () => {
+                    selectMonitor(monitor.id, { force: true, source: 'user' });
+                });
+                monitorsContainer.appendChild(button);
+            });
+            updateMonitorActiveState();
+        };
+
+        const ensureMonitorSelection = (preferredId) => {
+            const ids = state.monitors.map((monitor) => monitor && monitor.id).filter(Boolean);
+            if (!ids.length) {
+                if (state.currentMonitor) {
+                    updateMonitorMeta(state.currentMonitor);
+                }
+                return;
+            }
+
+            let nextId = null;
+            if (state.preferredMonitor && ids.includes(state.preferredMonitor)) {
+                nextId = state.preferredMonitor;
+            } else if (!state.hasUserSelection && preferredId && ids.includes(preferredId)) {
+                nextId = preferredId;
+            } else if (state.currentMonitor && ids.includes(state.currentMonitor)) {
+                nextId = state.currentMonitor;
+            } else if (!state.hasUserSelection && ids.length) {
+                nextId = ids[0];
+            }
+
+            if (nextId) {
+                selectMonitor(nextId, { force: true, source: 'auto' });
+            } else if (state.currentMonitor) {
+                updateMonitorMeta(state.currentMonitor);
+            }
+        };
+
+        const fetchMetadata = async () => {
+            if (state.metadataInFlight) {
+                return;
+            }
+            state.metadataInFlight = true;
+            try {
+                const response = await fetch(buildUrl(state.baseUrl, { _: Date.now().toString() }), {
+                    headers: {
+                        Accept: 'application/json',
+                    },
+                    cache: 'no-store',
+                });
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}`);
+                }
+                const payload = await response.json();
+                if (!payload || payload.success === false) {
+                    throw new Error(payload?.message || 'Brak danych strumienia');
+                }
+
+                const monitorsRaw = Array.isArray(payload.monitors) ? payload.monitors : [];
+                const monitors = monitorsRaw
+                    .map((monitor) => {
+                        if (!monitor || typeof monitor !== 'object' || !monitor.id) {
+                            return null;
+                        }
+                        const id = String(monitor.id);
+                        return { ...monitor, id };
+                    })
+                    .filter(Boolean);
+
+                state.monitors = monitors;
+                monitors.forEach((monitor) => {
+                    const id = monitor.id;
+                    state.knownMonitors[id] = {
+                        ...(state.knownMonitors[id] || {}),
+                        ...monitor,
+                        id,
+                    };
+                });
+                state.isStreaming = Boolean(payload.streaming);
+
+                renderMonitorButtons();
+                const defaultMonitor = payload.default_monitor ? String(payload.default_monitor) : null;
+                ensureMonitorSelection(defaultMonitor);
+                if (state.currentMonitor) {
+                    updateMonitorMeta(state.currentMonitor);
+                }
+
+                if (!state.monitors.length || !state.isStreaming) {
+                    setStatus([
+                        'Agent offline',
+                        'Do strumieniowania obrazu agent musi być uruchomiony.',
+                    ], { tone: 'error', state: 'offline' });
+                    setViewerEmpty(!state.lastFrameUrl);
+                    stopFrameLoop();
+                } else {
+                    setStatus(null);
+                    setViewerEmpty(!state.lastFrameUrl);
+                    if (state.currentMonitor && !document.hidden) {
+                        scheduleNextFrame();
+                    }
+                }
+            } catch (error) {
+                console.warn('Nie można pobrać metadanych podglądu:', error);
+                setStatus([
+                    'Utracono połączenie z podglądem',
+                    'Próbujemy odzyskać połączenie z agentem.',
+                ], { tone: 'warning', state: 'reconnecting' });
+                setViewerEmpty(!state.lastFrameUrl);
+                scheduleMetadata({ delay: RETRY_INTERVAL * 2 });
+                return;
+            } finally {
+                state.metadataInFlight = false;
+            }
+            scheduleMetadata();
+        };
+
+        ensureOverlayListeners();
+        if (expandButton) {
+            expandButton.addEventListener('click', () => {
+                if (!frameElement || !frameElement.src) {
+                    return;
+                }
+                openOverlay();
+            });
+        }
+        overlayCloseButtons.forEach((button) => {
+            button.addEventListener('click', () => {
+                closeOverlay();
+            });
+        });
+
+        if (frameElement) {
+            frameElement.addEventListener('load', () => {
+                if (state.restoringFrame) {
+                    state.restoringFrame = false;
+                    setViewerEmpty(!state.lastFrameUrl);
+                    return;
+                }
+                state.frameFailureCount = 0;
+                state.pendingFrameUrl = null;
+                state.lastFrameUrl = frameElement.currentSrc || frameElement.src || state.lastFrameUrl;
+                if (state.lastFrameUrl) {
+                    setViewerEmpty(false);
+                }
+                setStatus(null);
+                const nowIso = new Date().toISOString();
+                if (state.currentMonitor) {
+                    const existing = state.knownMonitors[state.currentMonitor] || {};
+                    state.knownMonitors[state.currentMonitor] = {
+                        ...existing,
+                        last_frame_at: nowIso,
+                    };
+                    updateLastFrameLabel(nowIso);
+                } else {
+                    updateLastFrameLabel(nowIso);
+                }
+                if (overlay && overlay.classList.contains('is-active') && overlayFrame) {
+                    overlayFrame.src = frameElement.currentSrc || frameElement.src;
+                }
+                scheduleNextFrame();
+            });
+            frameElement.addEventListener('error', () => {
+                state.frameFailureCount += 1;
+                state.pendingFrameUrl = null;
+                setStatus([
+                    'Utracono połączenie z podglądem',
+                    'Próbujemy odzyskać połączenie z agentem.',
+                ], { tone: 'warning', state: 'reconnecting' });
+                const lastFrame = state.lastFrameUrl;
+                if (lastFrame && frameElement.src !== lastFrame) {
+                    state.restoringFrame = true;
+                    frameElement.src = lastFrame;
+                }
+                setViewerEmpty(!lastFrame);
+                const retryDelay = Math.min(RETRY_INTERVAL * state.frameFailureCount, 4000);
+                scheduleNextFrame(retryDelay);
+            });
+        }
+
+        setStatus('Nawiązywanie połączenia…', { state: 'connecting' });
+        fetchMetadata();
+
+        return {
+            pause: () => {
+                stopFrameLoop();
+                clearTimer(state.metadataTimer);
+                state.metadataTimer = null;
+            },
+            resume: () => {
+                if (!state.metadataInFlight) {
+                    fetchMetadata();
+                }
+                if (state.isStreaming && state.currentMonitor && !document.hidden) {
+                    scheduleNextFrame();
+                }
+            },
+            refresh: () => {
+                if (!state.metadataInFlight) {
+                    fetchMetadata();
+                }
+            },
+        };
+    };
+
     const updateClockElements = () => {
         const now = new Date();
         const formatted = `${pad(now.getDate())}.${pad(now.getMonth() + 1)}.${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
@@ -1226,6 +1846,8 @@
             currentStatusState = match ? match[1].toLowerCase() : currentStatusState;
         }
 
+        const mediaStreamControls = initMediaStream();
+
         document.querySelectorAll('[data-refresh-location]').forEach((button) => otherRefreshButtons.push(button));
         document.querySelectorAll('[data-refresh-hardware]').forEach((button) => otherRefreshButtons.push(button));
         document.querySelectorAll('[data-refresh-now]').forEach((button) => otherRefreshButtons.push(button));
@@ -1510,6 +2132,7 @@
             stopRefresh();
             await fetchAndUpdate({ allowMapUpdate: true, markOfflineOnFailure: true });
             scheduleRefresh();
+            mediaStreamControls?.refresh?.();
         };
 
         document.querySelectorAll('[data-refresh-now]').forEach((button) => {
@@ -1544,6 +2167,7 @@
                     if (!success) {
                         markAgentOffline();
                     }
+                    mediaStreamControls?.refresh?.();
                     button.textContent = originalText;
                     button.disabled = false;
                     if (isStatusButton) {
@@ -1562,6 +2186,7 @@
             if (document.hidden) {
                 stopRelativeClock();
                 stopRefresh();
+                mediaStreamControls?.pause?.();
             } else {
                 updateRelativeElements();
                 if (!relativeTimerId) {
@@ -1570,6 +2195,7 @@
                 if (!refreshTimerId) {
                     scheduleRefresh();
                 }
+                mediaStreamControls?.resume?.();
             }
         });
     });
