@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../bootstrap.php';
+require_once __DIR__ . '/../lib/utils.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
