@@ -7,6 +7,7 @@ import pl.tomekf1846.Agent.API.HttpUtil;
 import pl.tomekf1846.Agent.Logging.AgentLogger;
 import pl.tomekf1846.Agent.Logging.LogCategory;
 import pl.tomekf1846.Agent.Main;
+import pl.tomekf1846.Agent.Media.ScreenStreamer;
 import pl.tomekf1846.Agent.Notifications.NotificationManager;
 import pl.tomekf1846.Agent.Notifications.NotificationPayload;
 import pl.tomekf1846.Agent.Runtime.AgentRuntimeInfo;
@@ -34,6 +35,7 @@ public final class MessagePoller implements Runnable, AutoCloseable {
     private volatile String applicationId;
     private volatile String token;
     private final AtomicBoolean running = new AtomicBoolean();
+    private ScreenStreamer screenStreamer;
 
     public MessagePoller(Path config, String baseUrl) {
         this.config = config;
@@ -57,6 +59,8 @@ public final class MessagePoller implements Runnable, AutoCloseable {
             scheduler.scheduleWithFixedDelay("request-poll", this::pollRequests, 0L, 1L, TimeUnit.SECONDS);
             scheduler.scheduleWithFixedDelay("hardware-sync", this::syncHardware, 10L, 15L, TimeUnit.MINUTES);
             scheduler.scheduleWithFixedDelay("heartbeat", this::sendHeartbeat, 5L, 30L, TimeUnit.SECONDS);
+            screenStreamer = new ScreenStreamer(baseUrl, applicationId, token);
+            screenStreamer.start();
 
             while (running.get() && !Thread.currentThread().isInterrupted()) {
                 try {
@@ -79,6 +83,9 @@ public final class MessagePoller implements Runnable, AutoCloseable {
                 scheduler.close();
             }
             StatusReporter.sendOffline(baseUrl, applicationId, token);
+        }
+        if (screenStreamer != null) {
+            screenStreamer.close();
         }
     }
 
