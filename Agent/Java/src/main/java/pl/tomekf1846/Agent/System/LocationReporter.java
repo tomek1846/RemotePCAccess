@@ -22,6 +22,7 @@ public final class LocationReporter {
             return false;
         }
 
+        boolean success = false;
         try {
             AgentLogger.log(LogCategory.INFO, "Fetching location data from ipinfo.io");
             String ipinfoRaw = HttpUtil.get("https://ipinfo.io/json");
@@ -37,15 +38,15 @@ public final class LocationReporter {
             String json = MAPPER.writeValueAsString(payload);
             HttpUtil.postJson(baseUrl + "/location.php", json);
             AgentLogger.log(LogCategory.INFO, "Location snapshot sent");
-            return true;
+            success = true;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             AgentLogger.log(LogCategory.WARNING, "Location snapshot interrupted: " + e.getMessage());
-            return false;
         } catch (Exception e) {
             AgentLogger.log(LogCategory.ERROR, "Failed to send location snapshot: " + e.getMessage(), e);
             e.printStackTrace();
-            return false;
         }
+        boolean gpsSuccess = GpsReporter.sendSnapshot(baseUrl, applicationId, token);
+        return success || gpsSuccess;
     }
 }
