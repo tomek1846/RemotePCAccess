@@ -309,7 +309,7 @@
 
     const showAlert = (container, type, message) => {
         if (!container || !message) {
-            return;
+            return null;
         }
         const alert = document.createElement('div');
         alert.className = `alert alert--${type}`;
@@ -322,6 +322,7 @@
             alert.classList.add('is-hidden');
             window.setTimeout(() => alert.remove(), 300);
         }, 6000);
+        return alert;
     };
 
     ready(() => {
@@ -404,7 +405,8 @@
         const pendingDownloadActions = new Map();
 
         const updateStatus = (message, tone = 'info') => {
-            if (!message) {
+            const normalizedMessage = (message || '').toString().trim();
+            if (!normalizedMessage) {
                 return;
             }
             const toneMap = {
@@ -415,7 +417,18 @@
                 muted: 'info',
             };
             const variant = toneMap[tone] || 'info';
-            showAlert(alerts, variant, message);
+            if (alerts) {
+                const statusAlerts = alerts.querySelectorAll('.alert[data-status-alert="true"]');
+                statusAlerts.forEach((node) => {
+                    if (node && node.parentElement === alerts) {
+                        node.remove();
+                    }
+                });
+            }
+            const alert = showAlert(alerts, variant, normalizedMessage);
+            if (alert) {
+                alert.dataset.statusAlert = 'true';
+            }
         };
 
         const updateViewerStatus = (message, tone = 'muted') => {
@@ -547,7 +560,7 @@
             pendingContent: null,
             pendingActionId: Number(initialPendingActionId),
         };
-        if (!Number.isFinite(currentFile.pendingActionId)) {
+        if (!Number.isFinite(currentFile.pendingActionId) || currentFile.pendingActionId <= 0) {
             currentFile.pendingActionId = null;
         }
 
