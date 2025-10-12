@@ -112,6 +112,7 @@ function determine_status(array $computer, int $thresholdSeconds = 180): array
     $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
     $state = 'unknown';
     $isStale = false;
+    $offlineReason = null;
 
     if ($lastHeartbeat) {
         $seconds = $now->getTimestamp() - $lastHeartbeat->getTimestamp();
@@ -125,6 +126,7 @@ function determine_status(array $computer, int $thresholdSeconds = 180): array
 
     if ($lastStatus === 'OFFLINE') {
         $state = 'offline';
+        $offlineReason = 'reported';
     } elseif ($lastStatus === 'ONLINE' && !$isStale) {
         $state = 'online';
     }
@@ -133,18 +135,30 @@ function determine_status(array $computer, int $thresholdSeconds = 180): array
         $state = 'unknown';
     }
 
+    if ($state === 'offline' && $offlineReason === null) {
+        $offlineReason = $isStale ? 'heartbeat' : 'unknown';
+    }
+
+    $label = match ($state) {
+        'online' => 'Online',
+        'offline' => match ($offlineReason) {
+            'reported' => 'Offline',
+            'heartbeat' => 'Offline (brak heartbeat)',
+            'no_response' => 'Offline (Brak odpowiedzi)',
+            default => 'Offline',
+        },
+        default => 'Brak danych',
+    };
+
     return [
         'state' => $state,
-        'label' => match ($state) {
-            'online' => 'Online',
-            'offline' => $isStale ? 'Offline (brak heartbeat)' : 'Offline',
-            default => 'Brak danych',
-        },
+        'label' => $label,
         'last_status' => $lastStatus ?: null,
         'last_heartbeat' => $lastHeartbeat,
         'status_changed_at' => $statusChangedAt,
         'is_stale' => $isStale,
         'threshold' => $thresholdSeconds,
+        'offline_reason' => $offlineReason,
     ];
 }
 
@@ -229,6 +243,154 @@ function approximate_location_from_ip(?string $ip): ?array
     } catch (Throwable) {
         return null;
     }
+}
+
+function normalize_numeric_value($value): ?float
+{
+    if ($value === null) {
+        return null;
+    }
+
+    if (is_numeric($value)) {
+        return (float) $value;
+    }
+
+    if (is_string($value)) {
+        $trimmed = trim($value);
+        if ($trimmed === '') {
+            return null;
+        }
+
+        $normalized = preg_replace('/[^0-9.,\-]/', '', $trimmed);
+        if ($normalized === null || $normalized === '') {
+            return null;
+        }
+
+        $normalized = str_replace(',', '.', $normalized);
+        if (!is_numeric($normalized)) {
+            return null;
+        }
+
+        return (float) $normalized;
+    }
+
+    return null;
+}
+
+function normalize_incoming_gps_location($location, ?string $fallbackTimestamp = null): ?array
+{
+    if ($location === null) {
+        return null;
+    }
+
+    if (is_string($location)) {
+        $location = trim($location);
+        if ($location === '') {
+            return null;
+        }
+        try {
+            $decoded = json_decode($location, true, 512, JSON_THROW_ON_ERROR);
+            if (is_array($decoded)) {
+                $location = $decoded;
+            }
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
+    if (!is_array($location)) {
+        return null;
+    }
+
+    $data = normalize_array_keys_lower($location);
+    $latitude = normalize_numeric_value($data['latitude'] ?? $data['lat'] ?? null);
+    $longitude = normalize_numeric_value($data['longitude'] ?? $data['lon'] ?? $data['lng'] ?? null);
+
+    if ($latitude === null || $longitude === null) {
+        return null;
+    }
+
+    $accuracy = normalize_numeric_value($data['accuracy'] ?? $data['accuracy_m'] ?? $data['precision'] ?? $data['horizontal_accuracy'] ?? null);
+    $altitude = normalize_numeric_value($data['altitude'] ?? $data['alt'] ?? null);
+    $speed = normalize_numeric_value($data['speed'] ?? $data['speed_mps'] ?? null);
+
+    $capturedRaw = $data['captured_at']
+        ?? $data['timestamp']
+        ?? $data['recorded_at']
+        ?? $data['time']
+        ?? $fallbackTimestamp;
+
+    $capturedAt = null;
+    if ($capturedRaw !== null && $capturedRaw !== '') {
+        $capturedRaw = (string) $capturedRaw;
+        $dt = parse_datetime($capturedRaw);
+        if ($dt instanceof DateTimeImmutable) {
+            $capturedAt = $dt->format('Y-m-d H:i:s');
+        } else {
+            $timestamp = strtotime($capturedRaw);
+            if ($timestamp !== false) {
+                $capturedAt = gmdate('Y-m-d H:i:s', $timestamp);
+            }
+        }
+    }
+    if ($capturedAt === null) {
+        $capturedAt = $fallbackTimestamp ?: gmdate('Y-m-d H:i:s');
+    }
+
+    $provider = isset($data['provider']) ? trim((string) $data['provider']) : '';
+    if ($provider === '' && isset($data['source'])) {
+        $provider = trim((string) $data['source']);
+    }
+    $provider = $provider !== '' ? $provider : null;
+
+    $module = isset($data['module']) ? trim((string) $data['module']) : '';
+    if ($module === '' && isset($data['module_name'])) {
+        $module = trim((string) $data['module_name']);
+    }
+    if ($module === '' && isset($data['device'])) {
+        $module = trim((string) $data['device']);
+    }
+    if ($module === '' && isset($data['device_name'])) {
+        $module = trim((string) $data['device_name']);
+    }
+    $module = $module !== '' ? $module : null;
+
+    $label = isset($data['label']) ? trim((string) $data['label']) : '';
+    $label = $label !== '' ? $label : null;
+
+    $city = isset($data['city']) ? trim((string) $data['city']) : '';
+    $city = $city !== '' ? $city : null;
+
+    $region = isset($data['region']) ? trim((string) $data['region']) : '';
+    $region = $region !== '' ? $region : null;
+
+    $country = isset($data['country']) ? trim((string) $data['country']) : '';
+    if ($country === '' && isset($data['country_name'])) {
+        $country = trim((string) $data['country_name']);
+    }
+    $country = $country !== '' ? $country : null;
+
+    $countryCode = isset($data['country_code']) ? strtoupper(trim((string) $data['country_code'])) : '';
+    $countryCode = $countryCode !== '' ? $countryCode : null;
+
+    return array_filter([
+        'latitude' => $latitude,
+        'longitude' => $longitude,
+        'accuracy_m' => $accuracy,
+        'altitude_m' => $altitude,
+        'speed_mps' => $speed,
+        'captured_at' => $capturedAt,
+        'provider' => $provider,
+        'module' => $module,
+        'label' => $label,
+        'city' => $city,
+        'region' => $region,
+        'country' => $country,
+        'country_code' => $countryCode,
+        'source' => 'gps',
+    ], static function ($value) {
+        return $value !== null;
+    });
 }
 
 if (!function_exists('systeminfo_is_list')) {
