@@ -144,6 +144,106 @@
         }, 100);
     };
 
+    const clamp = (value, min, max) => {
+        if (!Number.isFinite(value)) {
+            return min;
+        }
+        return Math.min(Math.max(value, min), max);
+    };
+
+    const extractProgress = (payload) => {
+        if (!payload || typeof payload !== 'object') {
+            return null;
+        }
+
+        const pickNumber = (source, keys) => {
+            if (!source) {
+                return null;
+            }
+            for (let i = 0; i < keys.length; i += 1) {
+                const key = keys[i];
+                if (Object.prototype.hasOwnProperty.call(source, key)) {
+                    const value = Number(source[key]);
+                    if (Number.isFinite(value)) {
+                        return value;
+                    }
+                }
+            }
+            return null;
+        };
+
+        const direct = pickNumber(payload, [
+            'progress_percent',
+            'progress_percentage',
+            'progressPercent',
+            'progressPercentage',
+            'percent',
+            'percentage',
+        ]);
+        if (Number.isFinite(direct)) {
+            return { percent: clamp(direct, 0, 100) };
+        }
+
+        if (payload.progress && typeof payload.progress === 'object') {
+            const nested = pickNumber(payload.progress, [
+                'progress_percent',
+                'progress_percentage',
+                'percent',
+                'percentage',
+            ]);
+            if (Number.isFinite(nested)) {
+                return { percent: clamp(nested, 0, 100) };
+            }
+        }
+
+        const current = pickNumber(payload, [
+            'progress_current',
+            'progress_value',
+            'bytes_transferred',
+            'processed_bytes',
+            'done',
+            'current',
+        ]);
+        const total = pickNumber(payload, [
+            'progress_total',
+            'progress_max',
+            'bytes_total',
+            'total_bytes',
+            'total',
+            'size',
+        ]);
+        if (Number.isFinite(current) && Number.isFinite(total) && total > 0) {
+            return { percent: clamp((current / total) * 100, 0, 100) };
+        }
+
+        return null;
+    };
+
+    const formatProgressPercent = (value) => {
+        if (!Number.isFinite(value)) {
+            return '';
+        }
+        return `${Math.round(value)}%`;
+    };
+
+    const decodeBase64ToText = (base64) => {
+        if (!base64) {
+            return '';
+        }
+        try {
+            const decoded = window.atob(base64);
+            const bytes = new Uint8Array(decoded.length);
+            for (let i = 0; i < decoded.length; i += 1) {
+                bytes[i] = decoded.charCodeAt(i);
+            }
+            const decoder = new TextDecoder('utf-8', { fatal: false });
+            return decoder.decode(bytes);
+        } catch (error) {
+            console.warn('Nie udało się zdekodować danych tekstowych:', error);
+            return '';
+        }
+    };
+
     const normalizeOperation = (value) => {
         if (!value) {
             return '';
@@ -425,7 +525,11 @@
             dirty: false,
             saving: false,
             pendingContent: null,
+            pendingActionId: Number(viewerData?.pendingActionId ?? viewerData?.pending_action_id ?? NaN),
         };
+        if (!Number.isFinite(currentFile.pendingActionId)) {
+            currentFile.pendingActionId = null;
+        }
 
         const persistCurrentDirectory = () => {
             const sourcePath = currentFile?.path || fallbackPath || '';
@@ -450,7 +554,11 @@
             textarea.value = viewerData.content ?? '';
             refreshLineNumbers();
             updateLineIndicator();
-            textarea.removeAttribute('disabled');
+            if (currentFile.pendingActionId && !viewerData.content) {
+                textarea.setAttribute('disabled', 'true');
+            } else {
+                textarea.removeAttribute('disabled');
+            }
         }
 
         const computeExtensionLabel = (file) => {
@@ -491,15 +599,19 @@
             const hasFile = Boolean(currentFile);
             const canDownload = hasFile && Boolean(currentFile.path) && agentOnline;
             downloadButton?.toggleAttribute('disabled', !canDownload);
-            const canSave = hasFile && textarea && agentOnline;
+            const canSave = hasFile && textarea && agentOnline && !currentFile.pendingActionId;
             saveButton?.toggleAttribute('disabled', !canSave || currentFile.saving);
             const canSearch = hasFile && textarea && !textarea.hasAttribute('disabled');
             searchButton?.toggleAttribute('disabled', !canSearch);
         };
 
-        updateViewerStatus(currentFile.isNew
-            ? 'Nowy plik – zapisz, aby utworzyć na dysku.'
-            : 'Zawartość wczytana z agenta.', 'info');
+        if (currentFile.pendingActionId) {
+            updateViewerStatus(`Oczekiwanie na pobranie pliku (${formatProgressPercent(0)})`, 'info');
+        } else {
+            updateViewerStatus(currentFile.isNew
+                ? 'Nowy plik – zapisz, aby utworzyć na dysku.'
+                : 'Zawartość wczytana z agenta.', 'info');
+        }
         updateFileMetadata();
         setButtonsState();
         refreshLineNumbers();
@@ -673,8 +785,8 @@
                 });
                 if (response && typeof response.action_id === 'number') {
                     registerDownloadAction(Number(response.action_id), currentFile.path);
-                    updateViewerStatus('Przygotowywanie pliku do pobrania.', 'info');
-                    updateStatus('Przygotowywanie pliku do pobrania.', 'info');
+                    updateViewerStatus(`Przygotowywanie pliku do pobrania (${formatProgressPercent(0)})`, 'info');
+                    updateStatus(`Przygotowywanie pliku do pobrania (${formatProgressPercent(0)})`, 'info');
                 }
             } catch (error) {
                 console.error('Pobieranie pliku nie powiodło się:', error);
@@ -707,6 +819,26 @@
                 setAgentOnline(true, { announce: false });
                 if (operation === 'save_text') {
                     updateViewerStatus('Proszę czekać trwa zapisywanie.', 'info');
+                } else if (operation === 'download') {
+                    updateViewerStatus(`Przygotowywanie pliku do pobrania (${formatProgressPercent(0)})`, 'info');
+                    updateStatus(`Przygotowywanie pliku do pobrania (${formatProgressPercent(0)})`, 'info');
+                } else if (operation === 'preview' && currentFile.pendingActionId
+                    && Number.isFinite(actionId) && actionId === currentFile.pendingActionId) {
+                    updateViewerStatus(`Oczekiwanie na pobranie pliku (${formatProgressPercent(0)})`, 'info');
+                }
+                return;
+            }
+
+            if (kind === 'progress') {
+                const progress = extractProgress(payload);
+                if (progress) {
+                    if (operation === 'download') {
+                        updateViewerStatus(`Przygotowywanie pliku do pobrania (${formatProgressPercent(progress.percent)})`, 'info');
+                        updateStatus(`Przygotowywanie pliku do pobrania (${formatProgressPercent(progress.percent)})`, 'info');
+                    } else if (operation === 'preview' && currentFile.pendingActionId
+                        && Number.isFinite(actionId) && actionId === currentFile.pendingActionId) {
+                        updateViewerStatus(`Oczekiwanie na pobranie pliku (${formatProgressPercent(progress.percent)})`, 'info');
+                    }
                 }
                 return;
             }
@@ -739,6 +871,35 @@
                     updateViewerStatus(message, 'error');
                     showAlert(alerts, 'error', message);
                 }
+                return;
+            }
+
+            if (operation === 'preview' && currentFile.pendingActionId
+                && Number.isFinite(actionId) && actionId === currentFile.pendingActionId) {
+                currentFile.pendingActionId = null;
+                if (success && payload.file) {
+                    const text = decodeBase64ToText(payload.file);
+                    currentFile.path = payload.path || currentFile.path;
+                    currentFile.name = payload.file_name || currentFile.name;
+                    currentFile.lastSavedContent = text;
+                    currentFile.dirty = false;
+                    currentFile.isNew = false;
+                    if (textarea) {
+                        textarea.value = text;
+                        textarea.removeAttribute('disabled');
+                        refreshLineNumbers();
+                        updateLineIndicator();
+                    }
+                    updateFileMetadata();
+                    persistCurrentDirectory();
+                    updateViewerStatus('Plik wczytany – można rozpocząć edycję.', 'success');
+                    updateStatus('Podgląd pliku został wczytany.', 'success');
+                } else {
+                    const message = payload.message || 'Nie udało się wczytać pliku.';
+                    updateViewerStatus(message, 'error');
+                    updateStatus(message, 'error');
+                }
+                setButtonsState();
                 return;
             }
 
