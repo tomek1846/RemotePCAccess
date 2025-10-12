@@ -161,12 +161,8 @@
         return null;
     };
 
-    const formatProgressPercent = (value) => {
-        if (!Number.isFinite(value)) {
-            return '';
-        }
-        return `${Math.round(value)}%`;
-    };
+    const WAITING_PREVIEW_MESSAGE = 'Agent przygotowuje podgląd – proszę czekać.';
+    const PREPARING_DOWNLOAD_MESSAGE = 'Agent przygotowuje plik do pobrania.';
 
     const updateStatus = (element, message, { tone = 'info' } = {}) => {
         if (!element) {
@@ -1243,7 +1239,7 @@
                 const actionId = Number(response?.action_id ?? NaN);
                 const fileName = getFileNameFromPath(path) || '';
                 showAlert(alerts, 'info', 'Polecenie otwarcia pliku zostało wysłane.');
-                updateStatus(statusMessage, `Oczekiwanie na pobranie pliku (${formatProgressPercent(0)})`, { tone: 'info' });
+                updateStatus(statusMessage, WAITING_PREVIEW_MESSAGE, { tone: 'info' });
                 if (Number.isFinite(actionId)) {
                     const navigateSucceeded = kind === 'text'
                         ? openTextEditorPage({ path, name: fileName || path, content: '', isNew: false, pendingActionId: actionId })
@@ -2126,9 +2122,9 @@
                 if (operation === 'list') {
                     updateStatus(statusMessage, 'Oczekiwanie na odpowiedź agenta...', { tone: 'info' });
                 } else if (operation === 'download') {
-                    updateStatus(statusMessage, `Przygotowywanie pliku do pobrania (${formatProgressPercent(0)})`, { tone: 'info' });
+                    updateStatus(statusMessage, PREPARING_DOWNLOAD_MESSAGE, { tone: 'info' });
                 } else if (operation === 'preview') {
-                    updateStatus(statusMessage, `Oczekiwanie na pobranie pliku (${formatProgressPercent(0)})`, { tone: 'info' });
+                    updateStatus(statusMessage, WAITING_PREVIEW_MESSAGE, { tone: 'info' });
                 }
                 return;
             }
@@ -2137,13 +2133,9 @@
                 const progress = extractProgress(payload);
                 if (progress) {
                     if (operation === 'download') {
-                        updateStatus(statusMessage,
-                            `Przygotowywanie pliku do pobrania (${formatProgressPercent(progress.percent)})`,
-                            { tone: 'info' });
+                        updateStatus(statusMessage, PREPARING_DOWNLOAD_MESSAGE, { tone: 'info' });
                     } else if (operation === 'preview') {
-                        updateStatus(statusMessage,
-                            `Oczekiwanie na pobranie pliku (${formatProgressPercent(progress.percent)})`,
-                            { tone: 'info' });
+                        updateStatus(statusMessage, WAITING_PREVIEW_MESSAGE, { tone: 'info' });
                     }
                 }
                 return;
@@ -2398,10 +2390,10 @@
                 });
                 if (response && typeof response.action_id === 'number') {
                     registerDownloadRequest(Number(response.action_id), { path: selectedPath });
-                    updateStatus(statusMessage, `Przygotowywanie pliku do pobrania (${formatProgressPercent(0)})`, { tone: 'info' });
+                    updateStatus(statusMessage, PREPARING_DOWNLOAD_MESSAGE, { tone: 'info' });
                     showAlert(alerts, 'info', 'Przygotowywanie pliku – pobieranie rozpocznie się automatycznie.');
                 } else {
-                    updateStatus(statusMessage, `Przygotowywanie pliku do pobrania (${formatProgressPercent(0)})`, { tone: 'info' });
+                    updateStatus(statusMessage, PREPARING_DOWNLOAD_MESSAGE, { tone: 'info' });
                     showAlert(alerts, 'info', 'Rozpoczęto przygotowanie pobierania.');
                 }
             } catch (error) {

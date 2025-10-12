@@ -61,6 +61,7 @@ $initialAdminState = isset($computer['agent_is_admin'])
 $now = new DateTimeImmutable('now');
 $initialPath = isset($_GET['path']) ? trim((string) $_GET['path']) : '';
 $initialNameParam = isset($_GET['name']) ? trim((string) $_GET['name']) : '';
+$initialActionId = isset($_GET['action_id']) ? trim((string) $_GET['action_id']) : '';
 $initialName = $initialNameParam !== ''
     ? $initialNameParam
     : ($initialPath !== '' ? basename(str_replace('\\', '/', $initialPath)) : '');
@@ -88,7 +89,8 @@ $initialName = $initialNameParam !== ''
       data-admin-request-url="<?= htmlspecialchars($adminRequestUrl) ?>"
       data-initial-admin="<?= htmlspecialchars($initialAdminState) ?>"
       data-initial-path="<?= htmlspecialchars($initialPath) ?>"
-      data-initial-name="<?= htmlspecialchars($initialName) ?>">
+      data-initial-name="<?= htmlspecialchars($initialName) ?>"
+      data-pending-action-id="<?= htmlspecialchars($initialActionId) ?>">
 <header class="topbar">
     <div class="topbar__brand">
         <div class="topbar__logo">SI</div>
