@@ -134,11 +134,6 @@ function apply_hardware_data(array &$computer, array $hardware): void
         $computer['agent_autostart_enabled'] = $autostart;
     }
 
-    $gpsSupported = $normalizeBool($hardware['gps_supported'] ?? null);
-    if ($gpsSupported !== null) {
-        $computer['gps_supported'] = $gpsSupported;
-    }
-
     if (isset($hardware['monitor_count']) && $hardware['monitor_count'] !== null && $hardware['monitor_count'] !== '') {
             $computer['monitor_count'] = (int) $hardware['monitor_count'];
         }
@@ -149,27 +144,6 @@ function apply_hardware_data(array &$computer, array $hardware): void
 
     if (!empty($hardware['collected_at'])) {
         $computer['hardware_collected_at'] = $hardware['collected_at'];
-    }
-
-    $gpsModule = $hardware['gps_module_name']
-        ?? $hardware['gps_module']
-        ?? $hardware['gps_device']
-        ?? $hardware['gps_device_name']
-        ?? null;
-    if ($gpsModule !== null && trim((string) $gpsModule) !== '') {
-        $computer['gps_module_name'] = trim((string) $gpsModule);
-    }
-
-    $gpsLocationPayload = $hardware['gps_location']
-        ?? $hardware['gps_location_json']
-        ?? null;
-
-    if (!empty($gpsLocationPayload) && empty($computer['gps_location'])) {
-        $computer['gps_location'] = $gpsLocationPayload;
-    }
-
-    if (!empty($gpsLocationPayload) && !array_key_exists('gps_supported', $computer)) {
-        $computer['gps_supported'] = true;
     }
 }
 
@@ -235,212 +209,12 @@ function hydrate_location(array &$computer): void
     $computer['longitude'] = $longitude ? (string) $longitude : null;
 }
 
-function fetch_latest_gps_location(PDO $pdo, int $agentId): ?array
-{
-    try {
-        $stmt = $pdo->prepare('SELECT * FROM agent_gps_locations WHERE agent_id = :id ORDER BY captured_at DESC LIMIT 1');
-        $stmt->execute([':id' => $agentId]);
-        $row = $stmt->fetch(PDO::FETCH_ASSOC);
-        if (!$row) {
-            return null;
-        }
 
-        return normalize_array_keys_lower($row);
-    } catch (Throwable) {
-        return null;
-    }
-}
 
-function normalize_gps_location($input, ?string $preferredTimezone = null): ?array
-{
-    if ($input === null) {
-        return null;
-    }
-
-    if (is_string($input)) {
-        $input = trim($input);
-        if ($input === '') {
-            return null;
-        }
-        try {
-            $decoded = json_decode($input, true, 512, JSON_THROW_ON_ERROR);
-            if (is_array($decoded)) {
-                $input = $decoded;
-            }
-        } catch (Throwable) {
-            return null;
-        }
-    }
-
-    if (!is_array($input)) {
-        return null;
-    }
-
-    $data = normalize_array_keys_lower($input);
-    $latitude = $data['latitude'] ?? $data['lat'] ?? null;
-    $longitude = $data['longitude'] ?? $data['lon'] ?? $data['lng'] ?? null;
-
-    $latitude = $latitude !== null ? trim((string) $latitude) : null;
-    $longitude = $longitude !== null ? trim((string) $longitude) : null;
-
-    if ($latitude === null || $latitude === '' || $longitude === null || $longitude === '') {
-        return null;
-    }
-
-    $city = isset($data['city']) ? trim((string) $data['city']) : '';
-    $region = isset($data['region']) ? trim((string) $data['region']) : '';
-    $country = isset($data['country']) && $data['country'] !== ''
-        ? trim((string) $data['country'])
-        : (isset($data['country_name']) ? trim((string) $data['country_name']) : '');
-
-    $label = isset($data['label']) ? trim((string) $data['label']) : '';
-    if ($label === '') {
-        $parts = array_filter([$city ?: null, $region ?: null, $country ?: null]);
-        $label = $parts ? implode(', ', $parts) : '';
-    }
-
-    $accuracyRaw = $data['accuracy']
-        ?? $data['accuracy_m']
-        ?? $data['accuracy_meters']
-        ?? $data['precision']
-        ?? $data['horizontal_accuracy']
-        ?? null;
-    $accuracy = null;
-    if ($accuracyRaw !== null) {
-        if (is_numeric($accuracyRaw)) {
-            $accuracy = (float) $accuracyRaw;
-        } elseif (is_string($accuracyRaw)) {
-            $normalized = preg_replace('/[^0-9.,\-]/', '', $accuracyRaw);
-            if ($normalized !== null && $normalized !== '') {
-                $normalized = str_replace(',', '.', $normalized);
-                if (is_numeric($normalized)) {
-                    $accuracy = (float) $normalized;
-                }
-            }
-        }
-    }
-
-    $capturedRaw = $data['captured_at']
-        ?? $data['updated_at']
-        ?? $data['timestamp']
-        ?? $data['recorded_at']
-        ?? $data['created_at']
-        ?? null;
-    $capturedAt = $capturedRaw ? parse_datetime((string) $capturedRaw) : null;
-    $capturedIso = $capturedAt ? $capturedAt->format(DATE_ATOM) : null;
-    $capturedLocal = $capturedAt ? format_datetime($capturedAt, $preferredTimezone) : null;
-
-    $module = isset($data['module']) ? trim((string) $data['module']) : '';
-    if ($module === '' && isset($data['module_name'])) {
-        $module = trim((string) $data['module_name']);
-    }
-    if ($module === '' && isset($data['device'])) {
-        $module = trim((string) $data['device']);
-    }
-    if ($module === '' && isset($data['device_name'])) {
-        $module = trim((string) $data['device_name']);
-    }
-
-    $provider = isset($data['provider']) ? trim((string) $data['provider']) : '';
-    if ($provider === '' && isset($data['source'])) {
-        $provider = trim((string) $data['source']);
-    }
-
-    $altitude = $data['altitude'] ?? $data['alt'] ?? null;
-    $speed = $data['speed'] ?? null;
-
-    return array_filter([
-        'label' => $label !== '' ? $label : null,
-        'city' => $city !== '' ? $city : null,
-        'region' => $region !== '' ? $region : null,
-        'country' => $country !== '' ? $country : null,
-        'country_code' => isset($data['country_code']) && $data['country_code'] !== '' ? (string) $data['country_code'] : null,
-        'latitude' => $latitude,
-        'longitude' => $longitude,
-        'accuracy_m' => $accuracy,
-        'captured_at' => $capturedIso,
-        'captured_at_local' => $capturedLocal,
-        'module' => $module !== '' ? $module : null,
-        'provider' => $provider !== '' ? $provider : null,
-        'altitude_m' => $altitude !== null && is_numeric($altitude) ? (float) $altitude : null,
-        'speed_mps' => $speed !== null && is_numeric($speed) ? (float) $speed : null,
-        'map_url' => 'https://www.google.com/maps?q=' . rawurlencode($latitude . ',' . $longitude),
-        'source' => 'gps',
-    ], static function ($value) {
-        return $value !== null;
-    });
-}
-
-function hydrate_gps_location(PDO $pdo, array &$computer): void
-{
-    $agentId = isset($computer['id']) ? (int) $computer['id'] : null;
-    if (!$agentId) {
-        return;
-    }
-
-    if (!empty($computer['gps_location'])) {
-        return;
-    }
-
-    $gps = fetch_latest_gps_location($pdo, $agentId);
-    if ($gps) {
-        $computer['gps_location'] = $gps;
-        if (empty($computer['gps_module_name'])) {
-            $module = $gps['module_name']
-                ?? $gps['module']
-                ?? $gps['device']
-                ?? $gps['device_name']
-                ?? null;
-            if ($module) {
-                $computer['gps_module_name'] = $module;
-            }
-        }
-    }
-}
 
 function fetch_computers(PDO $pdo): array
 {
-    $sqlWithGps = <<<SQL
-        SELECT
-            a.id,
-            a.application_id,
-            a.computer_name,
-            a.hostname,
-            a.display_timezone,
-            a.country_code,
-            a.country_name,
-            a.region,
-            a.city,
-            a.latitude,
-            a.longitude,
-            a.ip_address,
-            a.last_seen_at,
-            a.created_at,
-            lbl.display_name AS custom_display_name,
-            st.last_status,
-            st.last_heartbeat_at,
-            st.status_changed_at,
-            st.heartbeat_interval_seconds,
-            hw.cpu_model,
-            hw.gpu_model,
-            hw.ram_mb,
-            hw.os_name,
-            hw.os_version,
-            hw.agent_version,
-            hw.agent_is_admin,
-            hw.agent_autostart_enabled,
-            hw.monitor_count,
-            hw.monitors,
-            hw.collected_at,
-            hw.gps_supported
-        FROM agents a
-        LEFT JOIN agent_labels lbl ON lbl.agent_id = a.id
-        LEFT JOIN agent_status st ON st.agent_id = a.id
-        LEFT JOIN agent_hardware hw ON hw.agent_id = a.id
-        ORDER BY a.application_id ASC
-    SQL;
-
-    $sqlWithoutGps = <<<SQL
+    $sql = <<<SQL
         SELECT
             a.id,
             a.application_id,
@@ -479,16 +253,7 @@ function fetch_computers(PDO $pdo): array
         ORDER BY a.application_id ASC
     SQL;
 
-    try {
-        $stmt = $pdo->query($sqlWithGps);
-    } catch (Throwable $exception) {
-        if (!$exception instanceof PDOException
-            || ($exception->getCode() !== '42S22'
-                && (stripos((string) $exception->getMessage(), 'gps_supported') === false))) {
-            throw $exception;
-        }
-        $stmt = $pdo->query($sqlWithoutGps);
-    }
+    $stmt = $pdo->query($sql);
     $computers = [];
 
     while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
@@ -537,19 +302,8 @@ function fetch_computer(PDO $pdo, string $applicationId): ?array
     }
 
     try {
-        $hardwareSqlWithGps = 'SELECT cpu_model, gpu_model, ram_mb, os_name, os_version, agent_version, agent_is_admin, agent_autostart_enabled, monitor_count, monitors, collected_at, gps_supported FROM agent_hardware WHERE agent_id = :id LIMIT 1';
-        try {
-            $hardwareStmt = $pdo->prepare($hardwareSqlWithGps);
-            $hardwareStmt->execute([':id' => $agent['id'] ?? 0]);
-        } catch (Throwable $exception) {
-            if (!$exception instanceof PDOException
-                || ($exception->getCode() !== '42S22'
-                    && (stripos((string) $exception->getMessage(), 'gps_supported') === false))) {
-                throw $exception;
-            }
-            $hardwareStmt = $pdo->prepare('SELECT cpu_model, gpu_model, ram_mb, os_name, os_version, agent_version, agent_is_admin, agent_autostart_enabled, monitor_count, monitors, collected_at FROM agent_hardware WHERE agent_id = :id LIMIT 1');
-            $hardwareStmt->execute([':id' => $agent['id'] ?? 0]);
-        }
+        $hardwareStmt = $pdo->prepare('SELECT cpu_model, gpu_model, ram_mb, os_name, os_version, agent_version, agent_is_admin, agent_autostart_enabled, monitor_count, monitors, collected_at FROM agent_hardware WHERE agent_id = :id LIMIT 1');
+        $hardwareStmt->execute([':id' => $agent['id'] ?? 0]);
         if ($hardware = $hardwareStmt->fetch(PDO::FETCH_ASSOC)) {
             apply_hardware_data($agent, normalize_array_keys_lower($hardware));
         }
@@ -565,12 +319,6 @@ function fetch_computer(PDO $pdo, string $applicationId): ?array
         }
     } catch (Throwable) {
         // status table missing – ignore
-    }
-
-    try {
-        hydrate_gps_location($pdo, $agent);
-    } catch (Throwable) {
-        // gps table missing – ignore
     }
 
     $agent['search_index'] = build_search_index($agent);
@@ -691,41 +439,6 @@ function serialize_computer_payload(array $computer, ?string $preferredTimezone 
         'accuracy' => 'approximate',
     ];
 
-    $gpsLocation = null;
-    $gpsCandidate = $computer['gps_location']
-        ?? $computer['gps']
-        ?? $computer['gps_location_json']
-        ?? null;
-
-    if (!$gpsCandidate && (!empty($computer['gps_latitude']) || !empty($computer['gps_longitude']))) {
-        $gpsCandidate = [
-            'latitude' => $computer['gps_latitude'] ?? null,
-            'longitude' => $computer['gps_longitude'] ?? null,
-            'accuracy' => $computer['gps_accuracy'] ?? $computer['gps_accuracy_m'] ?? null,
-            'captured_at' => $computer['gps_captured_at'] ?? $computer['gps_updated_at'] ?? null,
-            'module_name' => $computer['gps_module_name'] ?? $computer['gps_module'] ?? null,
-            'city' => $computer['gps_city'] ?? null,
-            'region' => $computer['gps_region'] ?? null,
-            'country' => $computer['gps_country'] ?? null,
-        ];
-    }
-
-    if ($gpsCandidate) {
-        $gpsLocation = normalize_gps_location($gpsCandidate, $preferredTimezone);
-    }
-
-    if ($gpsLocation && empty($gpsLocation['module']) && !empty($computer['gps_module_name'])) {
-        $gpsLocation['module'] = $computer['gps_module_name'];
-    }
-
-    $gpsSupported = isset($computer['gps_supported']) ? (bool) $computer['gps_supported'] : null;
-    if ($gpsSupported === null && $gpsLocation !== null) {
-        $gpsSupported = true;
-    }
-    if ($gpsSupported === null) {
-        $gpsSupported = false;
-    }
-
     $lastHeartbeat = $summary['last_heartbeat'] ?? null;
 
     return [
@@ -759,14 +472,11 @@ function serialize_computer_payload(array $computer, ?string $preferredTimezone 
             'map_url' => $ipLocation['map_url'],
             'timezone' => $ipLocation['timezone'],
             'source' => 'ip',
-            'has_gps' => $gpsLocation !== null,
-            'sources' => array_filter([
+            'has_gps' => false,
+            'sources' => [
                 'ip' => $ipLocation,
-                'gps' => $gpsLocation,
-            ]),
-            'gps' => $gpsLocation,
+            ],
         ],
-        'gps_supported' => $gpsSupported,
         'hardware' => [
             'cpu' => $computer['cpu_name'] ?? null,
             'gpu' => $computer['gpu_name'] ?? null,
@@ -788,7 +498,6 @@ function serialize_computer_payload(array $computer, ?string $preferredTimezone 
             'monitor_count' => isset($computer['monitor_count']) ? (int) $computer['monitor_count'] : null,
             'monitors' => normalize_monitor_payload($computer['monitors'] ?? null),
             'collected_at' => $computer['hardware_collected_at'] ?? null,
-            'gps_supported' => $gpsSupported,
         ],
         'agent' => [
             'version' => $computer['agent_version'] ?? null,
@@ -803,7 +512,6 @@ function serialize_computer_payload(array $computer, ?string $preferredTimezone 
         'agent_autostart_enabled' => isset($computer['agent_autostart_enabled']) ? (bool) $computer['agent_autostart_enabled'] : null,
         'search_index' => $computer['search_index'] ?? build_search_index($computer),
         'map_url' => $ipMapUrl,
-        'gps_module_name' => $computer['gps_module_name'] ?? ($gpsLocation['module'] ?? null),
         'monitor_count' => isset($computer['monitor_count']) ? (int) $computer['monitor_count'] : null,
         'monitors' => normalize_monitor_payload($computer['monitors'] ?? null),
     ];

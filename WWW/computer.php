@@ -241,62 +241,6 @@ $locationLabel = $locationParts ? implode(', ', $locationParts) : null;
 $mapBaseUrl = ($lat && $lng) ? 'https://www.google.com/maps?q=' . rawurlencode($lat . ',' . $lng) : null;
 
 $preferredTimezone = $computer['display_timezone'] ?? $computer['timezone'] ?? null;
-$gpsCandidate = $computer['gps_location']
-    ?? $computer['gps']
-    ?? ($computer['gps_location_json'] ?? null);
-
-if (!$gpsCandidate && (!empty($computer['gps_latitude']) || !empty($computer['gps_longitude']))) {
-    $gpsCandidate = [
-        'latitude' => $computer['gps_latitude'] ?? null,
-        'longitude' => $computer['gps_longitude'] ?? null,
-        'accuracy' => $computer['gps_accuracy'] ?? $computer['gps_accuracy_m'] ?? null,
-        'captured_at' => $computer['gps_captured_at'] ?? $computer['gps_updated_at'] ?? null,
-        'module_name' => $computer['gps_module_name'] ?? $computer['gps_module'] ?? null,
-        'city' => $computer['gps_city'] ?? null,
-        'region' => $computer['gps_region'] ?? null,
-        'country' => $computer['gps_country'] ?? null,
-    ];
-}
-
-$gpsLocation = null;
-if ($gpsCandidate) {
-    $gpsLocation = normalize_gps_location($gpsCandidate, $preferredTimezone);
-}
-
-$gpsModuleName = $computer['gps_module_name'] ?? null;
-if ($gpsLocation && empty($gpsLocation['module']) && $gpsModuleName) {
-    $gpsLocation['module'] = $gpsModuleName;
-} elseif ($gpsLocation && !empty($gpsLocation['module'])) {
-    $gpsModuleName = $gpsLocation['module'];
-}
-
-$gpsLatitude = $gpsLocation['latitude'] ?? null;
-$gpsLongitude = $gpsLocation['longitude'] ?? null;
-$gpsMapUrl = $gpsLocation['map_url'] ?? (($gpsLatitude && $gpsLongitude) ? 'https://www.google.com/maps?q=' . rawurlencode($gpsLatitude . ',' . $gpsLongitude) : null);
-
-$gpsCapturedIso = $gpsLocation['captured_at'] ?? null;
-$gpsCapturedLabel = $gpsLocation['captured_at_local'] ?? null;
-$gpsCapturedDiff = null;
-if ($gpsCapturedIso) {
-    $gpsCapturedDt = parse_datetime($gpsCapturedIso);
-    if ($gpsCapturedDt) {
-        $gpsCapturedDiff = diff_for_humans($gpsCapturedDt);
-        if (!$gpsCapturedLabel) {
-            $gpsCapturedLabel = format_datetime($gpsCapturedDt, $preferredTimezone);
-        }
-    }
-}
-
-$gpsAccuracyLabel = null;
-if (isset($gpsLocation['accuracy_m'])) {
-    $accuracyValue = (float) $gpsLocation['accuracy_m'];
-    if ($accuracyValue > 0) {
-        $precision = $accuracyValue >= 100 ? 0 : ($accuracyValue >= 10 ? 0 : 1);
-        $gpsAccuracyLabel = '±' . number_format($accuracyValue, $precision, ',', ' ') . ' m';
-    }
-}
-
-$hasGps = $gpsLocation !== null;
 
 $hardware = [];
 $cpuName = $computer['cpu_name'] ?? $computer['cpu'] ?? null;
@@ -424,19 +368,6 @@ $addMetaRow = static function (string $label, string $value) use (&$metaRows, $s
     }
     $metaRows[] = ['label' => $label, 'value' => $value];
 };
-
-if ($gpsModuleName) {
-    $addMetaRow('Moduł GPS', $gpsModuleName);
-}
-
-$gpsSupportedFlag = normalize_flag_bool($computer['gps_supported'] ?? null);
-if ($gpsSupportedFlag === null && $hasGps) {
-    $gpsSupportedFlag = true;
-}
-$metaRows[] = [
-    'label' => 'GPS',
-    'value' => $gpsSupportedFlag === true ? 'Tak' : 'Nie',
-];
 
 foreach ($exposedMeta as $key => $value) {
     if (in_array($key, $skipMetaKeys, true)) {
@@ -670,7 +601,7 @@ $generatedAt = new DateTimeImmutable('now');
             </div>
         </article>
 
-        <article class="panel" data-location-panel data-location-has-gps="<?= $hasGps ? 'true' : 'false' ?>">
+        <article class="panel" data-location-panel>
             <header class="panel__header">
                 <h2>Informacje o lokalizacji</h2>
                 <div class="panel__header-actions">
@@ -678,142 +609,43 @@ $generatedAt = new DateTimeImmutable('now');
                 </div>
             </header>
 
-            <?php if ($hasGps): ?>
-                <div class="panel__body panel__body--accordion" data-location-accordion>
-                    <details class="drawer is-open" data-location-section-wrapper data-location-source="ip" open>
-                        <summary>
-                            <span>Dane lokalizacji IP (Niedokładne)</span>
-                            <span class="drawer__chevron" aria-hidden="true"></span>
-                        </summary>
-                        <div class="drawer__content">
-                            <div class="drawer__grid" data-location-section="ip">
-                                <div class="drawer__row">
-                                    <span class="panel__label">Lokalizacja</span>
-                                    <p class="panel__value" data-location-field="label" data-location-source="ip">
-                                        <span data-location-value class="<?= $locationLabel ? '' : 'is-hidden' ?>"><?= $locationLabel ? htmlspecialchars($locationLabel) : '' ?></span>
-                                        <span class="muted <?= $locationLabel ? 'is-hidden' : '' ?>" data-location-empty>brak danych</span>
-                                    </p>
-                                </div>
-                                <div class="drawer__row">
-                                    <span class="panel__label">Strefa czasowa</span>
-                                    <p class="panel__value" data-location-field="timezone" data-location-source="ip">
-                                        <span data-location-value class="<?= $timezone ? '' : 'is-hidden' ?>"><?= $timezone ? htmlspecialchars($timezone) : '' ?></span>
-                                        <span class="muted <?= $timezone ? 'is-hidden' : '' ?>" data-location-empty>brak danych</span>
-                                    </p>
-                                </div>
-                                <div class="drawer__row">
-                                    <span class="panel__label">Współrzędne</span>
-                                    <p class="panel__value" data-location-field="coordinates" data-location-source="ip">
-                                        <span data-location-value class="<?= ($lat && $lng) ? '' : 'is-hidden' ?>"><?= ($lat && $lng) ? htmlspecialchars((string) $lat) . ', ' . htmlspecialchars((string) $lng) : '' ?></span>
-                                        <span class="muted <?= ($lat && $lng) ? 'is-hidden' : '' ?>" data-location-empty>brak danych</span>
-                                    </p>
-                                </div>
-                                <div class="drawer__row">
-                                    <span class="panel__label">Adres IP</span>
-                                    <p class="panel__value" data-location-field="ip" data-location-source="ip">
-                                        <span data-location-value class="<?= $ipAddress ? '' : 'is-hidden' ?>"><?= $ipAddress ? htmlspecialchars($ipAddress) : '' ?></span>
-                                        <span class="muted <?= $ipAddress ? 'is-hidden' : '' ?>" data-location-empty>brak danych</span>
-                                    </p>
-                                </div>
-                            </div>
-                        </div>
-                    </details>
-                    <details class="drawer" data-location-section-wrapper data-location-source="gps">
-                        <summary>
-                            <span>Dane lokalizacji GPS (Dokładne)</span>
-                            <span class="drawer__chevron" aria-hidden="true"></span>
-                        </summary>
-                        <div class="drawer__content">
-                            <div class="drawer__grid" data-location-section="gps">
-                                <div class="drawer__row">
-                                    <span class="panel__label">Lokalizacja</span>
-                                    <p class="panel__value" data-location-field="label" data-location-source="gps">
-                                        <span data-location-value class="<?= !empty($gpsLocation['label']) ? '' : 'is-hidden' ?>"><?= !empty($gpsLocation['label']) ? htmlspecialchars((string) $gpsLocation['label']) : '' ?></span>
-                                        <span class="muted <?= !empty($gpsLocation['label']) ? 'is-hidden' : '' ?>" data-location-empty>brak danych</span>
-                                    </p>
-                                </div>
-                                <div class="drawer__row">
-                                    <span class="panel__label">Współrzędne</span>
-                                    <p class="panel__value" data-location-field="coordinates" data-location-source="gps">
-                                        <?php $gpsCoordinatesLabel = ($gpsLatitude && $gpsLongitude) ? htmlspecialchars((string) $gpsLatitude) . ', ' . htmlspecialchars((string) $gpsLongitude) : null; ?>
-                                        <span data-location-value class="<?= $gpsCoordinatesLabel ? '' : 'is-hidden' ?>"><?= $gpsCoordinatesLabel ?? '' ?></span>
-                                        <span class="muted <?= $gpsCoordinatesLabel ? 'is-hidden' : '' ?>" data-location-empty>brak danych</span>
-                                    </p>
-                                </div>
-                                <div class="drawer__row">
-                                    <span class="panel__label">Dokładność</span>
-                                    <p class="panel__value" data-location-field="accuracy" data-location-source="gps">
-                                        <span data-location-value class="<?= $gpsAccuracyLabel ? '' : 'is-hidden' ?>"><?= $gpsAccuracyLabel ? htmlspecialchars($gpsAccuracyLabel) : '' ?></span>
-                                        <span class="muted <?= $gpsAccuracyLabel ? 'is-hidden' : '' ?>" data-location-empty>brak danych</span>
-                                    </p>
-                                </div>
-                                <div class="drawer__row">
-                                    <span class="panel__label">Ostatnia aktualizacja</span>
-                                    <p class="panel__value" data-location-field="updated_at" data-location-source="gps">
-                                        <span data-location-value class="<?= $gpsCapturedLabel ? '' : 'is-hidden' ?>" data-location-updated-value><?= $gpsCapturedLabel ? htmlspecialchars($gpsCapturedLabel) : '' ?></span>
-                                        <span class="muted <?= ($gpsCapturedIso && $gpsCapturedDiff) ? '' : 'is-hidden' ?>" data-location-updated-diff<?= $gpsCapturedIso ? ' data-relative="' . htmlspecialchars($gpsCapturedIso) . '" data-relative-prefix=" " data-relative-suffix=" temu"' : '' ?>><?= ($gpsCapturedIso && $gpsCapturedDiff) ? htmlspecialchars($gpsCapturedDiff) . ' temu' : '' ?></span>
-                                        <span class="muted <?= ($gpsCapturedLabel || ($gpsCapturedIso && $gpsCapturedDiff)) ? 'is-hidden' : '' ?>" data-location-empty>brak danych</span>
-                                    </p>
-                                </div>
-                                <div class="drawer__row">
-                                    <span class="panel__label">Moduł GPS</span>
-                                    <p class="panel__value" data-location-field="module" data-location-source="gps">
-                                        <span data-location-value class="<?= $gpsModuleName ? '' : 'is-hidden' ?>"><?= $gpsModuleName ? htmlspecialchars($gpsModuleName) : '' ?></span>
-                                        <span class="muted <?= $gpsModuleName ? 'is-hidden' : '' ?>" data-location-empty>brak danych</span>
-                                    </p>
-                                </div>
-                            </div>
-                        </div>
-                    </details>
+            <div class="panel__body panel__body--grid">
+                <div>
+                    <span class="panel__label">Lokalizacja</span>
+                    <p class="panel__value" data-location-field="label" data-location-source="ip">
+                        <span data-location-value class="<?= $locationLabel ? '' : 'is-hidden' ?>"><?= $locationLabel ? htmlspecialchars($locationLabel) : '' ?></span>
+                        <span class="muted <?= $locationLabel ? 'is-hidden' : '' ?>" data-location-empty>brak danych</span>
+                    </p>
                 </div>
-            <?php else: ?>
-                <div class="panel__body panel__body--grid">
-                    <div>
-                        <span class="panel__label">Lokalizacja</span>
-                        <p class="panel__value" data-location-field="label" data-location-source="ip">
-                            <span data-location-value class="<?= $locationLabel ? '' : 'is-hidden' ?>"><?= $locationLabel ? htmlspecialchars($locationLabel) : '' ?></span>
-                            <span class="muted <?= $locationLabel ? 'is-hidden' : '' ?>" data-location-empty>brak danych</span>
-                        </p>
-                    </div>
-                    <div>
-                        <span class="panel__label">Strefa czasowa</span>
-                        <p class="panel__value" data-location-field="timezone" data-location-source="ip">
-                            <span data-location-value class="<?= $timezone ? '' : 'is-hidden' ?>"><?= $timezone ? htmlspecialchars($timezone) : '' ?></span>
-                            <span class="muted <?= $timezone ? 'is-hidden' : '' ?>" data-location-empty>brak danych</span>
-                        </p>
-                    </div>
-                    <div>
-                        <span class="panel__label">Współrzędne</span>
-                        <p class="panel__value" data-location-field="coordinates" data-location-source="ip">
-                            <span data-location-value class="<?= ($lat && $lng) ? '' : 'is-hidden' ?>"><?= ($lat && $lng) ? htmlspecialchars((string) $lat) . ', ' . htmlspecialchars((string) $lng) : '' ?></span>
-                            <span class="muted <?= ($lat && $lng) ? 'is-hidden' : '' ?>" data-location-empty>brak danych</span>
-                        </p>
-                    </div>
-                    <div>
-                        <span class="panel__label">Adres IP</span>
-                        <p class="panel__value" data-location-field="ip" data-location-source="ip">
-                            <span data-location-value class="<?= $ipAddress ? '' : 'is-hidden' ?>"><?= $ipAddress ? htmlspecialchars($ipAddress) : '' ?></span>
-                            <span class="muted <?= $ipAddress ? 'is-hidden' : '' ?>" data-location-empty>brak danych</span>
-                        </p>
-                    </div>
+                <div>
+                    <span class="panel__label">Strefa czasowa</span>
+                    <p class="panel__value" data-location-field="timezone" data-location-source="ip">
+                        <span data-location-value class="<?= $timezone ? '' : 'is-hidden' ?>"><?= $timezone ? htmlspecialchars($timezone) : '' ?></span>
+                        <span class="muted <?= $timezone ? 'is-hidden' : '' ?>" data-location-empty>brak danych</span>
+                    </p>
                 </div>
-            <?php endif; ?>
+                <div>
+                    <span class="panel__label">Współrzędne</span>
+                    <p class="panel__value" data-location-field="coordinates" data-location-source="ip">
+                        <span data-location-value class="<?= ($lat && $lng) ? '' : 'is-hidden' ?>"><?= ($lat && $lng) ? htmlspecialchars((string) $lat) . ', ' . htmlspecialchars((string) $lng) : '' ?></span>
+                        <span class="muted <?= ($lat && $lng) ? 'is-hidden' : '' ?>" data-location-empty>brak danych</span>
+                    </p>
+                </div>
+                <div>
+                    <span class="panel__label">Adres IP</span>
+                    <p class="panel__value" data-location-field="ip" data-location-source="ip">
+                        <span data-location-value class="<?= $ipAddress ? '' : 'is-hidden' ?>"><?= $ipAddress ? htmlspecialchars($ipAddress) : '' ?></span>
+                        <span class="muted <?= $ipAddress ? 'is-hidden' : '' ?>" data-location-empty>brak danych</span>
+                    </p>
+                </div>
+            </div>
 
-            <?php
-            $initialMapSource = 'ip';
-            $initialMapUrl = $mapBaseUrl;
-            if (!$initialMapUrl && $gpsMapUrl) {
-                $initialMapSource = 'gps';
-                $initialMapUrl = $gpsMapUrl;
-            }
-            ?>
+            <?php $initialMapUrl = $mapBaseUrl; ?>
             <div
                 class="panel__map"
                 data-map
-                data-map-active-source="<?= htmlspecialchars($initialMapSource) ?>"
-                data-map-has-gps="<?= $hasGps ? 'true' : 'false' ?>"
+                data-map-active-source="ip"
                 data-map-ip-url="<?= $mapBaseUrl ? htmlspecialchars($mapBaseUrl) : '' ?>"
-                data-map-gps-url="<?= $gpsMapUrl ? htmlspecialchars($gpsMapUrl) : '' ?>"
             >
                 <?php if ($initialMapUrl): ?>
                     <div class="panel__map-frame">
@@ -828,23 +660,12 @@ $generatedAt = new DateTimeImmutable('now');
                     </div>
                     <div class="panel__map-footer">
                         <p data-map-description>
-                            <?php $mapTitle = $initialMapSource === 'gps' ? 'Dokładna lokalizacja' : 'Przybliżona lokalizacja'; ?>
-                            <strong data-map-title><?= htmlspecialchars($mapTitle) ?></strong>
+                            <strong data-map-title>Przybliżona lokalizacja</strong>
                             <span data-map-context>
-                                <span data-map-context-ip class="<?= ($initialMapSource === 'gps' || !$ipAddress) ? 'is-hidden' : '' ?>">
+                                <span data-map-context-ip class="<?= $ipAddress ? '' : 'is-hidden' ?>">
                                     na podstawie adresu IP <span data-map-ip><?= $ipAddress ? htmlspecialchars($ipAddress) : '' ?></span>
                                 </span>
-                                <span data-map-context-module class="<?= ($initialMapSource === 'gps' && $gpsModuleName) ? '' : 'is-hidden' ?>">
-                                    z modułu <span data-map-module><?= $gpsModuleName ? htmlspecialchars($gpsModuleName) : '' ?></span>
-                                </span>
                             </span>.
-                        </p>
-                        <p class="muted <?= $gpsAccuracyLabel ? '' : 'is-hidden' ?>" data-map-accuracy>
-                            <?= $gpsAccuracyLabel ? 'Dokładność: ' . htmlspecialchars($gpsAccuracyLabel) : '' ?>
-                        </p>
-                        <p class="muted <?= ($gpsCapturedIso && ($gpsCapturedLabel || $gpsCapturedDiff)) ? '' : 'is-hidden' ?>" data-map-updated<?= $gpsCapturedIso ? ' data-relative="' . htmlspecialchars($gpsCapturedIso) . '" data-relative-prefix="Zaktualizowano " data-relative-suffix=" temu"' : '' ?>>
-                            <span data-map-updated-label class="<?= $gpsCapturedLabel ? '' : 'is-hidden' ?>"><?= $gpsCapturedLabel ? 'Zaktualizowano ' . htmlspecialchars($gpsCapturedLabel) : '' ?></span>
-                            <span data-map-updated-diff class="<?= ($gpsCapturedIso && $gpsCapturedDiff) ? '' : 'is-hidden' ?>"><?= ($gpsCapturedIso && $gpsCapturedDiff) ? htmlspecialchars($gpsCapturedDiff) . ' temu' : '' ?></span>
                         </p>
                         <a class="btn btn--ghost btn--small" href="<?= htmlspecialchars($initialMapUrl) ?>" target="_blank" rel="noopener" data-map-link>Otwórz w Mapach Google</a>
                     </div>
@@ -853,7 +674,7 @@ $generatedAt = new DateTimeImmutable('now');
                         <div class="panel__map-grid">
                             <div class="panel__map-cta">
                                 <h3>Brak danych lokalizacyjnych</h3>
-                                <p>Gdy agent przekaże współrzędne lub publiczny adres IP, w tym miejscu pojawi się mapa.</p>
+                                <p>Gdy agent przekaże publiczny adres IP, w tym miejscu pojawi się mapa.</p>
                             </div>
                         </div>
                     </div>
