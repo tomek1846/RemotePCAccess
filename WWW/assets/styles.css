@@ -809,7 +809,7 @@ a {
     border: 1px solid rgba(148, 163, 184, 0.15);
 }
 
-.media-stream__viewer img {
+.media-stream__viewer video {
     width: 100%;
     height: auto;
     display: block;
@@ -827,19 +827,25 @@ a {
     text-align: center;
     padding: 1rem;
     font-size: 0.95rem;
-    color: rgba(226, 232, 240, 0.85);
-    background: linear-gradient(180deg, rgba(15, 23, 42, 0.75), rgba(15, 23, 42, 0.9));
+    color: rgba(226, 232, 240, 0.92);
+    background: linear-gradient(180deg, rgba(15, 23, 42, 0.7), rgba(15, 23, 42, 0.85));
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    backdrop-filter: blur(6px);
+    box-shadow: 0 18px 34px rgba(15, 23, 42, 0.28);
+    border-radius: 1rem;
     transition: opacity 0.25s ease, visibility 0.25s ease;
     pointer-events: none;
 }
 
 .media-stream__status--warning {
-    background: linear-gradient(180deg, rgba(120, 53, 15, 0.7), rgba(120, 53, 15, 0.85));
+    background: linear-gradient(180deg, rgba(120, 53, 15, 0.68), rgba(120, 53, 15, 0.82));
+    border-color: rgba(254, 215, 170, 0.35);
 }
 
 .media-stream__status--error {
-    background: linear-gradient(180deg, rgba(127, 29, 29, 0.78), rgba(153, 27, 27, 0.9));
-    color: rgba(254, 242, 242, 0.95);
+    background: linear-gradient(180deg, rgba(127, 29, 29, 0.76), rgba(153, 27, 27, 0.88));
+    border-color: rgba(254, 226, 226, 0.45);
+    color: rgba(254, 242, 242, 0.98);
 }
 
 .media-stream__status.is-hidden {
@@ -971,7 +977,7 @@ a {
     gap: 1rem;
 }
 
-.media-stream__overlay-content img {
+.media-stream__overlay-content video {
     width: 100%;
     height: auto;
     border-radius: 0.85rem;
