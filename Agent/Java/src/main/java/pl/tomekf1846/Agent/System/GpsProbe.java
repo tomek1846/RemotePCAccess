@@ -155,10 +155,12 @@ public final class GpsProbe {
                     normalized.put("location", loc);
                 }
             }
-
             return normalized.isEmpty() ? null : normalized;
         } catch (IOException e) {
             AgentLogger.log(LogCategory.ERROR, "Failed to parse GPS probe output: " + e.getMessage(), e);
+            return null;
+        } catch (RuntimeException e) {
+            AgentLogger.log(LogCategory.WARNING, "GPS probe failed: " + e.getMessage(), e);
             return null;
         }
     }
