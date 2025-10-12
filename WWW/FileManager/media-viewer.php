@@ -57,6 +57,7 @@ $now = new DateTimeImmutable('now');
 $kind = isset($_GET['kind']) ? trim((string) $_GET['kind']) : '';
 $initialPath = isset($_GET['path']) ? trim((string) $_GET['path']) : '';
 $initialNameParam = isset($_GET['name']) ? trim((string) $_GET['name']) : '';
+$initialActionId = isset($_GET['action_id']) ? trim((string) $_GET['action_id']) : '';
 $initialName = $initialNameParam !== ''
     ? $initialNameParam
     : ($initialPath !== '' ? basename(str_replace('\\', '/', $initialPath)) : '');
@@ -83,7 +84,8 @@ $initialName = $initialNameParam !== ''
       data-back-url="<?= htmlspecialchars($backUrl) ?>"
       data-media-kind="<?= htmlspecialchars($kind) ?>"
       data-initial-path="<?= htmlspecialchars($initialPath) ?>"
-      data-initial-name="<?= htmlspecialchars($initialName) ?>">
+      data-initial-name="<?= htmlspecialchars($initialName) ?>"
+      data-pending-action-id="<?= htmlspecialchars($initialActionId) ?>">
 <header class="topbar">
     <div class="topbar__brand">
         <div class="topbar__logo">SI</div>
