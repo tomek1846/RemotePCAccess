@@ -795,10 +795,13 @@ $generatedAt = new DateTimeImmutable('now');
                 <h2>Strefa multimediów</h2>
             </header>
             <div class="panel__body panel__body--compact">
-                <?php $mediaStreamEndpoint = 'API/media_stream.php?application_id=' . rawurlencode($computer['application_id']); ?>
-                <div class="media-stream" data-media-stream data-media-stream-base="<?= htmlspecialchars($mediaStreamEndpoint, ENT_QUOTES) ?>">
+                <?php
+                $mediaStreamEndpoint = 'API/media_stream.php?application_id=' . rawurlencode($computer['application_id']);
+                $signalingEndpoint = 'API/webrtc_signaling.php?application_id=' . rawurlencode($computer['application_id']);
+                ?>
+                <div class="media-stream" data-media-stream data-media-stream-base="<?= htmlspecialchars($mediaStreamEndpoint, ENT_QUOTES) ?>" data-media-stream-signaling="<?= htmlspecialchars($signalingEndpoint, ENT_QUOTES) ?>"<?php if (!empty($computer['token'])): ?> data-media-stream-token="<?= htmlspecialchars($computer['token'], ENT_QUOTES) ?>"<?php endif; ?>>
                     <div class="media-stream__viewer" data-media-stream-viewer>
-                        <img data-media-stream-frame alt="Podgląd monitora" loading="lazy" />
+                        <video data-media-stream-video playsinline muted autoplay></video>
                         <button type="button" class="media-stream__expand" data-media-stream-expand aria-label="Powiększ podgląd" title="Powiększ podgląd">
                             <span aria-hidden="true">&#x26F6;</span>
                         </button>
@@ -815,7 +818,7 @@ $generatedAt = new DateTimeImmutable('now');
                     <div class="media-stream__overlay" data-media-stream-overlay aria-hidden="true">
                         <div class="media-stream__overlay-content" role="dialog" aria-modal="true" aria-label="Powiększony podgląd monitora">
                             <button type="button" class="media-stream__overlay-close" data-media-stream-overlay-close aria-label="Zamknij powiększenie">&times;</button>
-                            <img data-media-stream-overlay-frame alt="Powiększony podgląd monitora" />
+                            <video data-media-stream-overlay-video playsinline muted autoplay></video>
                         </div>
                     </div>
                 </div>

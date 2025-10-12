@@ -244,39 +244,76 @@
         }
 
         const baseAttr = (container.getAttribute('data-media-stream-base') || '').trim();
-        if (!baseAttr) {
+        const signalingAttr = (container.getAttribute('data-media-stream-signaling') || '').trim();
+        if (!baseAttr || !signalingAttr) {
             return null;
         }
 
-        const frameElement = container.querySelector('[data-media-stream-frame]');
+        const tokenAttr = (container.getAttribute('data-media-stream-token') || '').trim();
+
+        const videoElement = container.querySelector('[data-media-stream-video]');
         const statusElement = container.querySelector('[data-media-stream-status]');
         const monitorsContainer = container.querySelector('[data-media-stream-monitors]');
         const resolutionElement = container.querySelector('[data-media-stream-resolution]');
         const fpsElement = container.querySelector('[data-media-stream-fps]');
         const lastFrameElement = container.querySelector('[data-media-stream-last-frame]');
         const overlay = container.querySelector('[data-media-stream-overlay]');
-        const overlayFrame = container.querySelector('[data-media-stream-overlay-frame]');
+        const overlayVideo = container.querySelector('[data-media-stream-overlay-video]');
         const overlayCloseButtons = container.querySelectorAll('[data-media-stream-overlay-close]');
         const expandButton = container.querySelector('[data-media-stream-expand]');
 
+        const PREFERRED_MONITOR_KEY = 'media-stream-preferred-monitor';
+        const METADATA_INTERVAL = 5000;
+        const RECONNECT_DELAY = 2500;
+        const ICE_POLL_INTERVAL = 4000;
+
+        const readPreferredMonitor = () => {
+            try {
+                return sessionStorage.getItem(PREFERRED_MONITOR_KEY);
+            } catch (error) {
+                return null;
+            }
+        };
+
+        const storePreferredMonitor = (value) => {
+            try {
+                if (value) {
+                    sessionStorage.setItem(PREFERRED_MONITOR_KEY, value);
+                } else {
+                    sessionStorage.removeItem(PREFERRED_MONITOR_KEY);
+                }
+            } catch (error) {
+                // ignore storage errors
+            }
+        };
+
         const state = {
             baseUrl: baseAttr,
+            signalingUrl: signalingAttr,
+            token: tokenAttr || null,
             monitors: [],
             currentMonitor: null,
             metadataTimer: null,
             metadataInFlight: false,
-            frameTimer: null,
-            frameFailureCount: 0,
+            preferredMonitor: readPreferredMonitor(),
             isStreaming: false,
+            peerConnection: null,
+            icePollTimer: null,
+            offerId: null,
+            reconnectTimer: null,
+            localCandidates: [],
+            sentCandidateKeys: new Set(),
         };
-
-        const FRAME_INTERVAL = 160;
-        const RETRY_INTERVAL = 750;
-        const METADATA_INTERVAL = 5000;
 
         const clearTimer = (timerId) => {
             if (timerId) {
                 window.clearTimeout(timerId);
+            }
+        };
+
+        const clearIntervalSafe = (intervalId) => {
+            if (intervalId) {
+                window.clearInterval(intervalId);
             }
         };
 
@@ -297,15 +334,6 @@
             }
             statusElement.classList.remove('is-hidden');
             statusElement.textContent = message;
-        };
-
-        const scheduleMetadata = ({ delay = METADATA_INTERVAL } = {}) => {
-            clearTimer(state.metadataTimer);
-            if (delay <= 0) {
-                state.metadataTimer = window.setTimeout(fetchMetadata, 0);
-                return;
-            }
-            state.metadataTimer = window.setTimeout(fetchMetadata, delay);
         };
 
         const updateMonitorActiveState = () => {
@@ -330,7 +358,7 @@
                 return;
             }
             const diff = diffForHumans(isoString);
-            lastFrameElement.textContent = diff ? `Ostatnia klatka: ${diff} temu` : '';
+            lastFrameElement.textContent = diff ? `Ostatnia aktywność: ${diff} temu` : '';
         };
 
         const updateMonitorMeta = (monitor) => {
@@ -359,104 +387,13 @@
                         parts.push(`${numericFps.toFixed(decimals)} FPS`);
                     }
                 }
-                if (typeof monitor.quality !== 'undefined' && monitor.quality !== null) {
-                    const numericQuality = Number(monitor.quality);
-                    if (Number.isFinite(numericQuality) && numericQuality > 0) {
-                        parts.push(`Q${Math.round(numericQuality * 100)}`);
+                if (typeof monitor.refresh_hz !== 'undefined' && monitor.refresh_hz) {
+                    const hzValue = Number(monitor.refresh_hz);
+                    if (Number.isFinite(hzValue) && hzValue > 0) {
+                        parts.push(`${hzValue.toFixed(0)} Hz`);
                     }
                 }
                 fpsElement.textContent = parts.join(' • ');
-            }
-            updateLastFrameLabel(monitor.last_frame_at || null);
-        };
-
-        const stopFrameLoop = () => {
-            clearTimer(state.frameTimer);
-            state.frameTimer = null;
-        };
-
-        const scheduleNextFrame = (delay = FRAME_INTERVAL) => {
-            stopFrameLoop();
-            if (!frameElement || !state.currentMonitor || !state.isStreaming || document.hidden) {
-                return;
-            }
-            state.frameTimer = window.setTimeout(() => {
-                if (!frameElement || !state.currentMonitor || !state.isStreaming || document.hidden) {
-                    return;
-                }
-                const nextUrl = buildUrl(state.baseUrl, {
-                    monitor: state.currentMonitor,
-                    frame: '1',
-                    _: Date.now().toString(),
-                });
-                frameElement.src = nextUrl;
-            }, delay);
-        };
-
-        const ensureOverlayListeners = () => {
-            if (!overlay) {
-                return;
-            }
-            overlay.addEventListener('click', (event) => {
-                if (event.target === overlay) {
-                    closeOverlay();
-                }
-            });
-        };
-
-        const handleOverlayKeydown = (event) => {
-            if (event.key === 'Escape') {
-                event.preventDefault();
-                closeOverlay();
-            }
-        };
-
-        const openOverlay = () => {
-            if (!overlay || !overlayFrame) {
-                return;
-            }
-            overlay.classList.add('is-active');
-            overlay.setAttribute('aria-hidden', 'false');
-            overlayFrame.src = frameElement?.currentSrc || frameElement?.src || '';
-            document.addEventListener('keydown', handleOverlayKeydown);
-        };
-
-        const closeOverlay = () => {
-            if (!overlay) {
-                return;
-            }
-            overlay.classList.remove('is-active');
-            overlay.setAttribute('aria-hidden', 'true');
-            document.removeEventListener('keydown', handleOverlayKeydown);
-        };
-
-        const selectMonitor = (monitorId, { force = false } = {}) => {
-            if (!monitorId) {
-                state.currentMonitor = null;
-                stopFrameLoop();
-                updateMonitorActiveState();
-                updateMonitorMeta(null);
-                return;
-            }
-            if (!force && monitorId === state.currentMonitor) {
-                if (state.isStreaming && !document.hidden) {
-                    scheduleNextFrame();
-                }
-                return;
-            }
-            const monitor = state.monitors.find((item) => item && item.id === monitorId);
-            if (!monitor) {
-                return;
-            }
-            state.currentMonitor = monitorId;
-            updateMonitorActiveState();
-            updateMonitorMeta(monitor);
-            if (overlayFrame) {
-                const label = monitor.label || monitorId;
-                overlayFrame.alt = `Powiększony podgląd monitora ${label}`;
-            }
-            if (state.isStreaming && !document.hidden) {
-                scheduleNextFrame(0);
             }
         };
 
@@ -492,20 +429,393 @@
             updateMonitorActiveState();
         };
 
+        const selectMonitor = (monitorId, { force = false, resetPreference = false } = {}) => {
+            if (!monitorId) {
+                state.currentMonitor = null;
+                if (resetPreference) {
+                    state.preferredMonitor = null;
+                    storePreferredMonitor(null);
+                }
+                destroyPeerConnection();
+                updateMonitorActiveState();
+                updateMonitorMeta(null);
+                updateLastFrameLabel(null);
+                return;
+            }
+            if (!force && monitorId === state.currentMonitor && state.peerConnection) {
+                return;
+            }
+            const monitor = state.monitors.find((item) => item && item.id === monitorId);
+            if (!monitor) {
+                return;
+            }
+            state.currentMonitor = monitorId;
+            state.preferredMonitor = monitorId;
+            storePreferredMonitor(monitorId);
+            updateMonitorActiveState();
+            updateMonitorMeta(monitor);
+            if (monitor.last_frame_at) {
+                updateLastFrameLabel(monitor.last_frame_at);
+            }
+            connectToMonitor(monitorId, { force });
+        };
+
         const ensureMonitorSelection = (preferredId) => {
             const ids = state.monitors.map((monitor) => monitor && monitor.id).filter(Boolean);
             let nextId = null;
             if (preferredId && ids.includes(preferredId)) {
                 nextId = preferredId;
+            } else if (state.preferredMonitor && ids.includes(state.preferredMonitor)) {
+                nextId = state.preferredMonitor;
             } else if (state.currentMonitor && ids.includes(state.currentMonitor)) {
                 nextId = state.currentMonitor;
             } else if (ids.length) {
                 nextId = ids[0];
             }
             if (nextId) {
-                selectMonitor(nextId, { force: true });
+                selectMonitor(nextId, { force: nextId !== state.currentMonitor });
             } else {
                 selectMonitor(null, { force: true });
+            }
+        };
+
+        const serializeCandidate = (candidate) => {
+            if (!candidate) {
+                return null;
+            }
+            return {
+                candidate: candidate.candidate,
+                sdp_mid: typeof candidate.sdpMid === 'string' ? candidate.sdpMid : null,
+                sdp_mline_index: Number.isFinite(candidate.sdpMLineIndex) ? candidate.sdpMLineIndex : null,
+            };
+        };
+
+        const candidateKey = (candidate) => `${candidate.sdp_mid || ''}|${candidate.sdp_mline_index ?? ''}|${candidate.candidate}`;
+
+        const destroyPeerConnection = () => {
+            clearIntervalSafe(state.icePollTimer);
+            state.icePollTimer = null;
+            clearTimer(state.reconnectTimer);
+            state.reconnectTimer = null;
+            state.offerId = null;
+            state.localCandidates = [];
+            state.sentCandidateKeys.clear();
+            if (state.peerConnection) {
+                try {
+                    state.peerConnection.ontrack = null;
+                    state.peerConnection.onicecandidate = null;
+                    state.peerConnection.close();
+                } catch (error) {
+                    console.warn('Błąd podczas zamykania połączenia WebRTC:', error);
+                }
+                state.peerConnection = null;
+            }
+            const stopStream = (element) => {
+                if (element && element.srcObject instanceof MediaStream) {
+                    element.srcObject.getTracks().forEach((track) => {
+                        try {
+                            track.stop();
+                        } catch (error) {
+                            // ignore
+                        }
+                    });
+                    element.srcObject = null;
+                    element.removeAttribute('src');
+                    if (typeof element.load === 'function') {
+                        element.load();
+                    }
+                }
+            };
+            stopStream(videoElement);
+            stopStream(overlayVideo);
+        };
+
+        const applyStream = (stream) => {
+            if (videoElement) {
+                videoElement.srcObject = stream;
+                videoElement.play().catch(() => {});
+            }
+            if (overlayVideo) {
+                overlayVideo.srcObject = stream;
+                overlayVideo.play().catch(() => {});
+            }
+            const monitor = state.monitors.find((item) => item && item.id === state.currentMonitor);
+            if (monitor) {
+                monitor.last_frame_at = new Date().toISOString();
+                updateLastFrameLabel(monitor.last_frame_at);
+            }
+            setStatus('');
+        };
+
+        const scheduleMetadata = ({ delay = METADATA_INTERVAL } = {}) => {
+            clearTimer(state.metadataTimer);
+            if (delay <= 0) {
+                state.metadataTimer = window.setTimeout(fetchMetadata, 0);
+                return;
+            }
+            state.metadataTimer = window.setTimeout(fetchMetadata, delay);
+        };
+
+        const waitForIceGathering = (pc) => new Promise((resolve) => {
+            if (!pc) {
+                resolve();
+                return;
+            }
+            if (pc.iceGatheringState === 'complete') {
+                resolve();
+                return;
+            }
+            const timeout = window.setTimeout(() => {
+                pc.removeEventListener('icegatheringstatechange', handleChange);
+                resolve();
+            }, 2500);
+            const handleChange = () => {
+                if (pc.iceGatheringState === 'complete') {
+                    window.clearTimeout(timeout);
+                    pc.removeEventListener('icegatheringstatechange', handleChange);
+                    resolve();
+                }
+            };
+            pc.addEventListener('icegatheringstatechange', handleChange);
+        });
+
+        const submitAnswer = async (monitorId, offerId, { description, candidates }) => {
+            if (!description || !description.sdp || !description.type) {
+                throw new Error('Brak opisu SDP odpowiedzi.');
+            }
+            const payload = {
+                action: 'submit_answer',
+                monitor: monitorId,
+                offer_id: offerId,
+                answer: {
+                    type: description.type,
+                    sdp: description.sdp,
+                },
+                candidates: Array.isArray(candidates) ? candidates : [],
+            };
+            if (state.token) {
+                payload.token = state.token;
+            }
+            const response = await fetch(state.signalingUrl, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Accept: 'application/json',
+                },
+                body: JSON.stringify(payload),
+            });
+            if (!response.ok) {
+                throw new Error(`HTTP ${response.status}`);
+            }
+            const result = await response.json().catch(() => null);
+            if (result && result.success === false) {
+                throw new Error(result.message || 'Nie można przesłać odpowiedzi.');
+            }
+        };
+
+        const submitIceCandidates = async (monitorId, offerId, candidates) => {
+            if (!Array.isArray(candidates) || !candidates.length) {
+                return;
+            }
+            const payload = {
+                action: 'submit_ice',
+                monitor: monitorId,
+                offer_id: offerId,
+                origin: 'viewer',
+                candidates,
+            };
+            if (state.token) {
+                payload.token = state.token;
+            }
+            try {
+                await fetch(state.signalingUrl, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Accept: 'application/json',
+                    },
+                    body: JSON.stringify(payload),
+                });
+            } catch (error) {
+                console.warn('Nie można przesłać kandydatów ICE:', error);
+            }
+        };
+
+        const pollRemoteIce = async (monitorId, offerId, target) => {
+            const url = buildUrl(state.signalingUrl, {
+                action: 'poll_ice',
+                monitor: monitorId,
+                offer_id: offerId,
+                target,
+                token: state.token || undefined,
+                _: Date.now().toString(),
+            });
+            const response = await fetch(url, {
+                headers: { Accept: 'application/json' },
+                cache: 'no-store',
+            });
+            if (!response.ok) {
+                throw new Error(`HTTP ${response.status}`);
+            }
+            const payload = await response.json().catch(() => null);
+            if (!payload || payload.success === false) {
+                return [];
+            }
+            return Array.isArray(payload.candidates) ? payload.candidates : [];
+        };
+
+        const startIcePolling = (monitorId, offerId) => {
+            clearIntervalSafe(state.icePollTimer);
+            state.icePollTimer = window.setInterval(async () => {
+                if (!state.peerConnection) {
+                    return;
+                }
+                try {
+                    const candidates = await pollRemoteIce(monitorId, offerId, 'agent');
+                    candidates.forEach((candidate) => {
+                        try {
+                            state.peerConnection.addIceCandidate(new RTCIceCandidate({
+                                candidate: candidate.candidate,
+                                sdpMid: candidate.sdp_mid ?? null,
+                                sdpMLineIndex: typeof candidate.sdp_mline_index === 'number' ? candidate.sdp_mline_index : undefined,
+                            }));
+                        } catch (error) {
+                            console.warn('Nie można dodać zdalnego ICE:', error);
+                        }
+                    });
+                } catch (error) {
+                    console.warn('Nie można pobrać kandydatów ICE:', error);
+                }
+            }, ICE_POLL_INTERVAL);
+        };
+
+        const scheduleReconnect = (monitorId) => {
+            clearTimer(state.reconnectTimer);
+            state.reconnectTimer = window.setTimeout(() => {
+                state.reconnectTimer = null;
+                if (state.isStreaming && state.currentMonitor === monitorId && !document.hidden) {
+                    connectToMonitor(monitorId, { force: true });
+                }
+            }, RECONNECT_DELAY);
+        };
+
+        const fetchOffer = async (monitorId) => {
+            const url = buildUrl(state.signalingUrl, {
+                action: 'consume_offer',
+                monitor: monitorId,
+                token: state.token || undefined,
+                _: Date.now().toString(),
+            });
+            const response = await fetch(url, {
+                headers: { Accept: 'application/json' },
+                cache: 'no-store',
+            });
+            if (!response.ok) {
+                throw new Error(`HTTP ${response.status}`);
+            }
+            const payload = await response.json().catch(() => null);
+            if (!payload || payload.success === false || !payload.offer_id) {
+                throw new Error(payload?.message || 'Brak aktywnej oferty.');
+            }
+            return payload;
+        };
+
+        const connectToMonitor = async (monitorId, { force = false } = {}) => {
+            if (!monitorId) {
+                destroyPeerConnection();
+                return;
+            }
+            if (!force && state.peerConnection && state.offerId && state.currentMonitor === monitorId) {
+                return;
+            }
+            destroyPeerConnection();
+            setStatus('Łączenie z podglądem…');
+            try {
+                const payload = await fetchOffer(monitorId);
+                state.offerId = payload.offer_id;
+                const peerConnection = new RTCPeerConnection({
+                    iceServers: [{ urls: ['stun:stun.l.google.com:19302'] }],
+                });
+                state.peerConnection = peerConnection;
+                state.localCandidates = [];
+                state.sentCandidateKeys.clear();
+
+                peerConnection.addEventListener('icecandidate', (event) => {
+                    if (!event.candidate) {
+                        return;
+                    }
+                    const serialized = serializeCandidate(event.candidate);
+                    if (!serialized) {
+                        return;
+                    }
+                    const key = candidateKey(serialized);
+                    if (state.sentCandidateKeys.has(key)) {
+                        return;
+                    }
+                    state.localCandidates.push(serialized);
+                    state.sentCandidateKeys.add(key);
+                    if (state.offerId) {
+                        submitIceCandidates(monitorId, state.offerId, [serialized]);
+                    }
+                });
+
+                peerConnection.addEventListener('connectionstatechange', () => {
+                    const { connectionState } = peerConnection;
+                    if (connectionState === 'connected') {
+                        setStatus('');
+                    } else if (connectionState === 'connecting') {
+                        setStatus('Trwa łączenie z monitorem…');
+                    } else if (['disconnected', 'failed'].includes(connectionState)) {
+                        setStatus('Połączenie utracone – ponawianie…', { tone: 'warning' });
+                        scheduleReconnect(monitorId);
+                    }
+                });
+
+                peerConnection.addEventListener('track', (event) => {
+                    const [stream] = event.streams;
+                    if (stream) {
+                        applyStream(stream);
+                    }
+                });
+
+                if (!payload.offer || !payload.offer.sdp || !payload.offer.type) {
+                    throw new Error('Nieprawidłowa oferta.');
+                }
+                await peerConnection.setRemoteDescription(new RTCSessionDescription(payload.offer));
+
+                const answer = await peerConnection.createAnswer();
+                await peerConnection.setLocalDescription(answer);
+                await waitForIceGathering(peerConnection);
+
+                const initialCandidates = state.localCandidates.slice();
+                state.localCandidates = [];
+
+                await submitAnswer(monitorId, state.offerId, {
+                    description: peerConnection.localDescription,
+                    candidates: initialCandidates,
+                });
+
+                if (Array.isArray(payload.candidates)) {
+                    payload.candidates.forEach((candidate) => {
+                        try {
+                            peerConnection.addIceCandidate(new RTCIceCandidate({
+                                candidate: candidate.candidate,
+                                sdpMid: candidate.sdp_mid ?? null,
+                                sdpMLineIndex: typeof candidate.sdp_mline_index === 'number' ? candidate.sdp_mline_index : undefined,
+                            }));
+                        } catch (error) {
+                            console.warn('Nie można dodać kandydata ICE z oferty:', error);
+                        }
+                    });
+                }
+
+                startIcePolling(monitorId, state.offerId);
+                setStatus('');
+            } catch (error) {
+                console.warn('Nie można zestawić połączenia WebRTC:', error);
+                destroyPeerConnection();
+                setStatus('Nie można nawiązać połączenia z podglądem.', { tone: 'error' });
+                scheduleMetadata({ delay: METADATA_INTERVAL * 2 });
             }
         };
 
@@ -516,9 +826,7 @@
             state.metadataInFlight = true;
             try {
                 const response = await fetch(buildUrl(state.baseUrl, { _: Date.now().toString() }), {
-                    headers: {
-                        Accept: 'application/json',
-                    },
+                    headers: { Accept: 'application/json' },
                     cache: 'no-store',
                 });
                 if (!response.ok) {
@@ -534,25 +842,22 @@
                 state.isStreaming = Boolean(payload.streaming);
 
                 renderMonitorButtons();
-                ensureMonitorSelection(payload.default_monitor || null);
+                ensureMonitorSelection(state.currentMonitor || state.preferredMonitor || payload.default_monitor);
 
                 if (!state.monitors.length) {
                     setStatus('Agent nie przesyła jeszcze obrazu.', { tone: 'warning' });
-                    stopFrameLoop();
+                    destroyPeerConnection();
                 } else if (!state.isStreaming) {
                     setStatus('Podgląd zostanie uruchomiony po zgłoszeniu się agenta.', { tone: 'warning' });
-                    stopFrameLoop();
-                } else {
-                    setStatus('');
-                    if (state.currentMonitor && !document.hidden) {
-                        scheduleNextFrame();
-                    }
+                    destroyPeerConnection();
+                } else if (state.currentMonitor && !document.hidden) {
+                    connectToMonitor(state.currentMonitor);
                 }
             } catch (error) {
                 console.warn('Nie można pobrać metadanych podglądu:', error);
                 setStatus('Nie można nawiązać połączenia z podglądem.', { tone: 'error' });
-                stopFrameLoop();
-                scheduleMetadata({ delay: RETRY_INTERVAL * 2 });
+                destroyPeerConnection();
+                scheduleMetadata({ delay: METADATA_INTERVAL * 2 });
                 return;
             } finally {
                 state.metadataInFlight = false;
@@ -560,10 +865,51 @@
             scheduleMetadata();
         };
 
+        const ensureOverlayListeners = () => {
+            if (!overlay) {
+                return;
+            }
+            overlay.addEventListener('click', (event) => {
+                if (event.target === overlay) {
+                    closeOverlay();
+                }
+            });
+        };
+
+        const handleOverlayKeydown = (event) => {
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                closeOverlay();
+            }
+        };
+
+        const openOverlay = () => {
+            if (!overlay) {
+                return;
+            }
+            overlay.classList.add('is-active');
+            overlay.setAttribute('aria-hidden', 'false');
+            if (overlayVideo && videoElement && videoElement.srcObject) {
+                overlayVideo.srcObject = videoElement.srcObject;
+                overlayVideo.play().catch(() => {});
+            }
+            document.addEventListener('keydown', handleOverlayKeydown);
+        };
+
+        const closeOverlay = () => {
+            if (!overlay) {
+                return;
+            }
+            overlay.classList.remove('is-active');
+            overlay.setAttribute('aria-hidden', 'true');
+            document.removeEventListener('keydown', handleOverlayKeydown);
+        };
+
         ensureOverlayListeners();
         if (expandButton) {
             expandButton.addEventListener('click', () => {
-                if (!frameElement || !frameElement.src) {
+                if (!videoElement || !videoElement.srcObject) {
+                    setStatus('Podgląd wideo jest niedostępny.', { tone: 'warning' });
                     return;
                 }
                 openOverlay();
@@ -575,49 +921,38 @@
             });
         });
 
-        if (frameElement) {
-            frameElement.addEventListener('load', () => {
-                state.frameFailureCount = 0;
-                setStatus('');
-                const nowIso = new Date().toISOString();
-                const monitor = state.monitors.find((item) => item && item.id === state.currentMonitor) || null;
-                if (monitor) {
-                    monitor.last_frame_at = nowIso;
-                    updateLastFrameLabel(nowIso);
-                } else {
-                    updateLastFrameLabel(nowIso);
-                }
-                if (overlay && overlay.classList.contains('is-active') && overlayFrame) {
-                    overlayFrame.src = frameElement.currentSrc || frameElement.src;
-                }
-                scheduleNextFrame();
-            });
-            frameElement.addEventListener('error', () => {
-                state.frameFailureCount += 1;
-                setStatus('Próba ponownego połączenia…', { tone: 'warning' });
-                const retryDelay = Math.min(RETRY_INTERVAL * state.frameFailureCount, 4000);
-                scheduleNextFrame(retryDelay);
-            });
-        }
-
         setStatus('Nawiązywanie połączenia…');
         fetchMetadata();
 
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) {
+                destroyPeerConnection();
+            } else if (state.isStreaming && state.currentMonitor) {
+                connectToMonitor(state.currentMonitor, { force: true });
+            }
+        });
+
         return {
             pause: () => {
-                stopFrameLoop();
                 clearTimer(state.metadataTimer);
                 state.metadataTimer = null;
+                destroyPeerConnection();
             },
             resume: () => {
                 if (!state.metadataInFlight) {
                     fetchMetadata();
                 }
                 if (state.isStreaming && state.currentMonitor && !document.hidden) {
-                    scheduleNextFrame();
+                    connectToMonitor(state.currentMonitor, { force: true });
                 }
             },
             refresh: () => {
+                if (!state.metadataInFlight) {
+                    fetchMetadata();
+                }
+            },
+        };
+    };
                 if (!state.metadataInFlight) {
                     fetchMetadata();
                 }

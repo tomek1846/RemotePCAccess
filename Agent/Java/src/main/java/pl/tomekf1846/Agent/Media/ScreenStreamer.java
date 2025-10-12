@@ -1,24 +1,32 @@
 package pl.tomekf1846.Agent.Media;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.onvoid.webrtc.CreateSessionDescriptionObserver;
+import dev.onvoid.webrtc.PeerConnectionFactory;
+import dev.onvoid.webrtc.PeerConnectionObserver;
+import dev.onvoid.webrtc.RTCConfiguration;
+import dev.onvoid.webrtc.RTCIceCandidate;
+import dev.onvoid.webrtc.RTCIceGatheringState;
+import dev.onvoid.webrtc.RTCIceServer;
+import dev.onvoid.webrtc.RTCPeerConnection;
+import dev.onvoid.webrtc.RTCPeerConnectionState;
+import dev.onvoid.webrtc.RTCOfferOptions;
+import dev.onvoid.webrtc.RTCSessionDescription;
+import dev.onvoid.webrtc.RTCSdpType;
+import dev.onvoid.webrtc.RTCSignalingState;
+import dev.onvoid.webrtc.SetSessionDescriptionObserver;
+import dev.onvoid.webrtc.internal.NativeLoader;
+import dev.onvoid.webrtc.media.video.VideoDesktopSource;
+import dev.onvoid.webrtc.media.video.VideoTrack;
+import dev.onvoid.webrtc.media.video.desktop.DesktopSource;
+import dev.onvoid.webrtc.media.video.desktop.ScreenCapturer;
 import pl.tomekf1846.Agent.Logging.AgentLogger;
 import pl.tomekf1846.Agent.Logging.LogCategory;
 
-import javax.imageio.IIOImage;
-import javax.imageio.ImageIO;
-import javax.imageio.ImageWriteParam;
-import javax.imageio.ImageWriter;
-import javax.imageio.stream.MemoryCacheImageOutputStream;
-import java.awt.AWTException;
-import java.awt.Graphics2D;
 import java.awt.GraphicsDevice;
 import java.awt.GraphicsEnvironment;
 import java.awt.HeadlessException;
 import java.awt.Rectangle;
-import java.awt.Robot;
-import java.awt.image.BufferedImage;
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
@@ -36,54 +44,35 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 public final class ScreenStreamer implements AutoCloseable {
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final AtomicInteger THREAD_COUNTER = new AtomicInteger();
-    private static final String USER_AGENT = "SysInfoJava/1.0";
-    private static final int FRAME_INTERVAL_MS;
-    private static final float JPEG_QUALITY;
-    private static final double TARGET_FPS;
-    private static final long METADATA_REFRESH_INTERVAL_MS = 30_000L;
-    private static final int MAX_IN_FLIGHT_FRAMES = 2;
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(8);
+    private static final Duration METADATA_REFRESH = Duration.ofSeconds(30);
+    private static final Duration OFFER_RETRY_INTERVAL = Duration.ofSeconds(10);
+    private static final Duration ANSWER_POLL_INTERVAL = Duration.ofSeconds(2);
+    private static final Duration ICE_POLL_INTERVAL = Duration.ofSeconds(3);
+    private static final int TARGET_FPS = 60;
+    private static final int MAX_FRAME_WIDTH = 2560;
+    private static final int MAX_FRAME_HEIGHT = 1440;
     private static final DecimalFormat FPS_FORMAT = new DecimalFormat("0.0");
-
-    static {
-        int interval = Integer.getInteger("systeminfo.media.frame_interval_ms", 120);
-        if (interval < 60) {
-            interval = 60;
-        } else if (interval > 500) {
-            interval = 500;
-        }
-        FRAME_INTERVAL_MS = interval;
-        float quality;
-        try {
-            quality = Float.parseFloat(System.getProperty("systeminfo.media.jpeg_quality", "0.9"));
-        } catch (NumberFormatException e) {
-            quality = 0.9f;
-        }
-        if (quality < 0.4f) {
-            quality = 0.4f;
-        } else if (quality > 0.95f) {
-            quality = 0.95f;
-        }
-        JPEG_QUALITY = quality;
-        TARGET_FPS = 1000d / FRAME_INTERVAL_MS;
-        FPS_FORMAT.setMaximumFractionDigits(1);
-        FPS_FORMAT.setMinimumFractionDigits(1);
-    }
 
     private final String endpointBase;
     private final String applicationId;
     private final String token;
     private final HttpClient httpClient;
+    private final WebRtcSignalingClient signalingClient;
     private final AtomicBoolean running = new AtomicBoolean();
     private final Map<String, MonitorStream> streams = new ConcurrentHashMap<>();
     private final Object monitorLock = new Object();
@@ -92,6 +81,9 @@ public final class ScreenStreamer implements AutoCloseable {
     private ScheduledFuture<?> metadataFuture;
     private volatile String lastMetadataSignature = "";
     private volatile long lastMetadataSentAt = 0L;
+    private PeerConnectionFactory peerConnectionFactory;
+    private ScreenCapturer screenCapturer;
+    private volatile List<DesktopSource> desktopSources = List.of();
 
     public ScreenStreamer(String baseUrl, String applicationId, String token) {
         this.applicationId = Objects.requireNonNull(applicationId, "applicationId");
@@ -102,6 +94,9 @@ public final class ScreenStreamer implements AutoCloseable {
                 .connectTimeout(Duration.ofSeconds(5))
                 .version(HttpClient.Version.HTTP_1_1)
                 .build();
+        this.signalingClient = new WebRtcSignalingClient(baseUrl, applicationId, token, httpClient);
+        FPS_FORMAT.setMaximumFractionDigits(1);
+        FPS_FORMAT.setMinimumFractionDigits(1);
     }
 
     public void start() {
@@ -109,39 +104,31 @@ public final class ScreenStreamer implements AutoCloseable {
             return;
         }
         try {
-            GraphicsEnvironment environment = GraphicsEnvironment.getLocalGraphicsEnvironment();
-            if (GraphicsEnvironment.isHeadless()) {
-                AgentLogger.log(LogCategory.WARNING, "Screen streaming disabled: environment is headless.");
-                sendMetadata(Collections.emptyList(), false, true);
-                running.set(false);
-                return;
-            }
-            this.executor = createExecutor(environment);
+            NativeLoader.loadLibrary("webrtc-java");
+            this.peerConnectionFactory = new PeerConnectionFactory();
+            this.screenCapturer = new ScreenCapturer();
+            this.executor = createExecutor();
             AgentLogger.log(LogCategory.INFO, String.format(Locale.ROOT,
-                    "Screen streamer started (interval=%dms, quality=%.0f%%)",
-                    FRAME_INTERVAL_MS,
-                    JPEG_QUALITY * 100));
+                    "Screen streamer started (WebRTC, target=%dfps)", TARGET_FPS));
             refreshMonitors();
             metadataFuture = executor.scheduleWithFixedDelay(this::refreshMonitors, 10, 10, TimeUnit.SECONDS);
         } catch (Exception e) {
-            AgentLogger.log(LogCategory.ERROR, "Unable to start screen streamer: " + e.getMessage(), e);
+            AgentLogger.log(LogCategory.ERROR, "Unable to start WebRTC screen streamer: " + e.getMessage(), e);
             running.set(false);
             if (executor != null) {
                 executor.shutdownNow();
                 executor = null;
             }
+            if (metadataFuture != null) {
+                metadataFuture.cancel(true);
+                metadataFuture = null;
+            }
             sendMetadata(Collections.emptyList(), false, true);
         }
     }
 
-    private ScheduledThreadPoolExecutor createExecutor(GraphicsEnvironment environment) {
-        int monitors = 0;
-        try {
-            monitors = environment.getScreenDevices().length;
-        } catch (HeadlessException ignored) {
-            monitors = 0;
-        }
-        int poolSize = Math.max(2, monitors + 1);
+    private ScheduledThreadPoolExecutor createExecutor() {
+        int poolSize = Math.max(4, Runtime.getRuntime().availableProcessors());
         ScheduledThreadPoolExecutor exec = new ScheduledThreadPoolExecutor(poolSize, runnable -> {
             Thread thread = new Thread(runnable, "media-stream-" + THREAD_COUNTER.incrementAndGet());
             thread.setDaemon(true);
@@ -158,13 +145,14 @@ public final class ScreenStreamer implements AutoCloseable {
         try {
             GraphicsEnvironment environment = GraphicsEnvironment.getLocalGraphicsEnvironment();
             GraphicsDevice[] devices = environment.getScreenDevices();
-            Map<String, MonitorInfo> discovered = new LinkedHashMap<>();
-            GraphicsDevice primaryDevice = null;
+            List<DesktopSource> sources;
             try {
-                primaryDevice = environment.getDefaultScreenDevice();
-            } catch (HeadlessException ignored) {
-                primaryDevice = null;
+                sources = screenCapturer != null ? screenCapturer.getDesktopSources() : List.of();
+            } catch (Exception e) {
+                sources = List.of();
             }
+            desktopSources = sources;
+            Map<String, MonitorInfo> discovered = new LinkedHashMap<>();
             for (int index = 0; index < devices.length; index++) {
                 GraphicsDevice device = devices[index];
                 Rectangle bounds = device.getDefaultConfiguration().getBounds();
@@ -174,7 +162,6 @@ public final class ScreenStreamer implements AutoCloseable {
                 String id = Integer.toString(index);
                 String label = "Monitor " + (index + 1);
                 String deviceId = device.getIDstring();
-                boolean primary = primaryDevice != null && device.equals(primaryDevice);
                 MonitorInfo info = new MonitorInfo(
                         id,
                         label,
@@ -184,7 +171,7 @@ public final class ScreenStreamer implements AutoCloseable {
                         bounds.width,
                         bounds.height,
                         safeRefreshRate(device),
-                        primary
+                        index == 0
                 );
                 discovered.put(id, info);
             }
@@ -222,7 +209,7 @@ public final class ScreenStreamer implements AutoCloseable {
             discovered.forEach((id, info) -> {
                 MonitorStream existing = streams.get(id);
                 if (existing != null) {
-                    existing.update(info);
+                    existing.update(info, lookupDesktopSource(info));
                     return;
                 }
                 MonitorStream stream = instantiateStream(info);
@@ -234,23 +221,32 @@ public final class ScreenStreamer implements AutoCloseable {
         }
     }
 
-    private MonitorStream instantiateStream(MonitorInfo info) {
+    private DesktopSource lookupDesktopSource(MonitorInfo info) {
+        int index;
         try {
-            Robot robot = new Robot(info.device());
-            robot.setAutoWaitForIdle(false);
-            return new MonitorStream(info, robot);
-        } catch (AWTException e) {
-            AgentLogger.log(LogCategory.ERROR,
-                    "Unable to initialize screen capture for monitor " + info.id() + ": " + e.getMessage(), e);
+            index = Integer.parseInt(info.id());
+        } catch (NumberFormatException e) {
+            index = -1;
+        }
+        if (index >= 0 && index < desktopSources.size()) {
+            return desktopSources.get(index);
+        }
+        return null;
+    }
+
+    private MonitorStream instantiateStream(MonitorInfo info) {
+        DesktopSource source = lookupDesktopSource(info);
+        if (peerConnectionFactory == null || source == null) {
             return null;
         }
+        return new MonitorStream(info, source);
     }
 
     private void sendMetadata(Collection<MonitorInfo> monitors, boolean streaming, boolean force) {
         long now = System.currentTimeMillis();
         String signature = computeMetadataSignature(monitors, streaming);
         if (!force && signature.equals(lastMetadataSignature)
-                && (now - lastMetadataSentAt) < METADATA_REFRESH_INTERVAL_MS) {
+                && (now - lastMetadataSentAt) < METADATA_REFRESH.toMillis()) {
             return;
         }
         lastMetadataSignature = signature;
@@ -259,7 +255,6 @@ public final class ScreenStreamer implements AutoCloseable {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("streaming", streaming);
         payload.put("target_fps", TARGET_FPS);
-        payload.put("quality", JPEG_QUALITY);
         List<Map<String, Object>> monitorPayload = new ArrayList<>();
         for (MonitorInfo monitor : monitors) {
             Map<String, Object> descriptor = new LinkedHashMap<>();
@@ -293,7 +288,6 @@ public final class ScreenStreamer implements AutoCloseable {
             URI uri = buildUri(Collections.emptyMap());
             HttpRequest request = HttpRequest.newBuilder(uri)
                     .timeout(REQUEST_TIMEOUT)
-                    .header("User-Agent", USER_AGENT)
                     .header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString(json))
                     .build();
@@ -327,75 +321,6 @@ public final class ScreenStreamer implements AutoCloseable {
         return URI.create(builder.toString());
     }
 
-    private static byte[] encodeAsJpeg(BufferedImage source) throws IOException {
-        BufferedImage image = source;
-        if (source.getType() != BufferedImage.TYPE_INT_RGB) {
-            image = new BufferedImage(source.getWidth(), source.getHeight(), BufferedImage.TYPE_INT_RGB);
-            Graphics2D g2d = image.createGraphics();
-            try {
-                g2d.drawImage(source, 0, 0, null);
-            } finally {
-                g2d.dispose();
-            }
-        }
-        try (ByteArrayOutputStream baos = new ByteArrayOutputStream();
-             MemoryCacheImageOutputStream output = new MemoryCacheImageOutputStream(baos)) {
-            ImageWriter writer = null;
-            try {
-                writer = ImageIO.getImageWritersByFormatName("jpeg").next();
-                ImageWriteParam param = writer.getDefaultWriteParam();
-                if (param.canWriteCompressed()) {
-                    param.setCompressionMode(ImageWriteParam.MODE_EXPLICIT);
-                    param.setCompressionQuality(JPEG_QUALITY);
-                }
-                writer.setOutput(output);
-                writer.write(null, new IIOImage(image, null, null), param);
-            } finally {
-                if (writer != null) {
-                    writer.dispose();
-                }
-            }
-            return baos.toByteArray();
-        }
-    }
-
-    private void uploadFrame(MonitorInfo monitor, byte[] payload, int width, int height, AtomicInteger counter) {
-        try {
-            Map<String, String> params = new LinkedHashMap<>();
-            params.put("monitor", monitor.id());
-            params.put("width", Integer.toString(width));
-            params.put("height", Integer.toString(height));
-            params.put("captured_at", Instant.now().toString());
-            params.put("quality", String.format(Locale.ROOT, "%.2f", JPEG_QUALITY));
-            params.put("fps", FPS_FORMAT.format(TARGET_FPS));
-            URI uri = buildUri(params);
-            HttpRequest request = HttpRequest.newBuilder(uri)
-                    .timeout(REQUEST_TIMEOUT)
-                    .header("User-Agent", USER_AGENT)
-                    .header("Content-Type", "image/jpeg")
-                    .POST(HttpRequest.BodyPublishers.ofByteArray(payload))
-                    .build();
-            httpClient.sendAsync(request, HttpResponse.BodyHandlers.discarding())
-                    .orTimeout(REQUEST_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)
-                    .whenComplete((response, error) -> {
-                        counter.decrementAndGet();
-                        if (error != null) {
-                            AgentLogger.log(LogCategory.ERROR,
-                                    "Failed to upload frame for monitor " + monitor.id() + ": " + error.getMessage(), error);
-                            return;
-                        }
-                        if (response != null && response.statusCode() >= 400) {
-                            AgentLogger.log(LogCategory.ERROR,
-                                    "Server rejected frame for monitor " + monitor.id() + " (status " + response.statusCode() + ")");
-                        }
-                    });
-        } catch (Exception e) {
-            counter.decrementAndGet();
-            AgentLogger.log(LogCategory.ERROR,
-                    "Failed to enqueue frame for monitor " + monitor.id() + ": " + e.getMessage(), e);
-        }
-    }
-
     private void stopAllStreams() {
         synchronized (monitorLock) {
             streams.values().forEach(MonitorStream::stop);
@@ -417,76 +342,382 @@ public final class ScreenStreamer implements AutoCloseable {
             executor.shutdownNow();
             executor = null;
         }
+        if (screenCapturer != null) {
+            try {
+                screenCapturer.dispose();
+            } catch (Exception ignored) {
+            }
+            screenCapturer = null;
+        }
+        if (peerConnectionFactory != null) {
+            try {
+                peerConnectionFactory.dispose();
+            } catch (Exception ignored) {
+            }
+            peerConnectionFactory = null;
+        }
         sendMetadata(Collections.emptyList(), false, true);
     }
 
-    private final class MonitorStream implements Runnable {
-        private final AtomicInteger inFlight = new AtomicInteger();
-        private final Robot robot;
+    private final class MonitorStream implements PeerConnectionObserver {
+        private final AtomicReference<MonitorInfo> infoRef = new AtomicReference<>();
         private final String id;
-        private ScheduledFuture<?> future;
-        private volatile MonitorInfo info;
-        private volatile long lastErrorAt = 0L;
+        private final AtomicReference<DesktopSource> sourceRef = new AtomicReference<>();
+        private final CopyOnWriteArrayList<RTCIceCandidate> localCandidates = new CopyOnWriteArrayList<>();
+        private final CopyOnWriteArrayList<RTCIceCandidate> pendingRemoteCandidates = new CopyOnWriteArrayList<>();
+        private final AtomicReference<RTCPeerConnectionState> connectionState = new AtomicReference<>(RTCPeerConnectionState.NEW);
+        private volatile VideoDesktopSource videoSource;
+        private volatile VideoTrack videoTrack;
+        private volatile RTCPeerConnection peerConnection;
+        private volatile ScheduledFuture<?> answerPollFuture;
+        private volatile ScheduledFuture<?> icePollFuture;
+        private volatile String currentOfferId;
+        private volatile boolean gatheringComplete = false;
 
-        private MonitorStream(MonitorInfo info, Robot robot) {
-            this.info = info;
-            this.robot = robot;
+        private MonitorStream(MonitorInfo info, DesktopSource desktopSource) {
+            this.infoRef.set(info);
             this.id = info.id();
+            this.sourceRef.set(desktopSource);
         }
 
         void start() {
-            if (executor == null) {
-                return;
-            }
-            future = executor.scheduleAtFixedRate(this, 0L, FRAME_INTERVAL_MS, TimeUnit.MILLISECONDS);
+            executor.execute(() -> {
+                try {
+                    initializePeerConnection();
+                    negotiate(false);
+                } catch (Exception e) {
+                    AgentLogger.log(LogCategory.ERROR, "Unable to start WebRTC stream for monitor " + id + ": " + e.getMessage(), e);
+                }
+            });
         }
 
-        void update(MonitorInfo updated) {
-            this.info = updated;
+        void update(MonitorInfo info, DesktopSource desktopSource) {
+            infoRef.set(info);
+            if (desktopSource != null) {
+                sourceRef.set(desktopSource);
+                if (videoSource != null) {
+                    try {
+                        videoSource.setSourceId(desktopSource.id, true);
+                        videoSource.setMaxFrameSize(Math.min(info.width(), MAX_FRAME_WIDTH),
+                                Math.min(info.height(), MAX_FRAME_HEIGHT));
+                    } catch (Exception e) {
+                        AgentLogger.log(LogCategory.WARNING, "Failed to update desktop source for monitor " + id + ": " + e.getMessage());
+                    }
+                }
+            }
         }
 
         void stop() {
-            if (future != null) {
-                future.cancel(true);
-                future = null;
+            if (answerPollFuture != null) {
+                answerPollFuture.cancel(true);
+                answerPollFuture = null;
+            }
+            if (icePollFuture != null) {
+                icePollFuture.cancel(true);
+                icePollFuture = null;
+            }
+            if (peerConnection != null) {
+                try {
+                    peerConnection.close();
+                } catch (Exception ignored) {
+                }
+                peerConnection = null;
+            }
+            if (videoTrack != null) {
+                try {
+                    videoTrack.dispose();
+                } catch (Exception ignored) {
+                }
+                videoTrack = null;
+            }
+            if (videoSource != null) {
+                try {
+                    videoSource.stop();
+                    videoSource.dispose();
+                } catch (Exception ignored) {
+                }
+                videoSource = null;
+            }
+        }
+
+        private void initializePeerConnection() {
+            if (peerConnectionFactory == null) {
+                throw new IllegalStateException("PeerConnectionFactory not initialized");
+            }
+            VideoDesktopSource source = new VideoDesktopSource();
+            MonitorInfo info = infoRef.get();
+            DesktopSource desktopSource = sourceRef.get();
+            if (desktopSource != null) {
+                source.setSourceId(desktopSource.id, true);
+            }
+            source.setFrameRate(TARGET_FPS);
+            source.setMaxFrameSize(Math.min(info.width(), MAX_FRAME_WIDTH),
+                    Math.min(info.height(), MAX_FRAME_HEIGHT));
+            source.start();
+            videoSource = source;
+            videoTrack = peerConnectionFactory.createVideoTrack("monitor-" + id, source);
+
+            RTCConfiguration configuration = new RTCConfiguration();
+            RTCIceServer iceServer = new RTCIceServer();
+            iceServer.urls = List.of("stun:stun.l.google.com:19302");
+            configuration.iceServers = List.of(iceServer);
+            peerConnection = peerConnectionFactory.createPeerConnection(configuration, this);
+            if (peerConnection == null) {
+                throw new IllegalStateException("Unable to create peer connection");
+            }
+            peerConnection.addTrack(videoTrack, List.of("monitor-" + id));
+        }
+
+        private void negotiate(boolean iceRestart) {
+            if (peerConnection == null) {
+                initializePeerConnection();
+            }
+            if (peerConnection == null) {
+                return;
+            }
+            RTCSessionDescription localDescription = peerConnection.getLocalDescription();
+            if (localDescription != null && !iceRestart && Objects.equals(localDescription.sdpType, RTCSdpType.OFFER)) {
+            AgentLogger.log(LogCategory.INFO, "Offer already pending for monitor " + id);
+                return;
+            }
+            currentOfferId = UUID.randomUUID().toString();
+            gatheringComplete = false;
+            localCandidates.clear();
+            RTCOfferOptions options = new RTCOfferOptions();
+            options.iceRestart = iceRestart;
+            CompletableFuture<RTCSessionDescription> offerFuture = createOffer(options);
+            offerFuture.thenCompose(offer -> setLocalDescription(offer)
+                    .thenApply(ignored -> offer))
+                    .whenComplete((offer, error) -> {
+                        if (error != null) {
+                            AgentLogger.log(LogCategory.ERROR, "Failed to create offer for monitor " + id + ": " + error.getMessage(), error);
+                            scheduleRetry();
+                            return;
+                        }
+                        waitForGatheringAndPublish(offer);
+                    });
+        }
+
+        private void waitForGatheringAndPublish(RTCSessionDescription offer) {
+            executor.schedule(() -> publishOfferWhenReady(offer), 200, TimeUnit.MILLISECONDS);
+        }
+
+        private void publishOfferWhenReady(RTCSessionDescription offer) {
+            if (!running.get()) {
+                return;
+            }
+            if (!gatheringComplete) {
+                executor.schedule(() -> publishOfferWhenReady(offer), 200, TimeUnit.MILLISECONDS);
+                return;
+            }
+            MonitorInfo info = infoRef.get();
+            Map<String, Object> descriptor = new LinkedHashMap<>();
+            descriptor.put("label", info.label());
+            descriptor.put("width", info.width());
+            descriptor.put("height", info.height());
+            descriptor.put("refresh_hz", info.refreshRate());
+            descriptor.put("fps", TARGET_FPS);
+            descriptor.put("issued_at", Instant.now().toString());
+            List<RTCIceCandidate> candidates = new ArrayList<>(localCandidates);
+            signalingClient.publishOffer(id, currentOfferId, offer, candidates, descriptor)
+                    .whenComplete((unused, error) -> {
+                        if (error != null) {
+                            AgentLogger.log(LogCategory.ERROR, "Failed to publish offer for monitor " + id + ": " + error.getMessage(), error);
+                            scheduleRetry();
+                            return;
+                        }
+                        scheduleAnswerPolling();
+                        scheduleRemoteIcePolling();
+                    });
+        }
+
+        private void scheduleAnswerPolling() {
+            if (answerPollFuture != null) {
+                answerPollFuture.cancel(true);
+            }
+            answerPollFuture = executor.scheduleWithFixedDelay(() -> {
+                if (!running.get() || peerConnection == null || currentOfferId == null) {
+                    return;
+                }
+                signalingClient.pollAnswer(id, currentOfferId)
+                        .thenAccept(optional -> optional.ifPresent(this::applyAnswer))
+                        .exceptionally(error -> {
+                            AgentLogger.log(LogCategory.ERROR, "Failed to poll answer for monitor " + id + ": " + error.getMessage(), error);
+                            return null;
+                        });
+            }, 1, ANSWER_POLL_INTERVAL.toSeconds(), TimeUnit.SECONDS);
+        }
+
+        private void scheduleRemoteIcePolling() {
+            if (icePollFuture != null) {
+                icePollFuture.cancel(true);
+            }
+            icePollFuture = executor.scheduleWithFixedDelay(() -> {
+                if (!running.get() || peerConnection == null || currentOfferId == null) {
+                    return;
+                }
+                signalingClient.pollRemoteIce(id, currentOfferId, "viewer")
+                        .thenAccept(optional -> optional.ifPresent(candidates -> {
+                            for (RTCIceCandidate candidate : candidates) {
+                                addRemoteCandidate(candidate);
+                            }
+                        }))
+                        .exceptionally(error -> {
+                            AgentLogger.log(LogCategory.ERROR, "Failed to poll remote ICE for monitor " + id + ": " + error.getMessage(), error);
+                            return null;
+                        });
+            }, 1, ICE_POLL_INTERVAL.toSeconds(), TimeUnit.SECONDS);
+        }
+
+        private void applyAnswer(WebRtcSignalingClient.AnswerPayload payload) {
+            if (payload == null || payload.description == null || peerConnection == null) {
+                return;
+            }
+            setRemoteDescription(payload.description)
+                    .whenComplete((ignored, error) -> {
+                        if (error != null) {
+                            AgentLogger.log(LogCategory.ERROR, "Failed to set remote description for monitor " + id + ": " + error.getMessage(), error);
+                            return;
+                        }
+                        if (payload.candidates != null) {
+                            payload.candidates.forEach(this::addRemoteCandidate);
+                        }
+                        if (!pendingRemoteCandidates.isEmpty()) {
+                            pendingRemoteCandidates.forEach(this::addRemoteCandidate);
+                            pendingRemoteCandidates.clear();
+                        }
+                    });
+        }
+
+        private void addRemoteCandidate(RTCIceCandidate candidate) {
+            if (candidate == null || peerConnection == null) {
+                return;
+            }
+            try {
+                peerConnection.addIceCandidate(candidate);
+            } catch (Exception e) {
+                pendingRemoteCandidates.add(candidate);
+                AgentLogger.log(LogCategory.WARNING, "Failed to add ICE candidate immediately for monitor " + id + ": " + e.getMessage());
+            }
+        }
+
+        private void scheduleRetry() {
+            if (!running.get()) {
+                return;
+            }
+            executor.schedule(() -> negotiate(true), OFFER_RETRY_INTERVAL.toMillis(), TimeUnit.MILLISECONDS);
+        }
+
+        private CompletableFuture<RTCSessionDescription> createOffer(RTCOfferOptions options) {
+            CompletableFuture<RTCSessionDescription> future = new CompletableFuture<>();
+            peerConnection.createOffer(options, new CreateSessionDescriptionObserver() {
+                @Override
+                public void onSuccess(RTCSessionDescription rtcSessionDescription) {
+                    future.complete(rtcSessionDescription);
+                }
+
+                @Override
+                public void onFailure(String s) {
+                    future.completeExceptionally(new IllegalStateException(s));
+                }
+            });
+            return future;
+        }
+
+        private CompletableFuture<Void> setLocalDescription(RTCSessionDescription description) {
+            CompletableFuture<Void> future = new CompletableFuture<>();
+            peerConnection.setLocalDescription(description, new SetSessionDescriptionObserver() {
+                @Override
+                public void onSuccess() {
+                    future.complete(null);
+                }
+
+                @Override
+                public void onFailure(String s) {
+                    future.completeExceptionally(new IllegalStateException(s));
+                }
+            });
+            return future;
+        }
+
+        private CompletableFuture<Void> setRemoteDescription(RTCSessionDescription description) {
+            CompletableFuture<Void> future = new CompletableFuture<>();
+            peerConnection.setRemoteDescription(description, new SetSessionDescriptionObserver() {
+                @Override
+                public void onSuccess() {
+                    future.complete(null);
+                }
+
+                @Override
+                public void onFailure(String s) {
+                    future.completeExceptionally(new IllegalStateException(s));
+                }
+            });
+            return future;
+        }
+
+        @Override
+        public void onSignalingChange(RTCSignalingState state) {
+            AgentLogger.log(LogCategory.INFO, "Monitor " + id + " signaling state " + state);
+        }
+
+        @Override
+        public void onConnectionChange(RTCPeerConnectionState state) {
+            connectionState.set(state);
+            AgentLogger.log(LogCategory.INFO, "Monitor " + id + " connection state " + state);
+            if (state == RTCPeerConnectionState.FAILED || state == RTCPeerConnectionState.DISCONNECTED) {
+                negotiate(true);
             }
         }
 
         @Override
-        public void run() {
-            if (!running.get()) {
-                return;
-            }
-            try {
-                if (inFlight.get() >= MAX_IN_FLIGHT_FRAMES) {
-                    return;
-                }
-                MonitorInfo monitor = this.info;
-                if (monitor == null) {
-                    return;
-                }
-                Rectangle bounds = monitor.bounds();
-                if (bounds == null || bounds.width <= 0 || bounds.height <= 0) {
-                    return;
-                }
-                BufferedImage capture = robot.createScreenCapture(bounds);
-                if (capture == null) {
-                    return;
-                }
-                byte[] jpeg = encodeAsJpeg(capture);
-                if (jpeg.length == 0) {
-                    return;
-                }
-                inFlight.incrementAndGet();
-                uploadFrame(monitor, jpeg, capture.getWidth(), capture.getHeight(), inFlight);
-            } catch (Exception e) {
-                long now = System.currentTimeMillis();
-                if (now - lastErrorAt > 10_000L) {
-                    AgentLogger.log(LogCategory.ERROR,
-                            "Screen capture failed for monitor " + id + ": " + e.getMessage(), e);
-                    lastErrorAt = now;
-                }
+        public void onIceCandidate(RTCIceCandidate candidate) {
+            if (candidate != null) {
+                localCandidates.add(candidate);
             }
         }
+
+        @Override
+        public void onIceGatheringChange(RTCIceGatheringState state) {
+            if (state == RTCIceGatheringState.COMPLETE) {
+                gatheringComplete = true;
+            }
+        }
+
+        @Override
+        public void onStandardizedIceConnectionChange(dev.onvoid.webrtc.RTCIceConnectionState state) {
+            PeerConnectionObserver.super.onStandardizedIceConnectionChange(state);
+        }
+
+        @Override
+        public void onIceConnectionChange(dev.onvoid.webrtc.RTCIceConnectionState state) {
+            PeerConnectionObserver.super.onIceConnectionChange(state);
+        }
+
+        @Override
+        public void onIceConnectionReceivingChange(boolean b) {
+            PeerConnectionObserver.super.onIceConnectionReceivingChange(b);
+        }
+
+        @Override
+        public void onIceCandidateError(dev.onvoid.webrtc.RTCPeerConnectionIceErrorEvent event) {
+            PeerConnectionObserver.super.onIceCandidateError(event);
+        }
+
+        @Override
+        public void onDataChannel(dev.onvoid.webrtc.RTCDataChannel channel) {
+            PeerConnectionObserver.super.onDataChannel(channel);
+        }
+
+        @Override
+        public void onRenegotiationNeeded() {
+            PeerConnectionObserver.super.onRenegotiationNeeded();
+        }
+
+        @Override
+        public void onTrack(dev.onvoid.webrtc.RTCRtpTransceiver transceiver) {
+            PeerConnectionObserver.super.onTrack(transceiver);
+        }
     }
+
 }
