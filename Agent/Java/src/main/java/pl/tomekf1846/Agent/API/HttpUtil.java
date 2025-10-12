@@ -1,5 +1,6 @@
 package pl.tomekf1846.Agent.API;
 
+import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -16,9 +17,7 @@ public final class HttpUtil {
                 .build();
         try {
             HttpResponse<String> response = CLIENT.send(req, HttpResponse.BodyHandlers.ofString());
-            String body = response.body();
-            System.out.println("[HTTP] <== " + url + " (" + body.length() + " bytes)");
-            return body;
+            return extractBody(url, response);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw e;
@@ -34,12 +33,24 @@ public final class HttpUtil {
                 .build();
         try {
             HttpResponse<String> response = CLIENT.send(req, HttpResponse.BodyHandlers.ofString());
-            String body = response.body();
-            System.out.println("[HTTP] <== " + url + " (" + body.length() + " bytes)");
-            return body;
+            return extractBody(url, response);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw e;
         }
+    }
+
+    private static String extractBody(String url, HttpResponse<String> response) throws IOException {
+        String body = response.body();
+        int status = response.statusCode();
+        int length = body != null ? body.length() : 0;
+        System.out.println("[HTTP] <== " + url + " [" + status + "] (" + length + " bytes)");
+
+        if (status >= 400) {
+            String snippet = body == null ? "" : body.substring(0, Math.min(body.length(), 200));
+            throw new IOException("HTTP " + status + " returned from " + url + (snippet.isEmpty() ? "" : ": " + snippet));
+        }
+
+        return body == null ? "" : body;
     }
 }

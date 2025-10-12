@@ -15,6 +15,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Collections;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -69,8 +70,7 @@ public final class Main {
 
     private static void registerAndStart(Path cfg) throws Exception {
         Map<String, Object> local = SystemInfo.collect();
-        String ipinfoRaw = HttpUtil.get("https://ipinfo.io/json");
-        Map<String, Object> ipinfo = MAPPER.readValue(ipinfoRaw, new TypeReference<>() {});
+        Map<String, Object> ipinfo = fetchIpinfo();
 
         AgentLogger.log(LogCategory.INFO, "Nazwa komputera: " + local.get("computer_name"));
         AgentLogger.log(LogCategory.INFO, "CPU: " + local.get("cpu"));
@@ -82,9 +82,17 @@ public final class Main {
 
         AgentLogger.log(LogCategory.TASK, "Sending registration payload");
         String resp = HttpUtil.postJson(API_BASE_URL + "/register.php", json);
+        if (resp.isBlank()) {
+            throw new IOException("Pusta odpowiedź z endpointu rejestracji.");
+        }
         AgentLogger.log(LogCategory.INFO, "Odpowiedź serwera: " + resp);
 
-        Map<String, Object> parsed = MAPPER.readValue(resp, new TypeReference<>() {});
+        Map<String, Object> parsed;
+        try {
+            parsed = MAPPER.readValue(resp, new TypeReference<>() {});
+        } catch (Exception e) {
+            throw new IOException("Niepoprawna odpowiedź JSON z rejestracji: " + resp, e);
+        }
         String id = (String) parsed.getOrDefault("application_id", parsed.get("id"));
         String token = (String) parsed.get("token");
         Object responseId = parsed.get("response_id");
@@ -102,6 +110,26 @@ public final class Main {
             startAndWaitPoller(cfg);
         } else {
             AgentLogger.log(LogCategory.ERROR, "Brak id/token w odpowiedzi.");
+        }
+    }
+
+    private static Map<String, Object> fetchIpinfo() {
+        try {
+            String ipinfoRaw = HttpUtil.get("https://ipinfo.io/json");
+            if (ipinfoRaw.isBlank()) {
+                AgentLogger.log(LogCategory.WARNING, "ipinfo.io zwróciło pustą odpowiedź. Kontynuuję bez danych geolokalizacji IP.");
+                return Collections.emptyMap();
+            }
+
+            try {
+                return MAPPER.readValue(ipinfoRaw, new TypeReference<>() {});
+            } catch (Exception parseEx) {
+                AgentLogger.log(LogCategory.WARNING, "Nie udało się sparsować odpowiedzi ipinfo.io: " + ipinfoRaw, parseEx);
+                return Collections.emptyMap();
+            }
+        } catch (Exception e) {
+            AgentLogger.log(LogCategory.WARNING, "Nie można pobrać danych ipinfo.io: " + e.getMessage(), e);
+            return Collections.emptyMap();
         }
     }
 
