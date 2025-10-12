@@ -57,11 +57,6 @@ public final class MessagePoller implements Runnable, AutoCloseable {
             scheduler.scheduleWithFixedDelay("request-poll", this::pollRequests, 0L, 1L, TimeUnit.SECONDS);
             scheduler.scheduleWithFixedDelay("hardware-sync", this::syncHardware, 10L, 15L, TimeUnit.MINUTES);
             scheduler.scheduleWithFixedDelay("heartbeat", this::sendHeartbeat, 5L, 30L, TimeUnit.SECONDS);
-            if (GpsProbe.isSupported()) {
-                scheduler.scheduleWithFixedDelay("gps-sync", this::syncGpsLocation, 5L, 25L, TimeUnit.SECONDS);
-            } else {
-                AgentLogger.log(LogCategory.INFO, "GPS telemetry disabled – unsupported platform");
-            }
 
             while (running.get() && !Thread.currentThread().isInterrupted()) {
                 try {
@@ -124,16 +119,6 @@ public final class MessagePoller implements Runnable, AutoCloseable {
         }
         if (HardwareReporter.sendSnapshot(baseUrl, applicationId, token)) {
             AgentLogger.log(LogCategory.TASK, "Hardware snapshot uploaded");
-        }
-    }
-
-    private void syncGpsLocation() {
-        if (!hasCredentials()) {
-            return;
-        }
-        boolean sent = GpsReporter.sendSnapshot(baseUrl, applicationId, token);
-        if (sent) {
-            AgentLogger.log(LogCategory.TASK, "GPS snapshot uploaded");
         }
     }
 
