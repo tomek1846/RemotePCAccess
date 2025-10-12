@@ -1,105 +1,32 @@
 package pl.tomekf1846.Agent.System;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.sun.jna.Pointer;
+import com.sun.jna.platform.win32.COM.COMException;
+import com.sun.jna.platform.win32.COM.COMUtils;
+import com.sun.jna.platform.win32.COM.WbemcliUtil;
+import com.sun.jna.platform.win32.Ole32;
+import com.sun.jna.platform.win32.WinError;
+import com.sun.jna.platform.win32.WinNT;
 import pl.tomekf1846.Agent.Logging.AgentLogger;
 import pl.tomekf1846.Agent.Logging.LogCategory;
 
-import java.io.BufferedReader;
-import java.io.IOException;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
-import java.util.Base64;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
-import java.util.concurrent.TimeUnit;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.concurrent.TimeoutException;
 
 /**
- * Collect information about attached GPS modules and the latest fix using PowerShell fallbacks.
+ * Collect information about attached GPS modules and the latest fix using WMI repositories directly.
  */
 public final class GpsProbe {
-    private static final ObjectMapper MAPPER = new ObjectMapper();
-    private static final long PROCESS_TIMEOUT_SECONDS = 10L;
     private static final boolean SUPPORTED = isWindows();
-
-    private static final String POWERSHELL_SCRIPT = String.join("\n",
-            "$ErrorActionPreference = 'SilentlyContinue'",
-            "$module = $null",
-            "try {",
-            "    $module = Get-PnpDevice -Class Sensor -PresentOnly | Where-Object {",
-            "        $_.FriendlyName -match 'GPS' -or $_.FriendlyName -match 'GNSS' -or $_.FriendlyName -match 'Location'",
-            "    } | Sort-Object Status -Descending | Select-Object -First 1 FriendlyName,InstanceId,Manufacturer,Description",
-            "} catch { }",
-            "$geo = $null",
-            "try {",
-            "    if (Get-Command Get-Geolocation -ErrorAction SilentlyContinue) {",
-            "        $geo = Get-Geolocation -ErrorAction Stop",
-            "    }",
-            "} catch { }",
-            "if (-not $geo) {",
-            "    try {",
-            "        $cim = Get-CimInstance -Namespace root\\cimv2\\mdm\\dmmap -ClassName MDM_Gps_SensorData -ErrorAction Stop |",
-            "            Sort-Object -Property Timestamp -Descending | Select-Object -First 1",
-            "        if ($cim) {",
-            "            $geo = [pscustomobject]@{",
-            "                Latitude = $cim.Latitude",
-            "                Longitude = $cim.Longitude",
-            "                Accuracy = $cim.HorizontalAccuracy",
-            "                Altitude = $cim.Altitude",
-            "                Speed = $cim.Speed",
-            "                Timestamp = $cim.Timestamp",
-            "                Provider = $cim.Provider",
-            "            }",
-            "        }",
-            "    } catch { }",
-            "}",
-            "if (-not $geo) {",
-            "    try {",
-            "        $wmi = Get-WmiObject -Namespace root\\wmi -Class MSFT_GPSData -ErrorAction Stop |",
-            "            Sort-Object -Property TimeStamp -Descending | Select-Object -First 1",
-            "        if ($wmi) {",
-            "            $geo = [pscustomobject]@{",
-            "                Latitude = $wmi.Latitude",
-            "                Longitude = $wmi.Longitude",
-            "                Accuracy = $wmi.HorizontalAccuracy",
-            "                Altitude = $wmi.Altitude",
-            "                Speed = $wmi.Speed",
-            "                Timestamp = $wmi.TimeStamp",
-            "                Provider = $wmi.Provider",
-            "            }",
-            "        }",
-            "    } catch { }",
-            "}",
-            "$provider = $null",
-            "if ($geo) {",
-            "    if ($geo | Get-Member -Name Provider -ErrorAction SilentlyContinue) {",
-            "        $provider = $geo.Provider",
-            "    } elseif ($geo | Get-Member -Name PositionSource -ErrorAction SilentlyContinue) {",
-            "        $provider = $geo.PositionSource",
-            "    }",
-            "}",
-            "$result = [ordered]@{",
-            "    module = if ($module) { $module.FriendlyName } else { $null }",
-            "    module_id = if ($module) { $module.InstanceId } else { $null }",
-            "    module_manufacturer = if ($module) { $module.Manufacturer } else { $null }",
-            "    module_description = if ($module) { $module.Description } else { $null }",
-            "    provider = $provider",
-            "    location = $null",
-            "}",
-            "if ($geo) {",
-            "    $result.location = [ordered]@{",
-            "        latitude = $geo.Latitude",
-            "        longitude = $geo.Longitude",
-            "        accuracy = $geo.Accuracy",
-            "        altitude = $geo.Altitude",
-            "        speed = $geo.Speed",
-            "        timestamp = $geo.Timestamp",
-            "        provider = $provider",
-            "    }",
-            "}",
-            "$result | ConvertTo-Json -Depth 5 -Compress");
+    private static final String WMI_NAMESPACE_SENSORS = "ROOT\\CIMV2";
+    private static final String WMI_NAMESPACE_GPS = "ROOT\\WMI";
 
     private GpsProbe() {
     }
@@ -113,190 +40,139 @@ public final class GpsProbe {
             return null;
         }
 
+        ComSession session = initializeCom();
+        if (!session.available()) {
+            return null;
+        }
+
         try {
-            String output = runPowershell();
-            if (output == null || output.isBlank()) {
+            Map<String, Object> result = new HashMap<>();
+            Map<String, Object> module = queryGpsModule();
+            if (module != null) {
+                result.putAll(module);
+            }
+
+            Map<String, Object> location = queryGpsLocation();
+            if (location != null && !location.isEmpty()) {
+                result.put("location", location);
+            }
+
+            return result.isEmpty() ? null : result;
+        } finally {
+            session.close();
+        }
+    }
+
+    private static Map<String, Object> queryGpsModule() {
+        if (!WbemcliUtil.hasNamespace(WMI_NAMESPACE_SENSORS)) {
+            AgentLogger.log(LogCategory.WARNING, "GPS module namespace not available: " + WMI_NAMESPACE_SENSORS);
+            return null;
+        }
+
+        WbemcliUtil.WmiQuery<ModuleProperty> query = new WbemcliUtil.WmiQuery<>(WMI_NAMESPACE_SENSORS, "Win32_PnPEntity", ModuleProperty.class);
+        try {
+            WbemcliUtil.WmiResult<ModuleProperty> result = query.execute(5000);
+            int count = result.getResultCount();
+            ModuleCandidate bestCandidate = null;
+            for (int index = 0; index < count; index++) {
+                ModuleCandidate candidate = ModuleCandidate.fromResult(result, index);
+                if (candidate == null) {
+                    continue;
+                }
+                if (bestCandidate == null || candidate.score() > bestCandidate.score()) {
+                    bestCandidate = candidate;
+                }
+            }
+
+            if (bestCandidate == null) {
                 return null;
             }
 
-            Map<String, Object> raw = MAPPER.readValue(output, new TypeReference<>() {
-            });
             Map<String, Object> normalized = new HashMap<>();
-
-            Object moduleName = raw.get("module");
-            if (moduleName instanceof String module && !module.isBlank()) {
-                normalized.put("module_name", module.trim());
-            }
-
-            Object moduleId = raw.get("module_id");
-            if (moduleId instanceof String id && !id.isBlank()) {
-                normalized.put("module_id", id.trim());
-            }
-
-            Object manufacturer = raw.get("module_manufacturer");
-            if (manufacturer instanceof String m && !m.isBlank()) {
-                normalized.put("module_manufacturer", m.trim());
-            }
-
-            Object description = raw.get("module_description");
-            if (description instanceof String d && !d.isBlank()) {
-                normalized.put("module_description", d.trim());
-            }
-
-            Object provider = raw.get("provider");
-            if (provider instanceof String prov && !prov.isBlank()) {
-                normalized.put("provider", prov.trim());
-            }
-
-            Object location = raw.get("location");
-            if (location instanceof Map<?, ?> locationMap) {
-                Map<String, Object> loc = normalizeLocation((Map<?, ?>) locationMap);
-                if (!loc.isEmpty()) {
-                    normalized.put("location", loc);
-                }
-            }
-
+            bestCandidate.name().ifPresent(value -> normalized.put("module_name", value));
+            bestCandidate.deviceId().ifPresent(value -> normalized.put("module_id", value));
+            bestCandidate.manufacturer().ifPresent(value -> normalized.put("module_manufacturer", value));
+            bestCandidate.description().ifPresent(value -> normalized.put("module_description", value));
+            bestCandidate.provider().ifPresent(value -> normalized.put("provider", value));
             return normalized.isEmpty() ? null : normalized;
-        } catch (IOException e) {
-            AgentLogger.log(LogCategory.ERROR, "Failed to parse GPS probe output: " + e.getMessage(), e);
+        } catch (TimeoutException timeout) {
+            AgentLogger.log(LogCategory.WARNING, "Timed out while querying GPS module information: " + timeout.getMessage());
+            return null;
+        } catch (COMException comError) {
+            AgentLogger.log(LogCategory.WARNING, "Unable to query GPS module information: " + comError.getMessage(), comError);
             return null;
         }
     }
 
-    private static String runPowershell() {
-        String encoded = Base64.getEncoder().encodeToString(POWERSHELL_SCRIPT.getBytes(StandardCharsets.UTF_16LE));
-        ProcessBuilder builder = new ProcessBuilder("powershell.exe", "-NoProfile", "-EncodedCommand", encoded);
-        builder.redirectErrorStream(true);
+    private static Map<String, Object> queryGpsLocation() {
+        if (!WbemcliUtil.hasNamespace(WMI_NAMESPACE_GPS)) {
+            AgentLogger.log(LogCategory.WARNING, "GPS location namespace not available: " + WMI_NAMESPACE_GPS);
+            return null;
+        }
+
+        WbemcliUtil.WmiQuery<GpsDataProperty> query = new WbemcliUtil.WmiQuery<>(WMI_NAMESPACE_GPS, "MSFT_GPSData", GpsDataProperty.class);
         try {
-            Process process = builder.start();
-            boolean finished = process.waitFor(PROCESS_TIMEOUT_SECONDS, TimeUnit.SECONDS);
-            if (!finished) {
-                process.destroyForcibly();
-                AgentLogger.log(LogCategory.WARNING, "GPS probe timed out after " + PROCESS_TIMEOUT_SECONDS + "s");
+            WbemcliUtil.WmiResult<GpsDataProperty> result = query.execute(5000);
+            int count = result.getResultCount();
+            if (count == 0) {
                 return null;
             }
 
-            try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
-                StringBuilder sb = new StringBuilder();
-                String line;
-                while ((line = reader.readLine()) != null) {
-                    sb.append(line);
-                    sb.append('\n');
+            Map<String, Object> normalized = new HashMap<>();
+            LocationCandidate bestCandidate = null;
+            for (int index = 0; index < count; index++) {
+                LocationCandidate candidate = LocationCandidate.fromResult(result, index);
+                if (candidate == null) {
+                    continue;
                 }
-                String sanitized = sanitizeJsonPayload(sb.toString());
-                if (sanitized == null || sanitized.isBlank()) {
-                    return null;
+                if (bestCandidate == null || candidate.isBetterThan(bestCandidate)) {
+                    bestCandidate = candidate;
                 }
-
-                return sanitized;
-            }
-        } catch (IOException | InterruptedException e) {
-            if (e instanceof InterruptedException) {
-                Thread.currentThread().interrupt();
-            }
-            AgentLogger.log(LogCategory.WARNING, "Unable to execute GPS probe: " + e.getMessage());
-            return null;
-        }
-    }
-
-    private static String sanitizeJsonPayload(String rawOutput) {
-        if (rawOutput == null) {
-            return null;
-        }
-
-        String[] lines = rawOutput.split("\\r?\\n");
-        StringBuilder cleaned = new StringBuilder();
-        for (String line : lines) {
-            if (line == null) {
-                continue;
             }
 
-            String trimmed = line.trim();
-            if (trimmed.isEmpty()) {
-                continue;
+            if (bestCandidate == null) {
+                return null;
             }
 
-            if (trimmed.startsWith("#") || trimmed.startsWith("PS ") || trimmed.startsWith("PS>")) {
-                continue;
-            }
-
-            cleaned.append(trimmed);
-        }
-
-        String candidate = cleaned.toString().trim();
-        if (candidate.isEmpty()) {
-            return null;
-        }
-
-        int firstObject = candidate.indexOf('{');
-        int firstArray = candidate.indexOf('[');
-        int startIndex = -1;
-        if (firstObject >= 0 && firstArray >= 0) {
-            startIndex = Math.min(firstObject, firstArray);
-        } else if (firstObject >= 0) {
-            startIndex = firstObject;
-        } else if (firstArray >= 0) {
-            startIndex = firstArray;
-        }
-
-        if (startIndex > 0 && startIndex < candidate.length()) {
-            candidate = candidate.substring(startIndex);
-        }
-
-        int lastObject = candidate.lastIndexOf('}');
-        int lastArray = candidate.lastIndexOf(']');
-        int endIndex = Math.max(lastObject, lastArray);
-        if (endIndex >= 0 && endIndex + 1 < candidate.length()) {
-            candidate = candidate.substring(0, endIndex + 1);
-        }
-
-        return candidate.trim();
-    }
-
-    private static Map<String, Object> normalizeLocation(Map<?, ?> rawLocation) {
-        Map<String, Object> normalized = new HashMap<>();
-
-        Object lat = rawLocation.get("latitude");
-        Object lon = rawLocation.get("longitude");
-        Double latitude = parseDouble(lat);
-        Double longitude = parseDouble(lon);
-        if (latitude == null || longitude == null) {
+            normalized.put("latitude", bestCandidate.latitude());
+            normalized.put("longitude", bestCandidate.longitude());
+            bestCandidate.accuracyMeters().ifPresent(value -> normalized.put("accuracy_m", value));
+            bestCandidate.altitudeMeters().ifPresent(value -> normalized.put("altitude_m", value));
+            bestCandidate.speedMetersPerSecond().ifPresent(value -> normalized.put("speed_mps", value));
+            bestCandidate.provider().ifPresent(value -> normalized.put("provider", value));
+            normalized.put("captured_at", bestCandidate.timestamp().orElseGet(() -> Instant.now().toString()));
+            normalized.put("source", "gps");
             return normalized;
+        } catch (TimeoutException timeout) {
+            AgentLogger.log(LogCategory.WARNING, "Timed out while querying GPS location: " + timeout.getMessage());
+            return null;
+        } catch (COMException comError) {
+            AgentLogger.log(LogCategory.WARNING, "Unable to query GPS location: " + comError.getMessage(), comError);
+            return null;
+        }
+    }
+
+    private static ComSession initializeCom() {
+        if (!SUPPORTED) {
+            return ComSession.unavailable();
         }
 
-        normalized.put("latitude", latitude);
-        normalized.put("longitude", longitude);
-
-        Double accuracy = parseDouble(rawLocation.get("accuracy"));
-        if (accuracy != null) {
-            normalized.put("accuracy_m", accuracy);
+        try {
+            WinNT.HRESULT result = Ole32.INSTANCE.CoInitializeEx(Pointer.NULL, Ole32.COINIT_MULTITHREADED);
+            if (COMUtils.SUCCEEDED(result)) {
+                return ComSession.initialized(true);
+            }
+            int code = result.intValue();
+            if (code == WinError.RPC_E_CHANGED_MODE) {
+                AgentLogger.log(LogCategory.INFO, "COM already initialized in a different mode. Reusing existing context.");
+                return ComSession.initialized(false);
+            }
+            AgentLogger.log(LogCategory.WARNING, "Unable to initialize COM for GPS probe. HRESULT=" + code);
+            return ComSession.unavailable();
+        } catch (UnsatisfiedLinkError error) {
+            AgentLogger.log(LogCategory.WARNING, "COM libraries unavailable: " + error.getMessage());
+            return ComSession.unavailable();
         }
-
-        Double altitude = parseDouble(rawLocation.get("altitude"));
-        if (altitude != null) {
-            normalized.put("altitude_m", altitude);
-        }
-
-        Double speed = parseDouble(rawLocation.get("speed"));
-        if (speed != null) {
-            normalized.put("speed_mps", speed);
-        }
-
-        Object provider = rawLocation.get("provider");
-        if (provider instanceof String prov && !prov.isBlank()) {
-            normalized.put("provider", prov.trim());
-        }
-
-        Object timestamp = rawLocation.get("timestamp");
-        if (timestamp instanceof String ts && !ts.isBlank()) {
-            normalized.put("captured_at", ts.trim());
-        } else {
-            normalized.put("captured_at", Instant.now().toString());
-        }
-
-        normalized.put("source", "gps");
-
-        return normalized;
     }
 
     private static Double parseDouble(Object value) {
@@ -304,7 +180,11 @@ public final class GpsProbe {
             return null;
         }
         if (value instanceof Number number) {
-            return number.doubleValue();
+            double normalized = number.doubleValue();
+            if (Double.isFinite(normalized)) {
+                return normalized;
+            }
+            return null;
         }
         if (value instanceof String text) {
             String trimmed = text.trim();
@@ -312,7 +192,8 @@ public final class GpsProbe {
                 return null;
             }
             try {
-                return Double.parseDouble(trimmed.replace(',', '.'));
+                double parsed = Double.parseDouble(trimmed.replace(',', '.'));
+                return Double.isFinite(parsed) ? parsed : null;
             } catch (NumberFormatException ignored) {
                 return null;
             }
@@ -320,8 +201,252 @@ public final class GpsProbe {
         return null;
     }
 
+    private static String parseTimestamp(Object value) {
+        if (value instanceof String text) {
+            String trimmed = text.trim();
+            if (trimmed.isEmpty()) {
+                return null;
+            }
+            Instant instant = parseWmiDateTime(trimmed);
+            if (instant != null) {
+                return instant.toString();
+            }
+            return trimmed;
+        }
+        if (value instanceof Number number) {
+            long epoch = number.longValue();
+            if (epoch > 0L) {
+                if (String.valueOf(epoch).length() <= 10) {
+                    return Instant.ofEpochSecond(epoch).toString();
+                }
+                return Instant.ofEpochMilli(epoch).toString();
+            }
+        }
+        return null;
+    }
+
+    private static Instant parseWmiDateTime(String value) {
+        if (value.length() < 14) {
+            return null;
+        }
+        try {
+            int year = safeParseComponent(value.substring(0, 4));
+            int month = safeParseComponent(value.substring(4, 6));
+            int day = safeParseComponent(value.substring(6, 8));
+            int hour = safeParseComponent(value.substring(8, 10));
+            int minute = safeParseComponent(value.substring(10, 12));
+            int second = safeParseComponent(value.substring(12, 14));
+            int micros = 0;
+            if (value.length() >= 21 && value.charAt(14) == '.') {
+                micros = safeParseComponent(value.substring(15, 21));
+            }
+
+            char offsetSign = '+';
+            int offsetMinutes = 0;
+            if (value.length() >= 25) {
+                offsetSign = value.charAt(21);
+                offsetMinutes = safeParseComponent(value.substring(22, 25));
+            }
+
+            if (year <= 0 || month <= 0 || day <= 0) {
+                return null;
+            }
+
+            LocalDateTime localDateTime = LocalDateTime.of(year, month, day, Math.max(hour, 0), Math.max(minute, 0), Math.max(second, 0), micros * 1000);
+            int offsetSeconds = offsetMinutes * 60;
+            if (offsetSign == '-') {
+                offsetSeconds = -offsetSeconds;
+            }
+            ZoneOffset offset = ZoneOffset.ofTotalSeconds(offsetSeconds);
+            return localDateTime.toInstant(offset);
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    private static int safeParseComponent(String component) {
+        if (component == null) {
+            return 0;
+        }
+        String trimmed = component.trim();
+        if (trimmed.isEmpty() || trimmed.chars().allMatch(ch -> ch == '*')) {
+            return 0;
+        }
+        try {
+            return Integer.parseInt(trimmed);
+        } catch (NumberFormatException ignored) {
+            return 0;
+        }
+    }
+
     private static boolean isWindows() {
         String osName = System.getProperty("os.name", "");
         return osName.toLowerCase(Locale.ROOT).contains("windows");
+    }
+
+    private enum ModuleProperty {
+        Name,
+        DeviceID,
+        Manufacturer,
+        Description,
+        Status,
+        PNPClass
+    }
+
+    private enum GpsDataProperty {
+        Latitude,
+        Longitude,
+        Altitude,
+        Speed,
+        HorizontalAccuracy,
+        PositionSource,
+        Provider,
+        TimeStamp
+    }
+
+    private record ModuleCandidate(Optional<String> name,
+                                   Optional<String> deviceId,
+                                   Optional<String> manufacturer,
+                                   Optional<String> description,
+                                   Optional<String> provider,
+                                   int score) {
+
+        static ModuleCandidate fromResult(WbemcliUtil.WmiResult<ModuleProperty> result, int index) {
+            Object rawName = result.getValue(ModuleProperty.Name, index);
+            String name = sanitize(rawName);
+            if (name == null) {
+                return null;
+            }
+
+            String description = sanitize(result.getValue(ModuleProperty.Description, index));
+            String manufacturer = sanitize(result.getValue(ModuleProperty.Manufacturer, index));
+            String deviceId = sanitize(result.getValue(ModuleProperty.DeviceID, index));
+            String pnpClass = sanitize(result.getValue(ModuleProperty.PNPClass, index));
+            String status = sanitize(result.getValue(ModuleProperty.Status, index));
+
+            int score = computeScore(name, description, pnpClass, status);
+            if (score <= 0) {
+                return null;
+            }
+
+            Optional<String> provider = Optional.ofNullable(pnpClass)
+                    .filter(s -> !s.isBlank())
+                    .map(String::trim);
+
+            return new ModuleCandidate(
+                    Optional.of(name.trim()),
+                    Optional.ofNullable(deviceId).map(String::trim),
+                    Optional.ofNullable(manufacturer).map(String::trim),
+                    Optional.ofNullable(description).map(String::trim),
+                    provider,
+                    score
+            );
+        }
+
+        private static int computeScore(String name, String description, String pnpClass, String status) {
+            int score = 0;
+            String loweredName = name.toLowerCase(Locale.ROOT);
+            if (loweredName.contains("gps") || loweredName.contains("gnss")) {
+                score += 5;
+            }
+            if (loweredName.contains("location")) {
+                score += 2;
+            }
+            if (description != null) {
+                String loweredDescription = description.toLowerCase(Locale.ROOT);
+                if (loweredDescription.contains("gps") || loweredDescription.contains("gnss")) {
+                    score += 3;
+                }
+                if (loweredDescription.contains("sensor")) {
+                    score += 1;
+                }
+            }
+            if (pnpClass != null && pnpClass.equalsIgnoreCase("Sensors")) {
+                score += 2;
+            }
+            if (status != null && status.equalsIgnoreCase("OK")) {
+                score += 1;
+            }
+            return score;
+        }
+
+        private static String sanitize(Object value) {
+            if (value == null) {
+                return null;
+            }
+            if (value instanceof String text) {
+                String trimmed = text.trim();
+                return trimmed.isEmpty() ? null : trimmed;
+            }
+            return Objects.toString(value, null);
+        }
+    }
+
+    private record LocationCandidate(double latitude,
+                                     double longitude,
+                                     Optional<Double> accuracyMeters,
+                                     Optional<Double> altitudeMeters,
+                                     Optional<Double> speedMetersPerSecond,
+                                     Optional<String> provider,
+                                     Optional<String> timestamp) {
+
+        static LocationCandidate fromResult(WbemcliUtil.WmiResult<GpsDataProperty> result, int index) {
+            Double latitude = parseDouble(result.getValue(GpsDataProperty.Latitude, index));
+            Double longitude = parseDouble(result.getValue(GpsDataProperty.Longitude, index));
+            if (latitude == null || longitude == null) {
+                return null;
+            }
+
+            Optional<Double> accuracy = Optional.ofNullable(parseDouble(result.getValue(GpsDataProperty.HorizontalAccuracy, index)));
+            Optional<Double> altitude = Optional.ofNullable(parseDouble(result.getValue(GpsDataProperty.Altitude, index)));
+            Optional<Double> speed = Optional.ofNullable(parseDouble(result.getValue(GpsDataProperty.Speed, index)));
+            Optional<String> provider = sanitizeProvider(result.getValue(GpsDataProperty.Provider, index))
+                    .or(() -> sanitizeProvider(result.getValue(GpsDataProperty.PositionSource, index)));
+            Optional<String> timestamp = Optional.ofNullable(parseTimestamp(result.getValue(GpsDataProperty.TimeStamp, index)));
+
+            return new LocationCandidate(latitude, longitude, accuracy, altitude, speed, provider, timestamp);
+        }
+
+        boolean isBetterThan(LocationCandidate other) {
+            if (other == null) {
+                return true;
+            }
+            double thisAccuracy = accuracyMeters().orElse(Double.MAX_VALUE);
+            double otherAccuracy = other.accuracyMeters().orElse(Double.MAX_VALUE);
+            if (thisAccuracy != otherAccuracy) {
+                return thisAccuracy < otherAccuracy;
+            }
+            return timestamp().orElse("").compareTo(other.timestamp().orElse("")) >= 0;
+        }
+
+        private static Optional<String> sanitizeProvider(Object value) {
+            if (value instanceof String text) {
+                String trimmed = text.trim();
+                if (!trimmed.isEmpty()) {
+                    return Optional.of(trimmed);
+                }
+            }
+            return Optional.empty();
+        }
+    }
+
+    private record ComSession(boolean available, boolean needsUninitialize) {
+        static ComSession initialized(boolean needsUninitialize) {
+            return new ComSession(true, needsUninitialize);
+        }
+
+        static ComSession unavailable() {
+            return new ComSession(false, false);
+        }
+
+        void close() {
+            if (needsUninitialize) {
+                try {
+                    Ole32.INSTANCE.CoUninitialize();
+                } catch (UnsatisfiedLinkError ignored) {
+                    // Nothing we can do here.
+                }
+            }
+        }
     }
 }
