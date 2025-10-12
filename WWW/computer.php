@@ -211,6 +211,28 @@ $statusChangedAtIso = isset($status['status_changed_at']) && $status['status_cha
     ? $status['status_changed_at']->setTimezone(new DateTimeZone('UTC'))->format(DATE_ATOM)
     : null;
 $statusChangedAgo = diff_for_humans($status['status_changed_at']);
+$isOffline = strtolower((string)($status['state'] ?? '')) === 'offline';
+$offlineReasonCode = strtolower(trim((string)($status['offline_reason'] ?? '')));
+$offlineMessage = 'Agent nie jest połączony z komputerem.';
+switch ($offlineReasonCode) {
+    case 'no_response':
+        $offlineMessage = 'Agent nie odpowiada – ostatni heartbeat wygasł.';
+        break;
+    case 'manual':
+        $offlineMessage = 'Agent został ręcznie zatrzymany.';
+        break;
+    case 'shutdown':
+        $offlineMessage = 'Komputer został wyłączony lub agent zakończył działanie.';
+        break;
+    case 'network':
+        $offlineMessage = 'Agent utracił połączenie sieciowe.';
+        break;
+    default:
+        if (!empty($status['offline_label'])) {
+            $offlineMessage = trim((string) $status['offline_label']);
+        }
+        break;
+}
 [$lat, $lng] = explode_loc($computer['loc'] ?? $computer['location'] ?? null);
 $ipAddress = $computer['ip'] ?? $computer['ip_address'] ?? $computer['public_ip'] ?? null;
 $geoApprox = null;
@@ -557,6 +579,13 @@ $generatedAt = new DateTimeImmutable('now');
             <span><?= htmlspecialchars($pdoError->getMessage()) ?></span>
         </div>
     <?php endif; ?>
+    <div class="offline-banner<?= $isOffline ? '' : ' is-hidden' ?>" data-offline-banner aria-hidden="<?= $isOffline ? 'false' : 'true' ?>">
+        <div class="offline-banner__icon" aria-hidden="true">⚠️</div>
+        <div class="offline-banner__body">
+            <h3>Komputer jest offline</h3>
+            <p data-offline-text><?= htmlspecialchars($offlineMessage) ?></p>
+        </div>
+    </div>
     <section class="details__primary">
         <article class="panel" data-status-card>
             <header class="panel__header">
@@ -795,14 +824,17 @@ $generatedAt = new DateTimeImmutable('now');
                 <h2>Strefa multimediów</h2>
             </header>
             <div class="panel__body panel__body--compact">
-                <?php $mediaStreamEndpoint = 'API/media_stream.php?application_id=' . rawurlencode($computer['application_id']); ?>
-                <div class="media-stream" data-media-stream data-media-stream-base="<?= htmlspecialchars($mediaStreamEndpoint, ENT_QUOTES) ?>">
+                <?php
+                $mediaStreamEndpoint = 'API/media_stream.php?application_id=' . rawurlencode($computer['application_id']);
+                $signalingEndpoint = 'API/webrtc_signaling.php?application_id=' . rawurlencode($computer['application_id']);
+                ?>
+                <div class="media-stream" data-media-stream data-media-stream-base="<?= htmlspecialchars($mediaStreamEndpoint, ENT_QUOTES) ?>" data-media-stream-signaling="<?= htmlspecialchars($signalingEndpoint, ENT_QUOTES) ?>"<?php if (!empty($computer['token'])): ?> data-media-stream-token="<?= htmlspecialchars($computer['token'], ENT_QUOTES) ?>"<?php endif; ?>>
                     <div class="media-stream__viewer" data-media-stream-viewer>
-                        <img data-media-stream-frame alt="Podgląd monitora" loading="lazy" />
+                        <video data-media-stream-video playsinline muted autoplay></video>
                         <button type="button" class="media-stream__expand" data-media-stream-expand aria-label="Powiększ podgląd" title="Powiększ podgląd">
                             <span aria-hidden="true">&#x26F6;</span>
                         </button>
-                        <div class="media-stream__status" data-media-stream-status>Oczekiwanie na dane wideo…</div>
+                        <div class="media-stream__status" data-media-stream-status role="status" aria-live="polite" aria-hidden="false">Oczekiwanie na dane wideo…</div>
                     </div>
                     <div class="media-stream__controls">
                         <div class="media-stream__monitors" data-media-stream-monitors role="tablist" aria-label="Monitory"></div>
@@ -812,10 +844,17 @@ $generatedAt = new DateTimeImmutable('now');
                             <span class="media-stream__info-item media-stream__info-item--muted" data-media-stream-last-frame></span>
                         </div>
                     </div>
+                    <div class="media-stream__offline<?= $isOffline ? '' : ' is-hidden' ?>" data-media-stream-offline aria-hidden="<?= $isOffline ? 'false' : 'true' ?>">
+                        <div class="media-stream__offline-icon" aria-hidden="true">📴</div>
+                        <div class="media-stream__offline-body">
+                            <h3>Podgląd niedostępny</h3>
+                            <p data-media-stream-offline-text><?= htmlspecialchars($offlineMessage) ?> Podgląd będzie dostępny po ponownym połączeniu agenta.</p>
+                        </div>
+                    </div>
                     <div class="media-stream__overlay" data-media-stream-overlay aria-hidden="true">
                         <div class="media-stream__overlay-content" role="dialog" aria-modal="true" aria-label="Powiększony podgląd monitora">
                             <button type="button" class="media-stream__overlay-close" data-media-stream-overlay-close aria-label="Zamknij powiększenie">&times;</button>
-                            <img data-media-stream-overlay-frame alt="Powiększony podgląd monitora" />
+                            <video data-media-stream-overlay-video playsinline muted autoplay></video>
                         </div>
                     </div>
                 </div>
