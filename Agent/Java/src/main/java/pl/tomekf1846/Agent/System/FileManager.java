@@ -3,7 +3,10 @@ package pl.tomekf1846.Agent.System;
 import pl.tomekf1846.Agent.Logging.AgentLogger;
 import pl.tomekf1846.Agent.Logging.LogCategory;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.nio.file.attribute.BasicFileAttributes;
@@ -93,6 +96,7 @@ public final class FileManager {
                          List<Entry> entries,
                          String fileName,
                          String base64Content,
+                         Long fileSize,
                          String contentType) {
         public Map<String, Object> toMap() {
             Map<String, Object> map = new LinkedHashMap<>();
@@ -115,6 +119,9 @@ public final class FileManager {
             }
             if (base64Content != null) {
                 map.put("file", base64Content);
+            }
+            if (fileSize != null) {
+                map.put("file_size", fileSize);
             }
             if (contentType != null) {
                 map.put("content_type", contentType);
@@ -141,10 +148,10 @@ public final class FileManager {
             return permissionDenied(op, deniedPath);
         } catch (IOException ioException) {
             AgentLogger.log(LogCategory.ERROR, "File manager I/O error: " + ioException.getMessage(), ioException);
-            return new Result(false, op, ioException.getMessage(), null, null, null, null, null, null);
+            return new Result(false, op, ioException.getMessage(), null, null, null, null, null, null, null);
         } catch (Exception exception) {
             AgentLogger.log(LogCategory.ERROR, "File manager error: " + exception.getMessage(), exception);
-            return new Result(false, op, exception.getMessage(), null, null, null, null, null, null);
+            return new Result(false, op, exception.getMessage(), null, null, null, null, null, null, null);
         }
     }
 
@@ -155,10 +162,10 @@ public final class FileManager {
         }
         Path normalized = target.toAbsolutePath().normalize();
         if (!Files.exists(normalized)) {
-            return new Result(false, Operation.LIST, "Katalog nie istnieje", normalized, null, null, null, null, null);
+            return new Result(false, Operation.LIST, "Katalog nie istnieje", normalized, null, null, null, null, null, null);
         }
         if (!Files.isDirectory(normalized)) {
-            return new Result(false, Operation.LIST, "Ścieżka nie jest katalogiem", normalized, parentOf(normalized), null, null, null, null);
+            return new Result(false, Operation.LIST, "Ścieżka nie jest katalogiem", normalized, parentOf(normalized), null, null, null, null, null);
         }
 
         if (!Files.isReadable(normalized)) {
@@ -168,7 +175,7 @@ public final class FileManager {
         FileTime lastModified = readDirectoryTimestamp(normalized);
         List<Entry> cached = getCachedDirectoryEntries(normalized, lastModified);
         if (cached != null) {
-            return new Result(true, Operation.LIST, null, normalized, parentOf(normalized), cached, null, null, null);
+            return new Result(true, Operation.LIST, null, normalized, parentOf(normalized), cached, null, null, null, null);
         }
 
         List<Entry> entries;
@@ -184,18 +191,18 @@ public final class FileManager {
         FileTime refreshedTimestamp = lastModified != null ? lastModified : readDirectoryTimestamp(normalized);
         storeDirectoryInCache(normalized, entries, refreshedTimestamp);
 
-        return new Result(true, Operation.LIST, null, normalized, parentOf(normalized), entries, null, null, null);
+        return new Result(true, Operation.LIST, null, normalized, parentOf(normalized), entries, null, null, null, null);
     }
 
     private static Result deletePath(Map<String, Object> payload) throws IOException {
         Path target = resolvePath(payload.get("path"));
         if (target == null) {
-            return new Result(false, Operation.DELETE, "Nieprawidłowa ścieżka", null, null, null, null, null, null);
+            return new Result(false, Operation.DELETE, "Nieprawidłowa ścieżka", null, null, null, null, null, null, null);
         }
         Path normalized = target.toAbsolutePath().normalize();
         if (!Files.exists(normalized)) {
             invalidateDirectoryCacheBranch(normalized);
-            return new Result(false, Operation.DELETE, "Plik lub katalog nie istnieje", normalized, parentOf(normalized), null, null, null, null);
+            return new Result(false, Operation.DELETE, "Plik lub katalog nie istnieje", normalized, parentOf(normalized), null, null, null, null, null);
         }
 
         if (!Files.isWritable(normalized)) {
@@ -221,35 +228,35 @@ public final class FileManager {
         }
 
         invalidateDirectoryCacheBranch(normalized);
-        return new Result(true, Operation.DELETE, "Usunięto", normalized, parentOf(normalized), null, null, null, null);
+        return new Result(true, Operation.DELETE, "Usunięto", normalized, parentOf(normalized), null, null, null, null, null);
     }
 
     private static Result renamePath(Map<String, Object> payload) throws IOException {
         Path target = resolvePath(payload.get("path"));
         if (target == null) {
-            return new Result(false, Operation.RENAME, "Nieprawidłowa ścieżka", null, null, null, null, null, null);
+            return new Result(false, Operation.RENAME, "Nieprawidłowa ścieżka", null, null, null, null, null, null, null);
         }
         String newName = Objects.toString(payload.get("new_name"), "").trim();
         if (newName.isEmpty()) {
-            return new Result(false, Operation.RENAME, "Brak nowej nazwy", target, parentOf(target), null, null, null, null);
+            return new Result(false, Operation.RENAME, "Brak nowej nazwy", target, parentOf(target), null, null, null, null, null);
         }
         Path normalized = target.toAbsolutePath().normalize();
         if (!Files.exists(normalized)) {
             invalidateDirectoryCacheBranch(normalized);
-            return new Result(false, Operation.RENAME, "Plik lub katalog nie istnieje", normalized, parentOf(normalized), null, null, null, null);
+            return new Result(false, Operation.RENAME, "Plik lub katalog nie istnieje", normalized, parentOf(normalized), null, null, null, null, null);
         }
         if (!Files.isWritable(normalized)) {
             return permissionDenied(Operation.RENAME, normalized);
         }
         Path parent = normalized.getParent();
         if (parent == null) {
-            return new Result(false, Operation.RENAME, "Nie można zmienić nazwy katalogu głównego", normalized, parentOf(normalized), null, null, null, null);
+            return new Result(false, Operation.RENAME, "Nie można zmienić nazwy katalogu głównego", normalized, parentOf(normalized), null, null, null, null, null);
         }
         Path destination = parent.resolve(newName).normalize();
         Files.move(normalized, destination, StandardCopyOption.REPLACE_EXISTING);
         invalidateDirectoryCacheBranch(normalized);
         invalidateDirectoryCacheBranch(destination);
-        return new Result(true, Operation.RENAME, "Zmieniono nazwę", destination, parentOf(destination), null, null, null, null);
+        return new Result(true, Operation.RENAME, "Zmieniono nazwę", destination, parentOf(destination), null, null, null, null, null);
     }
 
     private static Result downloadFile(Map<String, Object> payload) throws IOException {
@@ -263,20 +270,34 @@ public final class FileManager {
     private static Result fetchFile(Map<String, Object> payload, Operation operation) throws IOException {
         Path target = resolvePath(payload.get("path"));
         if (target == null) {
-            return new Result(false, operation, "Nieprawidłowa ścieżka", null, null, null, null, null, null);
+            return new Result(false, operation, "Nieprawidłowa ścieżka", null, null, null, null, null, null, null);
         }
         Path normalized = target.toAbsolutePath().normalize();
         if (!Files.exists(normalized) || !Files.isRegularFile(normalized)) {
-            return new Result(false, operation, "Plik nie istnieje", normalized, parentOf(normalized), null, null, null, null);
+            return new Result(false, operation, "Plik nie istnieje", normalized, parentOf(normalized), null, null, null, null, null);
         }
         if (!Files.isReadable(normalized)) {
             return permissionDenied(operation, normalized);
         }
-        byte[] content = Files.readAllBytes(normalized);
-        String base64 = Base64.getEncoder().encodeToString(content);
+        long fileSize = Files.size(normalized);
+        Base64.Encoder encoder = Base64.getEncoder();
+        String base64;
+        try (InputStream input = Files.newInputStream(normalized, StandardOpenOption.READ)) {
+            int expectedSize = fileSize > 0 && fileSize < Integer.MAX_VALUE / 2
+                    ? (int) Math.min(Integer.MAX_VALUE, (fileSize * 4L / 3L) + 8L)
+                    : 0;
+            ByteArrayOutputStream buffer = expectedSize > 0 ? new ByteArrayOutputStream(expectedSize) : new ByteArrayOutputStream();
+            try (OutputStream output = encoder.wrap(buffer)) {
+                input.transferTo(output);
+            }
+            base64 = buffer.toString(StandardCharsets.ISO_8859_1);
+        }
         String fileName = normalized.getFileName() != null ? normalized.getFileName().toString() : "download.bin";
         String contentType = Files.probeContentType(normalized);
-        return new Result(true, operation, null, normalized, parentOf(normalized), null, fileName, base64, contentType);
+        if (contentType == null || contentType.isBlank()) {
+            contentType = "application/octet-stream";
+        }
+        return new Result(true, operation, null, normalized, parentOf(normalized), null, fileName, base64, fileSize, contentType);
     }
 
     private static Result uploadFile(Map<String, Object> payload) throws IOException {
@@ -286,26 +307,27 @@ public final class FileManager {
         }
         Path normalizedDir = targetDirectory.toAbsolutePath().normalize();
         if (!Files.exists(normalizedDir)) {
-            return new Result(false, Operation.UPLOAD, "Katalog docelowy nie istnieje", normalizedDir, parentOf(normalizedDir), null, null, null, null);
+            return new Result(false, Operation.UPLOAD, "Katalog docelowy nie istnieje", normalizedDir, parentOf(normalizedDir), null, null, null, null, null);
         }
         if (!Files.isDirectory(normalizedDir)) {
-            return new Result(false, Operation.UPLOAD, "Ścieżka docelowa nie jest katalogiem", normalizedDir, parentOf(normalizedDir), null, null, null, null);
+            return new Result(false, Operation.UPLOAD, "Ścieżka docelowa nie jest katalogiem", normalizedDir, parentOf(normalizedDir), null, null, null, null, null);
         }
         if (!Files.isWritable(normalizedDir)) {
             return permissionDenied(Operation.UPLOAD, normalizedDir);
         }
         String fileName = Objects.toString(payload.get("file_name"), "").trim();
         if (fileName.isEmpty()) {
-            return new Result(false, Operation.UPLOAD, "Brak nazwy pliku", normalizedDir, parentOf(normalizedDir), null, null, null, null);
+            return new Result(false, Operation.UPLOAD, "Brak nazwy pliku", normalizedDir, parentOf(normalizedDir), null, null, null, null, null);
         }
         Object overwriteValue = payload.get("overwrite");
         boolean overwrite = overwriteValue instanceof Boolean ? (Boolean) overwriteValue
                 : Objects.toString(overwriteValue, "false").equalsIgnoreCase("true");
         String base64 = Objects.toString(payload.get("data"), "").trim();
         if (base64.isEmpty()) {
-            return new Result(false, Operation.UPLOAD, "Brak danych pliku", normalizedDir, parentOf(normalizedDir), null, null, null, null);
+            return new Result(false, Operation.UPLOAD, "Brak danych pliku", normalizedDir, parentOf(normalizedDir), null, null, null, null, null);
         }
         byte[] bytes = Base64.getDecoder().decode(base64);
+        long writtenBytes = bytes.length;
         Path destination = normalizedDir.resolve(fileName).normalize();
         Files.createDirectories(destination.getParent());
         OpenOption[] options = overwrite
@@ -313,7 +335,8 @@ public final class FileManager {
                 : new OpenOption[]{StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE};
         Files.write(destination, bytes, options);
         invalidateDirectoryCacheBranch(destination);
-        return new Result(true, Operation.UPLOAD, "Wysłano", destination, parentOf(destination), null, fileName, null, null);
+        return new Result(true, Operation.UPLOAD, "Wysłano", destination, parentOf(destination), null, fileName, null,
+                Long.valueOf(writtenBytes), null);
     }
 
     private static Result createDirectory(Map<String, Object> payload) throws IOException {
@@ -324,11 +347,11 @@ public final class FileManager {
         Path normalizedDir = targetDirectory.toAbsolutePath().normalize();
         if (!Files.exists(normalizedDir)) {
             return new Result(false, Operation.CREATE_DIRECTORY, "Katalog nadrzędny nie istnieje", normalizedDir,
-                    parentOf(normalizedDir), null, null, null, null);
+                    parentOf(normalizedDir), null, null, null, null, null);
         }
         if (!Files.isDirectory(normalizedDir)) {
             return new Result(false, Operation.CREATE_DIRECTORY, "Ścieżka nadrzędna nie jest katalogiem", normalizedDir,
-                    parentOf(normalizedDir), null, null, null, null);
+                    parentOf(normalizedDir), null, null, null, null, null);
         }
         if (!Files.isWritable(normalizedDir)) {
             return permissionDenied(Operation.CREATE_DIRECTORY, normalizedDir);
@@ -336,27 +359,27 @@ public final class FileManager {
         String name = Objects.toString(payload.get("name"), "").trim();
         if (name.isEmpty()) {
             return new Result(false, Operation.CREATE_DIRECTORY, "Brak nazwy katalogu", normalizedDir,
-                    parentOf(normalizedDir), null, null, null, null);
+                    parentOf(normalizedDir), null, null, null, null, null);
         }
         Path newDirectory = normalizedDir.resolve(name).normalize();
         if (!newDirectory.startsWith(normalizedDir)) {
             return new Result(false, Operation.CREATE_DIRECTORY, "Nazwa katalogu jest nieprawidłowa", normalizedDir,
-                    parentOf(normalizedDir), null, null, null, null);
+                    parentOf(normalizedDir), null, null, null, null, null);
         }
         if (Files.exists(newDirectory)) {
             return new Result(false, Operation.CREATE_DIRECTORY, "Katalog o podanej nazwie już istnieje", newDirectory,
-                    parentOf(newDirectory), null, null, null, null);
+                    parentOf(newDirectory), null, null, null, null, null);
         }
         Files.createDirectory(newDirectory);
         invalidateDirectoryCacheBranch(newDirectory);
         return new Result(true, Operation.CREATE_DIRECTORY, "Utworzono katalog", newDirectory,
-                parentOf(newDirectory), null, null, null, null);
+                parentOf(normalizedDir), null, null, null, null, null);
     }
 
     private static Result saveTextFile(Map<String, Object> payload) throws IOException {
         Path target = resolvePath(payload.get("path"));
         if (target == null) {
-            return new Result(false, Operation.SAVE_TEXT, "Nieprawidłowa ścieżka pliku", null, null, null, null, null, null);
+            return new Result(false, Operation.SAVE_TEXT, "Nieprawidłowa ścieżka pliku", null, null, null, null, null, null, null);
         }
         Path normalized = target.toAbsolutePath().normalize();
         Path parent = normalized.getParent();
@@ -366,7 +389,7 @@ public final class FileManager {
             }
             if (!Files.isDirectory(parent)) {
                 return new Result(false, Operation.SAVE_TEXT, "Ścieżka nadrzędna nie jest katalogiem", normalized,
-                        parentOf(normalized), null, null, null, null);
+                        parentOf(normalized), null, null, null, null, null);
             }
             if (!Files.isWritable(parent)) {
                 return permissionDenied(Operation.SAVE_TEXT, parent);
@@ -382,7 +405,7 @@ public final class FileManager {
         return new Result(true, Operation.SAVE_TEXT, "Zapisano plik tekstowy", normalized,
                 parentOf(normalized), null,
                 normalized.getFileName() != null ? normalized.getFileName().toString() : null,
-                null, "text/plain; charset=utf-8");
+                null, null, "text/plain; charset=utf-8");
     }
 
     private static Entry toEntry(Path path) {
@@ -556,7 +579,7 @@ public final class FileManager {
             case RENAME -> "Brak uprawnień do zmiany nazwy. Wymagane uprawnienia administratora.";
             case UPLOAD, CREATE_DIRECTORY, SAVE_TEXT -> "Brak uprawnień do zapisu w tym katalogu. Wymagane uprawnienia administratora.";
         };
-        return new Result(false, operation, message, normalized, parentOf(normalized), null, null, null, null);
+        return new Result(false, operation, message, normalized, parentOf(normalized), null, null, null, null, null);
     }
 
     private static Path safeResolve(Object value) {
