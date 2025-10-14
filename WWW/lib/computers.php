@@ -11,7 +11,20 @@ class ComputerPermissionException extends RuntimeException
 function default_computer_permissions(): array
 {
     return [
+        'is_visible' => true,
+        'view_metadata' => true,
+        'view_activity' => true,
+        'view_logs' => true,
         'can_manage' => true,
+        'manage_power' => true,
+        'manage_terminal' => true,
+        'queue_commands' => true,
+        'file_manager_access' => true,
+        'file_upload' => true,
+        'file_download' => true,
+        'file_delete' => true,
+        'file_rename' => true,
+        'file_edit' => true,
         'can_rename' => true,
     ];
 }
@@ -75,8 +88,10 @@ function fetch_agent_permissions(PDO $pdo, int $agentId): array
 {
     $defaults = default_computer_permissions();
 
+    $columns = implode(', ', array_keys($defaults));
+
     try {
-        $stmt = $pdo->prepare('SELECT can_manage, can_rename FROM agent_permissions WHERE agent_id = :id LIMIT 1');
+        $stmt = $pdo->prepare("SELECT {$columns} FROM agent_permissions WHERE agent_id = :id LIMIT 1");
         $stmt->execute([':id' => $agentId]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
     } catch (Throwable $exception) {
@@ -122,15 +137,23 @@ function save_computer_permissions(PDO $pdo, string $applicationId, array $permi
         $normalized[$key] = normalize_permission_flag($permissions[$key] ?? null, $default);
     }
 
-    $stmt = $pdo->prepare('INSERT INTO agent_permissions (agent_id, can_manage, can_rename, updated_at)
-        VALUES (:agent_id, :can_manage, :can_rename, NOW())
-        ON DUPLICATE KEY UPDATE can_manage = VALUES(can_manage), can_rename = VALUES(can_rename), updated_at = VALUES(updated_at)');
+    $columns = array_keys($defaults);
+    $columnSql = implode(', ', $columns);
+    $placeholderSql = implode(', ', array_map(static fn(string $key): string => ':' . $key, $columns));
+    $updateSql = implode(', ', array_map(static fn(string $key): string => $key . ' = VALUES(' . $key . ')', $columns));
 
-    $stmt->execute([
-        ':agent_id' => $agentId,
-        ':can_manage' => $normalized['can_manage'] ? 1 : 0,
-        ':can_rename' => $normalized['can_rename'] ? 1 : 0,
-    ]);
+    $stmt = $pdo->prepare(
+        'INSERT INTO agent_permissions (agent_id, ' . $columnSql . ', updated_at)
+        VALUES (:agent_id, ' . $placeholderSql . ', NOW())
+        ON DUPLICATE KEY UPDATE ' . $updateSql . ', updated_at = VALUES(updated_at)'
+    );
+
+    $params = [':agent_id' => $agentId];
+    foreach ($columns as $key) {
+        $params[':' . $key] = $normalized[$key] ? 1 : 0;
+    }
+
+    $stmt->execute($params);
 }
 
 /**
@@ -375,7 +398,20 @@ function fetch_computers(PDO $pdo): array
             hw.monitor_count,
             hw.monitors,
             hw.collected_at,
+            perm.is_visible AS permissions_is_visible,
+            perm.view_metadata AS permissions_view_metadata,
+            perm.view_activity AS permissions_view_activity,
+            perm.view_logs AS permissions_view_logs,
             perm.can_manage AS permissions_can_manage,
+            perm.manage_power AS permissions_manage_power,
+            perm.manage_terminal AS permissions_manage_terminal,
+            perm.queue_commands AS permissions_queue_commands,
+            perm.file_manager_access AS permissions_file_manager_access,
+            perm.file_upload AS permissions_file_upload,
+            perm.file_download AS permissions_file_download,
+            perm.file_delete AS permissions_file_delete,
+            perm.file_rename AS permissions_file_rename,
+            perm.file_edit AS permissions_file_edit,
             perm.can_rename AS permissions_can_rename
         FROM agents a
         LEFT JOIN agent_labels lbl ON lbl.agent_id = a.id
@@ -410,6 +446,14 @@ function fetch_computers(PDO $pdo): array
         $computer['status'] = $status;
         $computer['search_index'] = build_search_index($computer);
         $computer['status_summary'] = determine_status($computer, (int) ($computer['heartbeat_interval_seconds'] ?? 180));
+
+        if (($computer['permissions']['is_visible'] ?? true) === false) {
+            $computer['status_summary'] = array_merge($computer['status_summary'], [
+                'state' => 'suspended',
+                'label' => 'Zawieszony',
+                'is_stale' => true,
+            ]);
+        }
     }
 
     usort($computers, static function (array $a, array $b) {
@@ -477,6 +521,7 @@ function summarize_statuses(array $computers): array
         'online' => 0,
         'offline' => 0,
         'unknown' => 0,
+        'suspended' => 0,
     ];
 
     foreach ($computers as $computer) {
@@ -671,5 +716,6 @@ function serialize_computer_payload(array $computer, ?string $preferredTimezone 
         'map_url' => $ipMapUrl,
         'monitor_count' => isset($computer['monitor_count']) ? (int) $computer['monitor_count'] : null,
         'monitors' => normalize_monitor_payload($computer['monitors'] ?? null),
+        'permissions' => $computer['permissions'] ?? default_computer_permissions(),
     ];
 }
