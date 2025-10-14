@@ -12,6 +12,9 @@ $pdoError = null;
 try {
     $pdo = systeminfo_pdo();
     $computers = fetch_computers($pdo);
+    $computers = array_values(array_filter($computers, static function (array $computer): bool {
+        return ($computer['permissions']['is_visible'] ?? true) !== false;
+    }));
     $summary = summarize_statuses($computers);
 } catch (Throwable $exception) {
     $pdoError = $exception;

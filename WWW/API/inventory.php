@@ -37,6 +37,16 @@ if ($applicationId !== '') {
         }
 
         $computer = fetch_computer($pdo, $applicationId);
+        if (($computer['permissions']['is_visible'] ?? true) === false) {
+            http_response_code(403);
+            echo json_encode([
+                'success' => false,
+                'error' => 'suspended',
+                'message' => 'Dostęp do tego komputera został zawieszony przez administratora.',
+            ], JSON_THROW_ON_ERROR);
+            return;
+        }
+
         $payload = serialize_computer_payload($computer, $computer['display_timezone'] ?? null);
 
         echo json_encode([
@@ -58,6 +68,9 @@ if ($applicationId !== '') {
 
 try {
     $computers = fetch_computers($pdo);
+    $computers = array_values(array_filter($computers, static function (array $computer): bool {
+        return ($computer['permissions']['is_visible'] ?? true) !== false;
+    }));
     $summary = summarize_statuses($computers);
     $serialized = array_map(static function (array $computer) {
         return serialize_computer_payload($computer, $computer['display_timezone'] ?? null);
