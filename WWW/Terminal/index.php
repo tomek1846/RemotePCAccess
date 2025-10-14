@@ -31,7 +31,15 @@ if (!$computer) {
             'state' => 'unknown',
             'label' => 'Brak danych',
         ],
+        'permissions' => default_computer_permissions(),
     ];
+}
+
+$permissions = $computer['permissions'] ?? default_computer_permissions();
+$isLockdown = !empty($permissions['global_lockdown']);
+$canManage = (bool) ($permissions['can_manage'] ?? true);
+if ($isLockdown) {
+    $canManage = false;
 }
 
 $status = $computer['status_summary'] ?? ['state' => 'unknown', 'label' => 'Brak danych'];
@@ -41,6 +49,15 @@ if (!in_array($statusState, ['online', 'offline', 'unknown'], true)) {
 }
 $isOnline = $statusState === 'online';
 $statusLabel = (string) ($status['label'] ?? 'Brak danych');
+$terminalAvailable = $isOnline && $canManage && !$isLockdown;
+$terminalBlockedReason = null;
+if ($isLockdown) {
+    $terminalBlockedReason = 'lockdown';
+} elseif (!$canManage) {
+    $terminalBlockedReason = 'permissions';
+} elseif (!$isOnline) {
+    $terminalBlockedReason = 'offline';
+}
 $preferredTimezone = $computer['display_timezone'] ?? $computer['timezone'] ?? null;
 $lastHeartbeatLabel = null;
 if (isset($status['last_heartbeat']) && $status['last_heartbeat'] instanceof DateTimeImmutable) {
@@ -75,6 +92,16 @@ $apiUrl = '../API/powershell.php';
 $initialAdminState = $agentIsAdmin === null ? 'unknown' : ($agentIsAdmin ? 'true' : 'false');
 $defaultPrompt = 'PS C:\>';
 $now = new DateTimeImmutable('now');
+$adminRequestDisabled = !$canManage || $isLockdown;
+$terminalOverlayTitle = 'Agent offline';
+$terminalOverlayMessage = 'Połącz komputer, aby korzystać ze zdalnego terminala.';
+if ($terminalBlockedReason === 'lockdown') {
+    $terminalOverlayTitle = 'Dostęp zablokowany';
+    $terminalOverlayMessage = 'Terminal został wyłączony przez administratora podczas całkowitej blokady.';
+} elseif ($terminalBlockedReason === 'permissions') {
+    $terminalOverlayTitle = 'Zarządzanie wyłączone';
+    $terminalOverlayMessage = 'Włącz zdalne zarządzanie, aby skorzystać z terminala.';
+}
 ?>
 <!DOCTYPE html>
 <html lang="pl">
@@ -91,7 +118,8 @@ $now = new DateTimeImmutable('now');
     data-app-id="<?= htmlspecialchars($applicationId) ?>"
     data-application-id="<?= htmlspecialchars($applicationId) ?>"
     data-fetch-url="<?= htmlspecialchars($apiUrl) ?>"
-    data-status-state="<?= htmlspecialchars($statusState) ?>"ellInput = null;
+    data-status-state="<?= htmlspecialchars($statusState) ?>"
+    data-lockdown="<?= $isLockdown ? 'true' : 'false' ?>"
     data-initial-admin="<?= htmlspecialchars($initialAdminState) ?>"
     data-admin-request-url="../API/request_admin_privileges.php"
     data-terminal-prompt="<?= htmlspecialchars($defaultPrompt) ?>"
@@ -127,6 +155,15 @@ $now = new DateTimeImmutable('now');
         <div class="alert alert--error">
             <strong>Brak połączenia z bazą danych.</strong>
             <span><?= htmlspecialchars($pdoError->getMessage()) ?></span>
+        </div>
+    <?php endif; ?>
+    <?php if ($isLockdown): ?>
+        <div class="alert alert--warning">
+            Ten komputer jest obecnie objęty całkowitą blokadą administracyjną. Terminal pozostaje wyłączony do czasu jej zdjęcia.
+        </div>
+    <?php elseif (!$canManage): ?>
+        <div class="alert alert--info">
+            Zdalne zarządzanie tym komputerem jest wyłączone w uprawnieniach administratora.
         </div>
     <?php endif; ?>
     <div class="terminal-page__alerts" data-alert-stack></div>
@@ -169,7 +206,7 @@ $now = new DateTimeImmutable('now');
                 <form class="terminal-shell__admin" data-terminal-admin-form method="post">
                     <span class="<?= htmlspecialchars($adminBadgeClass) ?>" data-terminal-admin><?= htmlspecialchars($adminBadgeLabel) ?></span>
                     <input type="hidden" name="application_id" value="<?= htmlspecialchars($applicationId) ?>">
-                    <button type="submit" class="btn btn--ghost btn--small" data-terminal-admin-button>Wymuś uprawnienia administratora</button>
+                    <button type="submit" class="btn btn--ghost btn--small" data-terminal-admin-button<?= $adminRequestDisabled ? ' disabled' : '' ?>>Wymuś uprawnienia administratora</button>
                 </form>
             </div>
         </div>
@@ -178,10 +215,10 @@ $now = new DateTimeImmutable('now');
                 <p>Oczekiwanie na dane terminala…</p>
             </div>
         </div>
-        <div class="terminal__overlay<?= $isOnline ? '' : ' is-active' ?>" data-terminal-overlay>
+        <div class="terminal__overlay<?= $terminalAvailable ? '' : ' is-active' ?>" data-terminal-overlay data-overlay-reason="<?= htmlspecialchars($terminalBlockedReason ?? '') ?>">
             <div>
-                <h3>Agent offline</h3>
-                <p>Połącz komputer, aby korzystać ze zdalnego terminala.</p>
+                <h3><?= htmlspecialchars($terminalOverlayTitle) ?></h3>
+                <p><?= htmlspecialchars($terminalOverlayMessage) ?></p>
             </div>
         </div>
         <form class="terminal__input" data-terminal-form autocomplete="off">
@@ -195,9 +232,9 @@ $now = new DateTimeImmutable('now');
                 autocomplete="off"
                 spellcheck="false"
                 data-terminal-command
-                <?= $isOnline ? '' : 'disabled' ?>
+                <?= $terminalAvailable ? '' : 'disabled' ?>
             />
-            <button type="submit" class="btn btn--primary"<?= $isOnline ? '' : ' disabled' ?>>Wyślij</button>
+            <button type="submit" class="btn btn--primary"<?= $terminalAvailable ? '' : ' disabled' ?>>Wyślij</button>
         </form>
     </section>
 </main>

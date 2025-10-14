@@ -179,30 +179,6 @@ $permissionDefinitions = [
         'description' => 'Pozwala prowadzić dwukierunkową rozmowę podczas sesji wsparcia.',
         'requires' => ['allow_user_chat'],
     ],
-    'lock_input' => [
-        'group' => 'Blokady i bezpieczeństwo',
-        'label' => 'Blokada klawiatury i myszy',
-        'description' => 'Tymczasowo dezaktywuje urządzenia wejścia na komputerze zdalnym.',
-        'requires' => ['can_manage'],
-    ],
-    'lock_screen' => [
-        'group' => 'Blokady i bezpieczeństwo',
-        'label' => 'Natychmiastowe zablokowanie ekranu',
-        'description' => 'Uruchamia blokadę systemu oraz wymusza ekran logowania.',
-        'requires' => ['can_manage'],
-    ],
-    'block_usb_storage' => [
-        'group' => 'Blokady i bezpieczeństwo',
-        'label' => 'Blokada nośników USB',
-        'description' => 'Odmawia montowania nowych dysków USB podczas sesji zdalnej.',
-        'requires' => ['can_manage'],
-    ],
-    'block_network_sharing' => [
-        'group' => 'Blokady i bezpieczeństwo',
-        'label' => 'Wyłącz udostępnianie w sieci',
-        'description' => 'Dezaktywuje udostępnianie plików, drukarek oraz protokoły SMB.',
-        'requires' => ['can_manage'],
-    ],
     'global_lockdown' => [
         'group' => 'Blokady i bezpieczeństwo',
         'label' => 'Całkowita blokada komputera',
@@ -497,7 +473,8 @@ $activeVisibleCount = max(0, $computersCount - $suspendedCount);
             $statusLabel = htmlspecialchars($status['label'] ?? 'Brak danych');
             $errors = $formErrors[$applicationId] ?? [];
             $pendingLockdown = !empty($permissions['global_lockdown']);
-            $pendingSuspended = empty($permissions['is_visible']) || $pendingLockdown;
+            $isVisible = array_key_exists('is_visible', $permissions) ? (bool) $permissions['is_visible'] : true;
+            $pendingSuspended = !$isVisible || $pendingLockdown;
             $originalSuspended = $statusStateRaw === 'suspended';
             $originalLockdown = !empty($originalPermissions['global_lockdown']);
             $articleClasses = 'admin-card';

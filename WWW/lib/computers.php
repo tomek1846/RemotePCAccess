@@ -47,10 +47,6 @@ function computer_permission_blueprint(): array
         'remote_chat' => false,
 
         // Blokady i bezpieczeństwo
-        'lock_input' => false,
-        'lock_screen' => false,
-        'block_usb_storage' => false,
-        'block_network_sharing' => false,
         'global_lockdown' => false,
 
         // Zaawansowane
@@ -124,6 +120,32 @@ function normalize_permission_flag($value, bool $default): bool
     return $default;
 }
 
+function apply_lockdown_rules(array $permissions): array
+{
+    if (empty($permissions['global_lockdown'])) {
+        return $permissions;
+    }
+
+    foreach ($permissions as $key => $value) {
+        if ($key === 'global_lockdown') {
+            continue;
+        }
+
+        $permissions[$key] = false;
+    }
+
+    $permissions['is_visible'] = false;
+
+    return $permissions;
+}
+
+function ensure_computer_not_locked(array $permissions): void
+{
+    if (!empty($permissions['global_lockdown'])) {
+        throw new ComputerPermissionException('Ten komputer jest całkowicie zablokowany przez administratora.');
+    }
+}
+
 function hydrate_permissions(array &$computer, ?array $row = null): void
 {
     $defaults = default_computer_permissions();
@@ -179,7 +201,7 @@ function hydrate_permissions(array &$computer, ?array $row = null): void
         }
     }
 
-    $computer['permissions'] = $result;
+    $computer['permissions'] = apply_lockdown_rules($result);
 }
 
 function advanced_permission_keys(): array
@@ -308,7 +330,7 @@ function fetch_agent_permissions(PDO $pdo, int $agentId): array
         }
     }
 
-    return $normalized;
+    return apply_lockdown_rules($normalized);
 }
 
 function resolve_computer_permissions(PDO $pdo, string $applicationId): array
@@ -336,16 +358,7 @@ function save_computer_permissions(PDO $pdo, string $applicationId, array $permi
         $normalized[$key] = normalize_permission_flag($permissions[$key] ?? null, $default);
     }
 
-    if (!empty($normalized['global_lockdown'])) {
-        foreach ($normalized as $key => $value) {
-            if ($key === 'global_lockdown') {
-                continue;
-            }
-
-            $normalized[$key] = false;
-        }
-        $normalized['is_visible'] = false;
-    }
+    $normalized = apply_lockdown_rules($normalized);
 
     if ($coreKeys) {
         $columnSql = implode(', ', $coreKeys);
@@ -800,6 +813,7 @@ function save_custom_display_name(PDO $pdo, string $applicationId, ?string $disp
 
     if (!$force) {
         $permissions = fetch_agent_permissions($pdo, $agentId);
+        ensure_computer_not_locked($permissions);
         if (!$permissions['can_rename']) {
             throw new ComputerPermissionException('Zmiana nazwy tego komputera jest zablokowana.');
         }
@@ -865,6 +879,7 @@ function queue_remote_action(PDO $pdo, string $applicationId, string $actionType
 
     if (!$force) {
         $permissions = fetch_agent_permissions($pdo, $agentId);
+        ensure_computer_not_locked($permissions);
         if (!$permissions['can_manage']) {
             throw new ComputerPermissionException('Zarządzanie tym komputerem jest zablokowane przez administratora.');
         }

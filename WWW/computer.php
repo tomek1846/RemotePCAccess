@@ -207,8 +207,14 @@ if (!$computer) {
 }
 
 $permissions = $computer['permissions'] ?? default_computer_permissions();
+$isLockdown = !empty($permissions['global_lockdown']);
 $canManage = (bool) ($permissions['can_manage'] ?? true);
 $canRename = (bool) ($permissions['can_rename'] ?? true);
+
+if ($isLockdown) {
+    $canManage = false;
+    $canRename = false;
+}
 
 $status = $computer['status_summary'];
 $timezone = $computer['display_timezone'] ?? $computer['timezone'] ?? null;
@@ -564,8 +570,13 @@ $generatedAt = new DateTimeImmutable('now');
     <nav class="topbar__actions">
         <a class="btn btn--ghost" href="index.php">&larr; Powrót do listy</a>
         <a class="btn" href="Komunikaty/?application_id=<?= urlencode($computer['application_id']) ?>">Panel komunikatów</a>
-        <a class="btn" href="Terminal/?application_id=<?= urlencode($computer['application_id']) ?>">Terminal</a>
-        <a class="btn" href="FileManager/?application_id=<?= urlencode($computer['application_id']) ?>">Menedżer plików</a>
+        <?php if ($isLockdown): ?>
+            <span class="btn is-disabled" aria-disabled="true">Terminal</span>
+            <span class="btn is-disabled" aria-disabled="true">Menedżer plików</span>
+        <?php else: ?>
+            <a class="btn" href="Terminal/?application_id=<?= urlencode($computer['application_id']) ?>">Terminal</a>
+            <a class="btn" href="FileManager/?application_id=<?= urlencode($computer['application_id']) ?>">Menedżer plików</a>
+        <?php endif; ?>
         <a class="btn" href="LogErrors/?application_id=<?= urlencode($computer['application_id']) ?>">Logi/Błędy</a>
     </nav>
 </header>
@@ -573,6 +584,11 @@ $generatedAt = new DateTimeImmutable('now');
     <?php if ($flash): ?>
         <div class="alert alert--<?= htmlspecialchars($flash['type']) ?>">
             <?= htmlspecialchars($flash['message']) ?>
+        </div>
+    <?php endif; ?>
+    <?php if ($isLockdown): ?>
+        <div class="alert alert--warning">
+            Ten komputer jest obecnie całkowicie zablokowany przez administratora. Dostęp do funkcji zdalnych został wyłączony do czasu zdjęcia blokady.
         </div>
     <?php endif; ?>
     <div data-alert-stack></div>

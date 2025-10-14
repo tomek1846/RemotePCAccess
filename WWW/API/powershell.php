@@ -109,6 +109,28 @@ if (!$computer) {
     return;
 }
 
+$permissions = $computer['permissions'] ?? default_computer_permissions();
+if (!empty($permissions['global_lockdown'])) {
+    http_response_code(423);
+    echo json_encode([
+        'success' => false,
+        'error' => 'computer_locked',
+        'message' => 'Ten komputer jest obecnie całkowicie zablokowany przez administratora.',
+    ], JSON_THROW_ON_ERROR);
+    return;
+}
+
+$canManage = !empty($permissions['can_manage']);
+if (!$canManage) {
+    http_response_code(403);
+    echo json_encode([
+        'success' => false,
+        'error' => 'management_blocked',
+        'message' => 'Zarządzanie tym komputerem zostało wyłączone przez administratora.',
+    ], JSON_THROW_ON_ERROR);
+    return;
+}
+
 $agentId = resolve_agent_id($pdo, $applicationId);
 if ($agentId === null) {
     http_response_code(404);
