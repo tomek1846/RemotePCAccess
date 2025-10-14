@@ -241,6 +241,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $_SESSION['csrf'] = bin2hex(random_bytes(32));
                     header('Location: ' . $_SERVER['PHP_SELF'] . '?application_id=' . urlencode($applicationId));
                     exit;
+                } catch (ComputerPermissionException $e) {
+                    $errors[] = 'Zarządzanie tym komputerem jest zablokowane: ' . $e->getMessage();
                 } catch (Throwable $e) {
                     $errors[] = 'Nie udało się wysłać polecenia zamknięcia: ' . $e->getMessage();
                 }

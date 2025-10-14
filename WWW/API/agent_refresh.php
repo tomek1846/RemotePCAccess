@@ -79,6 +79,13 @@ try {
     echo json_encode([
         'success' => true,
     ], JSON_THROW_ON_ERROR);
+} catch (ComputerPermissionException $e) {
+    http_response_code(403);
+    echo json_encode([
+        'success' => false,
+        'error' => 'management_blocked',
+        'message' => $e->getMessage(),
+    ], JSON_THROW_ON_ERROR);
 } catch (RuntimeException $e) {
     http_response_code(404);
     echo json_encode([
