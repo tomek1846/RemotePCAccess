@@ -31,8 +31,17 @@ if (!$computer) {
             'state' => 'unknown',
             'label' => 'Brak danych',
         ],
+        'permissions' => default_computer_permissions(),
     ];
 }
+
+$permissions = $computer['permissions'] ?? default_computer_permissions();
+$isLockdown = !empty($permissions['global_lockdown']);
+$canManage = (bool) ($permissions['can_manage'] ?? true);
+if ($isLockdown) {
+    $canManage = false;
+}
+$hasFileManagerAccess = !empty($permissions['file_manager_access']);
 
 $status = $computer['status_summary'] ?? determine_status($computer);
 $statusState = strtolower((string) ($status['state'] ?? 'unknown'));
@@ -41,6 +50,17 @@ if (!in_array($statusState, ['online', 'offline', 'unknown'], true)) {
 }
 $statusLabel = (string) ($status['label'] ?? 'Brak danych');
 $isOnline = $statusState === 'online';
+$fileManagerAvailable = $isOnline && $canManage && $hasFileManagerAccess && !$isLockdown;
+$fileManagerBlockedReason = null;
+if ($isLockdown) {
+    $fileManagerBlockedReason = 'lockdown';
+} elseif (!$canManage) {
+    $fileManagerBlockedReason = 'permissions';
+} elseif (!$hasFileManagerAccess) {
+    $fileManagerBlockedReason = 'access';
+} elseif (!$isOnline) {
+    $fileManagerBlockedReason = 'offline';
+}
 $agentIsAdmin = array_key_exists('agent_is_admin', $computer) ? $computer['agent_is_admin'] : null;
 if (!$isOnline) {
     $agentIsAdmin = null;
@@ -75,6 +95,19 @@ $apiUrl = '../API/file_manager.php';
 $adminRequestUrl = '../API/request_admin_privileges.php';
 $initialAdminState = $agentIsAdmin === null ? 'unknown' : ($agentIsAdmin ? 'true' : 'false');
 $now = new DateTimeImmutable('now');
+$adminRequestDisabled = !$canManage || $isLockdown;
+$fileManagerOverlayTitle = 'Agent offline';
+$fileManagerOverlayMessage = 'Połącz komputer, aby zarządzać plikami.';
+if ($fileManagerBlockedReason === 'lockdown') {
+    $fileManagerOverlayTitle = 'Dostęp zablokowany';
+    $fileManagerOverlayMessage = 'Menedżer plików został wyłączony przez administratora podczas całkowitej blokady.';
+} elseif ($fileManagerBlockedReason === 'permissions') {
+    $fileManagerOverlayTitle = 'Zarządzanie wyłączone';
+    $fileManagerOverlayMessage = 'Włącz zdalne zarządzanie, aby korzystać z menedżera plików.';
+} elseif ($fileManagerBlockedReason === 'access') {
+    $fileManagerOverlayTitle = 'Brak dostępu';
+    $fileManagerOverlayMessage = 'Uprawnienia menedżera plików są wyłączone dla tego komputera.';
+}
 ?>
 <!DOCTYPE html>
 <html lang="pl">
@@ -93,6 +126,7 @@ $now = new DateTimeImmutable('now');
       data-fetch-url="<?= htmlspecialchars($apiUrl) ?>"
       data-download-url="../API/file_manager_download.php"
       data-status-state="<?= htmlspecialchars($statusState) ?>"
+      data-lockdown="<?= $isLockdown ? 'true' : 'false' ?>"
       data-poll-interval="<?= (int) $pollInterval ?>"
       data-initial-admin="<?= htmlspecialchars($initialAdminState) ?>"
       data-admin-request-url="<?= htmlspecialchars($adminRequestUrl) ?>">
@@ -120,6 +154,19 @@ $now = new DateTimeImmutable('now');
         <div class="alert alert--error">
             <strong>Brak połączenia z bazą danych.</strong>
             <span><?= htmlspecialchars($pdoError->getMessage()) ?></span>
+        </div>
+    <?php endif; ?>
+    <?php if ($isLockdown): ?>
+        <div class="alert alert--warning">
+            Ten komputer jest objęty całkowitą blokadą administracyjną. Menedżer plików pozostaje niedostępny.
+        </div>
+    <?php elseif (!$canManage): ?>
+        <div class="alert alert--info">
+            Zdalne zarządzanie zostało wyłączone, dlatego operacje na plikach są niedostępne.
+        </div>
+    <?php elseif (!$hasFileManagerAccess): ?>
+        <div class="alert alert--info">
+            Menedżer plików został wyłączony w ustawieniach uprawnień tego komputera.
         </div>
     <?php endif; ?>
     <div class="file-manager__alerts" data-alert-stack></div>
@@ -156,7 +203,7 @@ $now = new DateTimeImmutable('now');
                 <span class="<?= htmlspecialchars($adminBadgeClass) ?>" data-file-manager-admin-badge><?= htmlspecialchars($adminBadgeLabel) ?></span>
                 <form class="file-manager__admin-form" data-file-manager-admin-form method="post">
                     <input type="hidden" name="application_id" value="<?= htmlspecialchars($applicationId) ?>">
-                    <button type="submit" class="btn btn--ghost btn--small" data-file-manager-admin-button>Wymuś uprawnienia administratora</button>
+                    <button type="submit" class="btn btn--ghost btn--small" data-file-manager-admin-button<?= $adminRequestDisabled ? ' disabled' : '' ?>>Wymuś uprawnienia administratora</button>
                 </form>
             </div>
             <div class="file-manager__table">
@@ -178,10 +225,10 @@ $now = new DateTimeImmutable('now');
                     </tbody>
                 </table>
             </div>
-            <div class="file-manager__overlay<?= $isOnline ? '' : ' is-active' ?>" data-file-manager-overlay>
+            <div class="file-manager__overlay<?= $fileManagerAvailable ? '' : ' is-active' ?>" data-file-manager-overlay data-overlay-reason="<?= htmlspecialchars($fileManagerBlockedReason ?? '') ?>">
                 <div>
-                    <h3>Agent offline</h3>
-                    <p>Połącz komputer, aby zarządzać plikami.</p>
+                    <h3><?= htmlspecialchars($fileManagerOverlayTitle) ?></h3>
+                    <p><?= htmlspecialchars($fileManagerOverlayMessage) ?></p>
                 </div>
             </div>
         </section>
