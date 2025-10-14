@@ -4,6 +4,135 @@ declare(strict_types=1);
 require_once __DIR__ . '/../bootstrap.php';
 require_once __DIR__ . '/utils.php';
 
+class ComputerPermissionException extends RuntimeException
+{
+}
+
+function default_computer_permissions(): array
+{
+    return [
+        'can_manage' => true,
+        'can_rename' => true,
+    ];
+}
+
+function normalize_permission_flag($value, bool $default): bool
+{
+    if ($value === null) {
+        return $default;
+    }
+
+    if (is_bool($value)) {
+        return $value;
+    }
+
+    if (is_int($value) || is_float($value)) {
+        return ((int) $value) !== 0;
+    }
+
+    if (is_string($value)) {
+        $normalized = trim($value);
+        if ($normalized === '') {
+            return $default;
+        }
+
+        $lower = function_exists('mb_strtolower') ? mb_strtolower($normalized) : strtolower($normalized);
+        if (in_array($lower, ['1', 'true', 'yes', 'tak', 'y', 'on', 'enabled'], true)) {
+            return true;
+        }
+        if (in_array($lower, ['0', 'false', 'no', 'nie', 'n', 'off', 'disabled'], true)) {
+            return false;
+        }
+    }
+
+    return $default;
+}
+
+function hydrate_permissions(array &$computer, ?array $row = null): void
+{
+    $defaults = default_computer_permissions();
+    $result = $defaults;
+
+    foreach ($defaults as $key => $default) {
+        $columnKey = 'permissions_' . $key;
+        $sourceValue = null;
+        if (isset($computer[$columnKey])) {
+            $sourceValue = $computer[$columnKey];
+            unset($computer[$columnKey]);
+        } elseif ($row !== null && array_key_exists($key, $row)) {
+            $sourceValue = $row[$key];
+        } elseif (array_key_exists($key, $computer)) {
+            $sourceValue = $computer[$key];
+        }
+
+        $result[$key] = normalize_permission_flag($sourceValue, $default);
+    }
+
+    $computer['permissions'] = $result;
+}
+
+function fetch_agent_permissions(PDO $pdo, int $agentId): array
+{
+    $defaults = default_computer_permissions();
+
+    try {
+        $stmt = $pdo->prepare('SELECT can_manage, can_rename FROM agent_permissions WHERE agent_id = :id LIMIT 1');
+        $stmt->execute([':id' => $agentId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+    } catch (Throwable $exception) {
+        if ($exception instanceof ComputerPermissionException) {
+            throw $exception;
+        }
+
+        return $defaults;
+    }
+
+    if (!$row) {
+        return $defaults;
+    }
+
+    $normalized = [];
+    foreach ($defaults as $key => $default) {
+        $normalized[$key] = normalize_permission_flag($row[$key] ?? null, $default);
+    }
+
+    return $normalized;
+}
+
+function resolve_computer_permissions(PDO $pdo, string $applicationId): array
+{
+    $agentId = resolve_agent_id($pdo, $applicationId);
+    if ($agentId === null) {
+        return default_computer_permissions();
+    }
+
+    return fetch_agent_permissions($pdo, $agentId);
+}
+
+function save_computer_permissions(PDO $pdo, string $applicationId, array $permissions): void
+{
+    $agentId = resolve_agent_id($pdo, $applicationId);
+    if ($agentId === null) {
+        throw new RuntimeException('Agent not found.');
+    }
+
+    $defaults = default_computer_permissions();
+    $normalized = [];
+    foreach ($defaults as $key => $default) {
+        $normalized[$key] = normalize_permission_flag($permissions[$key] ?? null, $default);
+    }
+
+    $stmt = $pdo->prepare('INSERT INTO agent_permissions (agent_id, can_manage, can_rename, updated_at)
+        VALUES (:agent_id, :can_manage, :can_rename, NOW())
+        ON DUPLICATE KEY UPDATE can_manage = VALUES(can_manage), can_rename = VALUES(can_rename), updated_at = VALUES(updated_at)');
+
+    $stmt->execute([
+        ':agent_id' => $agentId,
+        ':can_manage' => $normalized['can_manage'] ? 1 : 0,
+        ':can_rename' => $normalized['can_rename'] ? 1 : 0,
+    ]);
+}
+
 /**
  * Resolve agent database row by application identifier.
  */
@@ -245,11 +374,14 @@ function fetch_computers(PDO $pdo): array
             hw.agent_autostart_enabled,
             hw.monitor_count,
             hw.monitors,
-            hw.collected_at
+            hw.collected_at,
+            perm.can_manage AS permissions_can_manage,
+            perm.can_rename AS permissions_can_rename
         FROM agents a
         LEFT JOIN agent_labels lbl ON lbl.agent_id = a.id
         LEFT JOIN agent_status st ON st.agent_id = a.id
         LEFT JOIN agent_hardware hw ON hw.agent_id = a.id
+        LEFT JOIN agent_permissions perm ON perm.agent_id = a.id
         ORDER BY a.application_id ASC
     SQL;
 
@@ -259,6 +391,7 @@ function fetch_computers(PDO $pdo): array
     while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
         $row = normalize_array_keys_lower($row);
         hydrate_location($row);
+        hydrate_permissions($row);
         $id = $row['application_id'] ?? null;
         if (!$id) {
             $id = uniqid('agent_', true);
@@ -321,6 +454,16 @@ function fetch_computer(PDO $pdo, string $applicationId): ?array
         // status table missing – ignore
     }
 
+    if (isset($agent['id'])) {
+        try {
+            $agent['permissions'] = fetch_agent_permissions($pdo, (int) $agent['id']);
+        } catch (Throwable) {
+            $agent['permissions'] = default_computer_permissions();
+        }
+    } else {
+        $agent['permissions'] = default_computer_permissions();
+    }
+
     $agent['search_index'] = build_search_index($agent);
     $agent['status_summary'] = determine_status($agent, (int) ($agent['status']['heartbeat_interval_seconds'] ?? 180));
 
@@ -348,11 +491,18 @@ function summarize_statuses(array $computers): array
     return $summary;
 }
 
-function save_custom_display_name(PDO $pdo, string $applicationId, ?string $displayName): void
+function save_custom_display_name(PDO $pdo, string $applicationId, ?string $displayName, bool $force = false): void
 {
     $agentId = resolve_agent_id($pdo, $applicationId);
     if ($agentId === null) {
         throw new RuntimeException('Agent not found.');
+    }
+
+    if (!$force) {
+        $permissions = fetch_agent_permissions($pdo, $agentId);
+        if (!$permissions['can_rename']) {
+            throw new ComputerPermissionException('Zmiana nazwy tego komputera jest zablokowana.');
+        }
     }
 
     $displayName = $displayName !== null ? trim($displayName) : null;
@@ -376,11 +526,18 @@ function save_custom_display_name(PDO $pdo, string $applicationId, ?string $disp
     }
 }
 
-function queue_remote_action(PDO $pdo, string $applicationId, string $actionType, array $payload = [], ?string $requestedBy = null): int
+function queue_remote_action(PDO $pdo, string $applicationId, string $actionType, array $payload = [], ?string $requestedBy = null, bool $force = false): int
 {
     $agentId = resolve_agent_id($pdo, $applicationId);
     if ($agentId === null) {
         throw new RuntimeException('Agent not found.');
+    }
+
+    if (!$force) {
+        $permissions = fetch_agent_permissions($pdo, $agentId);
+        if (!$permissions['can_manage']) {
+            throw new ComputerPermissionException('Zarządzanie tym komputerem jest zablokowane przez administratora.');
+        }
     }
 
     $actionType = strtoupper(trim($actionType));

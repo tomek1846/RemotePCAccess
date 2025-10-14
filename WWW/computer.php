@@ -118,6 +118,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         try {
             save_custom_display_name($pdo, $applicationId, $customName);
             redirect_to_computer($applicationId, ['notice' => 'name-saved']);
+        } catch (ComputerPermissionException $e) {
+            redirect_to_computer($applicationId, ['error' => 'name-locked']);
         } catch (Throwable $e) {
             redirect_to_computer($applicationId, ['error' => 'name-save-failed']);
         }
@@ -150,6 +152,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'panel'
             );
             redirect_to_computer($applicationId, ['notice' => 'command-queued', 'command' => $command]);
+        } catch (ComputerPermissionException $e) {
+            redirect_to_computer($applicationId, ['error' => 'manage-locked', 'command' => $command]);
         } catch (Throwable $e) {
             redirect_to_computer($applicationId, ['error' => 'command-failed', 'command' => $command]);
         }
@@ -166,6 +170,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'panel'
             );
             redirect_to_computer($applicationId, ['notice' => 'admin-queued']);
+        } catch (ComputerPermissionException $e) {
+            redirect_to_computer($applicationId, ['error' => 'manage-locked']);
         } catch (Throwable $e) {
             redirect_to_computer($applicationId, ['error' => 'admin-command-failed']);
         }
@@ -196,8 +202,13 @@ if (!$computer) {
             'is_stale' => false,
             'threshold' => 180,
         ],
+        'permissions' => default_computer_permissions(),
     ];
 }
+
+$permissions = $computer['permissions'] ?? default_computer_permissions();
+$canManage = (bool) ($permissions['can_manage'] ?? true);
+$canRename = (bool) ($permissions['can_rename'] ?? true);
 
 $status = $computer['status_summary'];
 $timezone = $computer['display_timezone'] ?? $computer['timezone'] ?? null;
@@ -336,7 +347,7 @@ if ($monitorCount !== null) {
 }
 
 $exposedMeta = $computer;
-unset($exposedMeta['status'], $exposedMeta['status_summary'], $exposedMeta['search_index']);
+unset($exposedMeta['status'], $exposedMeta['status_summary'], $exposedMeta['search_index'], $exposedMeta['permissions']);
 
 $metaRows = [];
 $skipMetaKeys = [
@@ -438,8 +449,16 @@ if (isset($status['state']) && strtolower((string) $status['state']) === 'offlin
     $adminControlState = 'already-admin';
 }
 
+if (!$canManage) {
+    $adminControlState = 'blocked';
+}
+
 $adminButtonClasses = 'btn btn--ghost btn--small';
 if ($adminControlState !== 'ready') {
+    $adminButtonClasses .= ' is-disabled';
+}
+
+if (!$canManage && strpos($adminButtonClasses, 'is-disabled') === false) {
     $adminButtonClasses .= ' is-disabled';
 }
 
@@ -497,6 +516,12 @@ if ($errorKey) {
             break;
         case 'admin-command-failed':
             $flash = ['type' => 'error', 'message' => 'Nie udało się wysłać polecenia podniesienia uprawnień.'];
+            break;
+        case 'name-locked':
+            $flash = ['type' => 'info', 'message' => 'Zmiana nazwy została zablokowana przez administratora.'];
+            break;
+        case 'manage-locked':
+            $flash = ['type' => 'info', 'message' => 'Zarządzanie tym komputerem jest obecnie zablokowane przez administratora.'];
             break;
         default:
             $flash = ['type' => 'error', 'message' => 'Wystąpił nieoczekiwany błąd.'];
@@ -687,6 +712,9 @@ $generatedAt = new DateTimeImmutable('now');
                 <h2>Zarządzanie urządzeniem</h2>
             </header>
             <div class="panel__body panel__body--stack">
+                <?php if (!$canManage): ?>
+                    <div class="alert alert--info">Zarządzanie tym komputerem jest wyłączone. Dostępne polecenia są zablokowane.</div>
+                <?php endif; ?>
                 <form
                     method="post"
                     class="form form--inline"
@@ -746,6 +774,7 @@ $generatedAt = new DateTimeImmutable('now');
                                 class="<?= htmlspecialchars($remoteCommand->getButtonClasses()) ?>"
                                 <?= $requiresAdmin ? 'data-requires-admin data-admin-message="' . htmlspecialchars($adminRequirementMessage) . '"' : '' ?>
                                 <?php if ($remoteCommand->getConfirmMessage()): ?>data-confirm="<?= htmlspecialchars($remoteCommand->getConfirmMessage()) ?>"<?php endif; ?>
+                                <?= $canManage ? '' : 'disabled' ?>
                             >
                                 <span class="form__icon" aria-hidden="true"><?= $remoteCommand->getIconHtml() ?></span>
                                 <?= htmlspecialchars($label ?? $remoteCommand->getLabel()) ?>
@@ -753,16 +782,19 @@ $generatedAt = new DateTimeImmutable('now');
                         <?php endforeach; ?>
                     </div>
                 </form>
-                <p class="form__hint">Polecenia są dodawane do kolejki i zostaną wykonane po odebraniu przez agenta. Przyciski są dostępne tylko, gdy komputer jest online.</p>
+                <p class="form__hint">Polecenia są dodawane do kolejki i zostaną wykonane po odebraniu przez agenta. Przyciski są dostępne tylko, gdy komputer jest online<?php if (!$canManage): ?> i gdy zarządzanie nie jest zablokowane<?php endif; ?>.</p>
             </div>
             <div class="panel__body panel__body--stack">
+                <?php if (!$canRename): ?>
+                    <div class="alert alert--info">Zmiana nazwy tego komputera została zablokowana.</div>
+                <?php endif; ?>
                 <form method="post" class="form">
                     <input type="hidden" name="form_action" value="save_custom_name">
                     <label class="form__label" for="custom_display_name">Własna nazwa komputera</label>
-                    <input type="text" id="custom_display_name" name="custom_display_name" maxlength="120" value="<?= htmlspecialchars($customName ?? '') ?>" placeholder="Podaj nazwę widoczną w panelu" />
+                    <input type="text" id="custom_display_name" name="custom_display_name" maxlength="120" value="<?= htmlspecialchars($customName ?? '') ?>" placeholder="Podaj nazwę widoczną w panelu" <?= $canRename ? '' : 'disabled' ?> />
                     <p class="form__hint">Zostaw puste pole, aby usunąć własną nazwę. Bieżąca nazwa systemowa: <?= htmlspecialchars($baseName) ?>.</p>
                     <div class="form__actions">
-                        <button type="submit" class="btn">Zapisz nazwę</button>
+                        <button type="submit" class="btn" <?= $canRename ? '' : 'disabled' ?>>Zapisz nazwę</button>
                     </div>
                 </form>
             </div>
@@ -883,8 +915,11 @@ $generatedAt = new DateTimeImmutable('now');
                                                 data-agent-admin-state="<?= htmlspecialchars($adminControlState) ?>"
                                                 data-agent-initial-is-admin="<?= $agentInfo['is_admin'] === null ? '' : ($agentInfo['is_admin'] ? 'true' : 'false') ?>"
                                                 aria-disabled="<?= $adminControlState !== 'ready' ? 'true' : 'false' ?>"
-                                                data-remote-action>Wymuś uprawnienia administratora</button>
+                                                data-remote-action<?= $canManage ? '' : ' disabled' ?>>Wymuś uprawnienia administratora</button>
                                     </form>
+                                    <?php if (!$canManage): ?>
+                                        <p class="muted">Funkcja niedostępna – zarządzanie jest zablokowane.</p>
+                                    <?php endif; ?>
                                 </div>
                             </div>
                             <div class="drawer__row">

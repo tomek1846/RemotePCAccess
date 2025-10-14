@@ -301,6 +301,15 @@ if ($method === 'POST') {
         ]);
         $eventId = (int) $pdo->lastInsertId();
         $pdo->commit();
+    } catch (ComputerPermissionException $exception) {
+        $pdo->rollBack();
+        http_response_code(403);
+        echo json_encode([
+            'success' => false,
+            'error' => 'management_blocked',
+            'message' => $exception->getMessage(),
+        ], JSON_THROW_ON_ERROR);
+        return;
     } catch (Throwable $exception) {
         $pdo->rollBack();
         http_response_code(500);
