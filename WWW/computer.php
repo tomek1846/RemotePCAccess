@@ -569,26 +569,23 @@ $generatedAt = new DateTimeImmutable('now');
     </div>
     <nav class="topbar__actions">
         <a class="btn btn--ghost" href="index.php">&larr; Powrót do listy</a>
-        <a class="btn" href="Komunikaty/?application_id=<?= urlencode($computer['application_id']) ?>">Panel komunikatów</a>
         <?php if ($isLockdown): ?>
+            <span class="btn is-disabled" aria-disabled="true">Panel komunikatów</span>
             <span class="btn is-disabled" aria-disabled="true">Terminal</span>
             <span class="btn is-disabled" aria-disabled="true">Menedżer plików</span>
+            <span class="btn is-disabled" aria-disabled="true">Logi/Błędy</span>
         <?php else: ?>
+            <a class="btn" href="Komunikaty/?application_id=<?= urlencode($computer['application_id']) ?>">Panel komunikatów</a>
             <a class="btn" href="Terminal/?application_id=<?= urlencode($computer['application_id']) ?>">Terminal</a>
             <a class="btn" href="FileManager/?application_id=<?= urlencode($computer['application_id']) ?>">Menedżer plików</a>
+            <a class="btn" href="LogErrors/?application_id=<?= urlencode($computer['application_id']) ?>">Logi/Błędy</a>
         <?php endif; ?>
-        <a class="btn" href="LogErrors/?application_id=<?= urlencode($computer['application_id']) ?>">Logi/Błędy</a>
     </nav>
 </header>
 <main class="details">
     <?php if ($flash): ?>
         <div class="alert alert--<?= htmlspecialchars($flash['type']) ?>">
             <?= htmlspecialchars($flash['message']) ?>
-        </div>
-    <?php endif; ?>
-    <?php if ($isLockdown): ?>
-        <div class="alert alert--warning">
-            Ten komputer jest obecnie całkowicie zablokowany przez administratora. Dostęp do funkcji zdalnych został wyłączony do czasu zdjęcia blokady.
         </div>
     <?php endif; ?>
     <div data-alert-stack></div>
@@ -598,6 +595,17 @@ $generatedAt = new DateTimeImmutable('now');
             <span><?= htmlspecialchars($pdoError->getMessage()) ?></span>
         </div>
     <?php endif; ?>
+    <?php if ($isLockdown): ?>
+        <section class="panel panel--lockdown">
+            <header class="panel__header">
+                <h2>Dostęp zablokowany</h2>
+            </header>
+            <div class="panel__body panel__body--lockdown">
+                <p>Ten komputer jest obecnie całkowicie zablokowany przez administratora. Użytkownik zobaczy jedynie komunikat o blokadzie do czasu przywrócenia dostępu.</p>
+                <p class="muted">Skontaktuj się z administratorem, aby ponownie włączyć uprawnienia lub zdjąć blokadę.</p>
+            </div>
+        </section>
+    <?php else: ?>
     <section class="details__primary">
         <article class="panel" data-status-card>
             <header class="panel__header">
@@ -1014,6 +1022,7 @@ $generatedAt = new DateTimeImmutable('now');
             </div>
         </article>
     </aside>
+    <?php endif; ?>
 </main>
 <footer class="footer">
     <small>&copy; <?= date('Y') ?> Systeminfo</small>

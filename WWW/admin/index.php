@@ -29,178 +29,32 @@ try {
 
 $permissionDefinitions = [
     'is_visible' => [
-        'group' => 'Widoczność i publikacja',
-        'label' => 'Wyświetlaj komputer w panelu użytkownika',
-        'description' => 'Po odznaczeniu komputer nie pojawi się w panelu użytkowników. Zostanie oznaczony jako "Zawieszony" tylko w panelu administratora.',
+        'group' => 'Widoczność i blokady',
+        'label' => 'Wyświetl komputer w panelu użytkownika',
+        'description' => 'Po wyłączeniu komputer znika z panelu pracownika i zostaje oznaczony jako zawieszony w administracji.',
+        'quick_actions_exempt' => true,
     ],
-    'view_metadata' => [
-        'group' => 'Widoczność i publikacja',
-        'label' => 'Udostępnij metadane systemowe',
-        'description' => 'Kontroluje sekcję metadanych. Odznaczenie ukrywa szczegółowe informacje o urządzeniu.',
-    ],
-    'view_activity' => [
-        'group' => 'Widoczność i publikacja',
-        'label' => 'Pokazuj aktywność agenta',
-        'description' => 'Decyduje o wyświetlaniu historii i statusu agenta użytkownikom.',
-    ],
-    'view_logs' => [
-        'group' => 'Widoczność i publikacja',
-        'label' => 'Pozwól przeglądać logi i komunikaty',
-        'description' => 'Użytkownicy z tym uprawnieniem widzą sekcje logów, komunikatów oraz alertów.',
-    ],
-    'view_location' => [
-        'group' => 'Widoczność i publikacja',
-        'label' => 'Udostępnij lokalizację IP i mapę',
-        'description' => 'Pokazuje lokalizację przybliżoną na podstawie IP: miasto, kraj oraz link do mapy.',
-    ],
-    'view_screenshots' => [
-        'group' => 'Widoczność i publikacja',
-        'label' => 'Wyświetl zrzuty ekranu i podglądy',
-        'description' => 'Pozwala użytkownikom oglądać ostatnie zrzuty ekranu oraz miniatury pulpitu.',
-    ],
-    'view_performance' => [
-        'group' => 'Widoczność i publikacja',
-        'label' => 'Pokaż wykresy wydajności',
-        'description' => 'Aktywuje prezentację historii obciążenia CPU, RAM i sieci.',
-    ],
-    'view_security' => [
-        'group' => 'Widoczność i publikacja',
-        'label' => 'Pokaż stan zabezpieczeń',
-        'description' => 'Udostępnia informacje o zaporze, antywirusie oraz szyfrowaniu dysku.',
-    ],
-    'can_manage' => [
-        'group' => 'Zarządzanie systemem',
-        'label' => 'Zdalne zarządzanie komputerem',
-        'description' => 'Globalny przełącznik. Po wyłączeniu blokuje wszystkie zdalne akcje, kolejkę poleceń, terminal i zarządzanie energią.',
-    ],
-    'manage_power' => [
-        'group' => 'Zarządzanie systemem',
-        'label' => 'Sterowanie zasilaniem i restartem',
-        'description' => 'Wymaga włączonego zdalnego zarządzania. Pozwala wysyłać polecenia zasilania (restart, wyłącz).',
-        'requires' => ['can_manage'],
-    ],
-    'manage_terminal' => [
-        'group' => 'Zarządzanie systemem',
-        'label' => 'Dostęp do terminala/PowerShell',
-        'description' => 'Pozwala uruchamiać zdalny terminal oraz powłokę PowerShell w przeglądarce.',
-        'requires' => ['can_manage'],
-    ],
-    'queue_commands' => [
-        'group' => 'Zarządzanie systemem',
-        'label' => 'Kolejka poleceń i automatyzacje',
-        'description' => 'Udostępnia panel do kolejkowania poleceń oraz automatycznych akcji.',
-        'requires' => ['can_manage'],
-    ],
-    'manage_processes' => [
-        'group' => 'Zarządzanie systemem',
-        'label' => 'Menedżer procesów',
-        'description' => 'Pozwala przeglądać i zdalnie kończyć procesy uruchomione na komputerze.',
-        'requires' => ['can_manage'],
-    ],
-    'manage_services' => [
-        'group' => 'Zarządzanie systemem',
-        'label' => 'Kontrola usług systemowych',
-        'description' => 'Włącza możliwość uruchamiania i zatrzymywania usług Windows/Linux.',
-        'requires' => ['can_manage'],
-    ],
-    'manage_updates' => [
-        'group' => 'Zarządzanie systemem',
-        'label' => 'Zarządzanie aktualizacjami',
-        'description' => 'Pozwala wymuszać aktualizacje systemowe oraz planować instalacje poprawek.',
-        'requires' => ['can_manage'],
-    ],
-    'manage_software' => [
-        'group' => 'Zarządzanie systemem',
-        'label' => 'Instalacja i odinstalowanie oprogramowania',
-        'description' => 'Udostępnia katalog aplikacji oraz możliwość zdalnej instalacji/usunięcia programów.',
-        'requires' => ['can_manage'],
-    ],
-    'file_manager_access' => [
-        'group' => 'Menedżer plików',
-        'label' => 'Wejście do menedżera plików',
-        'description' => 'Umożliwia otwarcie eksploratora plików w przeglądarce.',
-        'requires' => ['can_manage'],
-    ],
-    'file_upload' => [
-        'group' => 'Menedżer plików',
-        'label' => 'Wgrywanie nowych plików',
-        'description' => 'Zezwala użytkownikom wgrywać pliki na komputer z poziomu przeglądarki.',
-        'requires' => ['file_manager_access'],
-    ],
-    'file_download' => [
-        'group' => 'Menedżer plików',
-        'label' => 'Pobieranie i podgląd plików',
-        'description' => 'Pozwala pobierać pliki oraz generować podgląd z menedżera.',
-        'requires' => ['file_manager_access'],
-    ],
-    'file_delete' => [
-        'group' => 'Menedżer plików',
-        'label' => 'Usuwanie plików i folderów',
-        'description' => 'Uprawnia do trwałego usuwania elementów z poziomu menedżera plików.',
-        'requires' => ['file_manager_access'],
-    ],
-    'file_rename' => [
-        'group' => 'Menedżer plików',
-        'label' => 'Zmiana nazw plików i katalogów',
-        'description' => 'Dokładna kontrola możliwości zmiany nazw w eksploratorze plików.',
-        'requires' => ['file_manager_access'],
-    ],
-    'file_edit' => [
-        'group' => 'Menedżer plików',
-        'label' => 'Edytor plików tekstowych',
-        'description' => 'Umożliwia szybkie edytowanie plików tekstowych z poziomu panelu.',
-        'requires' => ['file_manager_access'],
-    ],
-    'allow_notifications' => [
-        'group' => 'Komunikacja i wsparcie',
-        'label' => 'Wysyłanie powiadomień systemowych',
-        'description' => 'Pozwala wysyłać użytkownikowi alerty, komunikaty toast i ostrzeżenia.',
-    ],
-    'allow_user_chat' => [
-        'group' => 'Komunikacja i wsparcie',
-        'label' => 'Odbieranie wiadomości od użytkownika',
-        'description' => 'Udostępnia widget czatu, aby użytkownik komputera mógł poprosić o pomoc.',
+    'global_lockdown' => [
+        'group' => 'Widoczność i blokady',
+        'label' => 'Całkowita blokada komputera',
+        'description' => 'Wyłącza wszystkie moduły, ukrywa komputer i pozostawia użytkownikowi jedynie komunikat o blokadzie.',
+        'quick_actions_exempt' => true,
     ],
     'remote_clipboard' => [
         'group' => 'Komunikacja i wsparcie',
         'label' => 'Synchronizacja schowka',
         'description' => 'Pozwala kopiować i wklejać tekst między komputerem a przeglądarką.',
-        'requires' => ['can_manage'],
     ],
     'remote_support' => [
         'group' => 'Komunikacja i wsparcie',
         'label' => 'Zdalne wsparcie i nagrania',
-        'description' => 'Odblokowuje moduł sesji wsparcia na żywo, nagrywanie i podgląd pulpitu.',
-        'requires' => ['can_manage', 'allow_notifications'],
+        'description' => 'Odblokowuje sesje wsparcia na żywo, nagrywanie i podgląd pulpitu.',
     ],
     'remote_chat' => [
         'group' => 'Komunikacja i wsparcie',
         'label' => 'Czat operator ↔ użytkownik',
         'description' => 'Pozwala prowadzić dwukierunkową rozmowę podczas sesji wsparcia.',
-        'requires' => ['allow_user_chat'],
-    ],
-    'global_lockdown' => [
-        'group' => 'Blokady i bezpieczeństwo',
-        'label' => 'Całkowita blokada komputera',
-        'description' => 'Natychmiast blokuje wszystkie pozostałe uprawnienia, ukrywa komputer i kończy aktywne sesje.',
-    ],
-    'allow_task_scheduling' => [
-        'group' => 'Automatyzacja i skrypty',
-        'label' => 'Planowanie zadań',
-        'description' => 'Pozwala tworzyć harmonogramy zadań wykonywanych przez agenta.',
-        'requires' => ['queue_commands'],
-    ],
-    'allow_registry_edit' => [
-        'group' => 'Automatyzacja i skrypty',
-        'label' => 'Edytor rejestru systemu',
-        'description' => 'Odblokowuje dostęp do zdalnego edytora rejestru Windows.',
-        'requires' => ['manage_terminal'],
-    ],
-    'allow_script_execution' => [
-        'group' => 'Automatyzacja i skrypty',
-        'label' => 'Uruchamianie skryptów niestandardowych',
-        'description' => 'Pozwala wysyłać i uruchamiać skrypty PowerShell/Bash w tle.',
-        'requires' => ['queue_commands'],
+        'requires' => ['remote_support'],
     ],
     'allow_remote_camera' => [
         'group' => 'Komunikacja i wsparcie',
@@ -220,10 +74,40 @@ $permissionDefinitions = [
         'description' => 'Pozwala transmitować obraz ekranu w trybie tylko do odczytu.',
         'requires' => ['remote_support'],
     ],
-    'can_rename' => [
-        'group' => 'Personalizacja',
-        'label' => 'Zmiana nazwy komputera',
-        'description' => 'Pozwala użytkownikom zmieniać przyjazną nazwę z poziomu panelu.',
+    'allow_task_scheduling' => [
+        'group' => 'Automatyzacja i skrypty',
+        'label' => 'Planowanie zadań',
+        'description' => 'Pozwala tworzyć harmonogramy zadań wykonywanych przez agenta.',
+    ],
+    'allow_registry_edit' => [
+        'group' => 'Automatyzacja i skrypty',
+        'label' => 'Edytor rejestru systemu',
+        'description' => 'Odblokowuje dostęp do zdalnego edytora rejestru Windows.',
+    ],
+    'allow_script_execution' => [
+        'group' => 'Automatyzacja i skrypty',
+        'label' => 'Uruchamianie skryptów niestandardowych',
+        'description' => 'Pozwala wysyłać i uruchamiać skrypty PowerShell/Bash w tle.',
+    ],
+    'manage_processes' => [
+        'group' => 'Operacje systemowe',
+        'label' => 'Menedżer procesów',
+        'description' => 'Pozwala przeglądać i zdalnie kończyć procesy uruchomione na komputerze.',
+    ],
+    'manage_services' => [
+        'group' => 'Operacje systemowe',
+        'label' => 'Kontrola usług systemowych',
+        'description' => 'Włącza możliwość uruchamiania i zatrzymywania usług Windows/Linux.',
+    ],
+    'manage_updates' => [
+        'group' => 'Operacje systemowe',
+        'label' => 'Zarządzanie aktualizacjami',
+        'description' => 'Pozwala wymuszać aktualizacje systemowe oraz planować instalacje poprawek.',
+    ],
+    'manage_software' => [
+        'group' => 'Operacje systemowe',
+        'label' => 'Instalacja i odinstalowanie oprogramowania',
+        'description' => 'Udostępnia katalog aplikacji oraz możliwość zdalnej instalacji/usunięcia programów.',
     ],
 ];
 
@@ -234,6 +118,16 @@ foreach ($permissionDefinitions as $key => $definition) {
         $permissionGroups[$groupName] = [];
     }
     $permissionGroups[$groupName][$key] = $definition;
+}
+
+$editablePermissionKeys = array_keys($permissionDefinitions);
+
+$computersIndex = [];
+foreach ($computers as $computerRow) {
+    $id = $computerRow['application_id'] ?? null;
+    if ($id !== null && $id !== '') {
+        $computersIndex[$id] = $computerRow;
+    }
 }
 
 $defaults = default_computer_permissions();
@@ -291,10 +185,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $customName = null;
         }
 
+        $currentPermissions = $defaults;
+        if ($applicationId !== '' && isset($computersIndex[$applicationId])) {
+            $existing = $computersIndex[$applicationId]['permissions'] ?? null;
+            if (is_array($existing)) {
+                $currentPermissions = array_merge($currentPermissions, $existing);
+            }
+        }
+
         $normalizedPermissions = [];
         foreach ($defaults as $key => $default) {
-            $value = $rawPermissions[$key] ?? null;
-            $normalizedPermissions[$key] = normalize_permission_flag($value, false);
+            $currentValue = array_key_exists($key, $currentPermissions)
+                ? (bool) $currentPermissions[$key]
+                : (bool) $default;
+
+            if (!in_array($key, $editablePermissionKeys, true)) {
+                $normalizedPermissions[$key] = $currentValue;
+                continue;
+            }
+
+            if (array_key_exists($key, $rawPermissions)) {
+                $normalizedPermissions[$key] = normalize_permission_flag($rawPermissions[$key], $currentValue);
+            } else {
+                $normalizedPermissions[$key] = $currentValue;
+            }
         }
 
         foreach ($permissionDefinitions as $permissionKey => $definition) {
@@ -523,13 +437,6 @@ $activeVisibleCount = max(0, $computersCount - $suspendedCount);
                             >
                             <p class="form-field__hint">Nazwa systemowa: <?= htmlspecialchars($baseName) ?>.</p>
                         </div>
-                        <div class="form-field form-field--actions">
-                            <span class="form-field__label">Szybkie akcje</span>
-                            <div class="quick-actions">
-                                <button type="button" class="chip" data-card-action="select-all">Zaznacz wszystko</button>
-                                <button type="button" class="chip chip--ghost" data-card-action="clear-all">Odznacz wszystko</button>
-                            </div>
-                        </div>
                     </div>
                     <div class="permission-groups">
                         <?php foreach ($permissionGroups as $groupName => $groupPermissions): ?>
@@ -548,14 +455,31 @@ $activeVisibleCount = max(0, $computersCount - $suspendedCount);
                                     <span class="permission-group__counter" data-group-counter><?= $enabledCount ?> / <?= $groupTotal ?></span>
                                 </summary>
                                 <div class="permission-group__body">
+                                    <?php if ($groupName === 'Widoczność i blokady'): ?>
+                                        <div class="permission-group__intro">
+                                            <div>
+                                                <h3>Szybkie akcje</h3>
+                                                <p class="permission-group__intro-note">Sterują wszystkimi modułami poza widocznością i blokadą.</p>
+                                            </div>
+                                            <div class="permission-group__quick-actions" data-quick-actions>
+                                                <button type="button" class="chip" data-card-action="select-all" data-quick-action>Zaznacz wszystko</button>
+                                                <button type="button" class="chip chip--ghost" data-card-action="clear-all" data-quick-action>Odznacz wszystko</button>
+                                            </div>
+                                        </div>
+                                    <?php endif; ?>
                                     <?php foreach ($groupPermissions as $permissionKey => $definition): ?>
                                         <?php
                                         $isChecked = !empty($permissions[$permissionKey]);
                                         $requires = $definition['requires'] ?? [];
                                         $requiresAttr = $requires ? htmlspecialchars(implode(',', $requires)) : '';
                                         $inputId = $permissionKey . '_' . md5($applicationId);
+                                        $rowClasses = 'permission-toggle' . ($isChecked ? ' is-active' : '');
+                                        if (!empty($definition['quick_actions_exempt'])) {
+                                            $rowClasses .= ' permission-toggle--primary';
+                                        }
+                                        $quickExemptAttr = !empty($definition['quick_actions_exempt']) ? ' data-quick-exempt' : '';
                                         ?>
-                                        <label class="permission-toggle<?= $isChecked ? ' is-active' : '' ?>" data-permission-row data-permission-key="<?= htmlspecialchars($permissionKey) ?>" data-permission-label="<?= htmlspecialchars($definition['label']) ?>">
+                                        <label class="<?= $rowClasses ?>" data-permission-row data-permission-key="<?= htmlspecialchars($permissionKey) ?>" data-permission-label="<?= htmlspecialchars($definition['label']) ?>">
                                             <input
                                                 type="checkbox"
                                                 class="permission-toggle__control"
@@ -564,7 +488,7 @@ $activeVisibleCount = max(0, $computersCount - $suspendedCount);
                                                 value="1"
                                                 <?= $isChecked ? 'checked' : '' ?>
                                                 <?= $requiresAttr ? 'data-requires="' . $requiresAttr . '"' : '' ?>
-                                                data-permission-input
+                                                data-permission-input<?= $quickExemptAttr ?>
                                             >
                                             <span class="permission-toggle__switch" aria-hidden="true">
                                                 <span class="permission-toggle__thumb"></span>

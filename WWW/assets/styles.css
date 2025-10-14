@@ -627,6 +627,11 @@ a {
     overflow: hidden;
 }
 
+.panel--lockdown {
+    border-color: rgba(239, 68, 68, 0.45);
+    background: rgba(127, 29, 29, 0.25);
+}
+
 .panel__header {
     display: flex;
     justify-content: space-between;
@@ -656,6 +661,15 @@ a {
     display: flex;
     flex-direction: column;
     gap: 0.75rem;
+}
+
+.panel__body--lockdown {
+    align-items: center;
+    text-align: center;
+}
+
+.panel__body--lockdown p {
+    max-width: 520px;
 }
 
 .panel__body--grid {
@@ -1330,6 +1344,13 @@ body.admin-layout {
     outline: none;
 }
 
+.chip[disabled],
+.chip.is-disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+    pointer-events: none;
+}
+
 .chip--ghost {
     border-color: rgba(148, 163, 184, 0.35);
     color: var(--text-muted);
@@ -1378,6 +1399,47 @@ body.admin-layout {
     padding: 1rem 1.1rem 1.2rem;
 }
 
+.permission-group__intro {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    padding: 0.85rem;
+    border-radius: 0.85rem;
+    border: 1px dashed rgba(148, 163, 184, 0.35);
+    background: rgba(15, 23, 42, 0.45);
+}
+
+.permission-group__intro h3 {
+    margin: 0;
+    font-size: 0.95rem;
+    font-weight: 700;
+}
+
+.permission-group__intro-note {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.85rem;
+    line-height: 1.45;
+}
+
+.permission-group__quick-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+@media (min-width: 768px) {
+    .permission-group__intro {
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+    }
+
+    .permission-group__intro > div:first-child {
+        max-width: 420px;
+    }
+}
+
 .permission-toggle {
     display: grid;
     grid-template-columns: auto 1fr;
@@ -1399,6 +1461,16 @@ body.admin-layout {
 .permission-toggle.is-active {
     border-color: rgba(34, 197, 94, 0.35);
     background: rgba(22, 163, 74, 0.12);
+}
+
+.permission-toggle--primary {
+    border-color: rgba(96, 165, 250, 0.35);
+    background: rgba(37, 99, 235, 0.12);
+}
+
+.permission-toggle--primary.is-active {
+    border-color: rgba(59, 130, 246, 0.55);
+    background: rgba(37, 99, 235, 0.2);
 }
 
 .permission-toggle.is-blocked {

@@ -25,6 +25,7 @@
     };
 
     const findPermissionRow = (card, key) => card.querySelector(`[data-permission-row][data-permission-key="${key}"]`);
+    const isQuickActionExempt = (input) => Boolean(input && input.hasAttribute('data-quick-exempt'));
 
     const showAlert = (card, message, tone = 'warning') => {
         const alertBox = card.querySelector('[data-permission-alert]');
@@ -133,6 +134,11 @@
             }
             input.disabled = isLockdown;
             row.classList.toggle('is-disabled', isLockdown);
+        });
+
+        card.querySelectorAll('[data-quick-action]').forEach((button) => {
+            button.disabled = isLockdown;
+            button.classList.toggle('is-disabled', isLockdown);
         });
     };
 
@@ -324,14 +330,23 @@
 
             card.querySelectorAll('[data-card-action]').forEach((button) => {
                 button.addEventListener('click', () => {
+                    if (button.disabled) {
+                        return;
+                    }
                     const action = button.getAttribute('data-card-action');
                     if (action === 'select-all') {
                         inputs.forEach((input) => {
+                            if (isQuickActionExempt(input)) {
+                                return;
+                            }
                             setPermission(card, state, input, true, { skipValidation: true });
                         });
                         clearAlert(card);
                     } else if (action === 'clear-all') {
                         inputs.forEach((input) => {
+                            if (isQuickActionExempt(input)) {
+                                return;
+                            }
                             setPermission(card, state, input, false, { skipValidation: true });
                         });
                         clearAlert(card);
