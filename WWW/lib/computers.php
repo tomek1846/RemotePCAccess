@@ -8,25 +8,88 @@ class ComputerPermissionException extends RuntimeException
 {
 }
 
-function default_computer_permissions(): array
+function computer_permission_blueprint(): array
 {
     return [
+        // Widoczność i publikacja
         'is_visible' => true,
         'view_metadata' => true,
         'view_activity' => true,
         'view_logs' => true,
+        'view_location' => true,
+        'view_screenshots' => true,
+        'view_performance' => true,
+        'view_security' => true,
+
+        // Zarządzanie systemem
         'can_manage' => true,
         'manage_power' => true,
         'manage_terminal' => true,
         'queue_commands' => true,
+        'manage_processes' => false,
+        'manage_services' => false,
+        'manage_updates' => false,
+        'manage_software' => false,
+
+        // Menedżer plików
         'file_manager_access' => true,
         'file_upload' => true,
         'file_download' => true,
         'file_delete' => true,
         'file_rename' => true,
         'file_edit' => true,
+
+        // Komunikacja i wsparcie
+        'allow_notifications' => true,
+        'allow_user_chat' => true,
+        'remote_clipboard' => false,
+        'remote_support' => false,
+        'remote_chat' => false,
+
+        // Blokady i bezpieczeństwo
+        'lock_input' => false,
+        'lock_screen' => false,
+        'block_usb_storage' => false,
+        'block_network_sharing' => false,
+        'global_lockdown' => false,
+
+        // Zaawansowane
+        'allow_task_scheduling' => false,
+        'allow_registry_edit' => false,
+        'allow_script_execution' => false,
+        'allow_remote_camera' => false,
+        'allow_microphone' => false,
+        'allow_screen_streaming' => false,
+
+        // Personalizacja
         'can_rename' => true,
     ];
+}
+
+function core_permission_keys(): array
+{
+    return [
+        'is_visible',
+        'view_metadata',
+        'view_activity',
+        'view_logs',
+        'can_manage',
+        'manage_power',
+        'manage_terminal',
+        'queue_commands',
+        'file_manager_access',
+        'file_upload',
+        'file_download',
+        'file_delete',
+        'file_rename',
+        'file_edit',
+        'can_rename',
+    ];
+}
+
+function default_computer_permissions(): array
+{
+    return computer_permission_blueprint();
 }
 
 function normalize_permission_flag($value, bool $default): bool
@@ -81,34 +144,168 @@ function hydrate_permissions(array &$computer, ?array $row = null): void
         $result[$key] = normalize_permission_flag($sourceValue, $default);
     }
 
+    $extraPayload = null;
+    if ($row !== null) {
+        if (array_key_exists('permissions_extra_json', $row)) {
+            $extraPayload = $row['permissions_extra_json'];
+            unset($computer['permissions_extra_json']);
+        } elseif (array_key_exists('permissions_extra', $row)) {
+            $extraPayload = $row['permissions_extra'];
+            unset($computer['permissions_extra']);
+        }
+    } else {
+        if (array_key_exists('permissions_extra_json', $computer)) {
+            $extraPayload = $computer['permissions_extra_json'];
+            unset($computer['permissions_extra_json']);
+        } elseif (array_key_exists('permissions_extra', $computer)) {
+            $extraPayload = $computer['permissions_extra'];
+            unset($computer['permissions_extra']);
+        }
+    }
+
+    if ($extraPayload !== null) {
+        try {
+            $decoded = json_decode((string) $extraPayload, true, 512, JSON_THROW_ON_ERROR);
+        } catch (Throwable) {
+            $decoded = [];
+        }
+
+        if (is_array($decoded)) {
+            foreach ($decoded as $key => $value) {
+                if (array_key_exists($key, $result)) {
+                    $result[$key] = normalize_permission_flag($value, $result[$key]);
+                }
+            }
+        }
+    }
+
     $computer['permissions'] = $result;
+}
+
+function advanced_permission_keys(): array
+{
+    return array_values(array_diff(array_keys(default_computer_permissions()), core_permission_keys()));
+}
+
+function ensure_permission_profiles_table(PDO $pdo): void
+{
+    static $ensured = false;
+    if ($ensured) {
+        return;
+    }
+
+    $sql = <<<'SQL'
+        CREATE TABLE IF NOT EXISTS agent_permission_profiles (
+            agent_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
+            flags_json LONGTEXT DEFAULT NULL,
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            CONSTRAINT fk_permission_profiles_agent FOREIGN KEY (agent_id) REFERENCES agents(id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    SQL;
+
+    try {
+        $pdo->exec($sql);
+    } catch (Throwable) {
+        // ignore – table might not be creatable due to permissions; advanced permissions will be skipped
+    }
+
+    $ensured = true;
+}
+
+function fetch_advanced_permission_map(PDO $pdo, int $agentId): array
+{
+    try {
+        ensure_permission_profiles_table($pdo);
+    } catch (Throwable) {
+        return [];
+    }
+
+    try {
+        $stmt = $pdo->prepare('SELECT flags_json FROM agent_permission_profiles WHERE agent_id = :id LIMIT 1');
+        $stmt->execute([':id' => $agentId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+    } catch (Throwable) {
+        return [];
+    }
+
+    if (!$row) {
+        return [];
+    }
+
+    try {
+        $decoded = json_decode((string)($row['flags_json'] ?? ''), true, 512, JSON_THROW_ON_ERROR);
+    } catch (Throwable) {
+        return [];
+    }
+
+    return is_array($decoded) ? $decoded : [];
+}
+
+function save_advanced_permission_map(PDO $pdo, int $agentId, array $permissions): void
+{
+    ensure_permission_profiles_table($pdo);
+
+    try {
+        $stmt = $pdo->prepare(
+            'INSERT INTO agent_permission_profiles (agent_id, flags_json, updated_at)
+            VALUES (:id, :flags, NOW())
+            ON DUPLICATE KEY UPDATE flags_json = VALUES(flags_json), updated_at = VALUES(updated_at)'
+        );
+
+        $stmt->execute([
+            ':id' => $agentId,
+            ':flags' => json_encode($permissions, JSON_THROW_ON_ERROR),
+        ]);
+    } catch (Throwable $exception) {
+        throw new ComputerPermissionException('Nie udało się zapisać rozszerzonych uprawnień: ' . $exception->getMessage(), 0, $exception);
+    }
 }
 
 function fetch_agent_permissions(PDO $pdo, int $agentId): array
 {
     $defaults = default_computer_permissions();
+    $coreKeys = core_permission_keys();
+    $advancedKeys = advanced_permission_keys();
 
-    $columns = implode(', ', array_keys($defaults));
+    $row = [];
 
-    try {
-        $stmt = $pdo->prepare("SELECT {$columns} FROM agent_permissions WHERE agent_id = :id LIMIT 1");
-        $stmt->execute([':id' => $agentId]);
-        $row = $stmt->fetch(PDO::FETCH_ASSOC);
-    } catch (Throwable $exception) {
-        if ($exception instanceof ComputerPermissionException) {
-            throw $exception;
+    if ($coreKeys) {
+        $columns = implode(', ', $coreKeys);
+
+        try {
+            $stmt = $pdo->prepare("SELECT {$columns} FROM agent_permissions WHERE agent_id = :id LIMIT 1");
+            $stmt->execute([':id' => $agentId]);
+            $row = $stmt->fetch(PDO::FETCH_ASSOC) ?: [];
+        } catch (Throwable $exception) {
+            if ($exception instanceof ComputerPermissionException) {
+                throw $exception;
+            }
+
+            $row = [];
         }
-
-        return $defaults;
     }
 
-    if (!$row) {
+    $advanced = [];
+    if ($advancedKeys) {
+        try {
+            $advanced = fetch_advanced_permission_map($pdo, $agentId);
+        } catch (ComputerPermissionException $exception) {
+            throw $exception;
+        }
+    }
+
+    if (!$row && !$advanced) {
         return $defaults;
     }
 
     $normalized = [];
     foreach ($defaults as $key => $default) {
-        $normalized[$key] = normalize_permission_flag($row[$key] ?? null, $default);
+        if (in_array($key, $coreKeys, true)) {
+            $normalized[$key] = normalize_permission_flag($row[$key] ?? null, $default);
+        } else {
+            $normalized[$key] = normalize_permission_flag($advanced[$key] ?? null, $default);
+        }
     }
 
     return $normalized;
@@ -132,28 +329,51 @@ function save_computer_permissions(PDO $pdo, string $applicationId, array $permi
     }
 
     $defaults = default_computer_permissions();
+    $coreKeys = core_permission_keys();
+    $advancedKeys = advanced_permission_keys();
     $normalized = [];
     foreach ($defaults as $key => $default) {
         $normalized[$key] = normalize_permission_flag($permissions[$key] ?? null, $default);
     }
 
-    $columns = array_keys($defaults);
-    $columnSql = implode(', ', $columns);
-    $placeholderSql = implode(', ', array_map(static fn(string $key): string => ':' . $key, $columns));
-    $updateSql = implode(', ', array_map(static fn(string $key): string => $key . ' = VALUES(' . $key . ')', $columns));
+    if (!empty($normalized['global_lockdown'])) {
+        foreach ($normalized as $key => $value) {
+            if ($key === 'global_lockdown') {
+                continue;
+            }
 
-    $stmt = $pdo->prepare(
-        'INSERT INTO agent_permissions (agent_id, ' . $columnSql . ', updated_at)
-        VALUES (:agent_id, ' . $placeholderSql . ', NOW())
-        ON DUPLICATE KEY UPDATE ' . $updateSql . ', updated_at = VALUES(updated_at)'
-    );
-
-    $params = [':agent_id' => $agentId];
-    foreach ($columns as $key) {
-        $params[':' . $key] = $normalized[$key] ? 1 : 0;
+            $normalized[$key] = false;
+        }
+        $normalized['is_visible'] = false;
     }
 
-    $stmt->execute($params);
+    if ($coreKeys) {
+        $columnSql = implode(', ', $coreKeys);
+        $placeholderSql = implode(', ', array_map(static fn(string $key): string => ':' . $key, $coreKeys));
+        $updateSql = implode(', ', array_map(static fn(string $key): string => $key . ' = VALUES(' . $key . ')', $coreKeys));
+
+        $stmt = $pdo->prepare(
+            'INSERT INTO agent_permissions (agent_id, ' . $columnSql . ', updated_at)
+            VALUES (:agent_id, ' . $placeholderSql . ', NOW())
+            ON DUPLICATE KEY UPDATE ' . $updateSql . ', updated_at = VALUES(updated_at)'
+        );
+
+        $params = [':agent_id' => $agentId];
+        foreach ($coreKeys as $key) {
+            $params[':' . $key] = $normalized[$key] ? 1 : 0;
+        }
+
+        $stmt->execute($params);
+    }
+
+    if ($advancedKeys) {
+        $advancedPayload = [];
+        foreach ($advancedKeys as $key) {
+            $advancedPayload[$key] = $normalized[$key];
+        }
+
+        save_advanced_permission_map($pdo, $agentId, $advancedPayload);
+    }
 }
 
 /**
@@ -366,6 +586,12 @@ function hydrate_location(array &$computer): void
 
 function fetch_computers(PDO $pdo): array
 {
+    try {
+        ensure_permission_profiles_table($pdo);
+    } catch (Throwable) {
+        // ignore – table może jeszcze nie istnieć
+    }
+
     $sql = <<<SQL
         SELECT
             a.id,
@@ -412,16 +638,28 @@ function fetch_computers(PDO $pdo): array
             perm.file_delete AS permissions_file_delete,
             perm.file_rename AS permissions_file_rename,
             perm.file_edit AS permissions_file_edit,
-            perm.can_rename AS permissions_can_rename
+            perm.can_rename AS permissions_can_rename,
+            prof.flags_json AS permissions_extra_json
         FROM agents a
         LEFT JOIN agent_labels lbl ON lbl.agent_id = a.id
         LEFT JOIN agent_status st ON st.agent_id = a.id
         LEFT JOIN agent_hardware hw ON hw.agent_id = a.id
         LEFT JOIN agent_permissions perm ON perm.agent_id = a.id
+        LEFT JOIN agent_permission_profiles prof ON prof.agent_id = a.id
         ORDER BY a.application_id ASC
     SQL;
 
-    $stmt = $pdo->query($sql);
+    try {
+        $stmt = $pdo->query($sql);
+    } catch (PDOException $exception) {
+        if ($exception->getCode() === '42S02') {
+            $fallbackSql = str_replace(",\n            prof.flags_json AS permissions_extra_json", '', $sql);
+            $fallbackSql = str_replace("\n        LEFT JOIN agent_permission_profiles prof ON prof.agent_id = a.id", '', $fallbackSql);
+            $stmt = $pdo->query($fallbackSql);
+        } else {
+            throw $exception;
+        }
+    }
     $computers = [];
 
     while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
@@ -447,10 +685,13 @@ function fetch_computers(PDO $pdo): array
         $computer['search_index'] = build_search_index($computer);
         $computer['status_summary'] = determine_status($computer, (int) ($computer['heartbeat_interval_seconds'] ?? 180));
 
-        if (($computer['permissions']['is_visible'] ?? true) === false) {
+        $isVisible = $computer['permissions']['is_visible'] ?? true;
+        $isLockdown = $computer['permissions']['global_lockdown'] ?? false;
+
+        if (!$isVisible || $isLockdown) {
             $computer['status_summary'] = array_merge($computer['status_summary'], [
                 'state' => 'suspended',
-                'label' => 'Zawieszony',
+                'label' => $isLockdown ? 'Zablokowany administracyjnie' : 'Zawieszony',
                 'is_stale' => true,
             ]);
         }
@@ -536,6 +777,20 @@ function summarize_statuses(array $computers): array
     return $summary;
 }
 
+function pdo_execute_ignore_missing_table(PDO $pdo, string $sql, array $params = []): void
+{
+    try {
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute($params);
+    } catch (PDOException $exception) {
+        if ($exception->getCode() === '42S02') {
+            return;
+        }
+
+        throw $exception;
+    }
+}
+
 function save_custom_display_name(PDO $pdo, string $applicationId, ?string $displayName, bool $force = false): void
 {
     $agentId = resolve_agent_id($pdo, $applicationId);
@@ -568,6 +823,36 @@ function save_custom_display_name(PDO $pdo, string $applicationId, ?string $disp
     } catch (Throwable $e) {
         $pdo->rollBack();
         throw $e;
+    }
+}
+
+function delete_computer(PDO $pdo, string $applicationId): void
+{
+    $agentId = resolve_agent_id($pdo, $applicationId);
+    if ($agentId === null) {
+        throw new RuntimeException('Agent not found.');
+    }
+
+    $pdo->beginTransaction();
+    try {
+        pdo_execute_ignore_missing_table($pdo, 'DELETE FROM agent_actions WHERE agent_id = :id', [':id' => $agentId]);
+        pdo_execute_ignore_missing_table($pdo, 'DELETE FROM agent_logs WHERE agent_id = :id OR application_id = :app', [
+            ':id' => $agentId,
+            ':app' => $applicationId,
+        ]);
+        pdo_execute_ignore_missing_table($pdo, 'DELETE FROM agent_status WHERE agent_id = :id', [':id' => $agentId]);
+        pdo_execute_ignore_missing_table($pdo, 'DELETE FROM agent_hardware WHERE agent_id = :id', [':id' => $agentId]);
+        pdo_execute_ignore_missing_table($pdo, 'DELETE FROM agent_permissions WHERE agent_id = :id', [':id' => $agentId]);
+        pdo_execute_ignore_missing_table($pdo, 'DELETE FROM agent_permission_profiles WHERE agent_id = :id', [':id' => $agentId]);
+        pdo_execute_ignore_missing_table($pdo, 'DELETE FROM agent_labels WHERE agent_id = :id', [':id' => $agentId]);
+
+        $stmt = $pdo->prepare('DELETE FROM agents WHERE id = :id');
+        $stmt->execute([':id' => $agentId]);
+
+        $pdo->commit();
+    } catch (Throwable $exception) {
+        $pdo->rollBack();
+        throw $exception;
     }
 }
 

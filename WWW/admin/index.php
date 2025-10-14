@@ -48,6 +48,26 @@ $permissionDefinitions = [
         'label' => 'Pozwól przeglądać logi i komunikaty',
         'description' => 'Użytkownicy z tym uprawnieniem widzą sekcje logów, komunikatów oraz alertów.',
     ],
+    'view_location' => [
+        'group' => 'Widoczność i publikacja',
+        'label' => 'Udostępnij lokalizację IP i mapę',
+        'description' => 'Pokazuje lokalizację przybliżoną na podstawie IP: miasto, kraj oraz link do mapy.',
+    ],
+    'view_screenshots' => [
+        'group' => 'Widoczność i publikacja',
+        'label' => 'Wyświetl zrzuty ekranu i podglądy',
+        'description' => 'Pozwala użytkownikom oglądać ostatnie zrzuty ekranu oraz miniatury pulpitu.',
+    ],
+    'view_performance' => [
+        'group' => 'Widoczność i publikacja',
+        'label' => 'Pokaż wykresy wydajności',
+        'description' => 'Aktywuje prezentację historii obciążenia CPU, RAM i sieci.',
+    ],
+    'view_security' => [
+        'group' => 'Widoczność i publikacja',
+        'label' => 'Pokaż stan zabezpieczeń',
+        'description' => 'Udostępnia informacje o zaporze, antywirusie oraz szyfrowaniu dysku.',
+    ],
     'can_manage' => [
         'group' => 'Zarządzanie systemem',
         'label' => 'Zdalne zarządzanie komputerem',
@@ -69,6 +89,30 @@ $permissionDefinitions = [
         'group' => 'Zarządzanie systemem',
         'label' => 'Kolejka poleceń i automatyzacje',
         'description' => 'Udostępnia panel do kolejkowania poleceń oraz automatycznych akcji.',
+        'requires' => ['can_manage'],
+    ],
+    'manage_processes' => [
+        'group' => 'Zarządzanie systemem',
+        'label' => 'Menedżer procesów',
+        'description' => 'Pozwala przeglądać i zdalnie kończyć procesy uruchomione na komputerze.',
+        'requires' => ['can_manage'],
+    ],
+    'manage_services' => [
+        'group' => 'Zarządzanie systemem',
+        'label' => 'Kontrola usług systemowych',
+        'description' => 'Włącza możliwość uruchamiania i zatrzymywania usług Windows/Linux.',
+        'requires' => ['can_manage'],
+    ],
+    'manage_updates' => [
+        'group' => 'Zarządzanie systemem',
+        'label' => 'Zarządzanie aktualizacjami',
+        'description' => 'Pozwala wymuszać aktualizacje systemowe oraz planować instalacje poprawek.',
+        'requires' => ['can_manage'],
+    ],
+    'manage_software' => [
+        'group' => 'Zarządzanie systemem',
+        'label' => 'Instalacja i odinstalowanie oprogramowania',
+        'description' => 'Udostępnia katalog aplikacji oraz możliwość zdalnej instalacji/usunięcia programów.',
         'requires' => ['can_manage'],
     ],
     'file_manager_access' => [
@@ -107,6 +151,99 @@ $permissionDefinitions = [
         'description' => 'Umożliwia szybkie edytowanie plików tekstowych z poziomu panelu.',
         'requires' => ['file_manager_access'],
     ],
+    'allow_notifications' => [
+        'group' => 'Komunikacja i wsparcie',
+        'label' => 'Wysyłanie powiadomień systemowych',
+        'description' => 'Pozwala wysyłać użytkownikowi alerty, komunikaty toast i ostrzeżenia.',
+    ],
+    'allow_user_chat' => [
+        'group' => 'Komunikacja i wsparcie',
+        'label' => 'Odbieranie wiadomości od użytkownika',
+        'description' => 'Udostępnia widget czatu, aby użytkownik komputera mógł poprosić o pomoc.',
+    ],
+    'remote_clipboard' => [
+        'group' => 'Komunikacja i wsparcie',
+        'label' => 'Synchronizacja schowka',
+        'description' => 'Pozwala kopiować i wklejać tekst między komputerem a przeglądarką.',
+        'requires' => ['can_manage'],
+    ],
+    'remote_support' => [
+        'group' => 'Komunikacja i wsparcie',
+        'label' => 'Zdalne wsparcie i nagrania',
+        'description' => 'Odblokowuje moduł sesji wsparcia na żywo, nagrywanie i podgląd pulpitu.',
+        'requires' => ['can_manage', 'allow_notifications'],
+    ],
+    'remote_chat' => [
+        'group' => 'Komunikacja i wsparcie',
+        'label' => 'Czat operator ↔ użytkownik',
+        'description' => 'Pozwala prowadzić dwukierunkową rozmowę podczas sesji wsparcia.',
+        'requires' => ['allow_user_chat'],
+    ],
+    'lock_input' => [
+        'group' => 'Blokady i bezpieczeństwo',
+        'label' => 'Blokada klawiatury i myszy',
+        'description' => 'Tymczasowo dezaktywuje urządzenia wejścia na komputerze zdalnym.',
+        'requires' => ['can_manage'],
+    ],
+    'lock_screen' => [
+        'group' => 'Blokady i bezpieczeństwo',
+        'label' => 'Natychmiastowe zablokowanie ekranu',
+        'description' => 'Uruchamia blokadę systemu oraz wymusza ekran logowania.',
+        'requires' => ['can_manage'],
+    ],
+    'block_usb_storage' => [
+        'group' => 'Blokady i bezpieczeństwo',
+        'label' => 'Blokada nośników USB',
+        'description' => 'Odmawia montowania nowych dysków USB podczas sesji zdalnej.',
+        'requires' => ['can_manage'],
+    ],
+    'block_network_sharing' => [
+        'group' => 'Blokady i bezpieczeństwo',
+        'label' => 'Wyłącz udostępnianie w sieci',
+        'description' => 'Dezaktywuje udostępnianie plików, drukarek oraz protokoły SMB.',
+        'requires' => ['can_manage'],
+    ],
+    'global_lockdown' => [
+        'group' => 'Blokady i bezpieczeństwo',
+        'label' => 'Całkowita blokada komputera',
+        'description' => 'Natychmiast blokuje wszystkie pozostałe uprawnienia, ukrywa komputer i kończy aktywne sesje.',
+    ],
+    'allow_task_scheduling' => [
+        'group' => 'Automatyzacja i skrypty',
+        'label' => 'Planowanie zadań',
+        'description' => 'Pozwala tworzyć harmonogramy zadań wykonywanych przez agenta.',
+        'requires' => ['queue_commands'],
+    ],
+    'allow_registry_edit' => [
+        'group' => 'Automatyzacja i skrypty',
+        'label' => 'Edytor rejestru systemu',
+        'description' => 'Odblokowuje dostęp do zdalnego edytora rejestru Windows.',
+        'requires' => ['manage_terminal'],
+    ],
+    'allow_script_execution' => [
+        'group' => 'Automatyzacja i skrypty',
+        'label' => 'Uruchamianie skryptów niestandardowych',
+        'description' => 'Pozwala wysyłać i uruchamiać skrypty PowerShell/Bash w tle.',
+        'requires' => ['queue_commands'],
+    ],
+    'allow_remote_camera' => [
+        'group' => 'Komunikacja i wsparcie',
+        'label' => 'Zdalna kamera',
+        'description' => 'Pozwala włączyć podgląd z kamery internetowej urządzenia.',
+        'requires' => ['remote_support'],
+    ],
+    'allow_microphone' => [
+        'group' => 'Komunikacja i wsparcie',
+        'label' => 'Dostęp do mikrofonu',
+        'description' => 'Umożliwia odsłuch mikrofonu w trakcie sesji wsparcia.',
+        'requires' => ['remote_support'],
+    ],
+    'allow_screen_streaming' => [
+        'group' => 'Komunikacja i wsparcie',
+        'label' => 'Strumieniowanie pulpitu na żywo',
+        'description' => 'Pozwala transmitować obraz ekranu w trybie tylko do odczytu.',
+        'requires' => ['remote_support'],
+    ],
     'can_rename' => [
         'group' => 'Personalizacja',
         'label' => 'Zmiana nazwy komputera',
@@ -131,8 +268,7 @@ $formOverrides = [];
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $token = $_POST['csrf'] ?? '';
     $applicationId = isset($_POST['application_id']) ? trim((string) $_POST['application_id']) : '';
-    $customName = isset($_POST['custom_display_name']) ? trim((string) $_POST['custom_display_name']) : '';
-    $rawPermissions = isset($_POST['permissions']) && is_array($_POST['permissions']) ? $_POST['permissions'] : [];
+    $action = isset($_POST['action']) ? strtolower(trim((string) $_POST['action'])) : 'save';
 
     $errors = [];
 
@@ -144,61 +280,85 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $errors[] = 'Brakuje identyfikatora komputera.';
     }
 
-    if ($customName !== '' && function_exists('mb_strlen') && mb_strlen($customName) > 120) {
-        $errors[] = 'Własna nazwa może mieć maksymalnie 120 znaków.';
-    }
-
     if (!$pdo || $pdoError) {
         $errors[] = 'Brak połączenia z bazą danych.';
     }
 
-    if ($customName === '') {
-        $customName = null;
-    }
+    if ($action === 'delete') {
+        if (!$errors && $pdo) {
+            try {
+                delete_computer($pdo, $applicationId);
+                $_SESSION['admin_flash'] = 'Komputer ' . $applicationId . ' został całkowicie usunięty z systemu.';
+                header('Location: ' . $_SERVER['REQUEST_URI']);
+                exit;
+            } catch (Throwable $exception) {
+                $errors[] = 'Nie udało się usunąć komputera: ' . $exception->getMessage();
+            }
+        }
 
-    $normalizedPermissions = [];
-    foreach ($defaults as $key => $default) {
-        $value = $rawPermissions[$key] ?? null;
-        $normalizedPermissions[$key] = normalize_permission_flag($value, false);
-    }
+        if ($errors) {
+            if ($applicationId !== '') {
+                $formErrors[$applicationId] = $errors;
+            } else {
+                $formErrors['_global'] = $errors;
+            }
+        }
+    } else {
+        $customName = isset($_POST['custom_display_name']) ? trim((string) $_POST['custom_display_name']) : '';
+        $rawPermissions = isset($_POST['permissions']) && is_array($_POST['permissions']) ? $_POST['permissions'] : [];
 
-    foreach ($permissionDefinitions as $permissionKey => $definition) {
-        if (!empty($definition['requires']) && $normalizedPermissions[$permissionKey]) {
-            foreach ($definition['requires'] as $requiredKey) {
-                if (empty($normalizedPermissions[$requiredKey])) {
-                    $requiredLabel = $permissionDefinitions[$requiredKey]['label'] ?? $requiredKey;
-                    $errors[] = sprintf('Uprawnienie "%s" wymaga aktywacji "%s".', $definition['label'], $requiredLabel);
-                    break;
+        if ($customName !== '' && function_exists('mb_strlen') && mb_strlen($customName) > 120) {
+            $errors[] = 'Własna nazwa może mieć maksymalnie 120 znaków.';
+        }
+
+        if ($customName === '') {
+            $customName = null;
+        }
+
+        $normalizedPermissions = [];
+        foreach ($defaults as $key => $default) {
+            $value = $rawPermissions[$key] ?? null;
+            $normalizedPermissions[$key] = normalize_permission_flag($value, false);
+        }
+
+        foreach ($permissionDefinitions as $permissionKey => $definition) {
+            if (!empty($definition['requires']) && !empty($normalizedPermissions[$permissionKey])) {
+                foreach ($definition['requires'] as $requiredKey) {
+                    if (empty($normalizedPermissions[$requiredKey])) {
+                        $requiredLabel = $permissionDefinitions[$requiredKey]['label'] ?? $requiredKey;
+                        $errors[] = sprintf('Uprawnienie "%s" wymaga aktywacji "%s".', $definition['label'], $requiredLabel);
+                        break;
+                    }
                 }
             }
         }
-    }
 
-    if ($applicationId !== '') {
-        $formOverrides[$applicationId] = [
-            'custom_display_name' => $customName,
-            'permissions' => $normalizedPermissions,
-        ];
-    }
-
-    if (!$errors && $pdo) {
-        try {
-            save_custom_display_name($pdo, $applicationId, $customName, true);
-            save_computer_permissions($pdo, $applicationId, $normalizedPermissions);
-
-            $_SESSION['admin_flash'] = 'Zapisano uprawnienia dla komputera ' . $applicationId . '.';
-            header('Location: ' . $_SERVER['REQUEST_URI']);
-            exit;
-        } catch (Throwable $exception) {
-            $errors[] = 'Nie udało się zapisać zmian: ' . $exception->getMessage();
-        }
-    }
-
-    if ($errors) {
         if ($applicationId !== '') {
-            $formErrors[$applicationId] = $errors;
-        } else {
-            $formErrors['_global'] = $errors;
+            $formOverrides[$applicationId] = [
+                'custom_display_name' => $customName,
+                'permissions' => $normalizedPermissions,
+            ];
+        }
+
+        if (!$errors && $pdo) {
+            try {
+                save_custom_display_name($pdo, $applicationId, $customName, true);
+                save_computer_permissions($pdo, $applicationId, $normalizedPermissions);
+
+                $_SESSION['admin_flash'] = 'Zapisano uprawnienia dla komputera ' . $applicationId . '.';
+                header('Location: ' . $_SERVER['REQUEST_URI']);
+                exit;
+            } catch (Throwable $exception) {
+                $errors[] = 'Nie udało się zapisać zmian: ' . $exception->getMessage();
+            }
+        }
+
+        if ($errors) {
+            if ($applicationId !== '') {
+                $formErrors[$applicationId] = $errors;
+            } else {
+                $formErrors['_global'] = $errors;
+            }
         }
     }
 
@@ -214,47 +374,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $stylesVersion = @filemtime(__DIR__ . '/../assets/styles.css') ?: time();
 $scriptVersion = @filemtime(__DIR__ . '/../assets/admin.js') ?: time();
 
-$sqlStatements = <<<SQL
-CREATE TABLE agent_permissions (
-    agent_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
-    is_visible TINYINT(1) NOT NULL DEFAULT 1,
-    view_metadata TINYINT(1) NOT NULL DEFAULT 1,
-    view_activity TINYINT(1) NOT NULL DEFAULT 1,
-    view_logs TINYINT(1) NOT NULL DEFAULT 1,
-    can_manage TINYINT(1) NOT NULL DEFAULT 1,
-    manage_power TINYINT(1) NOT NULL DEFAULT 1,
-    manage_terminal TINYINT(1) NOT NULL DEFAULT 1,
-    queue_commands TINYINT(1) NOT NULL DEFAULT 1,
-    file_manager_access TINYINT(1) NOT NULL DEFAULT 1,
-    file_upload TINYINT(1) NOT NULL DEFAULT 1,
-    file_download TINYINT(1) NOT NULL DEFAULT 1,
-    file_delete TINYINT(1) NOT NULL DEFAULT 1,
-    file_rename TINYINT(1) NOT NULL DEFAULT 1,
-    file_edit TINYINT(1) NOT NULL DEFAULT 1,
-    can_rename TINYINT(1) NOT NULL DEFAULT 1,
-    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    CONSTRAINT fk_agent_permissions_agent FOREIGN KEY (agent_id) REFERENCES agents(id) ON DELETE CASCADE
-);
-
-CREATE TABLE agent_permission_audit (
-    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    agent_id BIGINT UNSIGNED NOT NULL,
-    changed_by VARCHAR(255) DEFAULT NULL,
-    changed_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    payload JSON NOT NULL,
-    CONSTRAINT fk_agent_permission_audit_agent FOREIGN KEY (agent_id) REFERENCES agents(id) ON DELETE CASCADE
-);
-SQL;
-
 $summary = summarize_statuses($computers);
 $computersCount = count($computers);
-$suspendedCount = 0;
+$suspendedCount = $summary['suspended'] ?? 0;
+$lockdownCount = 0;
 foreach ($computers as $computer) {
-    if (($computer['permissions']['is_visible'] ?? true) === false) {
-        $suspendedCount++;
+    if (!empty($computer['permissions']['global_lockdown'])) {
+        $lockdownCount++;
     }
 }
+$activeVisibleCount = max(0, $computersCount - $suspendedCount);
 ?>
 <!DOCTYPE html>
 <html lang="pl">
@@ -309,11 +438,15 @@ foreach ($computers as $computer) {
                 </div>
                 <div>
                     <span class="admin-overview__label">Aktywne (widoczne)</span>
-                    <span class="admin-overview__value"><?= $computersCount - $suspendedCount ?></span>
+                    <span class="admin-overview__value"><?= $activeVisibleCount ?></span>
                 </div>
                 <div>
                     <span class="admin-overview__label">Zawieszone</span>
                     <span class="admin-overview__value admin-overview__value--warning"><?= $suspendedCount ?></span>
+                </div>
+                <div>
+                    <span class="admin-overview__label">Całkowicie zablokowane</span>
+                    <span class="admin-overview__value admin-overview__value--danger"><?= $lockdownCount ?></span>
                 </div>
                 <div>
                     <span class="admin-overview__label">Online</span>
@@ -324,15 +457,16 @@ foreach ($computers as $computer) {
                     <span class="admin-overview__value admin-overview__value--muted"><?= $summary['offline'] ?? 0 ?></span>
                 </div>
             </div>
-            <p>Każdy komputer ma własny panel konfiguracji. Możesz szybko zaznaczyć lub odznaczyć wszystkie uprawnienia, a także zweryfikować zależności pomiędzy poszczególnymi sekcjami.</p>
+            <p>Każdy komputer ma własny panel konfiguracji. Wykorzystaj przełączniki do szybkiego budowania profili uprawnień – zależności oraz blokady są sprawdzane na bieżąco.</p>
         </div>
-        <div class="admin-overview__card">
-            <h2>Baza danych – definicja uprawnień</h2>
-            <p>W razie potrzeby uruchom poniższe zapytania SQL, aby zaktualizować strukturę bazy danych. Tabela <code>agent_permission_audit</code> pozwala na opcjonalne logowanie zmian.</p>
-            <details class="sql-details">
-                <summary>Wyświetl polecenia SQL</summary>
-                <pre class="sql-details__code"><code><?= htmlspecialchars($sqlStatements) ?></code></pre>
-            </details>
+        <div class="admin-overview__card admin-overview__card--info">
+            <h2>Bezpieczeństwo i strefa administracyjna</h2>
+            <ul class="admin-overview__list">
+                <li><strong>Całkowita blokada</strong> wyłącza wszystkie moduły i automatycznie ukrywa komputer przed użytkownikami.</li>
+                <li>W każdej karcie znajdziesz <em>Strefę zagrożenia</em> umożliwiającą trwałe usunięcie komputera z systemu.</li>
+                <li>Rozszerzone uprawnienia (procesy, aktualizacje, multimedia) pozwalają precyzyjnie sterować dostępem operacyjnym.</li>
+            </ul>
+            <p class="admin-overview__hint">Zmiany wymagają zapisu. Blokady oraz usunięcia są logowane natychmiast po zatwierdzeniu formularza.</p>
         </div>
     </section>
 
@@ -346,6 +480,7 @@ foreach ($computers as $computer) {
             $baseName = $computer['computer_name'] ?? $computer['hostname'] ?? 'Nieznany komputer';
             $customName = $computer['custom_display_name'] ?? null;
             $permissions = $computer['permissions'] ?? $defaults;
+            $originalPermissions = $permissions;
             $status = $computer['status_summary'] ?? ['state' => 'unknown', 'label' => 'Brak danych'];
 
             if (isset($formOverrides[$applicationId])) {
@@ -357,12 +492,23 @@ foreach ($computers as $computer) {
             }
 
             $displayName = $customName ? $customName . ' (' . $baseName . ')' : $baseName;
-            $statusState = htmlspecialchars(strtolower((string) ($status['state'] ?? 'unknown')));
+            $statusStateRaw = strtolower((string) ($status['state'] ?? 'unknown'));
+            $statusState = htmlspecialchars($statusStateRaw);
             $statusLabel = htmlspecialchars($status['label'] ?? 'Brak danych');
             $errors = $formErrors[$applicationId] ?? [];
-            $isSuspended = !$permissions['is_visible'];
+            $pendingLockdown = !empty($permissions['global_lockdown']);
+            $pendingSuspended = empty($permissions['is_visible']) || $pendingLockdown;
+            $originalSuspended = $statusStateRaw === 'suspended';
+            $originalLockdown = !empty($originalPermissions['global_lockdown']);
+            $articleClasses = 'admin-card';
+            if ($pendingSuspended) {
+                $articleClasses .= ' admin-card--suspended';
+            }
+            if ($pendingLockdown) {
+                $articleClasses .= ' admin-card--lockdown';
+            }
             ?>
-            <article class="admin-card<?= $isSuspended ? ' admin-card--suspended' : '' ?>" data-admin-card>
+            <article class="<?= $articleClasses ?>" data-admin-card data-current-suspension="<?= $originalSuspended ? '1' : '0' ?>" data-current-lockdown="<?= $originalLockdown ? '1' : '0' ?>">
                 <header class="admin-card__header">
                     <div class="admin-card__identity">
                         <span class="admin-card__state admin-card__state--<?= $statusState ?>" aria-hidden="true"></span>
@@ -378,12 +524,15 @@ foreach ($computers as $computer) {
                 </header>
                 <div class="admin-card__status" data-suspension-indicator>
                     <span class="status-chip status-chip--<?= $statusState ?>" data-status-chip data-default-label="<?= $statusLabel ?>" data-default-class="status-chip--<?= $statusState ?>"><?= $statusLabel ?></span>
-                    <span class="status-chip status-chip--suspended" data-suspended-chip <?= $isSuspended ? '' : 'hidden' ?>>Zawieszony (niewidoczny dla użytkowników)</span>
+                    <span class="status-chip status-chip--suspended" data-suspended-chip <?= $pendingSuspended ? '' : 'hidden' ?>>Zawieszony (niewidoczny dla użytkowników)</span>
+                    <span class="status-chip status-chip--lockdown" data-lockdown-chip <?= $pendingLockdown ? '' : 'hidden' ?>>Całkowita blokada aktywna</span>
                 </div>
+                <div class="admin-card__status-note" data-suspension-note hidden></div>
                 <div class="admin-card__alert" data-permission-alert hidden></div>
                 <form method="post" class="admin-card__form" novalidate>
                     <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken) ?>">
                     <input type="hidden" name="application_id" value="<?= htmlspecialchars($applicationId) ?>">
+                    <input type="hidden" name="action" value="save">
                     <div class="form-row">
                         <div class="form-field">
                             <label for="custom_display_name_<?= htmlspecialchars($applicationId) ?>">Wyświetlana nazwa</label>
@@ -467,6 +616,18 @@ foreach ($computers as $computer) {
                     <footer class="admin-card__footer">
                         <button type="submit" class="btn btn--primary">Zapisz uprawnienia</button>
                     </footer>
+                </form>
+                <form method="post" class="admin-card__danger" data-confirm="Usunąć komputer <?= htmlspecialchars($displayName) ?>? Tej operacji nie można cofnąć." novalidate>
+                    <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken) ?>">
+                    <input type="hidden" name="application_id" value="<?= htmlspecialchars($applicationId) ?>">
+                    <input type="hidden" name="action" value="delete">
+                    <div class="admin-card__danger-body">
+                        <div>
+                            <h3>Strefa zagrożenia</h3>
+                            <p>Usuń wszystkie dane agenta, historię logów oraz konfigurację. Operacja jest natychmiastowa.</p>
+                        </div>
+                        <button type="submit" class="btn btn--danger">Usuń komputer</button>
+                    </div>
                 </form>
             </article>
         <?php endforeach; ?>

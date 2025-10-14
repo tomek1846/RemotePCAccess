@@ -1,4 +1,7 @@
 (function () {
+    const LOCKDOWN_KEY = 'global_lockdown';
+    const VISIBILITY_KEY = 'is_visible';
+
     const ready = (callback) => {
         if (document.readyState === 'loading') {
             document.addEventListener('DOMContentLoaded', callback, { once: true });
@@ -84,13 +87,70 @@
         row.classList.toggle('is-active', Boolean(isActive));
     };
 
+    const updateStatusNote = (card, state) => {
+        const note = card.querySelector('[data-suspension-note]');
+        if (!note) {
+            return;
+        }
+
+        const defaultSuspended = card.getAttribute('data-current-suspension') === '1';
+        const defaultLockdown = card.getAttribute('data-current-lockdown') === '1';
+        const isLockdown = Boolean(state[LOCKDOWN_KEY]);
+        const isVisible = Boolean(state[VISIBILITY_KEY]);
+        const willBeSuspended = !isVisible || isLockdown;
+
+        let message = '';
+        if (isLockdown && !defaultLockdown) {
+            message = 'Po zapisaniu komputer zostanie całkowicie zablokowany i ukryty dla użytkowników.';
+        } else if (!isLockdown && defaultLockdown) {
+            message = 'Całkowita blokada zostanie zdjęta po zapisaniu zmian.';
+        } else if (willBeSuspended && !defaultSuspended) {
+            message = 'Po zapisaniu komputer stanie się niewidoczny dla użytkowników.';
+        } else if (!willBeSuspended && defaultSuspended) {
+            message = 'Po zapisaniu komputer wróci do panelu użytkowników.';
+        }
+
+        if (message) {
+            note.textContent = message;
+            note.hidden = false;
+        } else {
+            note.textContent = '';
+            note.hidden = true;
+        }
+    };
+
+    const applyLockdownState = (card, state) => {
+        const isLockdown = Boolean(state[LOCKDOWN_KEY]);
+        card.classList.toggle('admin-card--lockdown', isLockdown);
+        card.querySelectorAll('[data-permission-row]').forEach((row) => {
+            const key = row.getAttribute('data-permission-key');
+            if (!key || key === LOCKDOWN_KEY) {
+                return;
+            }
+            const input = row.querySelector('[data-permission-input]');
+            if (!input) {
+                return;
+            }
+            input.disabled = isLockdown;
+            row.classList.toggle('is-disabled', isLockdown);
+        });
+    };
+
     const updateSuspensionState = (card, state) => {
-        const isVisible = Boolean(state.is_visible);
-        card.classList.toggle('admin-card--suspended', !isVisible);
+        const isVisible = Boolean(state[VISIBILITY_KEY]);
+        const isLockdown = Boolean(state[LOCKDOWN_KEY]);
+        const isSuspended = !isVisible || isLockdown;
+        card.classList.toggle('admin-card--suspended', isSuspended);
         const suspendedChip = card.querySelector('[data-suspended-chip]');
         if (suspendedChip) {
-            suspendedChip.hidden = isVisible;
+            suspendedChip.hidden = !isSuspended;
         }
+        const lockdownChip = card.querySelector('[data-lockdown-chip]');
+        if (lockdownChip) {
+            lockdownChip.hidden = !isLockdown;
+        }
+        const defaultLockdown = card.getAttribute('data-current-lockdown') === '1';
+        const defaultSuspended = card.getAttribute('data-current-suspension') === '1';
         const statusChip = card.querySelector('[data-status-chip]');
         if (statusChip) {
             const defaultLabel = statusChip.getAttribute('data-default-label') || statusChip.textContent || '';
@@ -102,17 +162,27 @@
                     }
                 });
             };
-            if (isVisible) {
+            if (!isSuspended) {
                 resetStatusClasses();
                 statusChip.classList.add(defaultClass);
                 statusChip.textContent = defaultLabel;
                 statusChip.classList.remove('status-chip--suspended');
+                statusChip.classList.remove('status-chip--lockdown');
             } else {
                 resetStatusClasses();
-                statusChip.textContent = 'Zawieszony';
-                statusChip.classList.add('status-chip--suspended');
+                if (isLockdown) {
+                    const label = defaultLockdown ? defaultLabel : 'Całkowita blokada (do zapisu)';
+                    statusChip.textContent = label;
+                    statusChip.classList.add('status-chip--lockdown');
+                } else {
+                    const label = defaultSuspended ? defaultLabel : 'Zawieszony';
+                    statusChip.textContent = label;
+                    statusChip.classList.add('status-chip--suspended');
+                }
             }
         }
+        updateStatusNote(card, state);
+        applyLockdownState(card, state);
     };
 
     const findInputByKey = (card, key) => card.querySelector(`[data-permission-input][name="permissions[${key}]"]`);
@@ -127,8 +197,14 @@
             return false;
         }
 
+        const boolValue = Boolean(value);
+
+        if (state[LOCKDOWN_KEY] && key !== LOCKDOWN_KEY && boolValue && !options.skipLockdownCascade) {
+            return false;
+        }
+
         const requires = parseRequires(input);
-        if (value && !options.skipValidation) {
+        if (boolValue && !options.skipValidation) {
             const missing = requires.filter((requiredKey) => !state[requiredKey]);
             if (missing.length > 0) {
                 const missingLabels = missing.map((missingKey) => {
@@ -144,7 +220,7 @@
             }
         }
 
-        if (value && options.skipValidation) {
+        if (boolValue && options.skipValidation) {
             requires.forEach((requiredKey) => {
                 if (!state[requiredKey]) {
                     const requiredInput = findInputByKey(card, requiredKey);
@@ -157,9 +233,35 @@
             });
         }
 
-        state[key] = Boolean(value);
-        input.checked = Boolean(value);
+        state[key] = boolValue;
+        input.checked = boolValue;
         updateRowState(row, state[key]);
+
+        if (key === LOCKDOWN_KEY && state[key] && !options.skipLockdownCascade) {
+            const visibilityInput = findInputByKey(card, VISIBILITY_KEY);
+            if (visibilityInput) {
+                setPermission(card, state, visibilityInput, false, { skipValidation: true, skipLockdownCascade: true });
+            } else {
+                state[VISIBILITY_KEY] = false;
+            }
+
+            card.querySelectorAll('[data-permission-input]').forEach((otherInput) => {
+                if (otherInput === input) {
+                    return;
+                }
+                const otherRow = otherInput.closest('[data-permission-row]');
+                if (!otherRow) {
+                    return;
+                }
+                const otherKey = otherRow.getAttribute('data-permission-key');
+                if (!otherKey || otherKey === LOCKDOWN_KEY) {
+                    return;
+                }
+                if (state[otherKey]) {
+                    setPermission(card, state, otherInput, false, { skipValidation: true, skipLockdownCascade: true });
+                }
+            });
+        }
 
         if (!state[key]) {
             const dependents = card.querySelectorAll('[data-permission-input]');
@@ -243,6 +345,15 @@
                         });
                     }
                 });
+            });
+        });
+
+        document.querySelectorAll('form[data-confirm]').forEach((form) => {
+            form.addEventListener('submit', (event) => {
+                const message = form.getAttribute('data-confirm');
+                if (message && !window.confirm(message)) {
+                    event.preventDefault();
+                }
             });
         });
     });
