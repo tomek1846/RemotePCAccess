@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import pl.tomekf1846.Agent.API.HttpUtil;
 import pl.tomekf1846.Agent.Logging.AgentLogger;
 import pl.tomekf1846.Agent.Logging.LogCategory;
+import pl.tomekf1846.Agent.Panel.AdminPanelLauncher;
 import pl.tomekf1846.Agent.System.SystemInfo;
 import pl.tomekf1846.Agent.System.WinAPI;
 import pl.tomekf1846.Agent.Tasks.MessagePoller;
@@ -15,6 +16,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -31,6 +33,11 @@ public final class Main {
     }
 
     public static void main(String[] args) throws Exception {
+        if (args != null && Arrays.stream(args).anyMatch(arg -> "panel".equalsIgnoreCase(arg))) {
+            AdminPanelLauncher.launchStandalone();
+            return;
+        }
+
         Path appDir = Path.of(System.getenv().getOrDefault("APPDATA", "."), "SysInfo");
         Files.createDirectories(appDir);
         Path cfg = appDir.resolve("sysinfo_client.json");
