@@ -353,7 +353,7 @@
             statusElement.textContent = message;
         };
 
-        const updateOfflineIndicator = (offline) => {
+        function updateOfflineIndicator(offline) {
             const isOffline = Boolean(offline);
             if (offlineIndicator) {
                 offlineIndicator.classList.toggle('is-hidden', !isOffline);
@@ -365,7 +365,7 @@
                 expandButton.setAttribute('aria-hidden', isOffline ? 'true' : 'false');
                 expandButton.tabIndex = isOffline ? -1 : 0;
             }
-        };
+        }
 
         const updateMonitorActiveState = () => {
             if (!monitorsContainer) {
