@@ -2,6 +2,7 @@ package pl.tomekf1846.Agent.Panel;
 
 import javafx.application.Platform;
 
+import javax.swing.SwingUtilities;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -19,7 +20,20 @@ public final class JavaFxRuntime {
     public static void ensureInitialized() {
         if (INITIALIZED.compareAndSet(false, true)) {
             CountDownLatch latch = new CountDownLatch(1);
-            Platform.startup(latch::countDown);
+            Runnable initializer = () -> {
+                try {
+                    new javafx.embed.swing.JFXPanel();
+                    Platform.setImplicitExit(false);
+                } finally {
+                    latch.countDown();
+                }
+            };
+
+            if (SwingUtilities.isEventDispatchThread()) {
+                initializer.run();
+            } else {
+                SwingUtilities.invokeLater(initializer);
+            }
             await(latch);
         }
     }
@@ -31,7 +45,7 @@ public final class JavaFxRuntime {
 
     public static void shutdown() {
         if (INITIALIZED.get() && SHUTDOWN.compareAndSet(false, true)) {
-            Platform.exit();
+            Platform.runLater(Platform::exit);
         }
     }
 
