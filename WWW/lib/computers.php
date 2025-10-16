@@ -62,6 +62,25 @@ function computer_permission_blueprint(): array
     ];
 }
 
+function temporarily_disabled_permission_keys(): array
+{
+    return [
+        'remote_clipboard',
+        'remote_support',
+        'remote_chat',
+        'allow_remote_camera',
+        'allow_microphone',
+        'allow_screen_streaming',
+        'allow_task_scheduling',
+        'allow_registry_edit',
+        'allow_script_execution',
+        'manage_processes',
+        'manage_services',
+        'manage_updates',
+        'manage_software',
+    ];
+}
+
 function core_permission_keys(): array
 {
     return [
@@ -198,6 +217,12 @@ function hydrate_permissions(array &$computer, ?array $row = null): void
                     $result[$key] = normalize_permission_flag($value, $result[$key]);
                 }
             }
+        }
+    }
+
+    foreach (temporarily_disabled_permission_keys() as $key) {
+        if (array_key_exists($key, $result)) {
+            $result[$key] = false;
         }
     }
 
