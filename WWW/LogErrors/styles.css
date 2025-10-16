@@ -1,3 +1,5 @@
+@import url('../assets/fonts.css');
+
 :root {
     --log-error: #ef4444;
     --log-warning: #facc15;
