@@ -15,6 +15,7 @@ import dev.onvoid.webrtc.RTCSessionDescription;
 import dev.onvoid.webrtc.RTCSdpType;
 import dev.onvoid.webrtc.RTCSignalingState;
 import dev.onvoid.webrtc.SetSessionDescriptionObserver;
+import dev.onvoid.webrtc.RTCRtpSender;
 import dev.onvoid.webrtc.internal.NativeLoader;
 import dev.onvoid.webrtc.media.video.VideoDesktopSource;
 import dev.onvoid.webrtc.media.video.VideoTrack;
@@ -370,6 +371,7 @@ public final class ScreenStreamer implements AutoCloseable {
         private final AtomicReference<RTCPeerConnectionState> connectionState = new AtomicReference<>(RTCPeerConnectionState.NEW);
         private volatile VideoDesktopSource videoSource;
         private volatile VideoTrack videoTrack;
+        private volatile RTCRtpSender videoSender;
         private volatile RTCPeerConnection peerConnection;
         private volatile ScheduledFuture<?> answerPollFuture;
         private volatile ScheduledFuture<?> icePollFuture;
@@ -422,16 +424,24 @@ public final class ScreenStreamer implements AutoCloseable {
             }
             cancelGatherTimeout();
             if (peerConnection != null) {
+                RTCRtpSender sender = videoSender;
+                if (sender != null) {
+                    try {
+                        peerConnection.removeTrack(sender);
+                    } catch (Throwable ignored) {
+                    }
+                }
                 try {
                     peerConnection.close();
-                } catch (Exception ignored) {
+                } catch (Throwable ignored) {
                 }
                 peerConnection = null;
+                videoSender = null;
             }
             if (videoTrack != null) {
                 try {
                     videoTrack.dispose();
-                } catch (Exception ignored) {
+                } catch (Throwable ignored) {
                 }
                 videoTrack = null;
             }
@@ -439,7 +449,7 @@ public final class ScreenStreamer implements AutoCloseable {
                 try {
                     videoSource.stop();
                     videoSource.dispose();
-                } catch (Exception ignored) {
+                } catch (Throwable ignored) {
                 }
                 videoSource = null;
             }
@@ -471,7 +481,7 @@ public final class ScreenStreamer implements AutoCloseable {
             if (peerConnection == null) {
                 throw new IllegalStateException("Unable to create peer connection");
             }
-            peerConnection.addTrack(videoTrack, List.of("monitor-" + id));
+            videoSender = peerConnection.addTrack(videoTrack, List.of("monitor-" + id));
         }
 
         private void negotiate(boolean iceRestart) {
