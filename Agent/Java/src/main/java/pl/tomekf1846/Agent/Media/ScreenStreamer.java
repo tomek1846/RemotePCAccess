@@ -606,6 +606,20 @@ public final class ScreenStreamer implements AutoCloseable {
                                 + peerConnection.getSignalingState() + ")");
                 return;
             }
+            RTCSignalingState signalingState = peerConnection.getSignalingState();
+            if (signalingState != RTCSignalingState.HAVE_LOCAL_OFFER) {
+                if (signalingState == RTCSignalingState.STABLE && currentRemoteDescription != null
+                        && Objects.equals(currentRemoteDescription.sdp, descriptionSdp)) {
+                    lastAnswerSdp.compareAndSet(null, descriptionSdp);
+                    AgentLogger.log(LogCategory.INFO,
+                            "Remote answer already active for monitor " + id + ", ignoring duplicate.");
+                } else {
+                    AgentLogger.log(LogCategory.WARNING,
+                            "Received remote answer for monitor " + id + " in signaling state " + signalingState
+                                    + ", ignoring.");
+                }
+                return;
+            }
             setRemoteDescription(payload.description)
                     .whenComplete((ignored, error) -> {
                         if (error != null) {
