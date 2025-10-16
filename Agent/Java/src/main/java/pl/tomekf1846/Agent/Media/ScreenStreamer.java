@@ -487,6 +487,7 @@ public final class ScreenStreamer implements AutoCloseable {
                 return;
             }
             currentOfferId = UUID.randomUUID().toString();
+            lastAnswerSdp.set(null);
             gatheringComplete = false;
             localCandidates.clear();
             offerPublished = false;
@@ -604,6 +605,20 @@ public final class ScreenStreamer implements AutoCloseable {
                 AgentLogger.log(LogCategory.WARNING,
                         "Received remote answer for monitor " + id + " but no local offer is pending (state="
                                 + peerConnection.getSignalingState() + ")");
+                return;
+            }
+            RTCSignalingState signalingState = peerConnection.getSignalingState();
+            if (signalingState != RTCSignalingState.HAVE_LOCAL_OFFER) {
+                if (signalingState == RTCSignalingState.STABLE && currentRemoteDescription != null
+                        && Objects.equals(currentRemoteDescription.sdp, descriptionSdp)) {
+                    lastAnswerSdp.compareAndSet(null, descriptionSdp);
+                    AgentLogger.log(LogCategory.INFO,
+                            "Remote answer already active for monitor " + id + ", ignoring duplicate.");
+                } else {
+                    AgentLogger.log(LogCategory.WARNING,
+                            "Received remote answer for monitor " + id + " in signaling state " + signalingState
+                                    + ", ignoring.");
+                }
                 return;
             }
             setRemoteDescription(payload.description)
