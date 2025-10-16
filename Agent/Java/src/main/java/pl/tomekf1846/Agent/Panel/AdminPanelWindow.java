@@ -1,10 +1,13 @@
 package pl.tomekf1846.Agent.Panel;
 
+import javafx.concurrent.Worker;
 import javafx.scene.Scene;
 import javafx.scene.paint.Color;
 import javafx.scene.text.FontSmoothingType;
+import javafx.scene.web.PopupFeatures;
 import javafx.scene.web.WebEngine;
 import javafx.scene.web.WebView;
+import javafx.util.Callback;
 
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
@@ -16,6 +19,7 @@ import javax.swing.SwingUtilities;
 import javax.swing.WindowConstants;
 import java.awt.BorderLayout;
 import java.awt.Cursor;
+import java.awt.Desktop;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
@@ -28,7 +32,12 @@ import java.awt.Window;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.io.IOException;
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -38,6 +47,12 @@ import static javax.swing.BorderFactory.createEmptyBorder;
  * Lightweight Swing window embedding a JavaFX WebView for the admin panel.
  */
 public final class AdminPanelWindow {
+    private static final Set<String> ALLOWED_HOSTS = Set.of(
+            "api.tomekf1846.com.pl",
+            "api.tomekf1846.pl",
+            "tomekf1846.com.pl",
+            "tomekf1846.pl"
+    );
     private final String panelUrl;
     private final CountDownLatch closedLatch = new CountDownLatch(1);
     private JFrame frame;
@@ -50,6 +65,8 @@ public final class AdminPanelWindow {
     private JPanel chromePanel;
     private JPanel contentWrapperPanel;
     private WindowResizer windowResizer;
+    private String lastSuccessfulUrl;
+    private boolean suppressNavigation;
 
     public AdminPanelWindow(String panelUrl) {
         this.panelUrl = Objects.requireNonNull(panelUrl, "panelUrl");
@@ -293,6 +310,8 @@ public final class AdminPanelWindow {
                 "(KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36 SystemInfoPanel/" +
                 Toolkit.getDefaultToolkit().getScreenResolution());
         applyWebViewStyling(engine);
+        monitorNavigation(engine);
+        lastSuccessfulUrl = panelUrl;
         engine.load(panelUrl);
 
         Scene scene = new Scene(webView);
@@ -301,14 +320,108 @@ public final class AdminPanelWindow {
     }
 
     private void applyWebViewStyling(WebEngine webEngine) {
-        String css = "html,body,input,button,select,textarea{font-family:'Segoe UI',sans-serif !important;font-size:14px;}" +
+        String css = "html,body{font-size:14px;background-color:#111723;}" +
                 "body{background-color:#111723;}" +
+                "body,button,input,select,textarea{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;}" +
                 "::-webkit-scrollbar{width:12px;height:12px;}" +
                 "::-webkit-scrollbar-track{background:rgba(255,255,255,0.06);border-radius:10px;}" +
                 "::-webkit-scrollbar-thumb{background:rgba(125,140,185,0.8);border-radius:10px;}" +
                 "::-webkit-scrollbar-thumb:hover{background:rgba(155,170,210,0.9);}";
         String encoded = java.net.URLEncoder.encode(css, java.nio.charset.StandardCharsets.UTF_8);
         webEngine.setUserStyleSheetLocation("data:text/css," + encoded);
+    }
+
+    private void monitorNavigation(WebEngine webEngine) {
+        webEngine.locationProperty().addListener((observable, oldLocation, newLocation) -> {
+            if (suppressNavigation || newLocation == null) {
+                return;
+            }
+            if (!shouldStayInPanel(newLocation)) {
+                openInExternalBrowser(newLocation);
+                restoreLastAllowedLocation();
+            }
+        });
+
+        webEngine.getLoadWorker().stateProperty().addListener((observable, oldState, newState) -> {
+            if (newState == Worker.State.SUCCEEDED) {
+                lastSuccessfulUrl = webEngine.getLocation();
+            }
+        });
+
+        WebEngine mainEngine = webEngine;
+        webEngine.setCreatePopupHandler(new Callback<>() {
+            @Override
+            public WebEngine call(PopupFeatures config) {
+                WebEngine popupEngine = new WebEngine();
+                popupEngine.locationProperty().addListener((obs, oldValue, newValue) -> {
+                    if (newValue == null || newValue.isBlank()) {
+                        return;
+                    }
+                    if (shouldStayInPanel(newValue)) {
+                        JavaFxRuntime.runLater(() -> mainEngine.load(newValue));
+                    } else {
+                        openInExternalBrowser(newValue);
+                    }
+                });
+                return popupEngine;
+            }
+        });
+    }
+
+    private boolean shouldStayInPanel(String location) {
+        if (location == null || location.isBlank()) {
+            return true;
+        }
+        String normalized = location.trim();
+        if (!normalized.regionMatches(true, 0, "http", 0, 4)) {
+            return true;
+        }
+        try {
+            URI uri = new URI(normalized);
+            String host = uri.getHost();
+            if (host == null) {
+                return true;
+            }
+            return ALLOWED_HOSTS.contains(host.toLowerCase(Locale.ROOT));
+        } catch (URISyntaxException ignored) {
+            return true;
+        }
+    }
+
+    private void restoreLastAllowedLocation() {
+        WebEngine currentEngine = engine;
+        if (currentEngine == null) {
+            return;
+        }
+        String target = lastSuccessfulUrl != null ? lastSuccessfulUrl : panelUrl;
+        if (target == null || target.isBlank()) {
+            return;
+        }
+        suppressNavigation = true;
+        try {
+            currentEngine.getLoadWorker().cancel();
+            currentEngine.load(target);
+        } finally {
+            suppressNavigation = false;
+        }
+    }
+
+    private void openInExternalBrowser(String location) {
+        if (location == null || location.isBlank()) {
+            return;
+        }
+        if (!Desktop.isDesktopSupported()) {
+            return;
+        }
+        Desktop desktop = Desktop.getDesktop();
+        if (!desktop.isSupported(Desktop.Action.BROWSE)) {
+            return;
+        }
+        try {
+            desktop.browse(new URI(location));
+        } catch (IOException | URISyntaxException ignored) {
+            // Ignore and keep the navigation within the application
+        }
     }
 
     private void refresh() {
