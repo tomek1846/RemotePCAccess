@@ -366,6 +366,7 @@ public final class ScreenStreamer implements AutoCloseable {
         private final AtomicReference<DesktopSource> sourceRef = new AtomicReference<>();
         private final CopyOnWriteArrayList<RTCIceCandidate> localCandidates = new CopyOnWriteArrayList<>();
         private final CopyOnWriteArrayList<RTCIceCandidate> pendingRemoteCandidates = new CopyOnWriteArrayList<>();
+        private final AtomicReference<String> lastAnswerSdp = new AtomicReference<>();
         private final AtomicReference<RTCPeerConnectionState> connectionState = new AtomicReference<>(RTCPeerConnectionState.NEW);
         private volatile VideoDesktopSource videoSource;
         private volatile VideoTrack videoTrack;
@@ -583,11 +584,36 @@ public final class ScreenStreamer implements AutoCloseable {
             if (payload == null || payload.description == null || peerConnection == null) {
                 return;
             }
+            String descriptionSdp = payload.description.sdp;
+            if (descriptionSdp != null && Objects.equals(lastAnswerSdp.get(), descriptionSdp)) {
+                AgentLogger.log(LogCategory.INFO,
+                        "Ignoring duplicate remote answer for monitor " + id);
+                return;
+            }
+            RTCSessionDescription currentRemoteDescription = peerConnection.getRemoteDescription();
+            if (currentRemoteDescription != null
+                    && Objects.equals(currentRemoteDescription.sdp, descriptionSdp)
+                    && Objects.equals(currentRemoteDescription.sdpType, payload.description.sdpType)) {
+                lastAnswerSdp.compareAndSet(null, descriptionSdp);
+                AgentLogger.log(LogCategory.INFO,
+                        "Remote answer already applied for monitor " + id + ", skipping.");
+                return;
+            }
+            RTCSessionDescription localDescription = peerConnection.getLocalDescription();
+            if (localDescription == null || !Objects.equals(localDescription.sdpType, RTCSdpType.OFFER)) {
+                AgentLogger.log(LogCategory.WARNING,
+                        "Received remote answer for monitor " + id + " but no local offer is pending (state="
+                                + peerConnection.getSignalingState() + ")");
+                return;
+            }
             setRemoteDescription(payload.description)
                     .whenComplete((ignored, error) -> {
                         if (error != null) {
                             AgentLogger.log(LogCategory.ERROR, "Failed to set remote description for monitor " + id + ": " + error.getMessage(), error);
                             return;
+                        }
+                        if (descriptionSdp != null) {
+                            lastAnswerSdp.set(descriptionSdp);
                         }
                         if (payload.candidates != null) {
                             payload.candidates.forEach(this::addRemoteCandidate);
