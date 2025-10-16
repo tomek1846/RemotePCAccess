@@ -33,7 +33,7 @@ public final class Main {
     }
 
     public static void main(String[] args) throws Exception {
-        if (args != null && Arrays.stream(args).anyMatch(arg -> "panel".equalsIgnoreCase(arg))) {
+        if (args != null && Arrays.stream(args).anyMatch("panel"::equalsIgnoreCase)) {
             AdminPanelLauncher.launchStandalone();
             return;
         }
