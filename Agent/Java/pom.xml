@@ -6,7 +6,7 @@
 
     <groupId>pl.tomekf1846</groupId>
     <artifactId>SystemInfo</artifactId>
-    <version>1.0.4</version>
+    <version>1.0.5</version>
 
     <properties>
         <agent.version>${project.version}</agent.version>
