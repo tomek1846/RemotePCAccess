@@ -54,7 +54,7 @@
             if (!counter) {
                 return;
             }
-            const inputs = group.querySelectorAll('[data-permission-input]');
+            const inputs = group.querySelectorAll('[data-permission-input]:not([disabled])');
             let enabled = 0;
             inputs.forEach((input) => {
                 if (input.checked) {
@@ -68,7 +68,8 @@
     const refreshDependencyState = (card, state) => {
         card.querySelectorAll('[data-permission-row]').forEach((row) => {
             const input = row.querySelector('[data-permission-input]');
-            if (!input) {
+            if (!input || input.disabled) {
+                row.classList.remove('is-blocked');
                 return;
             }
             const requires = parseRequires(input);
@@ -132,8 +133,19 @@
             if (!input) {
                 return;
             }
-            input.disabled = isLockdown;
-            row.classList.toggle('is-disabled', isLockdown);
+            const isTemporarilyDisabled = row.hasAttribute('data-temporary-disabled');
+            if (isTemporarilyDisabled) {
+                return;
+            }
+            if (isLockdown) {
+                input.disabled = true;
+                row.classList.add('is-disabled');
+                row.setAttribute('data-lockdown-disabled', '1');
+            } else if (row.hasAttribute('data-lockdown-disabled')) {
+                input.disabled = false;
+                row.classList.remove('is-disabled');
+                row.removeAttribute('data-lockdown-disabled');
+            }
         });
 
         card.querySelectorAll('[data-quick-action]').forEach((button) => {
@@ -194,7 +206,7 @@
     const findInputByKey = (card, key) => card.querySelector(`[data-permission-input][name="permissions[${key}]"]`);
 
     const setPermission = (card, state, input, value, options = {}) => {
-        if (!input) {
+        if (!input || input.disabled) {
             return false;
         }
         const row = input.closest('[data-permission-row]');
@@ -336,7 +348,7 @@
                     const action = button.getAttribute('data-card-action');
                     if (action === 'select-all') {
                         inputs.forEach((input) => {
-                            if (isQuickActionExempt(input)) {
+                            if (input.disabled || isQuickActionExempt(input)) {
                                 return;
                             }
                             setPermission(card, state, input, true, { skipValidation: true });
@@ -344,7 +356,7 @@
                         clearAlert(card);
                     } else if (action === 'clear-all') {
                         inputs.forEach((input) => {
-                            if (isQuickActionExempt(input)) {
+                            if (input.disabled || isQuickActionExempt(input)) {
                                 return;
                             }
                             setPermission(card, state, input, false, { skipValidation: true });

@@ -74,6 +74,12 @@ $permissionDefinitions = [
         'description' => 'Po wyłączeniu komputer znika z panelu pracownika i zostaje oznaczony jako zawieszony w administracji.',
         'quick_actions_exempt' => true,
     ],
+    'can_manage' => [
+        'group' => 'Widoczność i blokady',
+        'label' => 'Zarządzanie agentem',
+        'description' => 'Pozwala administratorom na zmianę ustawień agenta oraz dostęp do jego modułów.',
+        'quick_actions_exempt' => true,
+    ],
     'global_lockdown' => [
         'group' => 'Widoczność i blokady',
         'label' => 'Całkowita blokada komputera',
@@ -174,6 +180,7 @@ foreach ($permissionDefinitions as $key => $definition) {
 }
 
 $editablePermissionKeys = array_keys($permissionDefinitions);
+$temporarilyDisabledPermissionKeys = array_values(array_intersect($editablePermissionKeys, temporarily_disabled_permission_keys()));
 
 $computersIndex = [];
 foreach ($computers as $computerRow) {
@@ -263,6 +270,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             if (!in_array($key, $editablePermissionKeys, true)) {
                 $normalizedPermissions[$key] = $currentValue;
+                continue;
+            }
+
+            if (in_array($key, $temporarilyDisabledPermissionKeys, true)) {
+                $normalizedPermissions[$key] = false;
                 continue;
             }
 
@@ -532,9 +544,13 @@ $activeVisibleCount = max(0, $computersCount - $suspendedCount);
                         <?php foreach ($permissionGroups as $groupName => $groupPermissions): ?>
                             <?php
                             $enabledCount = 0;
-                            $groupTotal = count($groupPermissions);
+                            $groupTotal = 0;
                             foreach ($groupPermissions as $permissionKey => $definition) {
-                                if (!empty($permissions[$permissionKey])) {
+                                $isTemporarilyDisabled = in_array($permissionKey, $temporarilyDisabledPermissionKeys, true);
+                                if (!$isTemporarilyDisabled) {
+                                    $groupTotal++;
+                                }
+                                if (!$isTemporarilyDisabled && !empty($permissions[$permissionKey])) {
                                     $enabledCount++;
                                 }
                             }
@@ -563,13 +579,22 @@ $activeVisibleCount = max(0, $computersCount - $suspendedCount);
                                         $requires = $definition['requires'] ?? [];
                                         $requiresAttr = $requires ? htmlspecialchars(implode(',', $requires)) : '';
                                         $inputId = $permissionKey . '_' . md5($applicationId);
+                                        $isTemporarilyDisabled = in_array($permissionKey, $temporarilyDisabledPermissionKeys, true);
+                                        if ($isTemporarilyDisabled) {
+                                            $isChecked = false;
+                                        }
                                         $rowClasses = 'permission-toggle' . ($isChecked ? ' is-active' : '');
                                         if (!empty($definition['quick_actions_exempt'])) {
                                             $rowClasses .= ' permission-toggle--primary';
                                         }
+                                        if ($isTemporarilyDisabled) {
+                                            $rowClasses .= ' is-disabled';
+                                        }
                                         $quickExemptAttr = !empty($definition['quick_actions_exempt']) ? ' data-quick-exempt' : '';
+                                        $temporaryRowAttr = $isTemporarilyDisabled ? ' data-temporary-disabled="1"' : '';
+                                        $temporaryInputAttr = $isTemporarilyDisabled ? ' disabled data-temporary-disabled="1" aria-disabled="true"' : '';
                                         ?>
-                                        <label class="<?= $rowClasses ?>" data-permission-row data-permission-key="<?= htmlspecialchars($permissionKey) ?>" data-permission-label="<?= htmlspecialchars($definition['label']) ?>">
+                                        <label class="<?= $rowClasses ?>" data-permission-row data-permission-key="<?= htmlspecialchars($permissionKey) ?>" data-permission-label="<?= htmlspecialchars($definition['label']) ?>"<?= $temporaryRowAttr ?>>
                                             <input
                                                 type="checkbox"
                                                 class="permission-toggle__control"
@@ -578,7 +603,7 @@ $activeVisibleCount = max(0, $computersCount - $suspendedCount);
                                                 value="1"
                                                 <?= $isChecked ? 'checked' : '' ?>
                                                 <?= $requiresAttr ? 'data-requires="' . $requiresAttr . '"' : '' ?>
-                                                data-permission-input<?= $quickExemptAttr ?>
+                                                data-permission-input<?= $quickExemptAttr ?><?= $temporaryInputAttr ?>
                                             >
                                             <span class="permission-toggle__switch" aria-hidden="true">
                                                 <span class="permission-toggle__thumb"></span>
