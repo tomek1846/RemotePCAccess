@@ -318,6 +318,8 @@
             sentCandidateKeys: new Set(),
         };
 
+        let monitorKeyboardHandlerAttached = false;
+
         updateOfflineIndicator(state.isComputerOffline);
 
         const clearTimer = (timerId) => {
@@ -489,6 +491,53 @@
                 monitorsContainer.appendChild(button);
             });
             updateMonitorActiveState();
+            ensureMonitorKeyboardNavigation();
+        };
+
+        const ensureMonitorKeyboardNavigation = () => {
+            if (!monitorsContainer || monitorKeyboardHandlerAttached) {
+                return;
+            }
+            monitorsContainer.addEventListener('keydown', (event) => {
+                const { key } = event;
+                const navigationalKeys = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'];
+                if (!navigationalKeys.includes(key)) {
+                    return;
+                }
+                const buttons = Array.from(monitorsContainer.querySelectorAll('.media-stream__monitor-button'));
+                if (!buttons.length) {
+                    return;
+                }
+                const targetButton = event.target instanceof HTMLElement
+                    ? event.target.closest('.media-stream__monitor-button')
+                    : null;
+                let index = targetButton ? buttons.indexOf(targetButton) : -1;
+                if (index < 0) {
+                    index = 0;
+                }
+
+                if (key === 'Home') {
+                    index = 0;
+                } else if (key === 'End') {
+                    index = buttons.length - 1;
+                } else if (key === 'ArrowLeft' || key === 'ArrowUp') {
+                    index = (index - 1 + buttons.length) % buttons.length;
+                } else if (key === 'ArrowRight' || key === 'ArrowDown') {
+                    index = (index + 1) % buttons.length;
+                }
+
+                const nextButton = buttons[index];
+                if (!nextButton) {
+                    return;
+                }
+
+                event.preventDefault();
+                nextButton.focus();
+                if (nextButton.getAttribute('data-monitor-id') !== state.currentMonitor) {
+                    nextButton.click();
+                }
+            });
+            monitorKeyboardHandlerAttached = true;
         };
 
         const selectMonitor = (monitorId, { force = false, resetPreference = false } = {}) => {
