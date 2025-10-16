@@ -11,6 +11,7 @@
     let adminButtonOriginalLabel = '';
     let adminButtonLocked = false;
     let lastKnownAdminValue = null;
+    let mediaStreamControls = null;
     const ready = (fn) => {
         if (document.readyState !== 'loading') {
             fn();
@@ -250,6 +251,7 @@
         }
 
         const tokenAttr = (container.getAttribute('data-media-stream-token') || '').trim();
+        const offlineAttr = (container.getAttribute('data-media-stream-offline') || '').trim().toLowerCase();
 
         const videoElement = container.querySelector('[data-media-stream-video]');
         const statusElement = container.querySelector('[data-media-stream-status]');
@@ -261,11 +263,21 @@
         const overlayVideo = container.querySelector('[data-media-stream-overlay-video]');
         const overlayCloseButtons = container.querySelectorAll('[data-media-stream-overlay-close]');
         const expandButton = container.querySelector('[data-media-stream-expand]');
+        const offlineIndicator = container.querySelector('[data-media-stream-offline-indicator]');
 
         const PREFERRED_MONITOR_KEY = 'media-stream-preferred-monitor';
         const METADATA_INTERVAL = 5000;
         const RECONNECT_DELAY = 2500;
         const ICE_POLL_INTERVAL = 4000;
+        const OFFLINE_STATUS_MESSAGE = 'Komputer jest offline. Podgląd zostanie wznowiony automatycznie po ponownym połączeniu.';
+
+        const parseBooleanAttr = (value) => {
+            if (typeof value !== 'string') {
+                return false;
+            }
+            const normalized = value.trim().toLowerCase();
+            return ['1', 'true', 'yes', 'tak', 'on', 'offline'].includes(normalized);
+        };
 
         const readPreferredMonitor = () => {
             try {
@@ -297,6 +309,7 @@
             metadataInFlight: false,
             preferredMonitor: readPreferredMonitor(),
             isStreaming: false,
+            isComputerOffline: parseBooleanAttr(offlineAttr),
             peerConnection: null,
             icePollTimer: null,
             offerId: null,
@@ -304,6 +317,8 @@
             localCandidates: [],
             sentCandidateKeys: new Set(),
         };
+
+        updateOfflineIndicator(state.isComputerOffline);
 
         const clearTimer = (timerId) => {
             if (timerId) {
@@ -336,6 +351,20 @@
             statusElement.textContent = message;
         };
 
+        const updateOfflineIndicator = (offline) => {
+            const isOffline = Boolean(offline);
+            if (offlineIndicator) {
+                offlineIndicator.classList.toggle('is-hidden', !isOffline);
+                offlineIndicator.setAttribute('aria-hidden', isOffline ? 'false' : 'true');
+            }
+            container.classList.toggle('media-stream--offline', isOffline);
+            if (expandButton) {
+                expandButton.disabled = isOffline;
+                expandButton.setAttribute('aria-hidden', isOffline ? 'true' : 'false');
+                expandButton.tabIndex = isOffline ? -1 : 0;
+            }
+        };
+
         const updateMonitorActiveState = () => {
             if (!monitorsContainer) {
                 return;
@@ -346,6 +375,8 @@
                 const isActive = id === state.currentMonitor;
                 button.classList.toggle('is-active', isActive);
                 button.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+                button.setAttribute('aria-selected', isActive ? 'true' : 'false');
+                button.tabIndex = isActive ? 0 : -1;
             });
         };
 
@@ -409,20 +440,51 @@
                 monitorsContainer.appendChild(placeholder);
                 return;
             }
-            state.monitors.forEach((monitor) => {
+            state.monitors.forEach((monitor, index) => {
                 if (!monitor || typeof monitor !== 'object') {
                     return;
                 }
+                if (!monitor.id) {
+                    monitor.id = String(index + 1);
+                }
+                const monitorId = String(monitor.id);
                 const button = document.createElement('button');
                 button.type = 'button';
                 button.className = 'media-stream__monitor-button';
-                button.textContent = monitor.label || monitor.id || 'Monitor';
-                button.setAttribute('data-monitor-id', monitor.id);
-                if (monitor.label) {
-                    button.setAttribute('title', monitor.label);
+                const displayIndex = index + 1;
+                const buttonLabel = `Ekran ${displayIndex}`;
+                const descriptionParts = [];
+                const rawLabel = typeof monitor.label === 'string' ? monitor.label.trim() : '';
+                if (rawLabel && rawLabel.toLowerCase() !== buttonLabel.toLowerCase()) {
+                    descriptionParts.push(rawLabel);
+                }
+                const metaParts = [];
+                if (Number.isFinite(Number(monitor.width)) && Number.isFinite(Number(monitor.height))) {
+                    metaParts.push(`${monitor.width} × ${monitor.height}`);
+                }
+                if (Number.isFinite(Number(monitor.refresh_hz))) {
+                    metaParts.push(`${Number(monitor.refresh_hz).toFixed(0)} Hz`);
+                }
+                if (Number.isFinite(Number(monitor.target_fps))) {
+                    const fpsValue = Number(monitor.target_fps);
+                    metaParts.push(`${fpsValue >= 15 ? fpsValue.toFixed(0) : fpsValue.toFixed(1)} FPS`);
+                }
+                if (metaParts.length) {
+                    descriptionParts.push(metaParts.join(' • '));
+                }
+                const description = descriptionParts.join(' • ');
+                button.textContent = buttonLabel;
+                button.setAttribute('data-monitor-id', monitorId);
+                button.setAttribute('role', 'tab');
+                button.setAttribute('aria-selected', 'false');
+                button.setAttribute('aria-label', description ? `${buttonLabel} — ${description}` : buttonLabel);
+                button.tabIndex = -1;
+                button.setAttribute('title', description ? `${buttonLabel}: ${description}` : buttonLabel);
+                if (monitor.primary) {
+                    button.setAttribute('data-monitor-primary', 'true');
                 }
                 button.addEventListener('click', () => {
-                    selectMonitor(monitor.id, { force: true });
+                    selectMonitor(monitorId, { force: true });
                 });
                 monitorsContainer.appendChild(button);
             });
@@ -729,6 +791,11 @@
                 return;
             }
             destroyPeerConnection();
+            if (state.isComputerOffline) {
+                state.isStreaming = false;
+                setStatus('');
+                return;
+            }
             setStatus('Łączenie z podglądem…');
             try {
                 const payload = await fetchOffer(monitorId);
@@ -839,12 +906,15 @@
 
                 const monitors = Array.isArray(payload.monitors) ? payload.monitors : [];
                 state.monitors = monitors;
-                state.isStreaming = Boolean(payload.streaming);
+                state.isStreaming = state.isComputerOffline ? false : Boolean(payload.streaming);
 
                 renderMonitorButtons();
                 ensureMonitorSelection(state.currentMonitor || state.preferredMonitor || payload.default_monitor);
 
-                if (!state.monitors.length) {
+                if (state.isComputerOffline) {
+                    setStatus('');
+                    destroyPeerConnection();
+                } else if (!state.monitors.length) {
                     setStatus('Agent nie przesyła jeszcze obrazu.', { tone: 'warning' });
                     destroyPeerConnection();
                 } else if (!state.isStreaming) {
@@ -863,6 +933,33 @@
                 state.metadataInFlight = false;
             }
             scheduleMetadata();
+        };
+
+        const setOffline = (offline, { silent = false } = {}) => {
+            const normalized = Boolean(offline);
+            const previous = state.isComputerOffline;
+            updateOfflineIndicator(normalized);
+            if (normalized === previous) {
+                if (!silent && normalized) {
+                    setStatus('');
+                }
+                return;
+            }
+            state.isComputerOffline = normalized;
+            if (normalized) {
+                state.isStreaming = false;
+                destroyPeerConnection();
+                if (!silent) {
+                    setStatus('');
+                }
+            } else {
+                if (!silent) {
+                    setStatus('Nawiązywanie połączenia…');
+                }
+                if (!state.metadataInFlight) {
+                    fetchMetadata();
+                }
+            }
         };
 
         const ensureOverlayListeners = () => {
@@ -921,7 +1018,11 @@
             });
         });
 
-        setStatus('Nawiązywanie połączenia…');
+        if (state.isComputerOffline) {
+            setStatus('');
+        } else {
+            setStatus('Nawiązywanie połączenia…');
+        }
         fetchMetadata();
 
         document.addEventListener('visibilitychange', () => {
@@ -951,12 +1052,7 @@
                     fetchMetadata();
                 }
             },
-        };
-    };
-                if (!state.metadataInFlight) {
-                    fetchMetadata();
-                }
-            },
+            setOffline,
         };
     };
 
@@ -1939,7 +2035,12 @@
             return;
         }
         const normalized = String(state).toLowerCase();
-        if (normalized === currentStatusState) {
+        const previous = currentStatusState;
+        if (mediaStreamControls && typeof mediaStreamControls.setOffline === 'function') {
+            const changed = normalized !== previous;
+            mediaStreamControls.setOffline(normalized === 'offline', { silent: !changed });
+        }
+        if (normalized === previous) {
             updateRefreshLocks();
             return;
         }
@@ -1972,7 +2073,10 @@
             currentStatusState = match ? match[1].toLowerCase() : currentStatusState;
         }
 
-        const mediaStreamControls = initMediaStream();
+        mediaStreamControls = initMediaStream();
+        if (mediaStreamControls && typeof mediaStreamControls.setOffline === 'function') {
+            mediaStreamControls.setOffline(currentStatusState === 'offline', { silent: true });
+        }
 
         document.querySelectorAll('[data-refresh-location]').forEach((button) => otherRefreshButtons.push(button));
         document.querySelectorAll('[data-refresh-hardware]').forEach((button) => otherRefreshButtons.push(button));

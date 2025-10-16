@@ -432,6 +432,8 @@ $preferredTz = $computer['display_timezone'] ?? $computer['timezone'] ?? null;
 $agentInstalledLabel = $agentInstalledAt ? format_datetime($agentInstalledAt, $preferredTz) : null;
 $agentIsAdmin = array_key_exists('agent_is_admin', $computer) ? (bool) $computer['agent_is_admin'] : null;
 $agentAutostart = array_key_exists('agent_autostart_enabled', $computer) ? (bool) $computer['agent_autostart_enabled'] : null;
+$normalizedStatus = strtolower((string) ($status['state'] ?? ''));
+$isOffline = $normalizedStatus === 'offline';
 $agentInfo = [
     'version' => $computer['agent_version'] ?? null,
     'installed_at' => $agentInstalledAt,
@@ -441,7 +443,7 @@ $agentInfo = [
     'autostart_enabled' => $agentAutostart,
 ];
 
-if (isset($status['state']) && strtolower((string) $status['state']) === 'offline') {
+if ($isOffline) {
     $agentInfo['is_admin'] = null;
 }
 
@@ -449,7 +451,7 @@ $agentAdminBadge = format_agent_badge($agentInfo['is_admin'], 'Uruchomiony jako 
 $agentAutostartBadge = format_agent_badge($agentInfo['autostart_enabled'], 'Autostart włączony', 'Autostart wyłączony');
 
 $adminControlState = 'ready';
-if (isset($status['state']) && strtolower((string) $status['state']) === 'offline') {
+if ($isOffline) {
     $adminControlState = 'offline';
 } elseif ($agentInfo['is_admin'] === true) {
     $adminControlState = 'already-admin';
@@ -855,13 +857,20 @@ $generatedAt = new DateTimeImmutable('now');
                 $mediaStreamEndpoint = 'API/media_stream.php?application_id=' . rawurlencode($computer['application_id']);
                 $signalingEndpoint = 'API/webrtc_signaling.php?application_id=' . rawurlencode($computer['application_id']);
                 ?>
-                <div class="media-stream" data-media-stream data-media-stream-base="<?= htmlspecialchars($mediaStreamEndpoint, ENT_QUOTES) ?>" data-media-stream-signaling="<?= htmlspecialchars($signalingEndpoint, ENT_QUOTES) ?>"<?php if (!empty($computer['token'])): ?> data-media-stream-token="<?= htmlspecialchars($computer['token'], ENT_QUOTES) ?>"<?php endif; ?>>
+                <div class="media-stream" data-media-stream data-media-stream-base="<?= htmlspecialchars($mediaStreamEndpoint, ENT_QUOTES) ?>" data-media-stream-signaling="<?= htmlspecialchars($signalingEndpoint, ENT_QUOTES) ?>" data-media-stream-offline="<?= $isOffline ? 'true' : 'false' ?>"<?php if (!empty($computer['token'])): ?> data-media-stream-token="<?= htmlspecialchars($computer['token'], ENT_QUOTES) ?>"<?php endif; ?>>
                     <div class="media-stream__viewer" data-media-stream-viewer>
                         <video data-media-stream-video playsinline muted autoplay></video>
                         <button type="button" class="media-stream__expand" data-media-stream-expand aria-label="Powiększ podgląd" title="Powiększ podgląd">
                             <span aria-hidden="true">&#x26F6;</span>
                         </button>
-                        <div class="media-stream__status" data-media-stream-status>Oczekiwanie na dane wideo…</div>
+                        <div class="media-stream__status" data-media-stream-status aria-live="polite">Oczekiwanie na dane wideo…</div>
+                        <div class="media-stream__offline<?= $isOffline ? '' : ' is-hidden' ?>" data-media-stream-offline-indicator aria-hidden="<?= $isOffline ? 'false' : 'true' ?>" aria-live="assertive" role="status">
+                            <span class="media-stream__offline-icon" aria-hidden="true">&#9888;</span>
+                            <div class="media-stream__offline-text">
+                                <strong>Komputer offline</strong>
+                                <p>Podgląd zostanie wznowiony automatycznie, gdy urządzenie połączy się ponownie.</p>
+                            </div>
+                        </div>
                     </div>
                     <div class="media-stream__controls">
                         <div class="media-stream__monitors" data-media-stream-monitors role="tablist" aria-label="Monitory"></div>
