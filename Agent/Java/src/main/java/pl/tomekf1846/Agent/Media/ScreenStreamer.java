@@ -63,6 +63,7 @@ public final class ScreenStreamer implements AutoCloseable {
     private static final Duration OFFER_RETRY_INTERVAL = Duration.ofSeconds(10);
     private static final Duration ANSWER_POLL_INTERVAL = Duration.ofSeconds(2);
     private static final Duration ICE_POLL_INTERVAL = Duration.ofSeconds(3);
+    private static final Duration ICE_GATHER_TIMEOUT = Duration.ofSeconds(5);
     private static final int TARGET_FPS = 60;
     private static final int MAX_FRAME_WIDTH = 2560;
     private static final int MAX_FRAME_HEIGHT = 1440;
@@ -371,6 +372,7 @@ public final class ScreenStreamer implements AutoCloseable {
         private volatile RTCPeerConnection peerConnection;
         private volatile ScheduledFuture<?> answerPollFuture;
         private volatile ScheduledFuture<?> icePollFuture;
+        private volatile ScheduledFuture<?> gatherTimeoutFuture;
         private volatile String currentOfferId;
         private volatile boolean gatheringComplete = false;
 
@@ -416,6 +418,7 @@ public final class ScreenStreamer implements AutoCloseable {
                 icePollFuture.cancel(true);
                 icePollFuture = null;
             }
+            cancelGatherTimeout();
             if (peerConnection != null) {
                 try {
                     peerConnection.close();
@@ -477,12 +480,13 @@ public final class ScreenStreamer implements AutoCloseable {
             }
             RTCSessionDescription localDescription = peerConnection.getLocalDescription();
             if (localDescription != null && !iceRestart && Objects.equals(localDescription.sdpType, RTCSdpType.OFFER)) {
-            AgentLogger.log(LogCategory.INFO, "Offer already pending for monitor " + id);
+                AgentLogger.log(LogCategory.INFO, "Offer already pending for monitor " + id);
                 return;
             }
             currentOfferId = UUID.randomUUID().toString();
             gatheringComplete = false;
             localCandidates.clear();
+            cancelGatherTimeout();
             RTCOfferOptions options = new RTCOfferOptions();
             options.iceRestart = iceRestart;
             CompletableFuture<RTCSessionDescription> offerFuture = createOffer(options);
@@ -495,6 +499,7 @@ public final class ScreenStreamer implements AutoCloseable {
                             return;
                         }
                         waitForGatheringAndPublish(offer);
+                        scheduleGatherTimeout();
                     });
         }
 
@@ -510,6 +515,7 @@ public final class ScreenStreamer implements AutoCloseable {
                 executor.schedule(() -> publishOfferWhenReady(offer), 200, TimeUnit.MILLISECONDS);
                 return;
             }
+            cancelGatherTimeout();
             MonitorInfo info = infoRef.get();
             Map<String, Object> descriptor = new LinkedHashMap<>();
             descriptor.put("label", info.label());
@@ -672,15 +678,19 @@ public final class ScreenStreamer implements AutoCloseable {
 
         @Override
         public void onIceCandidate(RTCIceCandidate candidate) {
-            if (candidate != null) {
-                localCandidates.add(candidate);
+            if (candidate == null) {
+                gatheringComplete = true;
+                cancelGatherTimeout();
+                return;
             }
+            localCandidates.add(candidate);
         }
 
         @Override
         public void onIceGatheringChange(RTCIceGatheringState state) {
             if (state == RTCIceGatheringState.COMPLETE) {
                 gatheringComplete = true;
+                cancelGatherTimeout();
             }
         }
 
@@ -717,6 +727,26 @@ public final class ScreenStreamer implements AutoCloseable {
         @Override
         public void onTrack(dev.onvoid.webrtc.RTCRtpTransceiver transceiver) {
             PeerConnectionObserver.super.onTrack(transceiver);
+        }
+
+        private void scheduleGatherTimeout() {
+            cancelGatherTimeout();
+            gatherTimeoutFuture = executor.schedule(() -> {
+                if (gatheringComplete) {
+                    return;
+                }
+                gatheringComplete = true;
+                AgentLogger.log(LogCategory.WARNING,
+                        "ICE gathering timed out for monitor " + id + ". Publishing offer with partial candidates.");
+            }, ICE_GATHER_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
+        }
+
+        private void cancelGatherTimeout() {
+            ScheduledFuture<?> future = gatherTimeoutFuture;
+            if (future != null) {
+                future.cancel(true);
+                gatherTimeoutFuture = null;
+            }
         }
     }
 
