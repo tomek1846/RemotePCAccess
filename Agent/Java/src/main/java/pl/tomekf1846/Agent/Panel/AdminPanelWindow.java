@@ -2,6 +2,7 @@ package pl.tomekf1846.Agent.Panel;
 
 import javafx.scene.Scene;
 import javafx.scene.paint.Color;
+import javafx.scene.text.FontSmoothingType;
 import javafx.scene.web.WebEngine;
 import javafx.scene.web.WebView;
 
@@ -15,20 +16,21 @@ import javax.swing.SwingUtilities;
 import javax.swing.WindowConstants;
 import java.awt.BorderLayout;
 import java.awt.Cursor;
-import java.awt.Desktop;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
-import java.awt.GradientPaint;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.Point;
+import java.awt.Rectangle;
 import java.awt.Toolkit;
+import java.awt.Window;
+import java.awt.event.ComponentAdapter;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
-import java.net.URI;
 import java.util.Objects;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static javax.swing.BorderFactory.createEmptyBorder;
 
@@ -42,10 +44,15 @@ public final class AdminPanelWindow {
     private javafx.embed.swing.JFXPanel fxPanel;
     private WebEngine engine;
     private Point dragOffset;
+    private final AtomicReference<Rectangle> restoreBounds = new AtomicReference<>();
+    private boolean maximized;
+    private JPanel headerPanel;
+    private JPanel chromePanel;
+    private JPanel contentWrapperPanel;
+    private WindowResizer windowResizer;
 
     public AdminPanelWindow(String panelUrl) {
         this.panelUrl = Objects.requireNonNull(panelUrl, "panelUrl");
-        JavaFxRuntime.ensureInitialized();
     }
 
     public void showAndWait() {
@@ -58,16 +65,29 @@ public final class AdminPanelWindow {
         try {
             frame = new JFrame();
             frame.setUndecorated(true);
+            frame.setBackground(new java.awt.Color(0, 0, 0, 0));
             frame.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
             frame.setMinimumSize(new Dimension(960, 620));
             frame.setLayout(new BorderLayout());
-            frame.getRootPane().setBorder(BorderFactory.createLineBorder(new java.awt.Color(42, 46, 60), 1));
+            frame.getRootPane().setBorder(BorderFactory.createLineBorder(new java.awt.Color(52, 58, 78), 1));
 
             fxPanel = new javafx.embed.swing.JFXPanel();
-            fxPanel.setBackground(new java.awt.Color(18, 22, 33));
+            fxPanel.setBackground(new java.awt.Color(24, 26, 35));
+
+            windowResizer = new WindowResizer(frame);
+            windowResizer.setResizeEnabledSupplier(() -> !maximized);
+            windowResizer.setMinimumSize(frame.getMinimumSize());
+            windowResizer.setMaximumSize(frame.getMaximumSize());
 
             JPanel chrome = buildChrome();
             frame.setContentPane(chrome);
+
+            windowResizer.install(frame);
+            windowResizer.install(chrome);
+            windowResizer.install(headerPanel);
+            windowResizer.install(contentWrapperPanel);
+            windowResizer.install(fxPanel);
+            windowResizer.install(frame.getRootPane());
 
             frame.setSize(1100, 680);
             frame.setLocationRelativeTo(null);
@@ -77,8 +97,27 @@ public final class AdminPanelWindow {
                     closedLatch.countDown();
                 }
             });
+
+            frame.addComponentListener(new ComponentAdapter() {
+                @Override
+                public void componentResized(java.awt.event.ComponentEvent e) {
+                    applyRoundedCorners();
+                    if (!maximized) {
+                        restoreBounds.set(frame.getBounds());
+                    }
+                }
+
+                @Override
+                public void componentMoved(java.awt.event.ComponentEvent e) {
+                    if (!maximized) {
+                        restoreBounds.set(frame.getBounds());
+                    }
+                }
+            });
+
             frame.setVisible(true);
 
+            JavaFxRuntime.ensureInitialized();
             JavaFxRuntime.runLater(this::initializeWebView);
         } catch (Throwable e) {
             closedLatch.countDown();
@@ -93,62 +132,88 @@ public final class AdminPanelWindow {
     }
 
     private JPanel buildChrome() {
-        JPanel panel = new JPanel(new BorderLayout());
-        panel.setBackground(new java.awt.Color(24, 29, 43));
+        chromePanel = new JPanel(new BorderLayout()) {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.setColor(new java.awt.Color(15, 18, 28, 245));
+                g2.fillRoundRect(0, 0, getWidth(), getHeight(), 28, 28);
+                g2.dispose();
+                super.paintComponent(g);
+            }
+        };
+        chromePanel.setOpaque(false);
 
-        JPanel header = buildHeader();
-        panel.add(header, BorderLayout.NORTH);
+        headerPanel = buildHeader();
+        chromePanel.add(headerPanel, BorderLayout.NORTH);
 
-        JPanel contentWrapper = new JPanel(new BorderLayout());
-        contentWrapper.setBorder(createEmptyBorder(16, 16, 16, 16));
-        contentWrapper.setBackground(new java.awt.Color(30, 36, 52));
+        contentWrapperPanel = new JPanel(new BorderLayout()) {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.setColor(new java.awt.Color(20, 25, 36, 210));
+                g2.fillRoundRect(0, 0, getWidth(), getHeight(), 22, 22);
+                g2.dispose();
+                super.paintComponent(g);
+            }
+        };
+        contentWrapperPanel.setBorder(createEmptyBorder(12, 12, 12, 12));
+        contentWrapperPanel.setOpaque(false);
 
         JPanel rounded = new RoundedPanel();
         rounded.setLayout(new BorderLayout());
         rounded.add(fxPanel, BorderLayout.CENTER);
-        rounded.setBorder(createEmptyBorder(12, 12, 12, 12));
+        rounded.setBorder(createEmptyBorder(16, 16, 16, 16));
 
-        contentWrapper.add(rounded, BorderLayout.CENTER);
-        panel.add(contentWrapper, BorderLayout.CENTER);
+        contentWrapperPanel.add(rounded, BorderLayout.CENTER);
+        chromePanel.add(contentWrapperPanel, BorderLayout.CENTER);
 
-        return panel;
+        return chromePanel;
     }
 
     private JPanel buildHeader() {
-        GradientHeader header = new GradientHeader();
+        TitleBar header = new TitleBar();
         header.setLayout(new BorderLayout());
-        header.setBorder(createEmptyBorder(14, 18, 14, 18));
+        header.setBorder(createEmptyBorder(6, 12, 6, 12));
 
         JLabel title = new JLabel("Panel administracyjny");
-        title.setFont(title.getFont().deriveFont(Font.BOLD, 18f));
-        title.setForeground(java.awt.Color.WHITE);
+        title.setFont(new Font("Segoe UI", Font.BOLD, 16));
+        title.setForeground(new java.awt.Color(228, 232, 242));
         title.setHorizontalAlignment(SwingConstants.LEFT);
         header.add(title, BorderLayout.WEST);
 
-        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 12, 0));
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
         actions.setOpaque(false);
 
         JButton refresh = buildActionButton("Odśwież");
         refresh.addActionListener(e -> refresh());
         actions.add(refresh);
 
-        JButton openExternal = buildActionButton("Otwórz w przeglądarce");
-        openExternal.addActionListener(e -> openInBrowser());
-        actions.add(openExternal);
-
-        JButton close = buildCloseButton();
-        actions.add(close);
+        JPanel windowControls = buildWindowControls();
+        actions.add(windowControls);
 
         header.add(actions, BorderLayout.EAST);
 
         MouseAdapter dragHandler = new MouseAdapter() {
             @Override
             public void mousePressed(MouseEvent e) {
+                if (!SwingUtilities.isLeftMouseButton(e)) {
+                    return;
+                }
                 dragOffset = e.getPoint();
             }
 
             @Override
             public void mouseDragged(MouseEvent e) {
+                if (!SwingUtilities.isLeftMouseButton(e)) {
+                    return;
+                }
+                if (maximized) {
+                    toggleMaximizeRestore(e.getLocationOnScreen());
+                    dragOffset = new Point(header.getWidth() / 2, dragOffset.y);
+                }
                 if (dragOffset != null) {
                     Point screen = e.getLocationOnScreen();
                     frame.setLocation(screen.x - dragOffset.x, screen.y - dragOffset.y);
@@ -158,6 +223,13 @@ public final class AdminPanelWindow {
             @Override
             public void mouseReleased(MouseEvent e) {
                 dragOffset = null;
+            }
+
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                if (SwingUtilities.isLeftMouseButton(e) && e.getClickCount() == 2) {
+                    toggleMaximizeRestore(e.getLocationOnScreen());
+                }
             }
         };
 
@@ -171,37 +243,72 @@ public final class AdminPanelWindow {
         JButton button = new JButton(text);
         button.setFocusPainted(false);
         button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        button.setFont(button.getFont().deriveFont(Font.BOLD, 13f));
-        button.setForeground(java.awt.Color.WHITE);
-        button.setBackground(new java.awt.Color(84, 105, 212));
-        button.setBorder(BorderFactory.createEmptyBorder(6, 12, 6, 12));
+        button.setFont(new Font("Segoe UI Semibold", Font.PLAIN, 13));
+        button.setForeground(new java.awt.Color(234, 237, 245));
+        button.setBackground(new java.awt.Color(67, 104, 220));
+        button.setBorder(BorderFactory.createEmptyBorder(6, 14, 6, 14));
+        button.setOpaque(true);
+        button.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseEntered(MouseEvent e) {
+                button.setBackground(new java.awt.Color(88, 122, 230));
+            }
+
+            @Override
+            public void mouseExited(MouseEvent e) {
+                button.setBackground(new java.awt.Color(67, 104, 220));
+            }
+        });
         return button;
     }
 
-    private JButton buildCloseButton() {
-        JButton close = new JButton("✕");
-        close.setFocusPainted(false);
-        close.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        close.setFont(close.getFont().deriveFont(Font.BOLD, 14f));
-        close.setForeground(new java.awt.Color(255, 255, 255));
-        close.setBackground(new java.awt.Color(220, 68, 88));
-        close.setBorder(BorderFactory.createEmptyBorder(6, 12, 6, 12));
+    private JPanel buildWindowControls() {
+        JPanel controls = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
+        controls.setOpaque(false);
+
+        WindowButton minimize = new WindowButton(WindowButtonType.MINIMIZE);
+        minimize.addActionListener(e -> frame.setState(JFrame.ICONIFIED));
+
+        WindowButton maximize = new WindowButton(WindowButtonType.MAXIMIZE);
+        maximize.addActionListener(e -> toggleMaximizeRestore(null));
+
+        WindowButton close = new WindowButton(WindowButtonType.CLOSE);
         close.addActionListener(e -> frame.dispose());
-        return close;
+
+        controls.add(minimize);
+        controls.add(maximize);
+        controls.add(close);
+
+        return controls;
     }
 
     private void initializeWebView() {
         WebView webView = new WebView();
         webView.setContextMenuEnabled(false);
-        webView.setZoom(Toolkit.getDefaultToolkit().getScreenResolution() > 100 ? 0.95 : 1.0);
+        webView.setZoom(Toolkit.getDefaultToolkit().getScreenResolution() > 110 ? 0.95 : 1.0);
+        webView.setFontSmoothingType(FontSmoothingType.LCD);
         engine = webView.getEngine();
         engine.setJavaScriptEnabled(true);
-        engine.setUserAgent(engine.getUserAgent() + " SystemInfoPanel/" + Toolkit.getDefaultToolkit().getScreenResolution());
+        engine.setUserAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
+                "(KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36 SystemInfoPanel/" +
+                Toolkit.getDefaultToolkit().getScreenResolution());
+        applyWebViewStyling(engine);
         engine.load(panelUrl);
 
         Scene scene = new Scene(webView);
         scene.setFill(Color.rgb(18, 22, 33));
         fxPanel.setScene(scene);
+    }
+
+    private void applyWebViewStyling(WebEngine webEngine) {
+        String css = "html,body,input,button,select,textarea{font-family:'Segoe UI',sans-serif !important;font-size:14px;}" +
+                "body{background-color:#111723;}" +
+                "::-webkit-scrollbar{width:12px;height:12px;}" +
+                "::-webkit-scrollbar-track{background:rgba(255,255,255,0.06);border-radius:10px;}" +
+                "::-webkit-scrollbar-thumb{background:rgba(125,140,185,0.8);border-radius:10px;}" +
+                "::-webkit-scrollbar-thumb:hover{background:rgba(155,170,210,0.9);}";
+        String encoded = java.net.URLEncoder.encode(css, java.nio.charset.StandardCharsets.UTF_8);
+        webEngine.setUserStyleSheetLocation("data:text/css," + encoded);
     }
 
     private void refresh() {
@@ -212,39 +319,11 @@ public final class AdminPanelWindow {
         });
     }
 
-    private void openInBrowser() {
-        if (Desktop.isDesktopSupported()) {
-            try {
-                Desktop.getDesktop().browse(URI.create(panelUrl));
-            } catch (Exception ignored) {
-                // Opening externally is an optional convenience. No-op on failure.
-            }
-        }
-    }
-
     private static void await(CountDownLatch latch) {
         try {
             latch.await();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-        }
-    }
-
-    private final class GradientHeader extends JPanel {
-        GradientHeader() {
-            setOpaque(false);
-        }
-
-        @Override
-        protected void paintComponent(Graphics g) {
-            Graphics2D g2 = (Graphics2D) g.create();
-            int width = getWidth();
-            int height = getHeight();
-            GradientPaint paint = new GradientPaint(0, 0, new java.awt.Color(72, 84, 197), width, height, new java.awt.Color(95, 129, 255));
-            g2.setPaint(paint);
-            g2.fillRoundRect(0, 0, width, height, 20, 20);
-            g2.dispose();
-            super.paintComponent(g);
         }
     }
 
@@ -257,8 +336,8 @@ public final class AdminPanelWindow {
         protected void paintComponent(Graphics g) {
             Graphics2D g2 = (Graphics2D) g.create();
             g2.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
-            g2.setColor(new java.awt.Color(15, 19, 29));
-            g2.fillRoundRect(0, 0, getWidth(), getHeight(), 24, 24);
+            g2.setColor(new java.awt.Color(22, 28, 40, 235));
+            g2.fillRoundRect(0, 0, getWidth(), getHeight(), 26, 26);
             g2.dispose();
             super.paintComponent(g);
         }
@@ -267,8 +346,154 @@ public final class AdminPanelWindow {
         protected void paintBorder(Graphics g) {
             Graphics2D g2 = (Graphics2D) g.create();
             g2.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
-            g2.setColor(new java.awt.Color(52, 60, 84));
-            g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 24, 24);
+            g2.setColor(new java.awt.Color(64, 76, 104, 180));
+            g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 26, 26);
+            g2.dispose();
+        }
+    }
+
+    private void applyRoundedCorners() {
+        if (frame == null) {
+            return;
+        }
+        if (maximized) {
+            frame.setShape(null);
+            frame.getRootPane().setBorder(BorderFactory.createLineBorder(new java.awt.Color(45, 50, 65), 0));
+        } else {
+            frame.setShape(new java.awt.geom.RoundRectangle2D.Double(0, 0, frame.getWidth(), frame.getHeight(), 28, 28));
+            frame.getRootPane().setBorder(BorderFactory.createLineBorder(new java.awt.Color(52, 58, 78), 1));
+        }
+    }
+
+    private void toggleMaximizeRestore(Point mouseLocation) {
+        if (frame == null) {
+            return;
+        }
+
+        if (maximized) {
+            Rectangle bounds = restoreBounds.get();
+            maximized = false;
+            frame.setExtendedState(JFrame.NORMAL);
+            if (bounds != null) {
+                frame.setBounds(bounds);
+            }
+        } else {
+            restoreBounds.set(frame.getBounds());
+            Rectangle maxBounds = getMaximizedBounds(frame);
+            maximized = true;
+            frame.setBounds(maxBounds);
+            frame.setExtendedState(JFrame.MAXIMIZED_BOTH);
+        }
+
+        applyRoundedCorners();
+
+        if (mouseLocation != null && !maximized) {
+            frame.setLocation(mouseLocation.x - frame.getWidth() / 2, mouseLocation.y - 20);
+        }
+
+        frame.revalidate();
+        frame.repaint();
+    }
+
+    private Rectangle getMaximizedBounds(Window window) {
+        java.awt.GraphicsConfiguration config = window.getGraphicsConfiguration();
+        if (config != null) {
+            java.awt.Rectangle bounds = config.getBounds();
+            java.awt.Insets insets = java.awt.Toolkit.getDefaultToolkit().getScreenInsets(config);
+            return new java.awt.Rectangle(
+                    bounds.x + insets.left,
+                    bounds.y + insets.top,
+                    bounds.width - insets.left - insets.right,
+                    bounds.height - insets.top - insets.bottom
+            );
+        }
+        return java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
+    }
+
+    private final class TitleBar extends JPanel {
+        TitleBar() {
+            setOpaque(false);
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+            java.awt.Paint paint = new java.awt.GradientPaint(0, 0, new java.awt.Color(36, 43, 63, 245),
+                    0, getHeight(), new java.awt.Color(28, 33, 48, 235));
+            g2.setPaint(paint);
+            g2.fillRoundRect(0, 0, getWidth(), getHeight() + 24, 24, 24);
+            g2.dispose();
+            super.paintComponent(g);
+        }
+    }
+
+    private enum WindowButtonType {
+        MINIMIZE, MAXIMIZE, CLOSE
+    }
+
+    private final class WindowButton extends JButton {
+        private final WindowButtonType type;
+
+        WindowButton(WindowButtonType type) {
+            this.type = type;
+            setOpaque(false);
+            setBorder(createEmptyBorder());
+            setContentAreaFilled(false);
+            setFocusPainted(false);
+            setPreferredSize(new Dimension(46, 32));
+            setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+            java.awt.Color base = switch (type) {
+                case CLOSE -> new java.awt.Color(232, 72, 88);
+                default -> new java.awt.Color(0, 0, 0, 0);
+            };
+            java.awt.Color hover = switch (type) {
+                case CLOSE -> new java.awt.Color(196, 57, 70);
+                default -> new java.awt.Color(64, 72, 96, 120);
+            };
+            java.awt.Color press = switch (type) {
+                case CLOSE -> new java.awt.Color(175, 48, 60);
+                default -> new java.awt.Color(88, 94, 116, 140);
+            };
+
+            if (getModel().isArmed() && getModel().isPressed()) {
+                g2.setColor(press);
+            } else if (getModel().isRollover()) {
+                g2.setColor(hover);
+            } else {
+                g2.setColor(base);
+            }
+
+            if (g2.getColor().getAlpha() > 0) {
+                g2.fillRoundRect(2, 4, getWidth() - 4, getHeight() - 8, 10, 10);
+            }
+
+            g2.setColor(new java.awt.Color(228, 232, 242));
+            int midY = getHeight() / 2;
+            switch (type) {
+                case MINIMIZE -> g2.fillRect(15, midY + 5, getWidth() - 30, 2);
+                case MAXIMIZE -> {
+                    int w = getWidth();
+                    int h = getHeight();
+                    if (maximized) {
+                        g2.drawRect(w / 2 - 6, h / 2 - 4, 14, 14);
+                        g2.drawRect(w / 2 - 10, h / 2 - 8, 14, 14);
+                    } else {
+                        g2.drawRect(w / 2 - 8, h / 2 - 8, 16, 16);
+                    }
+                }
+                case CLOSE -> {
+                    g2.setStroke(new java.awt.BasicStroke(1.6f, java.awt.BasicStroke.CAP_ROUND, java.awt.BasicStroke.JOIN_ROUND));
+                    g2.drawLine(18, midY - 6, getWidth() - 18, midY + 6);
+                    g2.drawLine(getWidth() - 18, midY - 6, 18, midY + 6);
+                }
+            }
             g2.dispose();
         }
     }
