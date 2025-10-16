@@ -7,6 +7,46 @@ require_once __DIR__ . '/../bootstrap.php';
 require_once __DIR__ . '/../lib/computers.php';
 require_once __DIR__ . '/../lib/utils.php';
 
+$upcomingStatusNote = 'Zaimplementowane wkrótce';
+
+function admin_audit_log_path(): string
+{
+    return __DIR__ . '/../storage/admin_audit.log';
+}
+
+function log_admin_change(string $action, array $context = []): void
+{
+    $ip = $_SERVER['REMOTE_ADDR'] ?? null;
+    $forwarded = $_SERVER['HTTP_X_FORWARDED_FOR'] ?? null;
+
+    $entry = [
+        'time' => gmdate('c'),
+        'action' => $action,
+        'ip' => $ip,
+    ];
+
+    if ($forwarded) {
+        $entry['forwarded_for'] = $forwarded;
+    }
+
+    if ($context) {
+        $entry['context'] = $context;
+    }
+
+    $logPath = admin_audit_log_path();
+    $directory = dirname($logPath);
+    if (!is_dir($directory)) {
+        return;
+    }
+
+    $payload = json_encode($entry, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    if ($payload === false) {
+        return;
+    }
+
+    @file_put_contents($logPath, $payload . PHP_EOL, FILE_APPEND | LOCK_EX);
+}
+
 $flash = $_SESSION['admin_flash'] ?? null;
 unset($_SESSION['admin_flash']);
 
@@ -44,70 +84,83 @@ $permissionDefinitions = [
         'group' => 'Komunikacja i wsparcie',
         'label' => 'Synchronizacja schowka',
         'description' => 'Pozwala kopiować i wklejać tekst między komputerem a przeglądarką.',
+        'status_note' => $upcomingStatusNote,
     ],
     'remote_support' => [
         'group' => 'Komunikacja i wsparcie',
         'label' => 'Zdalne wsparcie i nagrania',
         'description' => 'Odblokowuje sesje wsparcia na żywo, nagrywanie i podgląd pulpitu.',
+        'status_note' => $upcomingStatusNote,
     ],
     'remote_chat' => [
         'group' => 'Komunikacja i wsparcie',
         'label' => 'Czat operator ↔ użytkownik',
         'description' => 'Pozwala prowadzić dwukierunkową rozmowę podczas sesji wsparcia.',
         'requires' => ['remote_support'],
+        'status_note' => $upcomingStatusNote,
     ],
     'allow_remote_camera' => [
         'group' => 'Komunikacja i wsparcie',
         'label' => 'Zdalna kamera',
         'description' => 'Pozwala włączyć podgląd z kamery internetowej urządzenia.',
         'requires' => ['remote_support'],
+        'status_note' => $upcomingStatusNote,
     ],
     'allow_microphone' => [
         'group' => 'Komunikacja i wsparcie',
         'label' => 'Dostęp do mikrofonu',
         'description' => 'Umożliwia odsłuch mikrofonu w trakcie sesji wsparcia.',
         'requires' => ['remote_support'],
+        'status_note' => $upcomingStatusNote,
     ],
     'allow_screen_streaming' => [
         'group' => 'Komunikacja i wsparcie',
         'label' => 'Strumieniowanie pulpitu na żywo',
         'description' => 'Pozwala transmitować obraz ekranu w trybie tylko do odczytu.',
         'requires' => ['remote_support'],
+        'status_note' => $upcomingStatusNote,
     ],
     'allow_task_scheduling' => [
         'group' => 'Automatyzacja i skrypty',
         'label' => 'Planowanie zadań',
         'description' => 'Pozwala tworzyć harmonogramy zadań wykonywanych przez agenta.',
+        'status_note' => $upcomingStatusNote,
     ],
     'allow_registry_edit' => [
         'group' => 'Automatyzacja i skrypty',
         'label' => 'Edytor rejestru systemu',
         'description' => 'Odblokowuje dostęp do zdalnego edytora rejestru Windows.',
+        'status_note' => $upcomingStatusNote,
     ],
     'allow_script_execution' => [
         'group' => 'Automatyzacja i skrypty',
         'label' => 'Uruchamianie skryptów niestandardowych',
         'description' => 'Pozwala wysyłać i uruchamiać skrypty PowerShell/Bash w tle.',
+        'status_note' => $upcomingStatusNote,
     ],
     'manage_processes' => [
         'group' => 'Operacje systemowe',
         'label' => 'Menedżer procesów',
         'description' => 'Pozwala przeglądać i zdalnie kończyć procesy uruchomione na komputerze.',
+        'status_note' => $upcomingStatusNote,
     ],
     'manage_services' => [
         'group' => 'Operacje systemowe',
         'label' => 'Kontrola usług systemowych',
         'description' => 'Włącza możliwość uruchamiania i zatrzymywania usług Windows/Linux.',
+        'status_note' => $upcomingStatusNote,
     ],
     'manage_updates' => [
         'group' => 'Operacje systemowe',
         'label' => 'Zarządzanie aktualizacjami',
         'description' => 'Pozwala wymuszać aktualizacje systemowe oraz planować instalacje poprawek.',
+        'status_note' => $upcomingStatusNote,
     ],
     'manage_software' => [
         'group' => 'Operacje systemowe',
         'label' => 'Instalacja i odinstalowanie oprogramowania',
         'description' => 'Udostępnia katalog aplikacji oraz możliwość zdalnej instalacji/usunięcia programów.',
+        'status_note' => $upcomingStatusNote,
     ],
 ];
 
@@ -155,9 +208,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if ($action === 'delete') {
+        $computerSnapshot = $applicationId !== '' && isset($computersIndex[$applicationId])
+            ? $computersIndex[$applicationId]
+            : null;
         if (!$errors && $pdo) {
             try {
                 delete_computer($pdo, $applicationId);
+                log_admin_change('delete_computer', [
+                    'application_id' => $applicationId,
+                    'custom_display_name' => $computerSnapshot['custom_display_name'] ?? null,
+                ]);
                 $_SESSION['admin_flash'] = 'Komputer ' . $applicationId . ' został całkowicie usunięty z systemu.';
                 header('Location: ' . $_SERVER['REQUEST_URI']);
                 exit;
@@ -176,6 +236,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } else {
         $customName = isset($_POST['custom_display_name']) ? trim((string) $_POST['custom_display_name']) : '';
         $rawPermissions = isset($_POST['permissions']) && is_array($_POST['permissions']) ? $_POST['permissions'] : [];
+        $previousCustomName = null;
 
         if ($customName !== '' && function_exists('mb_strlen') && mb_strlen($customName) > 120) {
             $errors[] = 'Własna nazwa może mieć maksymalnie 120 znaków.';
@@ -188,6 +249,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $currentPermissions = $defaults;
         if ($applicationId !== '' && isset($computersIndex[$applicationId])) {
             $existing = $computersIndex[$applicationId]['permissions'] ?? null;
+            $previousCustomName = $computersIndex[$applicationId]['custom_display_name'] ?? null;
             if (is_array($existing)) {
                 $currentPermissions = array_merge($currentPermissions, $existing);
             }
@@ -211,6 +273,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
 
+        $permissionChanges = [];
         foreach ($permissionDefinitions as $permissionKey => $definition) {
             if (!empty($definition['requires']) && !empty($normalizedPermissions[$permissionKey])) {
                 foreach ($definition['requires'] as $requiredKey) {
@@ -220,6 +283,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         break;
                     }
                 }
+            }
+
+            $previousValue = array_key_exists($permissionKey, $currentPermissions)
+                ? (bool) $currentPermissions[$permissionKey]
+                : null;
+            if ($previousValue !== $normalizedPermissions[$permissionKey]) {
+                $permissionChanges[$permissionKey] = [
+                    'from' => $previousValue,
+                    'to' => $normalizedPermissions[$permissionKey],
+                ];
             }
         }
 
@@ -234,6 +307,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             try {
                 save_custom_display_name($pdo, $applicationId, $customName, true);
                 save_computer_permissions($pdo, $applicationId, $normalizedPermissions);
+
+                $logContext = [
+                    'application_id' => $applicationId,
+                ];
+
+                if ($previousCustomName !== $customName) {
+                    $logContext['custom_display_name'] = [
+                        'from' => $previousCustomName,
+                        'to' => $customName,
+                    ];
+                }
+
+                if ($permissionChanges) {
+                    $logContext['permission_changes'] = $permissionChanges;
+                }
+
+                log_admin_change('save_permissions', $logContext);
 
                 $_SESSION['admin_flash'] = 'Zapisano uprawnienia dla komputera ' . $applicationId . '.';
                 header('Location: ' . $_SERVER['REQUEST_URI']);
@@ -498,6 +588,9 @@ $activeVisibleCount = max(0, $computersCount - $suspendedCount);
                                             <span class="permission-toggle__content">
                                                 <span class="permission-toggle__title"><?= htmlspecialchars($definition['label']) ?></span>
                                                 <span class="permission-toggle__description"><?= htmlspecialchars($definition['description']) ?></span>
+                                                <?php if (!empty($definition['status_note'])): ?>
+                                                    <span class="permission-toggle__status"><?= htmlspecialchars($definition['status_note']) ?></span>
+                                                <?php endif; ?>
                                             </span>
                                         </label>
                                     <?php endforeach; ?>
