@@ -487,6 +487,7 @@ public final class ScreenStreamer implements AutoCloseable {
                 return;
             }
             currentOfferId = UUID.randomUUID().toString();
+            lastAnswerSdp.set(null);
             gatheringComplete = false;
             localCandidates.clear();
             offerPublished = false;
