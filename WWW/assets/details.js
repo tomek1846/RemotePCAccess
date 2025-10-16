@@ -888,10 +888,24 @@
                 });
 
                 peerConnection.addEventListener('track', (event) => {
-                    const [stream] = event.streams;
-                    if (stream) {
-                        applyStream(stream);
+                    const playStream = () => {
+                        const [firstStream] = event.streams || [];
+                        const stream = firstStream || (event.track ? new MediaStream([event.track]) : null);
+                        if (stream) {
+                            applyStream(stream);
+                        }
+                    };
+
+                    if (event.track && (event.track.muted || event.track.readyState !== 'live')) {
+                        const handleUnmute = () => {
+                            event.track.removeEventListener('unmute', handleUnmute);
+                            playStream();
+                        };
+                        event.track.addEventListener('unmute', handleUnmute);
+                        return;
                     }
+
+                    playStream();
                 });
 
                 if (!payload.offer || !payload.offer.sdp || !payload.offer.type) {
