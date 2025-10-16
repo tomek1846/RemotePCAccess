@@ -375,6 +375,7 @@ public final class ScreenStreamer implements AutoCloseable {
         private volatile ScheduledFuture<?> gatherTimeoutFuture;
         private volatile String currentOfferId;
         private volatile boolean gatheringComplete = false;
+        private volatile boolean offerPublished = false;
 
         private MonitorStream(MonitorInfo info, DesktopSource desktopSource) {
             this.infoRef.set(info);
@@ -441,6 +442,7 @@ public final class ScreenStreamer implements AutoCloseable {
                 }
                 videoSource = null;
             }
+            offerPublished = false;
         }
 
         private void initializePeerConnection() {
@@ -486,6 +488,7 @@ public final class ScreenStreamer implements AutoCloseable {
             currentOfferId = UUID.randomUUID().toString();
             gatheringComplete = false;
             localCandidates.clear();
+            offerPublished = false;
             cancelGatherTimeout();
             RTCOfferOptions options = new RTCOfferOptions();
             options.iceRestart = iceRestart;
@@ -532,6 +535,7 @@ public final class ScreenStreamer implements AutoCloseable {
                             scheduleRetry();
                             return;
                         }
+                        offerPublished = true;
                         scheduleAnswerPolling();
                         scheduleRemoteIcePolling();
                     });
@@ -684,6 +688,20 @@ public final class ScreenStreamer implements AutoCloseable {
                 return;
             }
             localCandidates.add(candidate);
+            submitLocalIceCandidate(candidate);
+        }
+
+        private void submitLocalIceCandidate(RTCIceCandidate candidate) {
+            if (!offerPublished || currentOfferId == null) {
+                return;
+            }
+            signalingClient.submitIceCandidates(id, currentOfferId, List.of(candidate), "agent")
+                    .whenComplete((ignored, error) -> {
+                        if (error != null) {
+                            AgentLogger.log(LogCategory.WARNING,
+                                    "Failed to submit ICE candidate for monitor " + id + ": " + error.getMessage(), error);
+                        }
+                    });
         }
 
         @Override
