@@ -38,7 +38,7 @@ final class WebRtcSignalingClient {
         this.token = Objects.requireNonNull(token, "token");
         this.httpClient = Objects.requireNonNull(httpClient, "httpClient");
         String normalized = baseUrl.endsWith("/") ? baseUrl : baseUrl + "/";
-        this.baseUri = URI.create(normalized + "API/webrtc_signaling.php");
+        this.baseUri = URI.create(normalized + "webrtc_signaling.php");
     }
 
     CompletableFuture<Void> publishOffer(String monitorId,
