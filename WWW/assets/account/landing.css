@@ -1,0 +1,59 @@
+.account--landing .account-shell {
+    align-items: stretch;
+}
+
+.account--landing .account-panel {
+    min-height: 480px;
+}
+
+.account--landing .account-panel--intro {
+    position: relative;
+    overflow: hidden;
+}
+
+.account--landing .account-panel--intro::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle at 20% 20%, rgba(255, 255, 255, 0.25), transparent 55%),
+                radial-gradient(circle at 80% 30%, rgba(135, 206, 250, 0.2), transparent 60%);
+    mix-blend-mode: screen;
+    pointer-events: none;
+}
+
+.account--landing .account-actions h2 {
+    margin: 0;
+    font-size: 1.8rem;
+    color: #ffffff;
+}
+
+.account--landing .account-actions p {
+    margin: 0;
+    color: rgba(255, 255, 255, 0.85);
+    max-width: 420px;
+    line-height: 1.6;
+}
+
+.account--landing .account-panel--details {
+    background: rgba(12, 23, 58, 0.55);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.account--landing .account-benefits li {
+    line-height: 1.6;
+}
+
+.account--landing .account-benefits li::before {
+    color: #7ee0a0;
+}
+
+.account--landing .account-disclaimer {
+    margin-top: 32px;
+    color: rgba(255, 255, 255, 0.75);
+}
+
+@media (max-width: 960px) {
+    .account--landing .account-panel {
+        min-height: auto;
+    }
+}
