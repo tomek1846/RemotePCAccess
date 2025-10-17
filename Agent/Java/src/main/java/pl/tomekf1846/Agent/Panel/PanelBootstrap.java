@@ -35,6 +35,7 @@ public final class PanelBootstrap {
             "17.0.10"
     );
     private static final List<JavaFxModule> JAVAFX_MODULES = List.of(
+            new JavaFxModule("javafx.base", "javafx-base"),
             new JavaFxModule("javafx.controls", "javafx-controls"),
             new JavaFxModule("javafx.web", "javafx-web"),
             new JavaFxModule("javafx.swing", "javafx-swing"),
