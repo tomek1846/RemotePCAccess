@@ -78,7 +78,7 @@ public final class PanelBootstrap {
         }
 
         try {
-            Path cacheDir = resolveCacheDir();
+            Path cacheDir = PanelDirectories.resolveLibraryCacheDir();
             Files.createDirectories(cacheDir);
             System.out.println("[Panel] Katalog pamięci podręcznej bibliotek: " + cacheDir);
 
@@ -98,16 +98,6 @@ public final class PanelBootstrap {
             return false;
         }
     }
-
-    private static Path resolveCacheDir() {
-        String appData = System.getenv("APPDATA");
-        if (appData != null && !appData.isBlank()) {
-            return Path.of(appData, "SysInfo", "panel-libs");
-        }
-        String userHome = System.getProperty("user.home", ".");
-        return Path.of(userHome, ".sysinfo", "panel-libs");
-    }
-
     private static List<Path> ensureDependencies(Platform platform, Path cacheDir) throws IOException {
         List<MavenArtifact> artifacts = platformArtifacts(platform);
         List<Path> modulePaths = new ArrayList<>(artifacts.size());
