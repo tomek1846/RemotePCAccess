@@ -26,6 +26,7 @@ import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.MouseInfo;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.IllegalComponentStateException;
@@ -606,12 +607,8 @@ public final class AdminPanelWindow {
             if (frame == null || !SwingUtilities.isLeftMouseButton(e)) {
                 return;
             }
-            try {
-                Point screen = e.getLocationOnScreen();
-                dragOffset = new Point(screen.x - frame.getX(), screen.y - frame.getY());
-            } catch (IllegalComponentStateException ignored) {
-                dragOffset = null;
-            }
+            Point relative = SwingUtilities.convertPoint(e.getComponent(), e.getPoint(), frame);
+            dragOffset = relative;
         }
 
         @Override
@@ -620,7 +617,10 @@ public final class AdminPanelWindow {
                 return;
             }
             try {
-                Point screen = e.getLocationOnScreen();
+                Point screen = resolveScreenLocation(e);
+                if (screen == null) {
+                    return;
+                }
                 if (maximized) {
                     toggleMaximizeRestore(screen);
                     dragOffset = new Point(screen.x - frame.getX(), screen.y - frame.getY());
@@ -628,6 +628,19 @@ public final class AdminPanelWindow {
                 frame.setLocation(screen.x - dragOffset.x, screen.y - dragOffset.y);
             } catch (IllegalComponentStateException ignored) {
                 // Window is no longer showing; ignore the drag event
+            }
+        }
+
+        private Point resolveScreenLocation(MouseEvent event) {
+            try {
+                return event.getLocationOnScreen();
+            } catch (IllegalComponentStateException ex) {
+                try {
+                    java.awt.PointerInfo pointerInfo = MouseInfo.getPointerInfo();
+                    return pointerInfo != null ? pointerInfo.getLocation() : null;
+                } catch (SecurityException securityException) {
+                    return null;
+                }
             }
         }
 
