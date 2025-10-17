@@ -33,6 +33,7 @@ function systeminfo_webauthn_registration_options(string $rpId, string $rpName, 
         'attestation' => 'direct',
         'pubKeyCredParams' => [
             ['type' => 'public-key', 'alg' => -7],
+            ['type' => 'public-key', 'alg' => -257],
         ],
         'authenticatorSelection' => [
             'residentKey' => 'preferred',
@@ -288,7 +289,34 @@ function systeminfo_webauthn_parse_authenticator_data(string $binary, bool $expe
     return $result;
 }
 
-function systeminfo_webauthn_cose_key_to_pem($publicKey): string
+function systeminfo_webauthn_validate_attestation_fido_u2f(array $attestation, string $clientDataHash): void
+{
+    $attStmt = $attestation['attStmt'] ?? [];
+    $sig = $attStmt['sig'] ?? null;
+    $x5c = $attStmt['x5c'] ?? null;
+    if (!is_string($sig) || !is_array($x5c) || !isset($x5c[0]) || !is_string($x5c[0])) {
+        throw new WebAuthnException('Niepoprawne dane attestation fido-u2f.');
+    }
+
+    $certificatePem = "-----BEGIN CERTIFICATE-----\n" . chunk_split(base64_encode($x5c[0]), 64, "\n") . "-----END CERTIFICATE-----\n";
+    $publicKey = openssl_pkey_get_public($certificatePem);
+    if (!$publicKey) {
+        throw new WebAuthnException('Nie udało się wczytać certyfikatu attestation.');
+    }
+
+    $u2fKey = $attestation['publicKeyU2f'] ?? null;
+    if (!is_string($u2fKey)) {
+        throw new WebAuthnException('Nieobsługiwany klucz publiczny dla fido-u2f.');
+    }
+
+    $verificationData = "\x00" . $attestation['rpIdHash'] . $clientDataHash . $attestation['credentialId'] . $u2fKey;
+    $verified = openssl_verify($verificationData, $sig, $publicKey, OPENSSL_ALGO_SHA256);
+    if ($verified !== 1) {
+        throw new WebAuthnException('Podpis attestation jest nieprawidłowy.');
+    }
+}
+
+function systeminfo_webauthn_cose_key_info($publicKey): array
 {
     if (!is_array($publicKey)) {
         throw new WebAuthnException('Niepoprawny klucz publiczny.');
@@ -296,35 +324,90 @@ function systeminfo_webauthn_cose_key_to_pem($publicKey): string
 
     $kty = $publicKey[1] ?? $publicKey['kty'] ?? null;
     $alg = $publicKey[3] ?? $publicKey['alg'] ?? null;
-    $curve = $publicKey[-1] ?? $publicKey['crv'] ?? null;
-    $x = $publicKey[-2] ?? null;
-    $y = $publicKey[-3] ?? null;
 
-    if ($kty !== 2 || $alg !== -7 || $curve !== 1 || !is_string($x) || !is_string($y)) {
-        throw new WebAuthnException('Obsługiwany jest tylko algorytm ES256.');
+    if ($kty === 2) {
+        $curve = $publicKey[-1] ?? $publicKey['crv'] ?? null;
+        $x = $publicKey[-2] ?? $publicKey['x'] ?? null;
+        $y = $publicKey[-3] ?? $publicKey['y'] ?? null;
+        if ($curve !== 1 || !is_string($x) || !is_string($y)) {
+            throw new WebAuthnException('Obsługiwany jest tylko algorytm ES256.');
+        }
+        if (strlen($x) !== 32 || strlen($y) !== 32) {
+            throw new WebAuthnException('Niepoprawny rozmiar klucza publicznego.');
+        }
+
+        $uncompressed = "\x04" . $x . $y;
+
+        $algOid = "\x2A\x86\x48\xCE\x3D\x02\x01"; // id-ecPublicKey
+        $curveOid = "\x2A\x86\x48\xCE\x3D\x03\x01\x07"; // prime256v1
+
+        $algorithmIdentifier = "\x30" . systeminfo_webauthn_asn1_length(strlen($algOid) + strlen($curveOid)) .
+            "\x06" . systeminfo_webauthn_asn1_length(strlen($algOid)) . $algOid .
+            "\x06" . systeminfo_webauthn_asn1_length(strlen($curveOid)) . $curveOid;
+
+        $subjectPublicKey = "\x03" . systeminfo_webauthn_asn1_length(strlen($uncompressed) + 1) . "\x00" . $uncompressed;
+
+        $der = "\x30" . systeminfo_webauthn_asn1_length(strlen($algorithmIdentifier) + strlen($subjectPublicKey)) .
+            $algorithmIdentifier . $subjectPublicKey;
+
+        $pem = chunk_split(base64_encode($der), 64, "\n");
+
+        return [
+            'type' => 'ec2',
+            'algorithm' => $alg ?? -7,
+            'pem' => "-----BEGIN PUBLIC KEY-----\n{$pem}-----END PUBLIC KEY-----\n",
+            'u2fKey' => $uncompressed,
+        ];
     }
 
-    if (strlen($x) !== 32 || strlen($y) !== 32) {
-        throw new WebAuthnException('Niepoprawny rozmiar klucza publicznego.');
+    if ($kty === 3) {
+        if ($alg !== null && $alg !== -257) {
+            throw new WebAuthnException('Obsługiwany jest tylko algorytm RS256 dla kluczy RSA.');
+        }
+
+        $n = $publicKey[-1] ?? $publicKey['n'] ?? null;
+        $e = $publicKey[-2] ?? $publicKey['e'] ?? null;
+        if (!is_string($n) || !is_string($e)) {
+            throw new WebAuthnException('Niepoprawny klucz RSA.');
+        }
+
+        $modulus = systeminfo_webauthn_asn1_prepare_integer($n);
+        $exponent = systeminfo_webauthn_asn1_prepare_integer($e);
+
+        $modulusInteger = "\x02" . systeminfo_webauthn_asn1_length(strlen($modulus)) . $modulus;
+        $exponentInteger = "\x02" . systeminfo_webauthn_asn1_length(strlen($exponent)) . $exponent;
+
+        $rsaPublicKey = "\x30" . systeminfo_webauthn_asn1_length(strlen($modulusInteger) + strlen($exponentInteger)) .
+            $modulusInteger . $exponentInteger;
+
+        $oid = "\x2A\x86\x48\x86\xF7\x0D\x01\x01\x01"; // rsaEncryption
+        $algIdentifier = "\x30" . systeminfo_webauthn_asn1_length(strlen($oid) + 2) .
+            "\x06" . systeminfo_webauthn_asn1_length(strlen($oid)) . $oid .
+            "\x05\x00";
+
+        $subjectPublicKey = "\x03" . systeminfo_webauthn_asn1_length(strlen($rsaPublicKey) + 1) . "\x00" . $rsaPublicKey;
+
+        $der = "\x30" . systeminfo_webauthn_asn1_length(strlen($algIdentifier) + strlen($subjectPublicKey)) .
+            $algIdentifier . $subjectPublicKey;
+
+        $pem = chunk_split(base64_encode($der), 64, "\n");
+
+        return [
+            'type' => 'rsa',
+            'algorithm' => $alg ?? -257,
+            'pem' => "-----BEGIN PUBLIC KEY-----\n{$pem}-----END PUBLIC KEY-----\n",
+            'u2fKey' => null,
+        ];
     }
 
-    $uncompressed = "\x04" . $x . $y;
+    throw new WebAuthnException('Nieobsługiwany typ klucza publicznego.');
+}
 
-    $algOid = "\x2A\x86\x48\xCE\x3D\x02\x01"; // id-ecPublicKey
-    $curveOid = "\x2A\x86\x48\xCE\x3D\x03\x01\x07"; // prime256v1
+function systeminfo_webauthn_cose_key_to_pem($publicKey): string
+{
+    $info = systeminfo_webauthn_cose_key_info($publicKey);
 
-    $algorithmIdentifier = "\x30" . systeminfo_webauthn_asn1_length(strlen($algOid) + strlen($curveOid)) .
-        "\x06" . systeminfo_webauthn_asn1_length(strlen($algOid)) . $algOid .
-        "\x06" . systeminfo_webauthn_asn1_length(strlen($curveOid)) . $curveOid;
-
-    $subjectPublicKey = "\x03" . systeminfo_webauthn_asn1_length(strlen($uncompressed) + 1) . "\x00" . $uncompressed;
-
-    $der = "\x30" . systeminfo_webauthn_asn1_length(strlen($algorithmIdentifier) + strlen($subjectPublicKey)) .
-        $algorithmIdentifier . $subjectPublicKey;
-
-    $pem = chunk_split(base64_encode($der), 64, "\n");
-
-    return "-----BEGIN PUBLIC KEY-----\n{$pem}-----END PUBLIC KEY-----\n";
+    return $info['pem'];
 }
 
 function systeminfo_webauthn_asn1_length(int $length): string
@@ -340,6 +423,20 @@ function systeminfo_webauthn_asn1_length(int $length): string
     }
 
     return chr(0x80 | strlen($bytes)) . $bytes;
+}
+
+function systeminfo_webauthn_asn1_prepare_integer(string $value): string
+{
+    $value = ltrim($value, "\x00");
+    if ($value === '') {
+        $value = "\x00";
+    }
+
+    if ((ord($value[0]) & 0x80) !== 0) {
+        $value = "\x00" . $value;
+    }
+
+    return $value;
 }
 
 function systeminfo_webauthn_parse_attestation(string $attestationObject): array
@@ -358,7 +455,8 @@ function systeminfo_webauthn_parse_attestation(string $attestationObject): array
     }
 
     $parsed = systeminfo_webauthn_parse_authenticator_data($authData, true);
-    $publicKeyPem = systeminfo_webauthn_cose_key_to_pem($parsed['credentialPublicKey'] ?? null);
+    $publicKeyInfo = systeminfo_webauthn_cose_key_info($parsed['credentialPublicKey'] ?? null);
+    $publicKeyPem = $publicKeyInfo['pem'];
 
     return [
         'fmt' => $fmt,
@@ -368,7 +466,10 @@ function systeminfo_webauthn_parse_attestation(string $attestationObject): array
         'flags' => $parsed['flags'],
         'signCount' => $parsed['signCount'],
         'credentialId' => $parsed['credentialId'],
+        'credentialPublicKey' => $parsed['credentialPublicKey'] ?? null,
         'publicKeyPem' => $publicKeyPem,
+        'publicKeyU2f' => $publicKeyInfo['u2fKey'],
+        'publicKeyAlg' => $publicKeyInfo['algorithm'],
     ];
 }
 
@@ -379,6 +480,11 @@ function systeminfo_webauthn_validate_attestation(array $attestation, string $cl
         return;
     }
 
+    if ($fmt === 'fido-u2f') {
+        systeminfo_webauthn_validate_attestation_fido_u2f($attestation, $clientDataHash);
+        return;
+    }
+
     if ($fmt !== 'packed') {
         throw new WebAuthnException('Nieobsługiwany format attestation.');
     }
@@ -386,7 +492,7 @@ function systeminfo_webauthn_validate_attestation(array $attestation, string $cl
     $attStmt = $attestation['attStmt'] ?? [];
     $sig = $attStmt['sig'] ?? null;
     $alg = $attStmt['alg'] ?? null;
-    if (!is_string($sig) || !is_int($alg) || $alg !== -7) {
+    if (!is_string($sig) || !is_int($alg) || !in_array($alg, [-7, -257], true)) {
         throw new WebAuthnException('Nieobsługiwany algorytm attestation.');
     }
 
