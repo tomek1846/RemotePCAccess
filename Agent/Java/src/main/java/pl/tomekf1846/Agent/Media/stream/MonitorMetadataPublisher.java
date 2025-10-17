@@ -1,0 +1,126 @@
+package pl.tomekf1846.Agent.Media.stream;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import pl.tomekf1846.Agent.Logging.AgentLogger;
+import pl.tomekf1846.Agent.Logging.LogCategory;
+
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+
+final class MonitorMetadataPublisher {
+    private static final ObjectMapper MAPPER = new ObjectMapper();
+
+    private final ScreenStreamerConfig config;
+    private final HttpClient httpClient;
+    private final String endpointBase;
+    private final String applicationId;
+    private final String token;
+
+    private volatile String lastSignature = "";
+    private volatile long lastSentAt = 0L;
+
+    MonitorMetadataPublisher(ScreenStreamerConfig config, HttpClient httpClient,
+                              String endpointBase, String applicationId, String token) {
+        this.config = Objects.requireNonNull(config, "config");
+        this.httpClient = Objects.requireNonNull(httpClient, "httpClient");
+        this.endpointBase = Objects.requireNonNull(endpointBase, "endpointBase");
+        this.applicationId = Objects.requireNonNull(applicationId, "applicationId");
+        this.token = Objects.requireNonNull(token, "token");
+    }
+
+    void send(Collection<MonitorInfo> monitors, boolean streaming, boolean force) {
+        long now = System.currentTimeMillis();
+        String signature = computeSignature(monitors, streaming);
+        if (!force && signature.equals(lastSignature)
+                && (now - lastSentAt) < config.metadataRefreshInterval().toMillis()) {
+            return;
+        }
+        lastSignature = signature;
+        lastSentAt = now;
+
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("streaming", streaming);
+        payload.put("target_fps", config.targetFps());
+        List<Map<String, Object>> monitorPayload = new ArrayList<>();
+        for (MonitorInfo monitor : monitors) {
+            Map<String, Object> descriptor = new LinkedHashMap<>();
+            descriptor.put("id", monitor.id());
+            descriptor.put("label", monitor.label());
+            descriptor.put("device_id", monitor.deviceId());
+            descriptor.put("width", monitor.width());
+            descriptor.put("height", monitor.height());
+            descriptor.put("refresh_hz", monitor.refreshRate());
+            descriptor.put("primary", monitor.primary());
+            monitorPayload.add(descriptor);
+        }
+        payload.put("monitors", monitorPayload);
+        postJson(payload);
+    }
+
+    void reset() {
+        lastSignature = "";
+        lastSentAt = 0L;
+    }
+
+    private void postJson(Map<String, Object> payload) {
+        try {
+            String json = MAPPER.writeValueAsString(payload);
+            URI uri = buildUri(Map.of());
+            HttpRequest request = HttpRequest.newBuilder(uri)
+                    .timeout(config.requestTimeout())
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(json))
+                    .build();
+            httpClient.sendAsync(request, HttpResponse.BodyHandlers.discarding())
+                    .exceptionally(error -> {
+                        AgentLogger.log(LogCategory.ERROR,
+                                "Failed to send stream metadata: " + error.getMessage(), error);
+                        return null;
+                    });
+        } catch (Exception e) {
+            AgentLogger.log(LogCategory.ERROR,
+                    "Failed to encode stream metadata: " + e.getMessage(), e);
+        }
+    }
+
+    private String computeSignature(Collection<MonitorInfo> monitors, boolean streaming) {
+        StringBuilder builder = new StringBuilder(streaming ? '1' : '0');
+        for (MonitorInfo monitor : monitors) {
+            builder.append('|').append(monitor.id())
+                    .append(':').append(monitor.width())
+                    .append('x').append(monitor.height())
+                    .append('@').append(monitor.refreshRate());
+        }
+        return builder.toString();
+    }
+
+    private URI buildUri(Map<String, String> extraParams) {
+        StringBuilder builder = new StringBuilder(endpointBase);
+        Map<String, String> params = new LinkedHashMap<>();
+        params.put("application_id", applicationId);
+        params.put("token", token);
+        params.putAll(extraParams);
+        boolean first = true;
+        for (Map.Entry<String, String> entry : params.entrySet()) {
+            if (entry.getValue() == null) {
+                continue;
+            }
+            builder.append(first ? '?' : '&');
+            first = false;
+            builder.append(URLEncoder.encode(entry.getKey(), StandardCharsets.UTF_8));
+            builder.append('=');
+            builder.append(URLEncoder.encode(entry.getValue(), StandardCharsets.UTF_8));
+        }
+        return URI.create(builder.toString());
+    }
+}

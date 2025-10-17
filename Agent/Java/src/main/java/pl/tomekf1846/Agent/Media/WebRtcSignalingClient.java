@@ -25,7 +25,7 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
-final class WebRtcSignalingClient {
+public final class WebRtcSignalingClient {
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(10);
     private final HttpClient httpClient;
@@ -33,7 +33,7 @@ final class WebRtcSignalingClient {
     private final String token;
     private final URI baseUri;
 
-    WebRtcSignalingClient(String baseUrl, String applicationId, String token, HttpClient httpClient) {
+    public WebRtcSignalingClient(String baseUrl, String applicationId, String token, HttpClient httpClient) {
         this.applicationId = Objects.requireNonNull(applicationId, "applicationId");
         this.token = Objects.requireNonNull(token, "token");
         this.httpClient = Objects.requireNonNull(httpClient, "httpClient");
@@ -41,7 +41,7 @@ final class WebRtcSignalingClient {
         this.baseUri = URI.create(normalized + "webrtc_signaling.php");
     }
 
-    CompletableFuture<Void> publishOffer(String monitorId,
+    public CompletableFuture<Void> publishOffer(String monitorId,
                                           String offerId,
                                           RTCSessionDescription description,
                                           List<RTCIceCandidate> candidates,
@@ -58,7 +58,7 @@ final class WebRtcSignalingClient {
         return postJson(payload).orTimeout(REQUEST_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
     }
 
-    CompletableFuture<Optional<AnswerPayload>> pollAnswer(String monitorId, String offerId) {
+    public CompletableFuture<Optional<AnswerPayload>> pollAnswer(String monitorId, String offerId) {
         Map<String, String> params = new LinkedHashMap<>();
         params.put("action", "poll_answer");
         params.put("application_id", applicationId);
@@ -98,7 +98,7 @@ final class WebRtcSignalingClient {
                 });
     }
 
-    CompletableFuture<Void> submitIceCandidates(String monitorId, String offerId, List<RTCIceCandidate> candidates, String origin) {
+    public CompletableFuture<Void> submitIceCandidates(String monitorId, String offerId, List<RTCIceCandidate> candidates, String origin) {
         if (candidates == null || candidates.isEmpty()) {
             return CompletableFuture.completedFuture(null);
         }
@@ -113,7 +113,7 @@ final class WebRtcSignalingClient {
         return postJson(payload).orTimeout(REQUEST_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
     }
 
-    CompletableFuture<Optional<List<RTCIceCandidate>>> pollRemoteIce(String monitorId, String offerId, String target) {
+    public CompletableFuture<Optional<List<RTCIceCandidate>>> pollRemoteIce(String monitorId, String offerId, String target) {
         Map<String, String> params = new LinkedHashMap<>();
         params.put("action", "poll_ice");
         params.put("application_id", applicationId);
@@ -272,11 +272,11 @@ final class WebRtcSignalingClient {
                 .toList();
     }
 
-    static final class AnswerPayload {
-        final RTCSessionDescription description;
-        final List<RTCIceCandidate> candidates;
+    public static final class AnswerPayload {
+        public final RTCSessionDescription description;
+        public final List<RTCIceCandidate> candidates;
 
-        AnswerPayload(RTCSessionDescription description, List<RTCIceCandidate> candidates) {
+        public AnswerPayload(RTCSessionDescription description, List<RTCIceCandidate> candidates) {
             this.description = description;
             this.candidates = candidates == null ? Collections.emptyList() : List.copyOf(candidates);
         }
