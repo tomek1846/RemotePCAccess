@@ -14,6 +14,32 @@
 
     let csrfToken = initialCsrf;
 
+    const registerBackControls = () => {
+        const nodes = document.querySelectorAll('[data-account-back]');
+        if (!nodes.length) {
+            return;
+        }
+
+        nodes.forEach((node) => {
+            node.addEventListener('click', (event) => {
+                if (event.defaultPrevented) {
+                    return;
+                }
+                event.preventDefault();
+
+                if (window.history.length > 1) {
+                    window.history.back();
+                    return;
+                }
+
+                const fallback = node.dataset.backFallback || node.getAttribute('href') || '';
+                if (fallback) {
+                    window.location.href = toAbsoluteUrl(fallback);
+                }
+            });
+        });
+    };
+
     const toAbsoluteUrl = (path = '') => {
         if (!path) {
             return basePath || '/';
@@ -376,8 +402,6 @@
         const copyButton = document.querySelector('[data-action="copy-code"]');
         const downloadButton = document.querySelector('[data-action="download-code"]');
         const feedbackNode = document.querySelector('[data-code-feedback]');
-        const backButton = document.querySelector('[data-action="signin-back"]');
-        const fallbackLoginUrl = toAbsoluteUrl('Account/login.php');
 
         const showMessage = (message, type = 'info') => {
             if (!messageNode) {
@@ -513,15 +537,6 @@
         downloadButton?.addEventListener('click', (event) => {
             event.preventDefault();
             handleDownloadCode();
-        });
-
-        backButton?.addEventListener('click', (event) => {
-            event.preventDefault();
-            if (window.history.length > 1) {
-                window.history.back();
-                return;
-            }
-            window.location.href = fallbackLoginUrl;
         });
 
         codeInput?.addEventListener('input', () => {
@@ -803,6 +818,8 @@
             }
         });
     };
+
+    registerBackControls();
 
     switch (page) {
         case 'register':
