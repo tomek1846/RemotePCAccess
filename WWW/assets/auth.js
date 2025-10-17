@@ -188,6 +188,46 @@
     const skipTokensButton = tokenSection?.querySelector('[data-skip-tokens]');
     const addTokenStatus = tokenSection?.querySelector('[data-token-status]');
 
+    const host = window.location?.host || '';
+    const isLocalhost = /^localhost(?::\d+)?$/i.test(host);
+    const isSecure = window.isSecureContext || isLocalhost;
+
+    const ensureWebAuthnMessageNode = () => {
+        let node = panel.querySelector('[data-webauthn-message]');
+        if (!node) {
+            node = document.createElement('div');
+            node.setAttribute('data-webauthn-message', '');
+            node.className = 'alert alert--error is-hidden';
+            if (registrationBody) {
+                registrationBody.appendChild(node);
+            } else {
+                panel.appendChild(node);
+            }
+        }
+        return node;
+    };
+
+    const setWebAuthnMessage = (message, type = 'error') => {
+        const node = ensureWebAuthnMessageNode();
+        node.classList.remove('alert--info', 'alert--success', 'alert--error');
+        node.classList.add(`alert--${type}`);
+        node.textContent = message;
+        node.classList.remove('is-hidden');
+    };
+
+    const disableWebAuthnButtons = () => {
+        registrationBody?.querySelectorAll('button').forEach((button) => {
+            // eslint-disable-next-line no-param-reassign
+            button.disabled = true;
+        });
+    };
+
+    if (!isSecure) {
+        setWebAuthnMessage('Windows Hello jest niedostępne, ponieważ połączenie nie jest zabezpieczone. Otwórz stronę przez HTTPS lub skorzystaj z localhost.', 'error');
+        disableWebAuthnButtons();
+        return;
+    }
+
     const setTokenStatus = (message, type = 'info') => {
         if (!addTokenStatus) {
             return;
