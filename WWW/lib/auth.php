@@ -2,11 +2,7 @@
 
 declare(strict_types=1);
 
-use lbuchs\WebAuthn\WebAuthn;
-
 require_once __DIR__ . '/../bootstrap.php';
-set_include_path(__DIR__ . '/../vendor/WebAuthn' . PATH_SEPARATOR . get_include_path());
-require_once __DIR__ . '/../vendor/WebAuthn/WebAuthn.php';
 require_once __DIR__ . '/utils.php';
 
 const AUTH_SESSION_COOKIE = 'systeminfo_auth';
@@ -16,6 +12,8 @@ const AUTH_CSRF_KEY = 'auth_csrf';
 class AuthException extends RuntimeException
 {
 }
+
+require_once __DIR__ . '/webauthn.php';
 
 function auth_session_key_path(): string
 {
@@ -287,7 +285,7 @@ function auth_require_user(): array
 {
     $user = auth_current_user();
     if ($user === null) {
-        header('Location: /login.php');
+        header('Location: ' . systeminfo_url('login.php'));
         exit;
     }
 
@@ -481,85 +479,132 @@ function auth_require_user_for_api(): array
     return $user;
 }
 
-function auth_build_webauthn(): WebAuthn
+function auth_webauthn_context(): array
 {
-    $rpId = $_SERVER['HTTP_HOST'] ?? 'localhost';
+    $rpId = systeminfo_relying_party_id();
     $rpName = 'Systeminfo';
-    return new WebAuthn($rpName, $rpId, null, ['requireResidentKey' => false]);
+    $origin = systeminfo_request_origin();
+
+    return [$rpId, $rpName, $origin];
 }
 
 function auth_start_webauthn_registration(PDO $pdo): array
 {
-    $webauthn = auth_build_webauthn();
-    $userId = bin2hex(random_bytes(16));
-    $challenge = $webauthn->getCreateArgs($userId, 'Systeminfo User');
-
     auth_start_session();
-    $_SESSION['webauthn_challenge'] = $challenge['challenge'];
-    $_SESSION['webauthn_user_handle'] = $userId;
+    [$rpId, $rpName, $origin] = auth_webauthn_context();
+    $challenge = systeminfo_webauthn_generate_challenge();
+    $userHandle = systeminfo_webauthn_generate_challenge(32);
 
-    return $challenge;
+    $_SESSION['webauthn_challenge'] = $challenge;
+    $_SESSION['webauthn_user_handle'] = $userHandle;
+    $_SESSION['webauthn_expected_origin'] = $origin;
+    $_SESSION['webauthn_expected_rp'] = $rpId;
+
+    return systeminfo_webauthn_registration_options($rpId, $rpName, $challenge, $userHandle);
 }
 
-function auth_finish_webauthn_registration(PDO $pdo, array $data): \stdClass
+function auth_finish_webauthn_registration(PDO $pdo, array $data): stdClass
 {
-    $webauthn = auth_build_webauthn();
     auth_start_session();
     $challenge = $_SESSION['webauthn_challenge'] ?? null;
-    $userHandle = $_SESSION['webauthn_user_handle'] ?? null;
-    if (!$challenge || !$userHandle) {
+    $expectedOrigin = $_SESSION['webauthn_expected_origin'] ?? systeminfo_request_origin();
+    $rpId = $_SESSION['webauthn_expected_rp'] ?? systeminfo_relying_party_id();
+    if (!$challenge) {
         throw new AuthException('Brak aktywnego wyzwania rejestracyjnego.');
     }
 
-    try {
-        $clientDataJSON = base64_decode((string) ($data['clientDataJSON'] ?? ''), true);
-        $attestationObject = base64_decode((string) ($data['attestationObject'] ?? ''), true);
-        if ($clientDataJSON === false || $attestationObject === false) {
-            throw new RuntimeException('Niepoprawne dane zakodowane w base64.');
-        }
-
-        $result = $webauthn->processCreate($clientDataJSON, $attestationObject, $challenge, $userHandle);
-    } catch (Throwable $e) {
-        throw new AuthException('Nie udało się zakończyć rejestracji WebAuthn: ' . $e->getMessage());
+    $clientDataJSON = systeminfo_base64url_decode((string) ($data['clientDataJSON'] ?? ''));
+    $attestationObject = systeminfo_base64url_decode((string) ($data['attestationObject'] ?? ''));
+    if ($clientDataJSON === false || $attestationObject === false) {
+        throw new AuthException('Niepoprawne dane zakodowane w base64.');
     }
 
-    unset($_SESSION['webauthn_challenge'], $_SESSION['webauthn_user_handle']);
+    try {
+        $clientData = json_decode($clientDataJSON, true, 512, JSON_THROW_ON_ERROR);
+    } catch (Throwable $exception) {
+        throw new AuthException('Niepoprawne dane klienta: ' . $exception->getMessage());
+    }
 
-    return $result;
+    if (($clientData['type'] ?? '') !== 'webauthn.create') {
+        throw new AuthException('Niepoprawny typ danych logowania.');
+    }
+
+    if (!hash_equals($challenge, (string) ($clientData['challenge'] ?? ''))) {
+        throw new AuthException('Wyzwanie rejestracyjne wygasło.');
+    }
+
+    if (!hash_equals($expectedOrigin, (string) ($clientData['origin'] ?? ''))) {
+        throw new AuthException('Niepoprawne źródło żądania rejestracji.');
+    }
+
+    try {
+        $attestation = systeminfo_webauthn_parse_attestation($attestationObject);
+    } catch (WebAuthnException $exception) {
+        throw new AuthException('Niepoprawne dane poświadczenia: ' . $exception->getMessage());
+    }
+
+    if (!hash_equals(hash('sha256', $rpId, true), $attestation['rpIdHash'])) {
+        throw new AuthException('Niepoprawny identyfikator RP.');
+    }
+
+    if (($attestation['flags'] & 0x01) === 0) {
+        throw new AuthException('Użytkownik musi potwierdzić obecność podczas rejestracji.');
+    }
+
+    $clientHash = hash('sha256', $clientDataJSON, true);
+    try {
+        systeminfo_webauthn_validate_attestation($attestation, $clientHash);
+    } catch (WebAuthnException $exception) {
+        throw new AuthException('Nie udało się zweryfikować rejestracji: ' . $exception->getMessage());
+    }
+
+    unset(
+        $_SESSION['webauthn_challenge'],
+        $_SESSION['webauthn_user_handle'],
+        $_SESSION['webauthn_expected_origin'],
+        $_SESSION['webauthn_expected_rp']
+    );
+
+    return (object) [
+        'credentialId' => $attestation['credentialId'],
+        'credentialPublicKey' => $attestation['publicKeyPem'],
+        'signatureCounter' => $attestation['signCount'],
+        'transports' => null,
+    ];
 }
 
 function auth_start_webauthn_authentication(PDO $pdo, ?int $accountId = null): array
 {
-    $webauthn = auth_build_webauthn();
-    $allow = [];
+    auth_start_session();
+    [$rpId, $rpName, $origin] = auth_webauthn_context();
+    $challenge = systeminfo_webauthn_generate_challenge();
+
+    $credentials = [];
     if ($accountId !== null) {
         $credentials = auth_fetch_webauthn_credentials($pdo, $accountId);
-        $allow = array_map(static function (array $credential): array {
-            return ['id' => $credential['credential_id'], 'type' => 'public-key'];
-        }, $credentials);
-        if (!$allow) {
+        if (!$credentials) {
             throw new AuthException('Konto nie posiada zarejestrowanych kluczy bezpieczeństwa.');
         }
     }
 
-    $args = $webauthn->getGetArgs($allow);
+    $_SESSION['webauthn_challenge'] = $challenge;
+    $_SESSION['webauthn_expected_origin'] = $origin;
+    $_SESSION['webauthn_expected_rp'] = $rpId;
 
-    auth_start_session();
-    $_SESSION['webauthn_challenge'] = $args['challenge'];
-
-    return $args;
+    return systeminfo_webauthn_authentication_options($rpId, $challenge, $credentials);
 }
 
 function auth_finish_webauthn_authentication(PDO $pdo, array $payload): array
 {
-    $webauthn = auth_build_webauthn();
     auth_start_session();
     $challenge = $_SESSION['webauthn_challenge'] ?? null;
+    $expectedOrigin = $_SESSION['webauthn_expected_origin'] ?? systeminfo_request_origin();
+    $rpId = $_SESSION['webauthn_expected_rp'] ?? systeminfo_relying_party_id();
     if (!$challenge) {
         throw new AuthException('Brak aktywnego wyzwania logowania.');
     }
 
-    $credentialId = base64_decode((string) ($payload['id'] ?? ''), true);
+    $credentialId = systeminfo_base64url_decode((string) ($payload['id'] ?? ''));
     if ($credentialId === false) {
         throw new AuthException('Niepoprawne dane poświadczenia.');
     }
@@ -569,26 +614,33 @@ function auth_finish_webauthn_authentication(PDO $pdo, array $payload): array
         throw new AuthException('Poświadczenie nie jest powiązane z żadnym kontem.');
     }
 
-    try {
-        $clientDataJSON = base64_decode((string) ($payload['clientDataJSON'] ?? ''), true);
-        $authenticatorData = base64_decode((string) ($payload['authenticatorData'] ?? ''), true);
-        $signature = base64_decode((string) ($payload['signature'] ?? ''), true);
-        if ($clientDataJSON === false || $authenticatorData === false || $signature === false) {
-            throw new RuntimeException('Niepoprawne dane zakodowane w base64.');
-        }
+    $clientDataJSON = systeminfo_base64url_decode((string) ($payload['clientDataJSON'] ?? ''));
+    $authenticatorData = systeminfo_base64url_decode((string) ($payload['authenticatorData'] ?? ''));
+    $signature = systeminfo_base64url_decode((string) ($payload['signature'] ?? ''));
+    if ($clientDataJSON === false || $authenticatorData === false || $signature === false) {
+        throw new AuthException('Niepoprawne dane logowania.');
+    }
 
-        $prevCounter = isset($account['credential']['sign_count']) ? (int) $account['credential']['sign_count'] : null;
-        $webauthn->processGet($clientDataJSON, $authenticatorData, $signature, (string) $account['credential']['public_key'], $challenge, $prevCounter);
-    } catch (Throwable $e) {
-        throw new AuthException('Weryfikacja logowania nie powiodła się: ' . $e->getMessage());
+    try {
+        $result = systeminfo_webauthn_verify_assertion(
+            $rpId,
+            $expectedOrigin,
+            $challenge,
+            $clientDataJSON,
+            $authenticatorData,
+            $signature,
+            (string) $account['credential']['public_key'],
+            isset($account['credential']['sign_count']) ? (int) $account['credential']['sign_count'] : null
+        );
+    } catch (WebAuthnException $exception) {
+        throw new AuthException('Weryfikacja logowania nie powiodła się: ' . $exception->getMessage());
     }
 
     if (isset($account['credential']['id'])) {
-        $newCounter = ($account['credential']['sign_count'] ?? 0) + 1;
-        auth_update_webauthn_counter($pdo, (int) $account['credential']['id'], $newCounter);
+        auth_update_webauthn_counter($pdo, (int) $account['credential']['id'], $result['signCount']);
     }
 
-    unset($_SESSION['webauthn_challenge']);
+    unset($_SESSION['webauthn_challenge'], $_SESSION['webauthn_expected_origin'], $_SESSION['webauthn_expected_rp']);
 
     return auth_create_session($pdo, (int) $account['id']);
 }

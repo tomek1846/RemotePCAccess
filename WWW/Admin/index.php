@@ -493,6 +493,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $stylesVersion = @filemtime(__DIR__ . '/../assets/styles.css') ?: time();
 $scriptVersion = @filemtime(__DIR__ . '/../assets/admin.js') ?: time();
+$basePath = systeminfo_base_path();
+$panelUrl = systeminfo_url('index.php');
 
 $summary = summarize_statuses($computers);
 $computersCount = count($computers);
@@ -514,10 +516,10 @@ foreach ($computers as $computer) {
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Panel administratora – Uprawnienia komputerów</title>
-    <link rel="stylesheet" href="../assets/styles.css?v=<?= urlencode((string) $stylesVersion) ?>">
-    <script defer src="../assets/admin.js?v=<?= urlencode((string) $scriptVersion) ?>"></script>
+    <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_asset('styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
+    <script defer src="<?= htmlspecialchars(systeminfo_asset('admin.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $scriptVersion) ?>"></script>
 </head>
-<body class="admin-layout">
+<body class="admin-layout" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>">
 <header class="admin-header">
     <div class="admin-header__brand">
         <div class="admin-header__logo">ADM</div>
@@ -528,7 +530,7 @@ foreach ($computers as $computer) {
     </div>
     <div class="admin-header__status" data-global-status hidden role="status" aria-live="polite"></div>
     <nav class="admin-header__actions">
-        <a class="btn btn--ghost" href="../index.php">&larr; Powrót do panelu użytkownika</a>
+        <a class="btn btn--ghost" href="<?= htmlspecialchars($panelUrl, ENT_QUOTES) ?>">&larr; Powrót do panelu użytkownika</a>
     </nav>
 </header>
 <main class="admin-content">

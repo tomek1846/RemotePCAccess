@@ -121,6 +121,10 @@ $stylesVersion = @filemtime(__DIR__ . '/../assets/styles.css') ?: time();
 $pageStylesVersion = @filemtime(__DIR__ . '/styles.css') ?: time();
 $appScriptsVersion = @filemtime(__DIR__ . '/../assets/app.js') ?: time();
 $pageScriptsVersion = @filemtime(__DIR__ . '/logerrors.js') ?: time();
+$basePath = systeminfo_base_path();
+$applicationIdQuery = urlencode($applicationId);
+$logsEndpoint = systeminfo_url('API/logs.php');
+$backUrl = $applicationId !== '' ? systeminfo_url('computer.php') . '?application_id=' . $applicationIdQuery : null;
 $autoRefreshInterval = 10; // seconds
 
 $displayName = 'Logi i błędy – Systeminfo';
@@ -317,12 +321,12 @@ $initialStateJson = json_encode(
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title><?= h($displayName) ?></title>
-    <link rel="stylesheet" href="../assets/styles.css?v=<?= urlencode((string) $stylesVersion) ?>">
-    <link rel="stylesheet" href="styles.css?v=<?= urlencode((string) $pageStylesVersion) ?>">
-    <script defer src="../assets/app.js?v=<?= urlencode((string) $appScriptsVersion) ?>"></script>
-    <script defer src="logerrors.js?v=<?= urlencode((string) $pageScriptsVersion) ?>" data-auto-refresh="<?= (int) $autoRefreshInterval ?>"></script>
+    <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_asset('styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
+    <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_url('LogErrors/styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $pageStylesVersion) ?>">
+    <script defer src="<?= htmlspecialchars(systeminfo_asset('app.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $appScriptsVersion) ?>"></script>
+    <script defer src="<?= htmlspecialchars(systeminfo_url('LogErrors/logerrors.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $pageScriptsVersion) ?>" data-auto-refresh="<?= (int) $autoRefreshInterval ?>"></script>
 </head>
-<body class="layout layout--logs" data-api-endpoint="../API/logs.php" data-application-id="<?= h($applicationId) ?>" data-action-id="<?= h($actionId !== null ? (string) $actionId : '') ?>">
+<body class="layout layout--logs" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>" data-api-endpoint="<?= htmlspecialchars($logsEndpoint, ENT_QUOTES) ?>" data-application-id="<?= h($applicationId) ?>" data-action-id="<?= h($actionId !== null ? (string) $actionId : '') ?>">
 <header class="topbar">
     <div class="topbar__brand">
         <div class="topbar__logo">SI</div>
@@ -341,8 +345,8 @@ $initialStateJson = json_encode(
     </div>
     <nav class="topbar__actions">
         <span class="status-chip status-chip--<?= h($statusState) ?>" data-status-chip><?= h($statusLabel) ?></span>
-        <?php if ($applicationId !== ''): ?>
-        <a class="btn btn--ghost" href="../computer.php?application_id=<?= urlencode($applicationId) ?>">&larr; Powrót do panelu</a>
+        <?php if ($backUrl): ?>
+        <a class="btn btn--ghost" href="<?= htmlspecialchars($backUrl, ENT_QUOTES) ?>">&larr; Powrót do panelu</a>
         <?php endif; ?>
     </nav>
 </header>

@@ -41,6 +41,7 @@ try {
 $now = new DateTimeImmutable('now');
 $stylesVersion = @filemtime(__DIR__ . '/assets/styles.css') ?: time();
 $scriptsVersion = @filemtime(__DIR__ . '/assets/app.js') ?: time();
+$basePath = systeminfo_base_path();
 ?>
 <!DOCTYPE html>
 <html lang="pl">
@@ -48,10 +49,10 @@ $scriptsVersion = @filemtime(__DIR__ . '/assets/app.js') ?: time();
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Systeminfo – panel główny</title>
-    <link rel="stylesheet" href="assets/styles.css?v=<?= urlencode((string) $stylesVersion) ?>">
-    <script defer src="assets/app.js?v=<?= urlencode((string) $scriptsVersion) ?>"></script>
+    <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_asset('styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
+    <script defer src="<?= htmlspecialchars(systeminfo_asset('app.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $scriptsVersion) ?>"></script>
 </head>
-<body class="layout" data-refresh-url="API/inventory.php" data-csrf="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>" data-add-token-url="API/auth/add_token.php">
+<body class="layout" data-refresh-url="API/inventory.php" data-csrf="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>" data-add-token-url="API/auth/add_token.php" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>">
 <header class="topbar">
     <div class="topbar__brand">
         <div class="topbar__logo">SI</div>
@@ -71,9 +72,9 @@ $scriptsVersion = @filemtime(__DIR__ . '/assets/app.js') ?: time();
             </div>
             <div class="topbar__actions">
                 <?php if ($isAdmin): ?>
-                    <a href="/Admin/index.php" class="btn btn--ghost btn--small">Panel admina</a>
+                    <a href="<?= htmlspecialchars(systeminfo_url('Admin/index.php'), ENT_QUOTES) ?>" class="btn btn--ghost btn--small">Panel admina</a>
                 <?php endif; ?>
-                <a href="/logout.php" class="btn btn--ghost btn--small">Wyloguj</a>
+                <a href="<?= htmlspecialchars(systeminfo_url('logout.php'), ENT_QUOTES) ?>" class="btn btn--ghost btn--small">Wyloguj</a>
             </div>
         </div>
     </div>

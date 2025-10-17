@@ -11,7 +11,7 @@ if (!function_exists('redirect_to_computer')) {
     function redirect_to_computer(string $applicationId, array $params = []): void
     {
         $query = array_merge(['application_id' => $applicationId], $params);
-        header('Location: computer.php?' . http_build_query($query));
+        header('Location: ' . systeminfo_url('computer.php') . '?' . http_build_query($query));
         exit;
     }
 }
@@ -614,6 +614,13 @@ if ($errorKey) {
 $stylesVersion = @filemtime(__DIR__ . '/assets/styles.css') ?: time();
 $detailsVersion = @filemtime(__DIR__ . '/assets/details.js') ?: time();
 $generatedAt = new DateTimeImmutable('now');
+$basePath = systeminfo_base_path();
+$applicationIdQuery = urlencode($computer['application_id']);
+$panelUrl = systeminfo_url('index.php');
+$notificationsUrl = systeminfo_url('Komunikaty/index.php') . '?application_id=' . $applicationIdQuery;
+$terminalUrl = systeminfo_url('Terminal/index.php') . '?application_id=' . $applicationIdQuery;
+$fileManagerUrl = systeminfo_url('FileManager/index.php') . '?application_id=' . $applicationIdQuery;
+$logErrorsUrl = systeminfo_url('LogErrors/index.php') . '?application_id=' . $applicationIdQuery;
 ?>
 <!DOCTYPE html>
 <html lang="pl">
@@ -621,13 +628,14 @@ $generatedAt = new DateTimeImmutable('now');
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title><?= htmlspecialchars($displayName) ?> – Systeminfo</title>
-    <link rel="stylesheet" href="assets/styles.css?v=<?= urlencode((string) $stylesVersion) ?>">
-    <script defer src="assets/details.js?v=<?= urlencode((string) $detailsVersion) ?>"></script>
+    <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_asset('styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
+    <script defer src="<?= htmlspecialchars(systeminfo_asset('details.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $detailsVersion) ?>"></script>
 </head>
 <body class="layout layout--details"
+      data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>"
       data-application-id="<?= htmlspecialchars($computer['application_id']) ?>"
-      data-refresh-url="API/inventory.php?application_id=<?= urlencode($computer['application_id']) ?>"
-      data-admin-request-url="API/request_admin_privileges.php"
+      data-refresh-url="<?= htmlspecialchars(systeminfo_url('API/inventory.php'), ENT_QUOTES) ?>?application_id=<?= urlencode($computer['application_id']) ?>"
+      data-admin-request-url="<?= htmlspecialchars(systeminfo_url('API/request_admin_privileges.php'), ENT_QUOTES) ?>"
       data-status-state="<?= htmlspecialchars(strtolower((string) ($status['state'] ?? 'unknown'))) ?>"
       data-home-access="<?= $canAccessHome ? 'true' : 'false' ?>"
       data-can-manage="<?= $canManage ? 'true' : 'false' ?>">
@@ -646,25 +654,25 @@ $generatedAt = new DateTimeImmutable('now');
         <span>Godzina i Data: <strong data-live-clock><?= htmlspecialchars($generatedAt->format('d.m.Y H:i:s')) ?></strong></span>
     </div>
     <nav class="topbar__actions">
-        <a class="btn btn--ghost" href="index.php">&larr; Powrót do listy</a>
+        <a class="btn btn--ghost" href="<?= htmlspecialchars($panelUrl, ENT_QUOTES) ?>">&larr; Powrót do listy</a>
         <?php if ($isLockdown || !$canAccessHome): ?>
             <span class="btn is-disabled" aria-disabled="true">Panel komunikatów</span>
             <span class="btn is-disabled" aria-disabled="true">Terminal</span>
             <span class="btn is-disabled" aria-disabled="true">Menedżer plików</span>
             <span class="btn is-disabled" aria-disabled="true">Logi/Błędy</span>
         <?php else: ?>
-            <a class="btn" href="Komunikaty/?application_id=<?= urlencode($computer['application_id']) ?>">Panel komunikatów</a>
+            <a class="btn" href="<?= htmlspecialchars($notificationsUrl, ENT_QUOTES) ?>">Panel komunikatów</a>
             <?php if ($canUseTerminal): ?>
-                <a class="btn" href="Terminal/?application_id=<?= urlencode($computer['application_id']) ?>">Terminal</a>
+                <a class="btn" href="<?= htmlspecialchars($terminalUrl, ENT_QUOTES) ?>">Terminal</a>
             <?php else: ?>
                 <span class="btn is-disabled" aria-disabled="true">Terminal</span>
             <?php endif; ?>
             <?php if ($canUseFileManager): ?>
-                <a class="btn" href="FileManager/?application_id=<?= urlencode($computer['application_id']) ?>">Menedżer plików</a>
+                <a class="btn" href="<?= htmlspecialchars($fileManagerUrl, ENT_QUOTES) ?>">Menedżer plików</a>
             <?php else: ?>
                 <span class="btn is-disabled" aria-disabled="true">Menedżer plików</span>
             <?php endif; ?>
-            <a class="btn" href="LogErrors/?application_id=<?= urlencode($computer['application_id']) ?>">Logi/Błędy</a>
+            <a class="btn" href="<?= htmlspecialchars($logErrorsUrl, ENT_QUOTES) ?>">Logi/Błędy</a>
         <?php endif; ?>
     </nav>
 </header>
@@ -959,8 +967,8 @@ $generatedAt = new DateTimeImmutable('now');
             <div class="panel__body panel__body--compact">
                 <?php if ($mediaZoneAllowed && $canAccessHome): ?>
                     <?php
-                    $mediaStreamEndpoint = 'API/media_stream.php?application_id=' . rawurlencode($computer['application_id']);
-                    $signalingEndpoint = 'API/webrtc_signaling.php?application_id=' . rawurlencode($computer['application_id']);
+                    $mediaStreamEndpoint = systeminfo_url('API/media_stream.php') . '?application_id=' . rawurlencode($computer['application_id']);
+                    $signalingEndpoint = systeminfo_url('API/webrtc_signaling.php') . '?application_id=' . rawurlencode($computer['application_id']);
                     ?>
                     <div class="media-stream" data-media-stream data-media-stream-base="<?= htmlspecialchars($mediaStreamEndpoint, ENT_QUOTES) ?>" data-media-stream-signaling="<?= htmlspecialchars($signalingEndpoint, ENT_QUOTES) ?>" data-media-stream-offline="<?= $isOffline ? 'true' : 'false' ?>"<?php if (!empty($computer['token'])): ?> data-media-stream-token="<?= htmlspecialchars($computer['token'], ENT_QUOTES) ?>"<?php endif; ?>>
                         <div class="media-stream__viewer" data-media-stream-viewer>
@@ -1017,23 +1025,23 @@ $generatedAt = new DateTimeImmutable('now');
                 <p>Przydatne skróty do zarządzania komputerem. Część modułów jest w przygotowaniu.</p>
                 <div class="panel__actions-grid">
                     <?php if ($canAccessHome): ?>
-                        <a class="btn btn--full" href="Komunikaty/?application_id=<?= urlencode($computer['application_id']) ?>">Panel komunikatów</a>
+                        <a class="btn btn--full" href="<?= htmlspecialchars($notificationsUrl, ENT_QUOTES) ?>">Panel komunikatów</a>
                     <?php else: ?>
                         <span class="btn btn--full is-disabled" aria-disabled="true">Panel komunikatów</span>
                     <?php endif; ?>
                     <?php if ($canUseTerminal): ?>
-                        <a class="btn btn--full" href="Terminal/?application_id=<?= urlencode($computer['application_id']) ?>">Terminal</a>
+                        <a class="btn btn--full" href="<?= htmlspecialchars($terminalUrl, ENT_QUOTES) ?>">Terminal</a>
                     <?php else: ?>
                         <span class="btn btn--full is-disabled" aria-disabled="true">Terminal</span>
                     <?php endif; ?>
                     <?php if ($canAccessHome): ?>
-                        <a class="btn btn--full" href="LogErrors/?application_id=<?= urlencode($computer['application_id']) ?>">Logi/Błędy</a>
+                        <a class="btn btn--full" href="<?= htmlspecialchars($logErrorsUrl, ENT_QUOTES) ?>">Logi/Błędy</a>
                     <?php else: ?>
                         <span class="btn btn--full is-disabled" aria-disabled="true">Logi/Błędy</span>
                     <?php endif; ?>
                     <button type="button" class="btn btn--full" disabled>Urządzenia Wejścia</button>
                     <?php if ($canUseFileManager): ?>
-                        <a class="btn btn--full" href="FileManager/?application_id=<?= urlencode($computer['application_id']) ?>">Menedżer plików</a>
+                        <a class="btn btn--full" href="<?= htmlspecialchars($fileManagerUrl, ENT_QUOTES) ?>">Menedżer plików</a>
                     <?php else: ?>
                         <span class="btn btn--full is-disabled" aria-disabled="true">Menedżer plików</span>
                     <?php endif; ?>

@@ -1,6 +1,151 @@
 <?php
 declare(strict_types=1);
 
+function systeminfo_is_https(): bool
+{
+    if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
+        return true;
+    }
+
+    $forwardedProto = $_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '';
+    if (is_string($forwardedProto) && $forwardedProto !== '') {
+        $proto = strtolower(trim(explode(',', $forwardedProto)[0]));
+        if ($proto === 'https') {
+            return true;
+        }
+    }
+
+    return (string) ($_SERVER['SERVER_PORT'] ?? '') === '443';
+}
+
+function systeminfo_request_origin(): string
+{
+    $scheme = systeminfo_is_https() ? 'https' : 'http';
+    $host = $_SERVER['HTTP_HOST'] ?? '';
+    if ($host === '') {
+        $host = 'localhost';
+    }
+
+    return $scheme . '://' . $host;
+}
+
+function systeminfo_relying_party_id(): string
+{
+    $configured = getenv('SYSTEMINFO_RP_ID');
+    if (is_string($configured) && $configured !== '') {
+        return strtolower(trim($configured));
+    }
+
+    $host = $_SERVER['HTTP_HOST'] ?? '';
+    if ($host === '') {
+        $host = 'localhost';
+    }
+    $host = strtolower($host);
+    if (strpos($host, ':') !== false) {
+        $host = trim(explode(':', $host)[0]);
+    }
+
+    return $host !== '' ? $host : 'localhost';
+}
+
+function systeminfo_base64url_encode(string $value): string
+{
+    return rtrim(strtr(base64_encode($value), '+/', '-_'), '=');
+}
+
+function systeminfo_base64url_decode(string $value): string|false
+{
+    $normalized = strtr($value, '-_', '+/');
+    $remainder = strlen($normalized) % 4;
+    if ($remainder) {
+        $normalized .= str_repeat('=', 4 - $remainder);
+    }
+
+    return base64_decode($normalized, true);
+}
+
+function systeminfo_base_path(): string
+{
+    static $resolved = null;
+    if ($resolved !== null) {
+        return $resolved;
+    }
+
+    $configured = getenv('SYSTEMINFO_BASE_PATH');
+    if (is_string($configured) && $configured !== '') {
+        $normalized = '/' . trim($configured, '/');
+        $resolved = $normalized === '//' ? '/' : $normalized;
+
+        return $resolved;
+    }
+
+    $documentRoot = $_SERVER['DOCUMENT_ROOT'] ?? '';
+    $documentRoot = $documentRoot !== '' ? rtrim(str_replace('\\', '/', $documentRoot), '/') : '';
+    $webRoot = str_replace('\\', '/', realpath(dirname(__DIR__)) ?: dirname(__DIR__));
+    $webRoot = rtrim($webRoot, '/');
+
+    if ($documentRoot !== '' && $webRoot !== '') {
+        if (strncmp($webRoot, $documentRoot, strlen($documentRoot)) === 0) {
+            $relative = substr($webRoot, strlen($documentRoot));
+            if ($relative === false || $relative === '') {
+                $resolved = '/';
+
+                return $resolved;
+            }
+
+            $resolved = '/' . trim($relative, '/');
+
+            return $resolved;
+        }
+    }
+
+    $scriptFile = $_SERVER['SCRIPT_FILENAME'] ?? '';
+    $scriptName = $_SERVER['SCRIPT_NAME'] ?? ($_SERVER['PHP_SELF'] ?? '');
+    if ($scriptFile !== '' && $scriptName !== '') {
+        $scriptFileReal = str_replace('\\', '/', realpath($scriptFile) ?: $scriptFile);
+        $root = rtrim(str_replace('\\', '/', realpath(dirname(__DIR__)) ?: dirname(__DIR__)), '/');
+        if ($root !== '' && strncmp($scriptFileReal, $root . '/', strlen($root) + 1) === 0) {
+            $relativePath = substr($scriptFileReal, strlen($root) + 1);
+            if ($relativePath !== false) {
+                $scriptName = str_replace('\\', '/', $scriptName);
+                $position = strrpos($scriptName, $relativePath);
+                if ($position !== false) {
+                    $base = substr($scriptName, 0, $position);
+                    $normalized = '/' . trim($base, '/');
+                    $resolved = $normalized === '//' ? '/' : ($normalized === '' ? '/' : $normalized);
+
+                    return $resolved;
+                }
+            }
+        }
+    }
+
+    $resolved = '/';
+
+    return $resolved;
+}
+
+function systeminfo_url(string $path = ''): string
+{
+    $base = systeminfo_base_path();
+    $base = $base === '/' ? '' : rtrim($base, '/');
+
+    $trimmed = ltrim($path, '/');
+    if ($trimmed === '') {
+        return $base === '' ? '/' : $base . '/';
+    }
+
+    return ($base === '' ? '/' : $base . '/') . $trimmed;
+}
+
+function systeminfo_asset(string $path): string
+{
+    $normalized = ltrim($path, '/');
+    $normalized = $normalized === '' ? '' : $normalized;
+
+    return systeminfo_url('assets/' . $normalized);
+}
+
 function normalize_array_keys_lower(array $input): array
 {
     $normalized = [];

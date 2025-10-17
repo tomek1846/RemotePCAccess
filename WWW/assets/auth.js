@@ -1,7 +1,31 @@
 (() => {
     const script = document.currentScript;
     const initialCsrf = script?.dataset?.csrf || '';
+    const rawBase = script?.dataset?.baseUrl || document.body?.dataset?.baseUrl || '';
+    const basePath = (() => {
+        if (!rawBase || rawBase === '/') {
+            return '';
+        }
+        return rawBase.replace(/\/+$/, '');
+    })();
     let csrfToken = initialCsrf;
+
+    const toAbsoluteUrl = (path = '') => {
+        if (!path) {
+            return basePath || '/';
+        }
+        if (/^[a-z]+:/i.test(path) || path.startsWith('//')) {
+            return path;
+        }
+        const normalized = path.replace(/^\/+/, '');
+        if (!normalized) {
+            return basePath || '/';
+        }
+        if (!basePath) {
+            return `/${normalized}`;
+        }
+        return `${basePath}/${normalized}`;
+    };
 
     const bufferDecode = (value) => {
         if (!value) {
@@ -90,7 +114,7 @@
     });
 
     const fetchJson = async (url, options = {}) => {
-        const response = await fetch(url, {
+        const response = await fetch(toAbsoluteUrl(url), {
             credentials: 'same-origin',
             headers: {
                 'Accept': 'application/json',
@@ -99,7 +123,7 @@
             ...options,
         });
         if (response.status === 401) {
-            window.location.href = '/login.php';
+            window.location.href = toAbsoluteUrl('login.php');
             return null;
         }
         const payload = await response.json();
@@ -170,7 +194,7 @@
 
     const handleRegistration = async () => {
         try {
-            const start = await fetchJson('/API/auth/start_registration.php', { method: 'POST' });
+            const start = await fetchJson('API/auth/start_registration.php', { method: 'POST' });
             if (!start) {
                 return;
             }
@@ -181,7 +205,7 @@
                 throw new Error('Przerwano rejestrację.');
             }
 
-            const finish = await fetchJson('/API/auth/finish_registration.php', {
+            const finish = await fetchJson('API/auth/finish_registration.php', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(registrationPayload(credential)),
@@ -205,7 +229,7 @@
 
     const handleAuthentication = async () => {
         try {
-            const start = await fetchJson('/API/auth/start_authentication.php', { method: 'POST' });
+            const start = await fetchJson('API/auth/start_authentication.php', { method: 'POST' });
             if (!start) {
                 return;
             }
@@ -216,7 +240,7 @@
                 throw new Error('Przerwano logowanie.');
             }
 
-            const finish = await fetchJson('/API/auth/finish_authentication.php', {
+            const finish = await fetchJson('API/auth/finish_authentication.php', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(authenticationPayload(assertion)),
@@ -231,7 +255,7 @@
                 tokenSection?.removeAttribute('hidden');
                 tokenSection?.classList.remove('is-hidden');
             } else {
-                window.location.href = '/index.php';
+                window.location.href = toAbsoluteUrl('index.php');
             }
         } catch (error) {
             console.error(error);
@@ -252,7 +276,7 @@
             return;
         }
         try {
-            const response = await fetchJson('/API/auth/set_nickname.php', {
+            const response = await fetchJson('API/auth/set_nickname.php', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ nickname, csrf: csrfToken }),
@@ -285,7 +309,7 @@
 
     panel.querySelector('[data-finish-registration]')?.addEventListener('click', (event) => {
         event.preventDefault();
-        window.location.href = '/index.php';
+        window.location.href = toAbsoluteUrl('index.php');
     });
 
     const submitToken = async () => {
@@ -299,7 +323,7 @@
         }
         try {
             setTokenStatus('Dodawanie tokenu...', 'info');
-            const payload = await fetchJson('/API/auth/add_token.php', {
+            const payload = await fetchJson('API/auth/add_token.php', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ token: value, csrf: csrfToken }),
@@ -336,6 +360,6 @@
 
     skipTokensButton?.addEventListener('click', (event) => {
         event.preventDefault();
-        window.location.href = '/index.php';
+        window.location.href = toAbsoluteUrl('index.php');
     });
 })();

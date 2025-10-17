@@ -103,9 +103,11 @@ if ($agentIsAdmin === true) {
 $stylesVersion = @filemtime(__DIR__ . '/styles.css') ?: time();
 $scriptsVersion = @filemtime(__DIR__ . '/terminal.js') ?: time();
 $appScriptsVersion = @filemtime(__DIR__ . '/../assets/app.js') ?: time();
+$basePath = systeminfo_base_path();
 $pollInterval = 2000;
-$backUrl = '../computer.php?application_id=' . urlencode($applicationId);
-$apiUrl = '../API/powershell.php';
+$applicationIdQuery = urlencode($applicationId);
+$backUrl = systeminfo_url('computer.php') . '?application_id=' . $applicationIdQuery;
+$apiUrl = systeminfo_url('API/powershell.php');
 $initialAdminState = $agentIsAdmin === null ? 'unknown' : ($agentIsAdmin ? 'true' : 'false');
 $defaultPrompt = 'PS C:\>';
 $now = new DateTimeImmutable('now');
@@ -129,26 +131,27 @@ if ($terminalBlockedReason === 'lockdown') {
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title><?= htmlspecialchars($displayName) ?> – Terminal – Systeminfo</title>
-    <link rel="stylesheet" href="styles.css?v=<?= urlencode((string) $stylesVersion) ?>">
-    <script defer src="../assets/app.js?v=<?= urlencode((string) $appScriptsVersion) ?>"></script>
-    <script defer src="terminal.js?v=<?= urlencode((string) $scriptsVersion) ?>" data-poll-interval="<?= (int) $pollInterval ?>"></script>
+    <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_url('Terminal/styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
+    <script defer src="<?= htmlspecialchars(systeminfo_asset('app.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $appScriptsVersion) ?>"></script>
+    <script defer src="<?= htmlspecialchars(systeminfo_url('Terminal/terminal.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $scriptsVersion) ?>" data-poll-interval="<?= (int) $pollInterval ?>"></script>
 </head>
 <body
     class="layout layout--terminal"
-    data-app-id="<?= htmlspecialchars($applicationId) ?>"
-    data-application-id="<?= htmlspecialchars($applicationId) ?>"
-    data-fetch-url="<?= htmlspecialchars($apiUrl) ?>"
-    data-status-state="<?= htmlspecialchars($statusState) ?>"
+    data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>"
+    data-app-id="<?= htmlspecialchars($applicationId, ENT_QUOTES) ?>"
+    data-application-id="<?= htmlspecialchars($applicationId, ENT_QUOTES) ?>"
+    data-fetch-url="<?= htmlspecialchars($apiUrl, ENT_QUOTES) ?>"
+    data-status-state="<?= htmlspecialchars($statusState, ENT_QUOTES) ?>"
     data-lockdown="<?= $isLockdown ? 'true' : 'false' ?>"
-    data-initial-admin="<?= htmlspecialchars($initialAdminState) ?>"
-    data-admin-request-url="../API/request_admin_privileges.php"
+    data-initial-admin="<?= htmlspecialchars($initialAdminState, ENT_QUOTES) ?>"
+    data-admin-request-url="<?= htmlspecialchars(systeminfo_url('API/request_admin_privileges.php'), ENT_QUOTES) ?>"
     data-can-request-admin="<?= ($canManage && $canRequestAdmin) ? 'true' : 'false' ?>"
     data-can-manage="<?= $canManage ? 'true' : 'false' ?>"
     data-can-access-home="<?= $canAccessHome ? 'true' : 'false' ?>"
-    data-terminal-prompt="<?= htmlspecialchars($defaultPrompt) ?>"
+    data-terminal-prompt="<?= htmlspecialchars($defaultPrompt, ENT_QUOTES) ?>"
     data-terminal-shell-default="powershell"
     data-terminal-shell="powershell"
-    data-terminal-prompt-powershell="<?= htmlspecialchars($defaultPrompt) ?>"
+    data-terminal-prompt-powershell="<?= htmlspecialchars($defaultPrompt, ENT_QUOTES) ?>"
     data-terminal-prompt-cmd="C:\\>"
     data-terminal-placeholder-powershell="Wpisz polecenie PowerShell i naciśnij Enter"
     data-terminal-placeholder-cmd="Wpisz polecenie CMD i naciśnij Enter"
@@ -170,7 +173,7 @@ if ($terminalBlockedReason === 'lockdown') {
     </div>
     <nav class="topbar__actions">
         <span class="status-chip status-chip--<?= htmlspecialchars($statusState) ?>" data-status-chip><?= htmlspecialchars($statusLabel) ?></span>
-        <a class="btn btn--ghost" href="<?= htmlspecialchars($backUrl) ?>">&larr; Powrót do panelu</a>
+        <a class="btn btn--ghost" href="<?= htmlspecialchars($backUrl, ENT_QUOTES) ?>">&larr; Powrót do panelu</a>
     </nav>
 </header>
 <main class="terminal-page">
