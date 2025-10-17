@@ -729,6 +729,51 @@
         const adminRequestUrl = body.getAttribute('data-admin-request-url') || '';
         const initialAdminAttr = (body.getAttribute('data-initial-admin') || '').toLowerCase();
         let adminState = initialAdminAttr === 'true' ? true : initialAdminAttr === 'false' ? false : null;
+        const permissionsAttr = body.getAttribute('data-permissions') || '{}';
+        let permissionFlags = {
+            access: true,
+            download: true,
+            upload: true,
+            delete: true,
+            rename: true,
+            create: true,
+            open_text: true,
+            edit_text: true,
+            open_media: true,
+        };
+        try {
+            const parsed = JSON.parse(permissionsAttr);
+            if (parsed && typeof parsed === 'object') {
+                permissionFlags = { ...permissionFlags, ...parsed };
+            }
+        } catch (error) {
+            console.warn('Nie udało się zinterpretować uprawnień menedżera plików:', error);
+        }
+        const canRequestAdminPermission = (body.getAttribute('data-can-request-admin') || '').toLowerCase() === 'true';
+        const PERMISSION_MESSAGES = {
+            access: 'Menedżer plików został wyłączony przez administratora.',
+            download: 'Pobieranie plików zostało wyłączone przez administratora.',
+            upload: 'Wysyłanie plików zostało wyłączone przez administratora.',
+            delete: 'Usuwanie plików i katalogów zostało wyłączone przez administratora.',
+            rename: 'Zmiana nazw plików została wyłączona przez administratora.',
+            create: 'Tworzenie nowych elementów zostało wyłączone przez administratora.',
+            open_text: 'Otwieranie plików w edytorze tekstowym zostało wyłączone przez administratora.',
+            edit_text: 'Edycja plików tekstowych została wyłączona przez administratora.',
+            open_media: 'Odtwarzanie plików multimedialnych zostało wyłączone przez administratora.',
+            request_admin: 'Wysyłanie próśb o uprawnienia administratora zostało wyłączone przez administratora.',
+        };
+        const hasPermission = (key) => Boolean(permissionFlags[key]);
+        const ensurePermission = (key, { message } = {}) => {
+            if (!hasPermission(key)) {
+                const text = message || PERMISSION_MESSAGES[key] || PERMISSION_MESSAGES.access;
+                if (text) {
+                    showAlert(alerts, 'error', text);
+                    updateStatus(statusMessage, text, { tone: 'error' });
+                }
+                return false;
+            }
+            return true;
+        };
 
         const initialStatusState = (body.getAttribute('data-status-state') || 'unknown').toLowerCase();
         const initialStatusLabel = statusChip ? statusChip.textContent || '' : '';
@@ -749,13 +794,14 @@
         let selectedPath = null;
         let uploadFile = null;
         let lastAnnouncedAgentOnline = null;
-        let adminActionState = 'ready';
+        let adminActionState = canRequestAdminPermission ? 'ready' : 'blocked';
         const previewRequests = new Map();
         const downloadRequests = new Map();
         let currentPreview = null;
         let currentEditorState = null;
         let activeRowActionsMenu = null;
         const pendingSaveActions = new Set();
+        let listAccessDeniedAnnounced = false;
 
         const openDownloadStream = (actionId, { path } = {}) => {
             if (!downloadUrl || !Number.isFinite(actionId)) {
@@ -1267,6 +1313,20 @@
             if (!path) {
                 return;
             }
+            if (!ensurePermission('access')) {
+                return;
+            }
+            if (kind === 'text') {
+                if (!ensurePermission('open_text')) {
+                    return;
+                }
+            } else if (kind === 'image' || kind === 'video') {
+                if (!ensurePermission('open_media')) {
+                    return;
+                }
+            } else if (!ensurePermission('open_text') && !ensurePermission('open_media')) {
+                return;
+            }
             if (!agentOnline) {
                 showAlert(alerts, 'error', 'Agent jest offline. Nie można otworzyć pliku.');
                 return;
@@ -1276,6 +1336,7 @@
                     application_id: appId,
                     operation: 'preview',
                     path,
+                    kind,
                 });
                 const actionId = Number(response?.action_id ?? NaN);
                 const fileName = getFileNameFromPath(path) || '';
@@ -1467,6 +1528,9 @@
                 updateStatus(statusMessage, 'Agent jest offline – nie można utworzyć katalogu.', { tone: 'error' });
                 return;
             }
+            if (!ensurePermission('access') || !ensurePermission('create')) {
+                return;
+            }
             const basePath = currentPath || pathInput?.value || '';
             const name = window.prompt('Podaj nazwę nowego katalogu:');
             const trimmedName = name ? name.trim() : '';
@@ -1506,6 +1570,9 @@
                 updateStatus(statusMessage, 'Agent jest offline – nie można utworzyć pliku.', { tone: 'error' });
                 return;
             }
+            if (!ensurePermission('access') || !ensurePermission('create') || !ensurePermission('open_text')) {
+                return;
+            }
             const basePath = currentPath || pathInput?.value || '';
             if (!basePath) {
                 showAlert(alerts, 'warning', 'Najpierw wybierz katalog, w którym chcesz utworzyć plik.');
@@ -1535,6 +1602,9 @@
             }
             if (!agentOnline) {
                 showAlert(alerts, 'error', 'Agent jest offline. Nie można zapisać pliku.');
+                return;
+            }
+            if (!ensurePermission('access') || !ensurePermission('edit_text')) {
                 return;
             }
             const targetPath = currentEditorState.path
@@ -1580,16 +1650,19 @@
         const setButtonsState = () => {
             const selectedRow = tableBody?.querySelector('.is-selected');
             const selectionIsUp = selectedRow?.classList.contains('file-manager__row--up');
-            const hasSelection = Boolean(selectedPath) && !selectionIsUp && agentOnline;
-            downloadButton?.toggleAttribute('disabled', !hasSelection);
-            renameButton?.toggleAttribute('disabled', !hasSelection);
-            deleteButton?.toggleAttribute('disabled', !hasSelection);
-            const canUpload = agentOnline && Boolean(uploadFile);
+            const baseSelection = Boolean(selectedPath) && !selectionIsUp && agentOnline && hasPermission('access');
+            const allowDownload = baseSelection && hasPermission('download');
+            const allowRename = baseSelection && hasPermission('rename');
+            const allowDelete = baseSelection && hasPermission('delete');
+            downloadButton?.toggleAttribute('disabled', !allowDownload);
+            renameButton?.toggleAttribute('disabled', !allowRename);
+            deleteButton?.toggleAttribute('disabled', !allowDelete);
+            const canUpload = agentOnline && hasPermission('upload') && hasPermission('access') && Boolean(uploadFile);
             uploadButton?.toggleAttribute('disabled', !canUpload);
 
             if (uploadInput) {
                 const wasDisabled = uploadInput.disabled;
-                uploadInput.disabled = !agentOnline;
+                uploadInput.disabled = !agentOnline || !hasPermission('upload') || !hasPermission('access');
                 if (uploadInput.disabled && !wasDisabled) {
                     uploadInput.value = '';
                     uploadFile = null;
@@ -1602,16 +1675,22 @@
                 }
             }
             if (uploadLabel) {
-                uploadLabel.classList.toggle('is-disabled', !agentOnline);
+                uploadLabel.classList.toggle('is-disabled', !agentOnline || !hasPermission('upload') || !hasPermission('access'));
             }
             if (createToggle) {
-                createToggle.toggleAttribute('disabled', !agentOnline);
+                createToggle.toggleAttribute('disabled', !agentOnline || !hasPermission('create'));
             }
             if (createWrapper) {
-                createWrapper.classList.toggle('is-disabled', !agentOnline);
+                createWrapper.classList.toggle('is-disabled', !agentOnline || !hasPermission('create'));
             }
             if (!agentOnline) {
                 closeCreateMenu();
+            }
+            refreshButton?.toggleAttribute('disabled', !agentOnline || !hasPermission('access'));
+            goButton?.toggleAttribute('disabled', !agentOnline || !hasPermission('access'));
+            upButton?.toggleAttribute('disabled', !agentOnline || !hasPermission('access'));
+            if (pathInput) {
+                pathInput.disabled = !agentOnline || !hasPermission('access');
             }
             Array.from(tableBody?.querySelectorAll('[data-row-actions-wrapper]') || []).forEach((wrapper) => {
                 if (typeof wrapper.__updateMenuState === 'function') {
@@ -1666,6 +1745,9 @@
             if (!adminButton) {
                 return;
             }
+            if (!canRequestAdminPermission) {
+                state = 'blocked';
+            }
             if (!force && adminActionState === state) {
                 return;
             }
@@ -1674,6 +1756,11 @@
             let disable = false;
             let ariaDisabled = false;
             switch (state) {
+                case 'blocked':
+                    label = 'Funkcja niedostępna';
+                    disable = true;
+                    ariaDisabled = true;
+                    break;
                 case 'offline':
                     label = 'Agent offline';
                     disable = true;
@@ -1828,6 +1915,21 @@
         async function requestList(path, options = {}) {
             const { skipCache = false } = options;
             const targetPath = path || '';
+            if (!hasPermission('access')) {
+                const message = PERMISSION_MESSAGES.access;
+                if (!listAccessDeniedAnnounced) {
+                    ensurePermission('access');
+                    listAccessDeniedAnnounced = true;
+                } else if (message) {
+                    updateStatus(statusMessage, message, { tone: 'error' });
+                }
+                if (pathInput) {
+                    pathInput.value = currentPath || '';
+                }
+                setButtonsState();
+                return;
+            }
+            listAccessDeniedAnnounced = false;
             rememberLastPath(targetPath);
             const previousPath = currentPath;
             const parentPath = getParentPath(targetPath) || targetPath || '';
@@ -2365,6 +2467,9 @@
             if (!selectedPath || selectedRow?.classList.contains('file-manager__row--up')) {
                 return;
             }
+            if (!ensurePermission('access') || !ensurePermission('rename')) {
+                return;
+            }
             const currentName = selectedPath.split(/\\|\//).pop();
             const newName = window.prompt('Podaj nową nazwę:', currentName || '');
             if (!newName) {
@@ -2395,6 +2500,9 @@
             if (!selectedPath || selectedRow?.classList.contains('file-manager__row--up')) {
                 return;
             }
+            if (!ensurePermission('access') || !ensurePermission('delete')) {
+                return;
+            }
             const confirmed = window.confirm('Czy na pewno chcesz usunąć zaznaczony element?');
             if (!confirmed) {
                 return;
@@ -2421,6 +2529,9 @@
         const handleDownload = async () => {
             const selectedRow = tableBody?.querySelector('.is-selected');
             if (!selectedPath || selectedRow?.classList.contains('file-manager__row--up')) {
+                return;
+            }
+            if (!ensurePermission('access') || !ensurePermission('download')) {
                 return;
             }
             try {
@@ -2455,6 +2566,9 @@
             }
             if (!agentOnline) {
                 showAlert(alerts, 'error', 'Agent jest offline. Nie można wysłać pliku.');
+                return;
+            }
+            if (!ensurePermission('access') || !ensurePermission('upload')) {
                 return;
             }
             const formData = new FormData();
@@ -2623,6 +2737,11 @@
         if (adminForm && adminButton) {
             adminForm.addEventListener('submit', async (event) => {
                 event.preventDefault();
+                if (!canRequestAdminPermission) {
+                    showAlert(alerts, 'error', PERMISSION_MESSAGES.request_admin);
+                    updateAdminControls({ force: true });
+                    return;
+                }
                 if (!agentOnline) {
                     showAlert(alerts, 'error', 'Agent jest offline. Nie można wysłać polecenia podniesienia uprawnień.');
                     updateAdminControls({ force: true });

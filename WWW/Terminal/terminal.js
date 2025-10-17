@@ -124,6 +124,14 @@
         let lastAdminState = initialAdminAttr === 'true' ? true : (initialAdminAttr === 'false' ? false : null);
         const pollInterval = Number(body.getAttribute('data-poll-interval') || '2000') || 2000;
         const adminRequestUrl = body.getAttribute('data-admin-request-url');
+        const canRequestAdminPermission = (body.getAttribute('data-can-request-admin') || '').toLowerCase() === 'true';
+        const isLockdown = (body.getAttribute('data-lockdown') || '').toLowerCase() === 'true';
+        const canManageTerminal = (body.getAttribute('data-can-manage') || '').toLowerCase() === 'true';
+        const hasHomeAccess = (body.getAttribute('data-can-access-home') || '').toLowerCase() === 'true';
+        const terminalBlockReason = isLockdown
+            ? 'lockdown'
+            : (!hasHomeAccess ? 'home' : (!canManageTerminal ? 'permissions' : null));
+        const terminalAccessEnabled = terminalBlockReason === null;
         const defaultPromptAttr = body.getAttribute('data-terminal-prompt') || DEFAULT_PROMPT;
         const defaultPrompts = {
             powershell: body.getAttribute('data-terminal-prompt-powershell') || defaultPromptAttr,
@@ -159,6 +167,13 @@
             queued: 'Polecenie podniesienia uprawnień zostało wysłane do agenta.',
             failed: 'Nie udało się wysłać polecenia podniesienia uprawnień.',
         };
+        const ADMIN_PERMISSION_MESSAGE = 'Wysyłanie próśb o uprawnienia administratora zostało wyłączone przez administratora.';
+        const TERMINAL_PERMISSION_MESSAGES = {
+            lockdown: 'Terminal został wyłączony przez administratora podczas całkowitej blokady.',
+            home: 'Dostęp do terminala został wyłączony przez administratora.',
+            permissions: 'Zdalne zarządzanie tym komputerem jest wyłączone przez administratora.',
+        };
+        const TERMINAL_PERMISSION_DEDUPE_KEY = 'terminal-permission';
 
         const storage = {
             get: (key) => {
@@ -222,7 +237,7 @@
         let currentPrompt = shellPrompts[currentShell] || defaultPrompt;
         let inputFocused = false;
         let isWideLayout = body.classList.contains('layout--terminal-wide');
-        let adminActionState = 'ready';
+        let adminActionState = canRequestAdminPermission ? 'ready' : 'blocked';
         let isClearingHistory = false;
         let smoothScrollResetTimer = null;
 
@@ -307,7 +322,7 @@
             }
             if (input) {
                 input.placeholder = getShellPlaceholder(currentShell);
-                if (focus && agentOnline) {
+                if (focus && agentOnline && terminalAccessEnabled) {
                     input.focus();
                     inputFocused = true;
                 }
@@ -428,7 +443,7 @@
                 }
                 ensurePlaceholderVisibility();
                 if (input) {
-                    if (agentOnline) {
+                    if (agentOnline && terminalAccessEnabled) {
                         input.focus();
                         inputFocused = true;
                     } else {
@@ -754,6 +769,16 @@
             showAlert(message, tone, { dedupeKey, duration, scroll });
         };
 
+        const ensureTerminalAccess = ({ scroll = false } = {}) => {
+            if (terminalAccessEnabled) {
+                return true;
+            }
+            const message = TERMINAL_PERMISSION_MESSAGES[terminalBlockReason]
+                || 'Dostęp do terminala został wyłączony przez administratora.';
+            showFlash(message, 'error', { scroll, dedupeKey: TERMINAL_PERMISSION_DEDUPE_KEY });
+            return false;
+        };
+
         const applyWidthState = (wide, { save = false, announce = false, force = false } = {}) => {
             const nextState = Boolean(wide);
             const stateChanged = isWideLayout !== nextState;
@@ -806,6 +831,9 @@
             if (!adminButton) {
                 return;
             }
+            if (!canRequestAdminPermission) {
+                state = 'blocked';
+            }
             if (!force && adminActionState === state) {
                 return;
             }
@@ -814,6 +842,11 @@
             let disableInteraction = false;
             let ariaDisabled = false;
             switch (state) {
+                case 'blocked':
+                    label = 'Funkcja niedostępna';
+                    disableInteraction = true;
+                    ariaDisabled = true;
+                    break;
                 case 'offline':
                     label = 'Agent offline';
                     disableInteraction = true;
@@ -854,7 +887,9 @@
                 return;
             }
             let nextState = 'ready';
-            if (!agentOnline) {
+            if (!canRequestAdminPermission) {
+                nextState = 'blocked';
+            } else if (!agentOnline) {
                 nextState = 'offline';
             } else if (lastAdminState === true) {
                 nextState = 'already-admin';
@@ -891,23 +926,25 @@
                 adminBadge.className = adminClass;
             }
 
+            const allowInteraction = agentOnline && terminalAccessEnabled;
+
             if (overlay) {
-                overlay.classList.toggle('is-active', !agentOnline);
+                overlay.classList.toggle('is-active', !allowInteraction);
             }
 
             if (input) {
-                input.disabled = !agentOnline;
-                if (agentOnline && !inputFocused) {
+                input.disabled = !allowInteraction;
+                if (allowInteraction && !inputFocused) {
                     input.focus();
                     inputFocused = true;
-                } else if (!agentOnline) {
+                } else if (!allowInteraction) {
                     inputFocused = false;
                 }
             }
             if (form) {
                 const submitButton = form.querySelector('button[type="submit"]');
                 if (submitButton) {
-                    submitButton.disabled = !agentOnline;
+                    submitButton.disabled = !allowInteraction;
                 }
             }
 
@@ -1080,6 +1117,10 @@
             if (!command) {
                 return;
             }
+            if (!terminalAccessEnabled) {
+                ensureTerminalAccess({ scroll: true });
+                return;
+            }
             const shellLabel = getShellLabel(currentShell);
             try {
                 if (input) {
@@ -1117,17 +1158,21 @@
                 const message = error instanceof Error ? (error.message || fallback) : fallback;
                 showFlash(message, 'error', { scroll: true });
             } finally {
+                const allowInteraction = agentOnline && terminalAccessEnabled;
                 if (input) {
-                    input.disabled = !agentOnline;
+                    input.disabled = !allowInteraction;
                     input.value = '';
-                    if (agentOnline) {
+                    if (allowInteraction) {
                         input.focus();
+                        inputFocused = true;
+                    } else {
+                        inputFocused = false;
                     }
                 }
                 if (form) {
                     const button = form.querySelector('button[type="submit"]');
                     if (button) {
-                        button.disabled = !agentOnline;
+                        button.disabled = !allowInteraction;
                     }
                 }
                 await loadData({ incremental: true });
@@ -1151,6 +1196,10 @@
                     } else {
                         setFlash('');
                     }
+                    return;
+                }
+                if (!terminalAccessEnabled) {
+                    ensureTerminalAccess({ scroll: true });
                     return;
                 }
                 if (!agentOnline) {
@@ -1243,6 +1292,11 @@
         if (adminForm && adminButton) {
             adminForm.addEventListener('submit', async (event) => {
                 event.preventDefault();
+                if (!canRequestAdminPermission) {
+                    showFlash(ADMIN_PERMISSION_MESSAGE, 'error', { scroll: true });
+                    updateAdminControlState({ force: true });
+                    return;
+                }
                 if (!agentOnline) {
                     showFlash('Agent jest offline. Nie można wysłać polecenia podniesienia uprawnień.', 'error', { scroll: true });
                     updateAdminControlState({ force: true });

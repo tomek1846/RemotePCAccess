@@ -38,8 +38,11 @@ if (!$computer) {
 $permissions = $computer['permissions'] ?? default_computer_permissions();
 $isLockdown = !empty($permissions['global_lockdown']);
 $canManage = (bool) ($permissions['can_manage'] ?? true);
-if ($isLockdown) {
+$canAccessHome = (bool) ($permissions['home_access'] ?? true);
+$canRequestAdmin = (bool) ($permissions['can_request_admin'] ?? true);
+if ($isLockdown || !$canAccessHome) {
     $canManage = false;
+    $canRequestAdmin = false;
 }
 
 $status = $computer['status_summary'] ?? ['state' => 'unknown', 'label' => 'Brak danych'];
@@ -53,6 +56,8 @@ $terminalAvailable = $isOnline && $canManage && !$isLockdown;
 $terminalBlockedReason = null;
 if ($isLockdown) {
     $terminalBlockedReason = 'lockdown';
+} elseif (!$canAccessHome) {
+    $terminalBlockedReason = 'home';
 } elseif (!$canManage) {
     $terminalBlockedReason = 'permissions';
 } elseif (!$isOnline) {
@@ -92,7 +97,7 @@ $apiUrl = '../API/powershell.php';
 $initialAdminState = $agentIsAdmin === null ? 'unknown' : ($agentIsAdmin ? 'true' : 'false');
 $defaultPrompt = 'PS C:\>';
 $now = new DateTimeImmutable('now');
-$adminRequestDisabled = !$canManage || $isLockdown;
+$adminRequestDisabled = !$canManage || $isLockdown || !$canRequestAdmin;
 $terminalOverlayTitle = 'Agent offline';
 $terminalOverlayMessage = 'Połącz komputer, aby korzystać ze zdalnego terminala.';
 if ($terminalBlockedReason === 'lockdown') {
@@ -101,6 +106,9 @@ if ($terminalBlockedReason === 'lockdown') {
 } elseif ($terminalBlockedReason === 'permissions') {
     $terminalOverlayTitle = 'Zarządzanie wyłączone';
     $terminalOverlayMessage = 'Włącz zdalne zarządzanie, aby skorzystać z terminala.';
+} elseif ($terminalBlockedReason === 'home') {
+    $terminalOverlayTitle = 'Brak dostępu';
+    $terminalOverlayMessage = 'Administrator wyłączył dostęp do tego modułu.';
 }
 ?>
 <!DOCTYPE html>
@@ -122,6 +130,9 @@ if ($terminalBlockedReason === 'lockdown') {
     data-lockdown="<?= $isLockdown ? 'true' : 'false' ?>"
     data-initial-admin="<?= htmlspecialchars($initialAdminState) ?>"
     data-admin-request-url="../API/request_admin_privileges.php"
+    data-can-request-admin="<?= ($canManage && $canRequestAdmin) ? 'true' : 'false' ?>"
+    data-can-manage="<?= $canManage ? 'true' : 'false' ?>"
+    data-can-access-home="<?= $canAccessHome ? 'true' : 'false' ?>"
     data-terminal-prompt="<?= htmlspecialchars($defaultPrompt) ?>"
     data-terminal-shell-default="powershell"
     data-terminal-shell="powershell"
@@ -160,6 +171,10 @@ if ($terminalBlockedReason === 'lockdown') {
     <?php if ($isLockdown): ?>
         <div class="alert alert--warning">
             Ten komputer jest obecnie objęty całkowitą blokadą administracyjną. Terminal pozostaje wyłączony do czasu jej zdjęcia.
+        </div>
+    <?php elseif (!$canAccessHome): ?>
+        <div class="alert alert--warning">
+            Dostęp do terminala został wyłączony przez administratora.
         </div>
     <?php elseif (!$canManage): ?>
         <div class="alert alert--info">

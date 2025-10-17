@@ -103,6 +103,89 @@ $permissionDefinitions = [
         'description' => 'Wyłącz, aby ukryć komputer na liście głównej. Osoby z bezpośrednim linkiem nadal wejdą do widoku szczegółowego.',
         'quick_actions_exempt' => true,
     ],
+    'home_access' => [
+        'group' => 'Strona główna',
+        'label' => 'Dostęp do strony głównej komputera',
+        'description' => 'Kontroluje możliwość otwarcia strony szczegółowej komputera przez użytkowników panelu.',
+    ],
+    'can_manage_autostart' => [
+        'group' => 'Strona główna',
+        'label' => 'Dodawanie do autostartu',
+        'description' => 'Zezwala na sterowanie funkcją autostartu agenta (gdy funkcja jest dostępna).',
+        'requires' => ['home_access'],
+    ],
+    'can_request_admin' => [
+        'group' => 'Strona główna',
+        'label' => 'Wymuszenia uprawnień administratora',
+        'description' => 'Pozwala wysłać polecenie uruchomienia agenta z uprawnieniami administratora.',
+        'requires' => ['home_access'],
+    ],
+    'can_manage' => [
+        'group' => 'Strona główna',
+        'label' => 'Zarządzanie urządzeniem',
+        'description' => 'Zezwala na zdalne akcje takie jak terminal, menedżer plików czy odświeżanie danych.',
+        'requires' => ['home_access'],
+    ],
+    'can_rename' => [
+        'group' => 'Strona główna',
+        'label' => 'Zmiana nazwy komputera',
+        'description' => 'Pozwala nadać własną nazwę wyświetlaną użytkownikom panelu.',
+        'requires' => ['home_access'],
+    ],
+    'file_manager_access' => [
+        'group' => 'Menedżer plików',
+        'label' => 'Zezwalaj na używanie menedżera',
+        'description' => 'Po wyłączeniu menedżer plików nie będzie dostępny dla tego komputera.',
+        'requires' => ['can_manage'],
+    ],
+    'file_manager_rename' => [
+        'group' => 'Menedżer plików',
+        'label' => 'Zmiana nazw plików i katalogów',
+        'description' => 'Kontroluje możliwość zmiany nazw elementów w menedżerze plików.',
+        'requires' => ['file_manager_access'],
+    ],
+    'file_manager_delete' => [
+        'group' => 'Menedżer plików',
+        'label' => 'Usuwanie plików i katalogów',
+        'description' => 'Pozwala usuwać pliki oraz katalogi na zdalnym komputerze.',
+        'requires' => ['file_manager_access'],
+    ],
+    'file_manager_upload' => [
+        'group' => 'Menedżer plików',
+        'label' => 'Wysyłanie plików i katalogów',
+        'description' => 'Pozwala wysyłać pliki z panelu do zdalnego komputera.',
+        'requires' => ['file_manager_access'],
+    ],
+    'file_manager_create' => [
+        'group' => 'Menedżer plików',
+        'label' => 'Tworzenie katalogów i plików',
+        'description' => 'Umożliwia tworzenie nowych katalogów oraz plików tekstowych.',
+        'requires' => ['file_manager_access'],
+    ],
+    'file_manager_download' => [
+        'group' => 'Menedżer plików',
+        'label' => 'Pobieranie plików',
+        'description' => 'Pozwala pobierać pliki z komputera przez menedżera.',
+        'requires' => ['file_manager_access'],
+    ],
+    'file_manager_edit_text' => [
+        'group' => 'Menedżer plików',
+        'label' => 'Edycja plików w edytorze tekstowym',
+        'description' => 'Zezwala na zapisywanie zmian w plikach tekstowych bezpośrednio w edytorze.',
+        'requires' => ['file_manager_access', 'file_manager_open_text'],
+    ],
+    'file_manager_open_text' => [
+        'group' => 'Menedżer plików',
+        'label' => 'Otwieranie plików w edytorze tekstowym',
+        'description' => 'Pozwala podglądać pliki tekstowe w wbudowanym edytorze.',
+        'requires' => ['file_manager_access'],
+    ],
+    'file_manager_open_media' => [
+        'group' => 'Menedżer plików',
+        'label' => 'Otwieranie plików w odtwarzaczu',
+        'description' => 'Umożliwia podgląd plików multimedialnych w przeglądarce.',
+        'requires' => ['file_manager_access'],
+    ],
 ];
 
 $permissionGroups = [];
@@ -253,7 +336,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!$errors && $pdo) {
             try {
                 save_custom_display_name($pdo, $applicationId, $customName, true);
-                save_computer_permissions($pdo, $applicationId, $normalizedPermissions);
+                $adminIp = $_SERVER['REMOTE_ADDR'] ?? null;
+                save_computer_permissions($pdo, $applicationId, $normalizedPermissions, $adminIp);
 
                 $logContext = [
                     'application_id' => $applicationId,

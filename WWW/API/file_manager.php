@@ -263,6 +263,7 @@ function handle_mutation(): void
     }
 
     $actionPayload = ['path' => $path];
+    $viewerKind = null;
 
         if ($operation === 'preview' && $path === '') {
             http_response_code(422);
@@ -273,6 +274,13 @@ function handle_mutation(): void
             ], JSON_THROW_ON_ERROR);
             return;
         }
+
+    if ($operation === 'preview') {
+        $viewerKind = isset($payload['kind']) ? strtolower(trim((string) $payload['kind'])) : null;
+        if ($viewerKind !== null && $viewerKind !== '') {
+            $actionPayload['viewer_kind'] = $viewerKind;
+        }
+    }
 
     if ($operation === 'rename') {
         $newName = isset($payload['new_name']) ? trim((string) $payload['new_name']) : '';

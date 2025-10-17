@@ -117,6 +117,7 @@ $scriptsVersion = @filemtime(__DIR__ . '/assets/app.js') ?: time();
                 $baseName = $computer['computer_name'] ?? $computer['hostname'] ?? 'Nieznany komputer';
                 $customName = $computer['custom_display_name'] ?? null;
                 $displayName = $customName ? $customName . ' (' . $baseName . ')' : $baseName;
+                $canAccessHome = (bool) ($computer['permissions']['home_access'] ?? true);
                 ?>
                 <article class="computer-card computer-card--<?= htmlspecialchars($state) ?>" data-status="<?= htmlspecialchars($state) ?>" data-app-id="<?= htmlspecialchars($computer['application_id']) ?>" data-search="<?= htmlspecialchars($computer['search_index']) ?>">
                     <header class="computer-card__header">
@@ -162,7 +163,11 @@ $scriptsVersion = @filemtime(__DIR__ . '/assets/app.js') ?: time();
                         <?php endif; ?>
                     </dl>
                     <footer class="computer-card__footer">
-                        <a class="btn" href="computer.php?application_id=<?= urlencode($computer['application_id']) ?>">Szczegóły</a>
+                        <?php if ($canAccessHome): ?>
+                            <a class="btn" href="computer.php?application_id=<?= urlencode($computer['application_id']) ?>">Szczegóły</a>
+                        <?php else: ?>
+                            <span class="btn is-disabled" aria-disabled="true">Szczegóły</span>
+                        <?php endif; ?>
                         <a class="btn btn--ghost" href="Komunikaty/?application_id=<?= urlencode($computer['application_id']) ?>" target="_blank" rel="noopener">Komunikaty</a>
                     </footer>
                 </article>
