@@ -96,16 +96,6 @@ $scriptVersion = @filemtime(__DIR__ . '/auth-flow.js') ?: time();
                     <label for="access_code">Kod dostępu</label>
                     <div class="account-input-group" data-access-code-panel>
                         <input type="text" id="access_code" name="access_code" autocomplete="one-time-code" placeholder="Wpisz kod" required maxlength="64" data-access-code-input />
-                        <div class="account-input-group__actions">
-                            <button type="button" class="account-icon-button" data-action="download-code">
-                                <span aria-hidden="true">💾</span>
-                                <span class="sr-only">Pobierz kod jako plik</span>
-                            </button>
-                            <button type="button" class="account-icon-button" data-action="copy-code">
-                                <span aria-hidden="true">📋</span>
-                                <span class="sr-only">Skopiuj kod</span>
-                            </button>
-                        </div>
                     </div>
                     <p class="account-input-feedback" data-code-feedback aria-live="polite"></p>
                     <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>" />
