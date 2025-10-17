@@ -37,27 +37,38 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $csrfToken = auth_generate_csrf();
 $basePath = systeminfo_base_path();
-$baseStylesVersion = @filemtime(__DIR__ . '/../assets/account/base.css') ?: time();
-$formStylesVersion = @filemtime(__DIR__ . '/../assets/account/forms.css') ?: time();
-$scriptVersion = @filemtime(__DIR__ . '/../assets/account/auth-flow.js') ?: time();
+$baseStylesVersion = @filemtime(__DIR__ . '/base.css') ?: time();
+$formStylesVersion = @filemtime(__DIR__ . '/forms.css') ?: time();
+$scriptVersion = @filemtime(__DIR__ . '/auth-flow.js') ?: time();
 ?>
 <!DOCTYPE html>
 <html lang="pl">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Systeminfo – logowanie</title>
-    <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_asset('account/base.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $baseStylesVersion) ?>">
-    <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_asset('account/forms.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $formStylesVersion) ?>">
+    <title>RemoteAccesor – logowanie</title>
+    <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_url('Account/base.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $baseStylesVersion) ?>">
+    <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_url('Account/forms.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $formStylesVersion) ?>">
 </head>
 <body class="account account--signin" data-page="signin" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>">
+    <div class="account-aurora" aria-hidden="true">
+        <span></span>
+        <span></span>
+        <span></span>
+    </div>
+    <a class="account-back" href="<?= htmlspecialchars(systeminfo_url('Account/login.php'), ENT_QUOTES) ?>" onclick="if (history.length > 1) { history.back(); return false; }" aria-label="Wróć">
+        <svg viewBox="0 0 24 24" focusable="false" aria-hidden="true"><path d="M15.75 4.5a1 1 0 0 1 0 1.5L10.06 12l5.69 6a1 1 0 1 1-1.5 1.32l-6.38-6.73a1.5 1.5 0 0 1 0-2.1l6.38-6.73a1 1 0 0 1 1.5 0z"/></svg>
+        <span>Powrót</span>
+    </a>
     <main class="account-shell">
         <section class="account-card">
             <header class="account-card__header">
-                <div class="account-logo">SI</div>
+                <div class="account-logo">
+                    <img src="<?= htmlspecialchars(systeminfo_asset('img/logo.png'), ENT_QUOTES) ?>" alt="Logo RemoteAccesor" loading="lazy" />
+                </div>
                 <div>
-                    <h1>Systeminfo</h1>
-                    <p>Zaloguj się, aby kontynuować</p>
+                    <h1>RemoteAccesor</h1>
+                    <p>Wejdź do swojego dowodzenia flotą</p>
                 </div>
             </header>
             <div class="account-card__body">
@@ -84,10 +95,10 @@ $scriptVersion = @filemtime(__DIR__ . '/../assets/account/auth-flow.js') ?: time
                 <div class="account-alert account-alert--info is-hidden" data-signin-message></div>
             </div>
             <footer class="account-card__footer">
-                <p>Nie masz konta? <a href="<?= htmlspecialchars(systeminfo_url('Account/register.php'), ENT_QUOTES) ?>">Zarejestruj się</a></p>
+                <p>Nie masz konta? <a href="<?= htmlspecialchars(systeminfo_url('Account/register.php'), ENT_QUOTES) ?>">Zarejestruj się w RemoteAccesor</a></p>
             </footer>
         </section>
     </main>
-    <script defer src="<?= htmlspecialchars(systeminfo_asset('account/auth-flow.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $scriptVersion) ?>" data-csrf="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>"></script>
+    <script defer src="<?= htmlspecialchars(systeminfo_url('Account/auth-flow.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $scriptVersion) ?>" data-csrf="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>"></script>
 </body>
 </html>

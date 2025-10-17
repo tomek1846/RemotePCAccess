@@ -13,23 +13,34 @@ if ($currentAccount === null) {
 
 $accessCode = $_SESSION['pending_profile_code'] ?? null;
 $basePath = systeminfo_base_path();
-$baseStylesVersion = @filemtime(__DIR__ . '/../assets/account/base.css') ?: time();
-$formStylesVersion = @filemtime(__DIR__ . '/../assets/account/forms.css') ?: time();
+$baseStylesVersion = @filemtime(__DIR__ . '/base.css') ?: time();
+$formStylesVersion = @filemtime(__DIR__ . '/forms.css') ?: time();
 ?>
 <!DOCTYPE html>
 <html lang="pl">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Systeminfo – konfiguracja konta</title>
-    <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_asset('account/base.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $baseStylesVersion) ?>">
-    <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_asset('account/forms.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $formStylesVersion) ?>">
+    <title>RemoteAccesor – konfiguracja konta</title>
+    <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_url('Account/base.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $baseStylesVersion) ?>">
+    <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_url('Account/forms.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $formStylesVersion) ?>">
 </head>
 <body class="account account--complete" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>">
+    <div class="account-aurora" aria-hidden="true">
+        <span></span>
+        <span></span>
+        <span></span>
+    </div>
+    <a class="account-back" href="<?= htmlspecialchars(systeminfo_url('Account/login.php'), ENT_QUOTES) ?>" onclick="if (history.length > 1) { history.back(); return false; }" aria-label="Wróć">
+        <svg viewBox="0 0 24 24" focusable="false" aria-hidden="true"><path d="M15.75 4.5a1 1 0 0 1 0 1.5L10.06 12l5.69 6a1 1 0 1 1-1.5 1.32l-6.38-6.73a1.5 1.5 0 0 1 0-2.1l6.38-6.73a1 1 0 0 1 1.5 0z"/></svg>
+        <span>Powrót</span>
+    </a>
     <main class="account-shell">
         <section class="account-card">
             <header class="account-card__header">
-                <div class="account-logo">SI</div>
+                <div class="account-logo">
+                    <img src="<?= htmlspecialchars(systeminfo_asset('img/logo.png'), ENT_QUOTES) ?>" alt="Logo RemoteAccesor" loading="lazy" />
+                </div>
                 <div>
                     <h1>Już prawie gotowe!</h1>
                     <p>Dodaj istniejące agenty i pobierz aplikację agenta.</p>
@@ -43,7 +54,7 @@ $formStylesVersion = @filemtime(__DIR__ . '/../assets/account/forms.css') ?: tim
                         <p>Zachowaj go, aby logować się na innych urządzeniach lub udostępnić innym administratorom.</p>
                     </div>
                 <?php endif; ?>
-                <p class="account-description">Aby korzystać z Systeminfo, przypisz agentów do swojego konta lub zainstaluj nowego agenta na komputerach.</p>
+                <p class="account-description">Aby korzystać z RemoteAccesor, przypisz agentów do swojego konta lub zainstaluj nowego agenta na komputerach.</p>
                 <ul class="account-checklist">
                     <li>Dodaj istniejące tokeny agentów w panelu po zalogowaniu.</li>
                     <li>Pobierz aplikację agenta i zainstaluj ją na nowych urządzeniach.</li>
