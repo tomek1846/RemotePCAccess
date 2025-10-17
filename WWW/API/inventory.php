@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../bootstrap.php';
+require_once __DIR__ . '/../api_guard.php';
 require_once __DIR__ . '/../lib/computers.php';
 require_once __DIR__ . '/../lib/utils.php';
 
@@ -20,6 +21,8 @@ try {
 }
 
 $applicationId = isset($_GET['application_id']) ? trim((string) $_GET['application_id']) : '';
+$isAdmin = !empty($currentUser['is_admin']);
+$accessibleAgents = $currentUser['agents'] ?? [];
 
 $generatedAt = gmdate(DATE_ATOM);
 
@@ -37,6 +40,18 @@ if ($applicationId !== '') {
         }
 
         $computer = fetch_computer($pdo, $applicationId);
+        if (!$isAdmin) {
+            $allowedSet = array_flip(array_map('strval', $accessibleAgents));
+            if (!isset($allowedSet[$applicationId])) {
+                http_response_code(403);
+                echo json_encode([
+                    'success' => false,
+                    'error' => 'forbidden',
+                    'message' => 'Brak uprawnień do tego komputera.',
+                ], JSON_THROW_ON_ERROR);
+                return;
+            }
+        }
         if (($computer['permissions']['is_visible'] ?? true) === false) {
             http_response_code(403);
             echo json_encode([
@@ -68,6 +83,13 @@ if ($applicationId !== '') {
 
 try {
     $computers = fetch_computers($pdo);
+    if (!$isAdmin) {
+        $allowedSet = array_flip(array_map('strval', $accessibleAgents));
+        $computers = array_filter($computers, static function (array $computer) use ($allowedSet): bool {
+            $appId = (string) ($computer['application_id'] ?? '');
+            return $appId !== '' && isset($allowedSet[$appId]);
+        });
+    }
     $computers = array_values(array_filter($computers, static function (array $computer): bool {
         return ($computer['permissions']['is_visible'] ?? true) !== false;
     }));

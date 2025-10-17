@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../bootstrap.php';
+require_once __DIR__ . '/../auth_guard.php';
 require_once __DIR__ . '/../lib/computers.php';
 require_once __DIR__ . '/../lib/utils.php';
 
@@ -10,6 +11,17 @@ if ($applicationId === '') {
     http_response_code(400);
     echo '<p>Brak parametru application_id.</p>';
     return;
+}
+
+$isAdmin = !empty($currentUser['is_admin']);
+$accessibleAgents = $currentUser['agents'] ?? [];
+if (!$isAdmin) {
+    $allowedSet = array_flip(array_map('strval', $accessibleAgents));
+    if (!isset($allowedSet[$applicationId])) {
+        http_response_code(403);
+        echo '<p>Brak uprawnień do tego komputera.</p>';
+        return;
+    }
 }
 
 $pdo = null;

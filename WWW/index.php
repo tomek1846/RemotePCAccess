@@ -5,13 +5,24 @@ ini_set('display_startup_errors', '1');
 error_reporting(E_ALL);
 
 require_once __DIR__ . '/bootstrap.php';
+require_once __DIR__ . '/auth_guard.php';
 require_once __DIR__ . '/lib/computers.php';
 require_once __DIR__ . '/lib/utils.php';
 
 $pdoError = null;
+$isAdmin = !empty($currentUser['is_admin']);
+$accessibleAgents = $currentUser['agents'] ?? [];
+$csrfToken = auth_generate_csrf();
 try {
     $pdo = systeminfo_pdo();
     $computers = fetch_computers($pdo);
+    if (!$isAdmin) {
+        $allowedSet = array_flip(array_map('strval', $accessibleAgents));
+        $computers = array_filter($computers, static function (array $computer) use ($allowedSet): bool {
+            $appId = (string) ($computer['application_id'] ?? '');
+            return $appId !== '' && isset($allowedSet[$appId]);
+        });
+    }
     $computers = array_values(array_filter($computers, static function (array $computer): bool {
         return ($computer['permissions']['is_visible'] ?? true) !== false;
     }));
@@ -40,7 +51,7 @@ $scriptsVersion = @filemtime(__DIR__ . '/assets/app.js') ?: time();
     <link rel="stylesheet" href="assets/styles.css?v=<?= urlencode((string) $stylesVersion) ?>">
     <script defer src="assets/app.js?v=<?= urlencode((string) $scriptsVersion) ?>"></script>
 </head>
-<body class="layout" data-refresh-url="API/inventory.php">
+<body class="layout" data-refresh-url="API/inventory.php" data-csrf="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>" data-add-token-url="API/auth/add_token.php">
 <header class="topbar">
     <div class="topbar__brand">
         <div class="topbar__logo">SI</div>
@@ -51,6 +62,20 @@ $scriptsVersion = @filemtime(__DIR__ . '/assets/app.js') ?: time();
     </div>
     <div class="topbar__meta">
         <span>Godzina i Data: <strong data-live-clock><?= $now->format('d.m.Y H:i:s') ?></strong></span>
+        <div class="topbar__account" data-account>
+            <div class="topbar__user">
+                <span><?= htmlspecialchars($currentUser['nickname'] ?? 'Użytkownik') ?></span>
+                <?php if ($isAdmin): ?>
+                    <span class="badge badge--admin">Administrator</span>
+                <?php endif; ?>
+            </div>
+            <div class="topbar__actions">
+                <?php if ($isAdmin): ?>
+                    <a href="/Admin/index.php" class="btn btn--ghost btn--small">Panel admina</a>
+                <?php endif; ?>
+                <a href="/logout.php" class="btn btn--ghost btn--small">Wyloguj</a>
+            </div>
+        </div>
     </div>
 </header>
 <main class="container">
@@ -85,6 +110,22 @@ $scriptsVersion = @filemtime(__DIR__ . '/assets/app.js') ?: time();
                 <button type="button" data-filter="offline">Offline</button>
                 <button type="button" data-filter="unknown">Brak danych</button>
             </div>
+            <?php if (!$isAdmin): ?>
+                <section class="board__tokens" data-token-manager>
+                    <header>
+                        <h2>Dodaj token komputera</h2>
+                    </header>
+                    <form class="token-form" data-token-form>
+                        <label for="token-input" class="sr-only">Token komputera</label>
+                        <div class="token-form__group">
+                            <input type="text" id="token-input" name="token" placeholder="Wprowadź token" autocomplete="off" data-token-input maxlength="128" />
+                            <button type="button" class="btn btn--primary" data-token-submit>Dodaj</button>
+                        </div>
+                        <p class="token-form__hint">Token otrzymasz z aplikacji agenta zdalnego.</p>
+                    </form>
+                    <div class="token-form__status" data-token-status></div>
+                </section>
+            <?php endif; ?>
         </div>
         <div class="board__grid" data-grid>
             <?php if ($pdoError): ?>
@@ -94,7 +135,13 @@ $scriptsVersion = @filemtime(__DIR__ . '/assets/app.js') ?: time();
                 </div>
             <?php endif; ?>
             <?php if (!$computers): ?>
-                <p class="empty-state">Brak zarejestrowanych komputerów.</p>
+                <p class="empty-state">
+                    <?php if ($isAdmin): ?>
+                        Brak zarejestrowanych komputerów.
+                    <?php else: ?>
+                        Nie dodano jeszcze żadnych komputerów. Dodaj token powyżej, aby uzyskać dostęp.
+                    <?php endif; ?>
+                </p>
             <?php endif; ?>
             <?php foreach ($computers as $computer): ?>
                 <?php
