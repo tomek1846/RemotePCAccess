@@ -28,6 +28,24 @@
         return card.querySelector(`[data-permission-row][data-permission-key="${key}"]`);
     }
 
+    function getInputKey(input) {
+        if (!input) {
+            return null;
+        }
+        const explicit = input.getAttribute('data-permission-input-key');
+        if (explicit) {
+            return explicit;
+        }
+        const row = input.closest('[data-permission-row]');
+        if (row) {
+            const rowKey = row.getAttribute('data-permission-key');
+            if (rowKey) {
+                return rowKey;
+            }
+        }
+        return null;
+    }
+
     function isQuickActionExempt(input) {
         return Boolean(input && input.hasAttribute('data-quick-exempt'));
     }
@@ -69,7 +87,7 @@
             if (!counter) {
                 return;
             }
-            const inputs = group.querySelectorAll('[data-permission-input]:not([disabled])');
+            const inputs = group.querySelectorAll('[data-permission-input][data-permission-role="primary"]:not([disabled])');
             let enabled = 0;
             inputs.forEach((input) => {
                 if (input.checked) {
@@ -82,7 +100,7 @@
 
     function refreshDependencyState(card, state) {
         card.querySelectorAll('[data-permission-row]').forEach((row) => {
-            const input = row.querySelector('[data-permission-input]');
+            const input = row.querySelector('[data-permission-input][data-permission-role="primary"]');
             if (!input || input.disabled) {
                 row.classList.remove('is-blocked');
                 return;
@@ -98,6 +116,32 @@
             return;
         }
         row.classList.toggle('is-active', Boolean(isActive));
+    }
+
+    function syncTriStateRow(row, store) {
+        if (!row) {
+            return;
+        }
+        const visibilityKey = row.getAttribute('data-visibility-key');
+        if (!visibilityKey) {
+            return;
+        }
+        const primaryKey = row.getAttribute('data-permission-key');
+        const state = store.state || {};
+        const isEnabled = Boolean(state[primaryKey]);
+        const isVisible = Boolean(state[visibilityKey]);
+        let mode = 'deny';
+        if (isEnabled && isVisible) {
+            mode = 'allow';
+        } else if (!isEnabled && !isVisible) {
+            mode = 'hide';
+        }
+        row.querySelectorAll('[data-tristate-option]').forEach((button) => {
+            const value = button.getAttribute('data-tristate-value');
+            const selected = value === mode;
+            button.classList.toggle('is-selected', selected);
+            button.setAttribute('aria-pressed', selected ? 'true' : 'false');
+        });
     }
 
     function updateCardVisualState(card, store) {
@@ -302,16 +346,21 @@
 
     function applyCardState(card, store) {
         card.querySelectorAll('[data-permission-row]').forEach((row) => {
-            const key = row.getAttribute('data-permission-key');
-            if (!key) {
-                return;
-            }
-            const input = row.querySelector('[data-permission-input]');
-            if (input) {
-                const value = Boolean(store.state[key]);
-                input.checked = value;
+            const primaryKey = row.getAttribute('data-permission-key');
+            const primaryInput = row.querySelector('[data-permission-input][data-permission-role="primary"]');
+            if (primaryInput && primaryKey) {
+                const value = Boolean(store.state[primaryKey]);
+                primaryInput.checked = value;
                 updateRowState(row, value);
             }
+            row.querySelectorAll('[data-permission-input]:not([data-permission-role="primary"])').forEach((input) => {
+                const key = getInputKey(input);
+                if (!key) {
+                    return;
+                }
+                input.checked = Boolean(store.state[key]);
+            });
+            syncTriStateRow(row, store);
         });
         refreshDependencyState(card, store.state);
         syncGroupCounters(card);
@@ -365,13 +414,11 @@
             return false;
         }
         const row = input.closest('[data-permission-row]');
-        if (!row) {
+        const key = getInputKey(input);
+        if (!row || !key) {
             return false;
         }
-        const key = row.getAttribute('data-permission-key');
-        if (!key) {
-            return false;
-        }
+        const rowKey = row.getAttribute('data-permission-key');
         const boolValue = Boolean(value);
 
         if (boolValue && !options.skipValidation) {
@@ -387,19 +434,61 @@
                 });
                 const label = row.getAttribute('data-permission-label') || key;
                 showAlert(card, `Aby aktywować „${label}” włącz ${missingLabels.join(', ')}.`, 'warning');
-                input.checked = store.state[key];
-                updateRowState(row, store.state[key]);
+                input.checked = Boolean(store.state[key]);
+                if (rowKey === key) {
+                    updateRowState(row, store.state[key]);
+                }
                 return false;
             }
         }
 
         store.state[key] = boolValue;
         input.checked = boolValue;
-        updateRowState(row, boolValue);
+        if (rowKey === key) {
+            updateRowState(row, boolValue);
+        }
         clearAlert(card);
         applyCardState(card, store);
         markDirty(card, store, options);
         return true;
+    }
+
+    function setTriState(card, store, row, mode, options = {}) {
+        if (!row) {
+            return;
+        }
+        const primaryInput = row.querySelector('[data-permission-input][data-permission-role="primary"]');
+        const visibilityKey = row.getAttribute('data-visibility-key');
+        if (!primaryInput || !visibilityKey) {
+            return;
+        }
+        const visibilityInput = row.querySelector(`[data-permission-input][data-permission-input-key="${visibilityKey}"]`);
+
+        let allow = false;
+        let visible = true;
+        switch (mode) {
+            case 'allow':
+                allow = true;
+                visible = true;
+                break;
+            case 'hide':
+                allow = false;
+                visible = false;
+                break;
+            default:
+                allow = false;
+                visible = true;
+                break;
+        }
+
+        setPermission(card, store, primaryInput, allow, Object.assign({}, options));
+        if (visibilityInput) {
+            setPermission(card, store, visibilityInput, visible, Object.assign({}, options, { skipValidation: true }));
+        } else {
+            store.state[visibilityKey] = visible;
+            markDirty(card, store, options);
+        }
+        syncTriStateRow(row, store);
     }
 
     async function performSave(card, store) {
@@ -519,16 +608,18 @@
             const inputs = Array.from(card.querySelectorAll('[data-permission-input]'));
             const state = {};
             inputs.forEach((input) => {
-                const row = input.closest('[data-permission-row]');
-                if (!row) {
-                    return;
-                }
-                const key = row.getAttribute('data-permission-key');
+                const key = getInputKey(input);
                 if (!key) {
                     return;
                 }
                 state[key] = input.checked;
-                updateRowState(row, input.checked);
+                const row = input.closest('[data-permission-row]');
+                if (row) {
+                    const rowKey = row.getAttribute('data-permission-key');
+                    if (rowKey && rowKey === key) {
+                        updateRowState(row, input.checked);
+                    }
+                }
             });
 
             const nameInput = card.querySelector('input[name="custom_display_name"]');
@@ -558,27 +649,62 @@
                 });
             });
 
+            card.querySelectorAll('[data-permission-row][data-visibility-key]').forEach((row) => {
+                row.querySelectorAll('[data-tristate-option]').forEach((button) => {
+                    button.addEventListener('click', () => {
+                        if (button.disabled) {
+                            return;
+                        }
+                        const value = button.getAttribute('data-tristate-value') || 'deny';
+                        setTriState(card, store, row, value);
+                    });
+                });
+            });
+
+            card.querySelectorAll('[data-permission-group]').forEach((group) => {
+                const buttons = group.querySelectorAll('[data-group-action]');
+                if (!buttons.length) {
+                    return;
+                }
+                buttons.forEach((button) => {
+                    button.addEventListener('click', () => {
+                        if (button.disabled) {
+                            return;
+                        }
+                        const action = button.getAttribute('data-group-action');
+                        group.querySelectorAll('[data-permission-row]').forEach((row) => {
+                            if (row.hasAttribute('data-temporary-disabled')) {
+                                return;
+                            }
+                            const primaryInput = row.querySelector('[data-permission-input][data-permission-role="primary"]');
+                            if (!primaryInput || primaryInput.disabled || isQuickActionExempt(primaryInput)) {
+                                return;
+                            }
+                            if (action === 'select-all') {
+                                if (row.hasAttribute('data-visibility-key')) {
+                                    setTriState(card, store, row, 'allow', { skipValidation: true });
+                                } else {
+                                    setPermission(card, store, primaryInput, true, { skipValidation: true });
+                                }
+                            } else if (action === 'clear-all') {
+                                if (row.hasAttribute('data-visibility-key')) {
+                                    setTriState(card, store, row, 'deny', { skipValidation: true });
+                                } else {
+                                    setPermission(card, store, primaryInput, false, { skipValidation: true });
+                                }
+                            }
+                        });
+                    });
+                });
+            });
+
             card.querySelectorAll('[data-card-action]').forEach((button) => {
                 button.addEventListener('click', () => {
                     if (button.disabled) {
                         return;
                     }
                     const action = button.getAttribute('data-card-action');
-                    if (action === 'select-all') {
-                        inputs.forEach((input) => {
-                            if (input.disabled || isQuickActionExempt(input)) {
-                                return;
-                            }
-                            setPermission(card, store, input, true, { skipValidation: true });
-                        });
-                    } else if (action === 'clear-all') {
-                        inputs.forEach((input) => {
-                            if (input.disabled || isQuickActionExempt(input)) {
-                                return;
-                            }
-                            setPermission(card, store, input, false, { skipValidation: true });
-                        });
-                    } else if (action === 'expand') {
+                    if (action === 'expand') {
                         card.querySelectorAll('[data-permission-group]').forEach((group) => {
                             group.open = true;
                         });

@@ -18,6 +18,15 @@ function computer_permission_blueprint(): array
         'can_rename' => true,
         'can_manage_autostart' => true,
         'can_request_admin' => true,
+        'home_manage_panel_visible' => true,
+        'home_autostart_visible' => true,
+        'home_admin_request_visible' => true,
+        'home_rename_visible' => true,
+        'home_agent_info' => true,
+        'home_agent_info_visible' => true,
+        'home_credentials' => true,
+        'home_credentials_visible' => true,
+        'home_media_zone' => true,
 
         // Menedżer plików
         'file_manager_access' => true,

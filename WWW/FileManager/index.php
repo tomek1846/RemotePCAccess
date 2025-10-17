@@ -37,7 +37,6 @@ if (!$computer) {
 
 $permissions = $computer['permissions'] ?? default_computer_permissions();
 $isLockdown = !empty($permissions['global_lockdown']);
-$canManage = (bool) ($permissions['can_manage'] ?? true);
 $canAccessHome = (bool) ($permissions['home_access'] ?? true);
 $canRequestAdmin = (bool) ($permissions['can_request_admin'] ?? true);
 $fileManagerAccess = (bool) ($permissions['file_manager_access'] ?? true);
@@ -50,7 +49,6 @@ $fileManagerOpenText = (bool) ($permissions['file_manager_open_text'] ?? true);
 $fileManagerEditText = (bool) ($permissions['file_manager_edit_text'] ?? true);
 $fileManagerOpenMedia = (bool) ($permissions['file_manager_open_media'] ?? true);
 if ($isLockdown || !$canAccessHome) {
-    $canManage = false;
     $canRequestAdmin = false;
     $fileManagerAccess = false;
     $fileManagerDownload = false;
@@ -70,13 +68,13 @@ if (!in_array($statusState, ['online', 'offline', 'unknown'], true)) {
 }
 $statusLabel = (string) ($status['label'] ?? 'Brak danych');
 $isOnline = $statusState === 'online';
-$fileManagerAvailable = $isOnline && $canManage && !$isLockdown && $fileManagerAccess;
+$fileManagerAvailable = $isOnline && !$isLockdown && $canAccessHome && $fileManagerAccess;
 $fileManagerBlockedReason = null;
 if ($isLockdown) {
     $fileManagerBlockedReason = 'lockdown';
 } elseif (!$canAccessHome) {
     $fileManagerBlockedReason = 'home';
-} elseif (!$canManage || !$fileManagerAccess) {
+} elseif (!$fileManagerAccess) {
     $fileManagerBlockedReason = 'permissions';
 } elseif (!$isOnline) {
     $fileManagerBlockedReason = 'offline';
@@ -115,15 +113,15 @@ $apiUrl = '../API/file_manager.php';
 $adminRequestUrl = '../API/request_admin_privileges.php';
 $initialAdminState = $agentIsAdmin === null ? 'unknown' : ($agentIsAdmin ? 'true' : 'false');
 $now = new DateTimeImmutable('now');
-$adminRequestDisabled = !$canManage || $isLockdown || !$canRequestAdmin;
+$adminRequestDisabled = $isLockdown || !$canRequestAdmin;
 $fileManagerOverlayTitle = 'Agent offline';
 $fileManagerOverlayMessage = 'Połącz komputer, aby zarządzać plikami.';
 if ($fileManagerBlockedReason === 'lockdown') {
     $fileManagerOverlayTitle = 'Dostęp zablokowany';
     $fileManagerOverlayMessage = 'Menedżer plików został wyłączony przez administratora podczas całkowitej blokady.';
 } elseif ($fileManagerBlockedReason === 'permissions') {
-    $fileManagerOverlayTitle = 'Zarządzanie wyłączone';
-    $fileManagerOverlayMessage = 'Włącz zdalne zarządzanie, aby korzystać z menedżera plików.';
+    $fileManagerOverlayTitle = 'Dostęp wyłączony';
+    $fileManagerOverlayMessage = 'Administrator zablokował korzystanie z menedżera plików dla tego komputera.';
 } elseif ($fileManagerBlockedReason === 'home') {
     $fileManagerOverlayTitle = 'Brak dostępu';
     $fileManagerOverlayMessage = 'Administrator wyłączył dostęp do tego modułu.';
@@ -163,7 +161,7 @@ $permissionsJson = htmlspecialchars(json_encode($permissionPayload, JSON_THROW_O
       data-initial-admin="<?= htmlspecialchars($initialAdminState) ?>"
       data-admin-request-url="<?= htmlspecialchars($adminRequestUrl) ?>"
       data-permissions="<?= $permissionsJson ?>"
-      data-can-request-admin="<?= ($canManage && $canRequestAdmin) ? 'true' : 'false' ?>">
+      data-can-request-admin="<?= ($canRequestAdmin && !$isLockdown) ? 'true' : 'false' ?>">
 <header class="topbar">
     <div class="topbar__brand">
         <div class="topbar__logo">SI</div>
@@ -198,9 +196,9 @@ $permissionsJson = htmlspecialchars(json_encode($permissionPayload, JSON_THROW_O
         <div class="alert alert--warning">
             Dostęp do menedżera plików został wyłączony przez administratora.
         </div>
-<?php elseif (!$canManage || !$fileManagerAccess): ?>
+<?php elseif (!$fileManagerAccess): ?>
         <div class="alert alert--info">
-            Zdalne zarządzanie zostało wyłączone, dlatego operacje na plikach są niedostępne.
+            Dostęp do menedżera plików został wyłączony w uprawnieniach tego komputera.
         </div>
 <?php endif; ?>
     <div class="file-manager__alerts" data-alert-stack></div>
@@ -280,3 +278,4 @@ $permissionsJson = htmlspecialchars(json_encode($permissionPayload, JSON_THROW_O
     </div>
 </main>
 </body>
+</html>

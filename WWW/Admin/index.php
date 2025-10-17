@@ -113,30 +113,60 @@ $permissionDefinitions = [
         'label' => 'Dodawanie do autostartu',
         'description' => 'Zezwala na sterowanie funkcją autostartu agenta (gdy funkcja jest dostępna).',
         'requires' => ['home_access'],
+        'visibility_key' => 'home_autostart_visible',
+        'visibility_mode' => 'tri',
     ],
     'can_request_admin' => [
         'group' => 'Strona główna',
         'label' => 'Wymuszenia uprawnień administratora',
         'description' => 'Pozwala wysłać polecenie uruchomienia agenta z uprawnieniami administratora.',
         'requires' => ['home_access'],
+        'visibility_key' => 'home_admin_request_visible',
+        'visibility_mode' => 'tri',
     ],
     'can_manage' => [
         'group' => 'Strona główna',
         'label' => 'Zarządzanie urządzeniem',
-        'description' => 'Zezwala na zdalne akcje takie jak terminal, menedżer plików czy odświeżanie danych.',
+        'description' => 'Steruje sekcją zdalnych poleceń oraz powiązanymi akcjami na stronie komputera.',
         'requires' => ['home_access'],
+        'visibility_key' => 'home_manage_panel_visible',
+        'visibility_mode' => 'tri',
     ],
     'can_rename' => [
         'group' => 'Strona główna',
         'label' => 'Zmiana nazwy komputera',
         'description' => 'Pozwala nadać własną nazwę wyświetlaną użytkownikom panelu.',
         'requires' => ['home_access'],
+        'visibility_key' => 'home_rename_visible',
+        'visibility_mode' => 'tri',
+    ],
+    'home_media_zone' => [
+        'group' => 'Strona główna',
+        'label' => 'Strefa multimediów',
+        'description' => 'Pozwala korzystać z podglądu wideo i widżetu multimediów na stronie komputera.',
+        'requires' => ['home_access'],
+    ],
+    'home_agent_info' => [
+        'group' => 'Strona główna',
+        'label' => 'Informacje o agencie',
+        'description' => 'Udostępnia sekcję z danymi technicznymi i statusem agenta.',
+        'requires' => ['home_access'],
+        'visibility_key' => 'home_agent_info_visible',
+        'visibility_mode' => 'tri',
+    ],
+    'home_credentials' => [
+        'group' => 'Strona główna',
+        'label' => 'Dane uwierzytelniające',
+        'description' => 'Pozwala wyświetlać identyfikator oraz token dostępu agenta.',
+        'requires' => ['home_access'],
+        'visibility_key' => 'home_credentials_visible',
+        'visibility_mode' => 'tri',
     ],
     'file_manager_access' => [
         'group' => 'Menedżer plików',
         'label' => 'Zezwalaj na używanie menedżera',
         'description' => 'Po wyłączeniu menedżer plików nie będzie dostępny dla tego komputera.',
-        'requires' => ['can_manage'],
+        'requires' => ['home_access'],
     ],
     'file_manager_rename' => [
         'group' => 'Menedżer plików',
@@ -186,10 +216,55 @@ $permissionDefinitions = [
         'description' => 'Umożliwia podgląd plików multimedialnych w przeglądarce.',
         'requires' => ['file_manager_access'],
     ],
+    'home_manage_panel_visible' => [
+        'group' => 'Strona główna',
+        'label' => 'Widoczność panelu zarządzania',
+        'description' => 'Steruje widocznością sekcji z poleceniami zdalnymi na stronie komputera.',
+        'hidden' => true,
+        'quick_actions_exempt' => true,
+    ],
+    'home_autostart_visible' => [
+        'group' => 'Strona główna',
+        'label' => 'Widoczność kontroli autostartu',
+        'description' => 'Określa, czy opcja autostartu jest prezentowana użytkownikowi.',
+        'hidden' => true,
+        'quick_actions_exempt' => true,
+    ],
+    'home_admin_request_visible' => [
+        'group' => 'Strona główna',
+        'label' => 'Widoczność wymuszenia administratora',
+        'description' => 'Pozwala ukryć przycisk wymuszania uprawnień administratora.',
+        'hidden' => true,
+        'quick_actions_exempt' => true,
+    ],
+    'home_rename_visible' => [
+        'group' => 'Strona główna',
+        'label' => 'Widoczność zmiany nazwy',
+        'description' => 'Umożliwia ukrycie formularza zmiany nazwy komputera.',
+        'hidden' => true,
+        'quick_actions_exempt' => true,
+    ],
+    'home_agent_info_visible' => [
+        'group' => 'Strona główna',
+        'label' => 'Widoczność informacji o agencie',
+        'description' => 'Steruje wyświetlaniem sekcji z informacjami o agencie.',
+        'hidden' => true,
+        'quick_actions_exempt' => true,
+    ],
+    'home_credentials_visible' => [
+        'group' => 'Strona główna',
+        'label' => 'Widoczność danych uwierzytelniających',
+        'description' => 'Steruje widocznością sekcji z identyfikatorem i tokenem.',
+        'hidden' => true,
+        'quick_actions_exempt' => true,
+    ],
 ];
 
 $permissionGroups = [];
 foreach ($permissionDefinitions as $key => $definition) {
+    if (!empty($definition['hidden'])) {
+        continue;
+    }
     $groupName = $definition['group'] ?? 'Pozostałe';
     if (!isset($permissionGroups[$groupName])) {
         $permissionGroups[$groupName] = [];
@@ -610,10 +685,15 @@ foreach ($computers as $computer) {
                                                 <h3>Szybkie akcje</h3>
                                                 <p class="permission-group__intro-note">Sterują wszystkimi modułami poza widocznością i blokadą.</p>
                                             </div>
-                                            <div class="permission-group__quick-actions" data-quick-actions>
-                                                <button type="button" class="chip" data-card-action="select-all" data-quick-action>Zaznacz wszystko</button>
-                                                <button type="button" class="chip chip--ghost" data-card-action="clear-all" data-quick-action>Odznacz wszystko</button>
+                                            <div class="permission-group__quick-actions" data-group-actions>
+                                                <button type="button" class="chip" data-group-action="select-all">Nadaj wszystkie uprawnienia</button>
+                                                <button type="button" class="chip chip--ghost" data-group-action="clear-all">Zabierz wszystkie uprawnienia</button>
                                             </div>
+                                        </div>
+                                    <?php else: ?>
+                                        <div class="permission-group__quick-actions" data-group-actions>
+                                            <button type="button" class="chip" data-group-action="select-all">Nadaj wszystkie uprawnienia</button>
+                                            <button type="button" class="chip chip--ghost" data-group-action="clear-all">Zabierz wszystkie uprawnienia</button>
                                         </div>
                                     <?php endif; ?>
                                     <?php foreach ($groupPermissions as $permissionKey => $definition): ?>
@@ -621,6 +701,13 @@ foreach ($computers as $computer) {
                                         $isChecked = !empty($permissions[$permissionKey]);
                                         $requires = $definition['requires'] ?? [];
                                         $requiresAttr = $requires ? htmlspecialchars(implode(',', $requires)) : '';
+                                        $requiresLabelParts = [];
+                                        foreach ($requires as $requiredKey) {
+                                            $requiresLabelParts[] = $permissionDefinitions[$requiredKey]['label'] ?? $requiredKey;
+                                        }
+                                        $requiresText = $requiresLabelParts
+                                            ? implode(', ', array_map(static fn ($label) => htmlspecialchars((string) $label), $requiresLabelParts))
+                                            : '';
                                         $inputId = $permissionKey . '_' . md5($applicationId);
                                         $isTemporarilyDisabled = in_array($permissionKey, $temporarilyDisabledPermissionKeys, true);
                                         if ($isTemporarilyDisabled) {
@@ -630,14 +717,35 @@ foreach ($computers as $computer) {
                                         if (!empty($definition['quick_actions_exempt'])) {
                                             $rowClasses .= ' permission-toggle--primary';
                                         }
+                                        $visibilityKey = $definition['visibility_key'] ?? null;
+                                        $visibilityMode = $definition['visibility_mode'] ?? null;
+                                        $supportsTriState = $visibilityKey && $visibilityMode === 'tri';
+                                        $visibilityChecked = true;
+                                        if ($supportsTriState) {
+                                            $visibilityChecked = !empty($permissions[$visibilityKey]);
+                                            if ($isTemporarilyDisabled) {
+                                                $visibilityChecked = false;
+                                            }
+                                            $rowClasses .= ' permission-toggle--tri';
+                                        }
                                         if ($isTemporarilyDisabled) {
                                             $rowClasses .= ' is-disabled';
                                         }
                                         $quickExemptAttr = !empty($definition['quick_actions_exempt']) ? ' data-quick-exempt' : '';
                                         $temporaryRowAttr = $isTemporarilyDisabled ? ' data-temporary-disabled="1"' : '';
                                         $temporaryInputAttr = $isTemporarilyDisabled ? ' disabled data-temporary-disabled="1" aria-disabled="true"' : '';
+                                        $rowTag = $supportsTriState ? 'div' : 'label';
+                                        $rowAttributes = $supportsTriState ? ' data-visibility-key="' . htmlspecialchars($visibilityKey) . '"' : '';
+                                        $triStateCurrent = 'deny';
+                                        if ($supportsTriState) {
+                                            if ($isChecked && $visibilityChecked) {
+                                                $triStateCurrent = 'allow';
+                                            } elseif (!$isChecked && !$visibilityChecked) {
+                                                $triStateCurrent = 'hide';
+                                            }
+                                        }
                                         ?>
-                                        <label class="<?= $rowClasses ?>" data-permission-row data-permission-key="<?= htmlspecialchars($permissionKey) ?>" data-permission-label="<?= htmlspecialchars($definition['label']) ?>"<?= $temporaryRowAttr ?>>
+                                        <<?= $rowTag ?> class="<?= $rowClasses ?>" data-permission-row data-permission-key="<?= htmlspecialchars($permissionKey) ?>" data-permission-label="<?= htmlspecialchars($definition['label']) ?>"<?= $rowAttributes ?><?= $temporaryRowAttr ?>>
                                             <input
                                                 type="checkbox"
                                                 class="permission-toggle__control"
@@ -646,21 +754,44 @@ foreach ($computers as $computer) {
                                                 value="1"
                                                 <?= $isChecked ? 'checked' : '' ?>
                                                 <?= $requiresAttr ? 'data-requires="' . $requiresAttr . '"' : '' ?>
-                                                data-permission-input<?= $quickExemptAttr ?><?= $temporaryInputAttr ?>
+                                                data-permission-input
+                                                data-permission-input-key="<?= htmlspecialchars($permissionKey) ?>"
+                                                data-permission-role="primary"<?= $quickExemptAttr ?><?= $temporaryInputAttr ?>
                                             >
-                                            <span class="permission-toggle__switch" aria-hidden="true">
-                                                <span class="permission-toggle__thumb"></span>
-                                                <span class="permission-toggle__option permission-toggle__option--on">TAK</span>
-                                                <span class="permission-toggle__option permission-toggle__option--off">NIE</span>
-                                            </span>
+                                            <?php if ($supportsTriState): ?>
+                                                <input
+                                                    type="checkbox"
+                                                    class="permission-toggle__control permission-toggle__control--ghost"
+                                                    name="permissions[<?= htmlspecialchars($visibilityKey) ?>]"
+                                                    value="1"
+                                                    <?= $visibilityChecked ? 'checked' : '' ?>
+                                                    data-permission-input
+                                                    data-permission-input-key="<?= htmlspecialchars($visibilityKey) ?>"
+                                                    data-permission-role="visibility"<?= $temporaryInputAttr ?>
+                                                >
+                                                <div class="permission-toggle__tri-options" data-tristate-options role="radiogroup" aria-label="Wybierz ustawienie uprawnienia">
+                                                    <button type="button" class="permission-toggle__tri-option<?= $triStateCurrent === 'allow' ? ' is-selected' : '' ?>" data-tristate-option data-tristate-value="allow" aria-pressed="<?= $triStateCurrent === 'allow' ? 'true' : 'false' ?>"<?= $isTemporarilyDisabled ? ' disabled aria-disabled="true"' : '' ?>>TAK</button>
+                                                    <button type="button" class="permission-toggle__tri-option<?= $triStateCurrent === 'deny' ? ' is-selected' : '' ?>" data-tristate-option data-tristate-value="deny" aria-pressed="<?= $triStateCurrent === 'deny' ? 'true' : 'false' ?>"<?= $isTemporarilyDisabled ? ' disabled aria-disabled="true"' : '' ?>>NIE</button>
+                                                    <button type="button" class="permission-toggle__tri-option<?= $triStateCurrent === 'hide' ? ' is-selected' : '' ?>" data-tristate-option data-tristate-value="hide" aria-pressed="<?= $triStateCurrent === 'hide' ? 'true' : 'false' ?>"<?= $isTemporarilyDisabled ? ' disabled aria-disabled="true"' : '' ?>>NIE UKRYJ</button>
+                                                </div>
+                                            <?php else: ?>
+                                                <span class="permission-toggle__switch" aria-hidden="true">
+                                                    <span class="permission-toggle__thumb"></span>
+                                                    <span class="permission-toggle__option permission-toggle__option--on">TAK</span>
+                                                    <span class="permission-toggle__option permission-toggle__option--off">NIE</span>
+                                                </span>
+                                            <?php endif; ?>
                                             <span class="permission-toggle__content">
                                                 <span class="permission-toggle__title"><?= htmlspecialchars($definition['label']) ?></span>
                                                 <span class="permission-toggle__description"><?= htmlspecialchars($definition['description']) ?></span>
                                                 <?php if (!empty($definition['status_note'])): ?>
                                                     <span class="permission-toggle__status"><?= htmlspecialchars($definition['status_note']) ?></span>
                                                 <?php endif; ?>
+                                                <?php if ($requiresText !== ''): ?>
+                                                    <span class="permission-toggle__status">Wymaga: <?= $requiresText ?></span>
+                                                <?php endif; ?>
                                             </span>
-                                        </label>
+                                        </<?= $rowTag ?>>
                                     <?php endforeach; ?>
                                 </div>
                             </details>
