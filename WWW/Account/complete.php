@@ -15,6 +15,7 @@ $accessCode = $_SESSION['pending_profile_code'] ?? null;
 $basePath = systeminfo_base_path();
 $baseStylesVersion = @filemtime(__DIR__ . '/base.css') ?: time();
 $formStylesVersion = @filemtime(__DIR__ . '/forms.css') ?: time();
+$scriptVersion = @filemtime(__DIR__ . '/auth-flow.js') ?: time();
 ?>
 <!DOCTYPE html>
 <html lang="pl">
@@ -25,7 +26,7 @@ $formStylesVersion = @filemtime(__DIR__ . '/forms.css') ?: time();
     <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_url('Account/base.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $baseStylesVersion) ?>">
     <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_url('Account/forms.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $formStylesVersion) ?>">
 </head>
-<body class="account account--complete" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>">
+<body class="account account--complete" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>" data-page="complete">
     <div class="account-aurora" aria-hidden="true">
         <span></span>
         <span></span>
@@ -48,9 +49,20 @@ $formStylesVersion = @filemtime(__DIR__ . '/forms.css') ?: time();
             </header>
             <div class="account-card__body">
                 <?php if ($accessCode): ?>
-                    <div class="account-highlight">
+                    <div class="account-highlight" data-code-container data-code-value="<?= htmlspecialchars((string) $accessCode, ENT_QUOTES) ?>">
                         <p>Twój kod dostępu</p>
-                        <strong class="account-highlight__code"><?= htmlspecialchars((string) $accessCode, ENT_QUOTES) ?></strong>
+                        <strong class="account-highlight__code" data-code-text><?= htmlspecialchars((string) $accessCode, ENT_QUOTES) ?></strong>
+                        <div class="account-code-actions">
+                            <button type="button" class="account-icon-button account-icon-button--halo" data-code-action="copy">
+                                <span aria-hidden="true">📋</span>
+                                <span class="sr-only">Skopiuj kod</span>
+                            </button>
+                            <button type="button" class="account-icon-button account-icon-button--halo" data-code-action="download">
+                                <span aria-hidden="true">💾</span>
+                                <span class="sr-only">Pobierz kod</span>
+                            </button>
+                        </div>
+                        <p class="account-code-feedback" data-code-feedback aria-live="polite"></p>
                         <p>Zachowaj go, aby logować się na innych urządzeniach lub udostępnić innym administratorom.</p>
                     </div>
                 <?php endif; ?>
@@ -67,5 +79,6 @@ $formStylesVersion = @filemtime(__DIR__ . '/forms.css') ?: time();
             </footer>
         </section>
     </main>
+    <script defer src="<?= htmlspecialchars(systeminfo_url('Account/auth-flow.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $scriptVersion) ?>"></script>
 </body>
 </html>

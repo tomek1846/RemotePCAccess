@@ -713,6 +713,97 @@
         });
     };
 
+    const handleCompletePage = () => {
+        const container = document.querySelector('[data-code-container]');
+        if (!container) {
+            return;
+        }
+
+        const copyButton = container.querySelector('[data-code-action="copy"]');
+        const downloadButton = container.querySelector('[data-code-action="download"]');
+        const feedbackNode = container.querySelector('[data-code-feedback]');
+
+        let feedbackTimer = null;
+        const setFeedback = (message, state = '') => {
+            if (!feedbackNode) {
+                if (message) {
+                    alert(message);
+                }
+                return;
+            }
+            if (feedbackTimer) {
+                window.clearTimeout(feedbackTimer);
+                feedbackTimer = null;
+            }
+            feedbackNode.textContent = message || '';
+            if (state) {
+                feedbackNode.dataset.state = state;
+            } else {
+                delete feedbackNode.dataset.state;
+            }
+            if (message) {
+                feedbackTimer = window.setTimeout(() => {
+                    feedbackNode.textContent = '';
+                    delete feedbackNode.dataset.state;
+                    feedbackTimer = null;
+                }, 4000);
+            }
+        };
+
+        const resolveCode = () => {
+            const direct = container.dataset.codeValue || '';
+            if (direct.trim()) {
+                return direct;
+            }
+            const textNode = container.querySelector('[data-code-text]');
+            return (textNode?.textContent || '').trim();
+        };
+
+        copyButton?.addEventListener('click', async (event) => {
+            event.preventDefault();
+            const code = resolveCode();
+            if (!code) {
+                setFeedback('Brak kodu do skopiowania.', 'error');
+                return;
+            }
+            try {
+                if (navigator.clipboard?.writeText) {
+                    await navigator.clipboard.writeText(code);
+                } else {
+                    throw new Error('Schowek niedostępny.');
+                }
+                setFeedback('Kod skopiowany do schowka.', 'success');
+            } catch (error) {
+                console.error('Nie udało się skopiować kodu:', error);
+                setFeedback('Nie udało się skopiować kodu.', 'error');
+            }
+        });
+
+        downloadButton?.addEventListener('click', (event) => {
+            event.preventDefault();
+            const code = resolveCode();
+            if (!code) {
+                setFeedback('Brak kodu do pobrania.', 'error');
+                return;
+            }
+            try {
+                const blob = new Blob([`${code}\n`], { type: 'text/plain;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                const anchor = document.createElement('a');
+                anchor.href = url;
+                anchor.download = 'remoteaccessor-kod.txt';
+                document.body.appendChild(anchor);
+                anchor.click();
+                document.body.removeChild(anchor);
+                window.setTimeout(() => URL.revokeObjectURL(url), 0);
+                setFeedback('Plik z kodem został pobrany.', 'success');
+            } catch (error) {
+                console.error('Nie udało się pobrać kodu:', error);
+                setFeedback('Nie udało się pobrać kodu.', 'error');
+            }
+        });
+    };
+
     switch (page) {
         case 'register':
             handleRegisterPage();
@@ -725,6 +816,9 @@
             break;
         case 'nickname':
             handleNicknamePage();
+            break;
+        case 'complete':
+            handleCompletePage();
             break;
         default:
             break;
