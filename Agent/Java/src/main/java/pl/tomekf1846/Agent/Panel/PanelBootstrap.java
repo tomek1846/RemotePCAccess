@@ -178,9 +178,18 @@ public final class PanelBootstrap {
         }
         List<MavenArtifact> artifacts = new ArrayList<>();
         for (String module : JAVAFX_MODULES) {
-            artifacts.add(new MavenArtifact(JAVAFX_GROUP, module, JAVAFX_VERSION, classifier));
+            artifacts.add(new MavenArtifact(
+                    JAVAFX_GROUP,
+                    moduleToArtifactId(module),
+                    JAVAFX_VERSION,
+                    classifier
+            ));
         }
         return artifacts;
+    }
+
+    private static String moduleToArtifactId(String module) {
+        return module.replace('.', '-');
     }
 
     private static void launchPanelProcess(List<Path> modulePaths) throws IOException, InterruptedException {
