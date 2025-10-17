@@ -82,6 +82,14 @@ try {
         'accessCode' => $accessCode,
         'csrf' => auth_generate_csrf(),
     ], JSON_THROW_ON_ERROR);
+} catch (AuthException $e) {
+    http_response_code(409);
+    echo json_encode([
+        'success' => false,
+        'error' => 'nickname_taken',
+        'message' => $e->getMessage(),
+        'csrf' => auth_generate_csrf(),
+    ], JSON_THROW_ON_ERROR);
 } catch (Throwable $e) {
     http_response_code(500);
     echo json_encode([

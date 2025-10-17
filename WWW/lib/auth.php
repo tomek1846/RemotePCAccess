@@ -353,6 +353,75 @@ function auth_validate_csrf(string $token): bool
     return is_string($stored) && hash_equals($stored, $token);
 }
 
+function auth_normalize_webauthn_credential_id($value): ?string
+{
+    if ($value === null) {
+        return null;
+    }
+
+    if (is_resource($value)) {
+        $value = stream_get_contents($value);
+    }
+
+    if (!is_string($value)) {
+        return null;
+    }
+
+    if ($value === '') {
+        return '';
+    }
+
+    if (strpbrk($value, "\0") !== false) {
+        return $value;
+    }
+
+    if (preg_match('/[^A-Za-z0-9+\/=\-_.]/', $value)) {
+        return $value;
+    }
+
+    $decoded = systeminfo_base64url_decode($value);
+    if ($decoded !== false && $decoded !== '') {
+        $reencoded = rtrim(systeminfo_base64url_encode($decoded), '=');
+        $normalizedInput = rtrim(strtr($value, '+/', '-_'), '=');
+        if ($reencoded === $normalizedInput) {
+            return $decoded;
+        }
+    }
+
+    $decoded = base64_decode($value, true);
+    if ($decoded !== false && $decoded !== '') {
+        $reencoded = rtrim(base64_encode($decoded), '=');
+        if ($reencoded === rtrim($value, '=')) {
+            return $decoded;
+        }
+    }
+
+    if (ctype_xdigit($value) && strlen($value) % 2 === 0) {
+        $decoded = @hex2bin($value);
+        if ($decoded !== false && strtolower(bin2hex($decoded)) === strtolower($value)) {
+            return $decoded;
+        }
+    }
+
+    return $value;
+}
+
+function auth_webauthn_credential_id_variants(string $credentialId): array
+{
+    $variants = [$credentialId];
+    $base64Url = systeminfo_base64url_encode($credentialId);
+    $base64 = base64_encode($credentialId);
+    $hex = bin2hex($credentialId);
+
+    foreach ([$base64Url, $base64, $hex] as $candidate) {
+        if (!in_array($candidate, $variants, true)) {
+            $variants[] = $candidate;
+        }
+    }
+
+    return $variants;
+}
+
 function auth_fetch_webauthn_credentials(PDO $pdo, int $accountId): array
 {
     $stmt = $pdo->prepare('SELECT id, credential_id, public_key, sign_count, transports FROM account_webauthn_credentials WHERE account_id = :id');
@@ -360,8 +429,11 @@ function auth_fetch_webauthn_credentials(PDO $pdo, int $accountId): array
     $rows = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
 
     foreach ($rows as &$row) {
-        if (isset($row['credential_id']) && is_resource($row['credential_id'])) {
-            $row['credential_id'] = stream_get_contents($row['credential_id']);
+        if (isset($row['credential_id'])) {
+            $normalized = auth_normalize_webauthn_credential_id($row['credential_id']);
+            if (is_string($normalized)) {
+                $row['credential_id'] = $normalized;
+            }
         }
         if (isset($row['public_key']) && is_resource($row['public_key'])) {
             $row['public_key'] = stream_get_contents($row['public_key']);
@@ -439,30 +511,44 @@ function auth_encode_webauthn_transports($value): ?string
 
 function auth_lookup_webauthn_account(PDO $pdo, string $credentialId): ?array
 {
-    $stmt = $pdo->prepare('SELECT id, account_id, credential_id, public_key, sign_count FROM account_webauthn_credentials WHERE credential_id = :id LIMIT 1');
-    auth_bind_binary_value($pdo, $stmt, ':id', $credentialId);
-    $stmt->execute();
-    $row = $stmt->fetch(PDO::FETCH_ASSOC);
-    if (!$row) {
-        return null;
+    $query = 'SELECT id, account_id, credential_id, public_key, sign_count FROM account_webauthn_credentials WHERE credential_id = :id LIMIT 1';
+    $variants = auth_webauthn_credential_id_variants($credentialId);
+
+    foreach ($variants as $index => $value) {
+        $stmt = $pdo->prepare($query);
+        if ($index === 0) {
+            auth_bind_binary_value($pdo, $stmt, ':id', $value);
+        } else {
+            $stmt->bindValue(':id', $value, PDO::PARAM_STR);
+        }
+        $stmt->execute();
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$row) {
+            continue;
+        }
+
+        if (isset($row['credential_id'])) {
+            $normalized = auth_normalize_webauthn_credential_id($row['credential_id']);
+            if (is_string($normalized)) {
+                $row['credential_id'] = $normalized;
+            }
+        }
+
+        if (isset($row['public_key']) && is_resource($row['public_key'])) {
+            $row['public_key'] = stream_get_contents($row['public_key']);
+        }
+
+        $account = auth_fetch_account_by_id($pdo, (int) $row['account_id']);
+        if (!$account) {
+            continue;
+        }
+
+        $account['credential'] = $row;
+
+        return $account;
     }
 
-    if (isset($row['credential_id']) && is_resource($row['credential_id'])) {
-        $row['credential_id'] = stream_get_contents($row['credential_id']);
-    }
-
-    if (isset($row['public_key']) && is_resource($row['public_key'])) {
-        $row['public_key'] = stream_get_contents($row['public_key']);
-    }
-
-    $account = auth_fetch_account_by_id($pdo, (int) $row['account_id']);
-    if (!$account) {
-        return null;
-    }
-
-    $account['credential'] = $row;
-
-    return $account;
+    return null;
 }
 
 function auth_store_webauthn_credential(PDO $pdo, int $accountId, \stdClass $data, ?string $name = null): void
@@ -530,8 +616,23 @@ function auth_set_access_code(PDO $pdo, int $accountId, string $code): void
     ]);
 }
 
+function auth_nickname_exists(PDO $pdo, string $nickname, int $excludeAccountId = 0): bool
+{
+    $stmt = $pdo->prepare('SELECT id FROM accounts WHERE nickname = :nickname AND id <> :id LIMIT 1');
+    $stmt->execute([
+        ':nickname' => $nickname,
+        ':id' => $excludeAccountId,
+    ]);
+
+    return (bool) $stmt->fetch(PDO::FETCH_ASSOC);
+}
+
 function auth_update_nickname(PDO $pdo, int $accountId, string $nickname): void
 {
+    if (auth_nickname_exists($pdo, $nickname, $accountId)) {
+        throw new AuthException('Wybrany nick jest już zajęty. Wybierz inny.');
+    }
+
     $stmt = $pdo->prepare('UPDATE accounts SET nickname = :nickname WHERE id = :id');
     $stmt->execute([
         ':nickname' => $nickname,
