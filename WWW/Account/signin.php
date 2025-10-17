@@ -78,9 +78,9 @@ $scriptVersion = @filemtime(__DIR__ . '/../assets/account/auth-flow.js') ?: time
                     <button type="submit" class="account-button account-button--primary account-button--block">Zaloguj się</button>
                 </form>
                 <div class="account-divider" role="presentation"><span>lub</span></div>
-                <button type="button" class="account-button account-button--secondary account-button--block" data-action="signin-webauthn">
+                <a class="account-button account-button--secondary account-button--block" data-action="signin-webauthn" href="<?= htmlspecialchars(systeminfo_url('Account/signin_webauthn.php'), ENT_QUOTES) ?>">
                     Zaloguj się przez Windows Hello
-                </button>
+                </a>
                 <div class="account-alert account-alert--info is-hidden" data-signin-message></div>
             </div>
             <footer class="account-card__footer">

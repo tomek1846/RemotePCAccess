@@ -140,6 +140,16 @@ body.account {
     width: 100%;
 }
 
+.account-button[disabled],
+.account-button:disabled,
+.account-button.is-disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+    box-shadow: none;
+    transform: none;
+    pointer-events: none;
+}
+
 .account-link {
     color: var(--account-primary);
     text-decoration: none;

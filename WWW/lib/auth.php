@@ -355,9 +355,56 @@ function auth_validate_csrf(string $token): bool
 
 function auth_fetch_webauthn_credentials(PDO $pdo, int $accountId): array
 {
-    $stmt = $pdo->prepare('SELECT id, credential_id, public_key, sign_count FROM account_webauthn_credentials WHERE account_id = :id');
+    $stmt = $pdo->prepare('SELECT id, credential_id, public_key, sign_count, transports FROM account_webauthn_credentials WHERE account_id = :id');
     $stmt->execute([':id' => $accountId]);
     return $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+}
+
+function auth_encode_webauthn_transports($value): ?string
+{
+    if ($value instanceof stdClass) {
+        $value = (array) $value;
+    }
+
+    if ($value === null) {
+        return null;
+    }
+
+    if (is_string($value)) {
+        $value = trim($value);
+        if ($value === '') {
+            return null;
+        }
+        $value = [$value];
+    }
+
+    if (!is_array($value)) {
+        return null;
+    }
+
+    $normalized = [];
+    foreach ($value as $entry) {
+        if (is_array($entry) || is_object($entry)) {
+            continue;
+        }
+        $string = trim((string) $entry);
+        if ($string === '') {
+            continue;
+        }
+        $normalized[$string] = true;
+    }
+
+    if (!$normalized) {
+        return null;
+    }
+
+    $values = array_values(array_keys($normalized));
+
+    try {
+        return json_encode($values, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+    } catch (Throwable $exception) {
+        throw new AuthException('Nie udało się zapisać informacji o transporcie klucza bezpieczeństwa.', 0, $exception);
+    }
 }
 
 function auth_lookup_webauthn_account(PDO $pdo, string $credentialId): ?array
@@ -389,7 +436,12 @@ function auth_store_webauthn_credential(PDO $pdo, int $accountId, \stdClass $dat
     $stmt->bindValue(':credential_id', $data->credentialId, PDO::PARAM_LOB);
     $stmt->bindValue(':public_key', $data->credentialPublicKey, PDO::PARAM_LOB);
     $stmt->bindValue(':sign_count', $data->signatureCounter ?? 0, PDO::PARAM_INT);
-    $stmt->bindValue(':transports', $data->transports ?? null);
+    $transports = auth_encode_webauthn_transports($data->transports ?? null);
+    if ($transports === null) {
+        $stmt->bindValue(':transports', null, PDO::PARAM_NULL);
+    } else {
+        $stmt->bindValue(':transports', $transports, PDO::PARAM_STR);
+    }
     $stmt->bindValue(':name', $name);
 
     try {
@@ -408,6 +460,15 @@ function auth_update_webauthn_counter(PDO $pdo, int $credentialId, int $signCoun
     $stmt = $pdo->prepare('UPDATE account_webauthn_credentials SET sign_count = :count WHERE id = :id');
     $stmt->execute([
         ':count' => $signCount,
+        ':id' => $credentialId,
+    ]);
+}
+
+function auth_update_webauthn_transports(PDO $pdo, int $credentialId, string $transports): void
+{
+    $stmt = $pdo->prepare('UPDATE account_webauthn_credentials SET transports = :transports WHERE id = :id');
+    $stmt->execute([
+        ':transports' => $transports,
         ':id' => $credentialId,
     ]);
 }
@@ -579,7 +640,7 @@ function auth_finish_webauthn_registration(PDO $pdo, array $data): stdClass
         'credentialId' => $attestation['credentialId'],
         'credentialPublicKey' => $attestation['publicKeyPem'],
         'signatureCounter' => $attestation['signCount'],
-        'transports' => null,
+        'transports' => $data['transports'] ?? null,
     ];
 }
 
@@ -647,7 +708,13 @@ function auth_finish_webauthn_authentication(PDO $pdo, array $payload): array
     }
 
     if (isset($account['credential']['id'])) {
-        auth_update_webauthn_counter($pdo, (int) $account['credential']['id'], $result['signCount']);
+        $credentialId = (int) $account['credential']['id'];
+        auth_update_webauthn_counter($pdo, $credentialId, $result['signCount']);
+
+        $transports = auth_encode_webauthn_transports($payload['transports'] ?? null);
+        if ($transports !== null) {
+            auth_update_webauthn_transports($pdo, $credentialId, $transports);
+        }
     }
 
     unset($_SESSION['webauthn_challenge'], $_SESSION['webauthn_expected_origin'], $_SESSION['webauthn_expected_rp']);
