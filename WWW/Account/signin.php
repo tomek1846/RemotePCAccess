@@ -56,12 +56,22 @@ $scriptVersion = @filemtime(__DIR__ . '/auth-flow.js') ?: time();
         <span></span>
         <span></span>
     </div>
-    <a class="account-back" href="<?= htmlspecialchars(systeminfo_url('Account/login.php'), ENT_QUOTES) ?>" onclick="if (history.length > 1) { history.back(); return false; }" aria-label="Wróć">
-        <svg viewBox="0 0 24 24" focusable="false" aria-hidden="true"><path d="M15.75 4.5a1 1 0 0 1 0 1.5L10.06 12l5.69 6a1 1 0 1 1-1.5 1.32l-6.38-6.73a1.5 1.5 0 0 1 0-2.1l6.38-6.73a1 1 0 0 1 1.5 0z"/></svg>
-        <span>Powrót</span>
-    </a>
     <main class="account-shell">
-        <section class="account-card">
+        <section class="account-card account-card--luminous">
+            <div class="account-card__aura" aria-hidden="true">
+                <span class="account-card__beam account-card__beam--primary"></span>
+                <span class="account-card__beam account-card__beam--accent"></span>
+                <span class="account-card__beam account-card__beam--flare"></span>
+            </div>
+            <div class="account-card__sparkles" aria-hidden="true">
+                <span></span>
+                <span></span>
+                <span></span>
+            </div>
+            <button type="button" class="account-back account-back--inline" data-action="signin-back" aria-label="Wróć">
+                <span aria-hidden="true">←</span>
+                <span class="sr-only">Powrót</span>
+            </button>
             <header class="account-card__header">
                 <div class="account-logo">
                     <img src="<?= htmlspecialchars(systeminfo_asset('img/logo.png'), ENT_QUOTES) ?>" alt="Logo RemoteAccesor" loading="lazy" />
@@ -84,7 +94,20 @@ $scriptVersion = @filemtime(__DIR__ . '/auth-flow.js') ?: time();
                 <?php endif; ?>
                 <form method="post" class="account-form" novalidate>
                     <label for="access_code">Kod dostępu</label>
-                    <input type="text" id="access_code" name="access_code" autocomplete="one-time-code" placeholder="Wpisz kod" required maxlength="64" />
+                    <div class="account-input-group" data-access-code-panel>
+                        <input type="text" id="access_code" name="access_code" autocomplete="one-time-code" placeholder="Wpisz kod" required maxlength="64" data-access-code-input />
+                        <div class="account-input-group__actions">
+                            <button type="button" class="account-icon-button" data-action="download-code">
+                                <span aria-hidden="true">💾</span>
+                                <span class="sr-only">Pobierz kod jako plik</span>
+                            </button>
+                            <button type="button" class="account-icon-button" data-action="copy-code">
+                                <span aria-hidden="true">📋</span>
+                                <span class="sr-only">Skopiuj kod</span>
+                            </button>
+                        </div>
+                    </div>
+                    <p class="account-input-feedback" data-code-feedback aria-live="polite"></p>
                     <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>" />
                     <button type="submit" class="account-button account-button--primary account-button--block">Zaloguj się</button>
                 </form>
