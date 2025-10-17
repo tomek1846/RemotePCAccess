@@ -363,7 +363,8 @@ function auth_fetch_webauthn_credentials(PDO $pdo, int $accountId): array
 function auth_lookup_webauthn_account(PDO $pdo, string $credentialId): ?array
 {
     $stmt = $pdo->prepare('SELECT id, account_id, credential_id, public_key, sign_count FROM account_webauthn_credentials WHERE credential_id = :id LIMIT 1');
-    $stmt->execute([':id' => $credentialId]);
+    $stmt->bindValue(':id', $credentialId, PDO::PARAM_LOB);
+    $stmt->execute();
     $row = $stmt->fetch(PDO::FETCH_ASSOC);
     if (!$row) {
         return null;
@@ -383,14 +384,23 @@ function auth_store_webauthn_credential(PDO $pdo, int $accountId, \stdClass $dat
 {
     $stmt = $pdo->prepare('INSERT INTO account_webauthn_credentials (account_id, credential_id, public_key, sign_count, transports, name)
         VALUES (:account_id, :credential_id, :public_key, :sign_count, :transports, :name)');
-    $stmt->execute([
-        ':account_id' => $accountId,
-        ':credential_id' => $data->credentialId,
-        ':public_key' => $data->credentialPublicKey,
-        ':sign_count' => $data->signatureCounter ?? 0,
-        ':transports' => $data->transports ?? null,
-        ':name' => $name,
-    ]);
+
+    $stmt->bindValue(':account_id', $accountId, PDO::PARAM_INT);
+    $stmt->bindValue(':credential_id', $data->credentialId, PDO::PARAM_LOB);
+    $stmt->bindValue(':public_key', $data->credentialPublicKey, PDO::PARAM_LOB);
+    $stmt->bindValue(':sign_count', $data->signatureCounter ?? 0, PDO::PARAM_INT);
+    $stmt->bindValue(':transports', $data->transports ?? null);
+    $stmt->bindValue(':name', $name);
+
+    try {
+        $stmt->execute();
+    } catch (PDOException $exception) {
+        if ($exception->getCode() === '22001') {
+            throw new AuthException('Identyfikator klucza bezpieczeństwa jest zbyt długi dla aktualnej konfiguracji bazy danych. Zaktualizuj schemat tabeli account_webauthn_credentials.', 0, $exception);
+        }
+
+        throw $exception;
+    }
 }
 
 function auth_update_webauthn_counter(PDO $pdo, int $credentialId, int $signCount): void

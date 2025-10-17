@@ -13,7 +13,7 @@ CREATE TABLE IF NOT EXISTS accounts (
 CREATE TABLE IF NOT EXISTS account_webauthn_credentials (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
     account_id BIGINT UNSIGNED NOT NULL,
-    credential_id VARBINARY(255) NOT NULL,
+    credential_id VARBINARY(1024) NOT NULL,
     public_key VARBINARY(2048) NOT NULL,
     sign_count BIGINT UNSIGNED NOT NULL DEFAULT 0,
     transports JSON DEFAULT NULL,
