@@ -9,6 +9,7 @@ import javafx.scene.web.WebEngine;
 import javafx.scene.web.WebView;
 import javafx.util.Callback;
 
+import javax.swing.AbstractButton;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JFrame;
@@ -27,6 +28,7 @@ import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.Point;
 import java.awt.Rectangle;
+import java.awt.IllegalComponentStateException;
 import java.awt.Toolkit;
 import java.awt.Window;
 import java.awt.event.ComponentAdapter;
@@ -67,6 +69,7 @@ public final class AdminPanelWindow {
     private WindowResizer windowResizer;
     private String lastSuccessfulUrl;
     private boolean suppressNavigation;
+    private final MouseAdapter windowDragHandler = new WindowDragHandler();
 
     public AdminPanelWindow(String panelUrl) {
         this.panelUrl = Objects.requireNonNull(panelUrl, "panelUrl");
@@ -213,45 +216,7 @@ public final class AdminPanelWindow {
 
         header.add(actions, BorderLayout.EAST);
 
-        MouseAdapter dragHandler = new MouseAdapter() {
-            @Override
-            public void mousePressed(MouseEvent e) {
-                if (!SwingUtilities.isLeftMouseButton(e)) {
-                    return;
-                }
-                dragOffset = e.getPoint();
-            }
-
-            @Override
-            public void mouseDragged(MouseEvent e) {
-                if (!SwingUtilities.isLeftMouseButton(e)) {
-                    return;
-                }
-                if (maximized) {
-                    toggleMaximizeRestore(e.getLocationOnScreen());
-                    dragOffset = new Point(header.getWidth() / 2, dragOffset.y);
-                }
-                if (dragOffset != null) {
-                    Point screen = e.getLocationOnScreen();
-                    frame.setLocation(screen.x - dragOffset.x, screen.y - dragOffset.y);
-                }
-            }
-
-            @Override
-            public void mouseReleased(MouseEvent e) {
-                dragOffset = null;
-            }
-
-            @Override
-            public void mouseClicked(MouseEvent e) {
-                if (SwingUtilities.isLeftMouseButton(e) && e.getClickCount() == 2) {
-                    toggleMaximizeRestore(e.getLocationOnScreen());
-                }
-            }
-        };
-
-        header.addMouseListener(dragHandler);
-        header.addMouseMotionListener(dragHandler);
+        installWindowDragSupport(header);
 
         return header;
     }
@@ -302,7 +267,7 @@ public final class AdminPanelWindow {
     private void initializeWebView() {
         WebView webView = new WebView();
         webView.setContextMenuEnabled(false);
-        webView.setZoom(Toolkit.getDefaultToolkit().getScreenResolution() > 110 ? 0.95 : 1.0);
+        webView.setZoom(1.0);
         webView.setFontSmoothingType(FontSmoothingType.LCD);
         engine = webView.getEngine();
         engine.setJavaScriptEnabled(true);
@@ -320,15 +285,10 @@ public final class AdminPanelWindow {
     }
 
     private void applyWebViewStyling(WebEngine webEngine) {
-        String css = "html,body{font-size:14px;background-color:#111723;}" +
-                "body{background-color:#111723;}" +
-                "body,button,input,select,textarea{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;}" +
-                "::-webkit-scrollbar{width:12px;height:12px;}" +
-                "::-webkit-scrollbar-track{background:rgba(255,255,255,0.06);border-radius:10px;}" +
-                "::-webkit-scrollbar-thumb{background:rgba(125,140,185,0.8);border-radius:10px;}" +
-                "::-webkit-scrollbar-thumb:hover{background:rgba(155,170,210,0.9);}";
-        String encoded = java.net.URLEncoder.encode(css, java.nio.charset.StandardCharsets.UTF_8);
-        webEngine.setUserStyleSheetLocation("data:text/css," + encoded);
+        if (webEngine == null) {
+            return;
+        }
+        webEngine.setUserStyleSheetLocation(null);
     }
 
     private void monitorNavigation(WebEngine webEngine) {
@@ -556,6 +516,12 @@ public final class AdminPanelWindow {
             setFocusPainted(false);
             setPreferredSize(new Dimension(46, 32));
             setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            setFocusable(false);
+            setToolTipText(switch (type) {
+                case MINIMIZE -> "Zminimalizuj";
+                case MAXIMIZE -> "Maksymalizuj";
+                case CLOSE -> "Zamknij";
+            });
         }
 
         @Override
@@ -608,6 +574,70 @@ public final class AdminPanelWindow {
                 }
             }
             g2.dispose();
+        }
+    }
+
+    private void installWindowDragSupport(java.awt.Component component) {
+        if (component == null) {
+            return;
+        }
+        if (!(component instanceof AbstractButton)) {
+            component.addMouseListener(windowDragHandler);
+            component.addMouseMotionListener(windowDragHandler);
+        }
+        if (component instanceof java.awt.Container container) {
+            for (java.awt.Component child : container.getComponents()) {
+                installWindowDragSupport(child);
+            }
+        }
+    }
+
+    private final class WindowDragHandler extends MouseAdapter {
+        @Override
+        public void mousePressed(MouseEvent e) {
+            if (frame == null || !SwingUtilities.isLeftMouseButton(e)) {
+                return;
+            }
+            try {
+                Point screen = e.getLocationOnScreen();
+                dragOffset = new Point(screen.x - frame.getX(), screen.y - frame.getY());
+            } catch (IllegalComponentStateException ignored) {
+                dragOffset = null;
+            }
+        }
+
+        @Override
+        public void mouseDragged(MouseEvent e) {
+            if (frame == null || dragOffset == null || !SwingUtilities.isLeftMouseButton(e)) {
+                return;
+            }
+            try {
+                Point screen = e.getLocationOnScreen();
+                if (maximized) {
+                    toggleMaximizeRestore(screen);
+                    dragOffset = new Point(screen.x - frame.getX(), screen.y - frame.getY());
+                }
+                frame.setLocation(screen.x - dragOffset.x, screen.y - dragOffset.y);
+            } catch (IllegalComponentStateException ignored) {
+                // Window is no longer showing; ignore the drag event
+            }
+        }
+
+        @Override
+        public void mouseReleased(MouseEvent e) {
+            dragOffset = null;
+        }
+
+        @Override
+        public void mouseClicked(MouseEvent e) {
+            if (frame == null || !SwingUtilities.isLeftMouseButton(e) || e.getClickCount() != 2) {
+                return;
+            }
+            try {
+                toggleMaximizeRestore(e.getLocationOnScreen());
+            } catch (IllegalComponentStateException ignored) {
+                // Ignore if the component is not showing on screen anymore
+            }
         }
     }
 }
