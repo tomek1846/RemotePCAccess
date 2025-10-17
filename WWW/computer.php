@@ -221,6 +221,8 @@ $allowAgentInfo = (bool) ($permissions['home_agent_info'] ?? true);
 $showAgentInfoSection = (bool) ($permissions['home_agent_info_visible'] ?? true);
 $allowCredentials = (bool) ($permissions['home_credentials'] ?? true);
 $showCredentialsSection = (bool) ($permissions['home_credentials_visible'] ?? true);
+$allowMetadata = (bool) ($permissions['home_metadata'] ?? true);
+$showMetadataSection = (bool) ($permissions['home_metadata_visible'] ?? true);
 $mediaZoneAllowed = (bool) ($permissions['home_media_zone'] ?? true);
 $fileManagerAccess = (bool) ($permissions['file_manager_access'] ?? true);
 $fileManagerDownload = (bool) ($permissions['file_manager_download'] ?? true);
@@ -257,8 +259,10 @@ if (!$canAccessHome) {
     $showRenameControl = false;
     $showAgentInfoSection = false;
     $showCredentialsSection = false;
+    $showMetadataSection = false;
     $allowAgentInfo = false;
     $allowCredentials = false;
+    $allowMetadata = false;
     $mediaZoneAllowed = false;
     $fileManagerAccess = false;
     $fileManagerDownload = false;
@@ -889,22 +893,28 @@ $generatedAt = new DateTimeImmutable('now');
                     </form>
                     <p class="form__hint">Polecenia są dodawane do kolejki i zostaną wykonane po odebraniu przez agenta. Przyciski są dostępne tylko, gdy komputer jest online<?php if (!$canManage): ?> i gdy zarządzanie nie jest zablokowane<?php endif; ?>.</p>
                 </div>
-                <?php if ($showRenameControl): ?>
-                    <div class="panel__body panel__body--stack">
-                        <?php if (!$canRename): ?>
-                            <div class="alert alert--info">Zmiana nazwy tego komputera została zablokowana.</div>
-                        <?php endif; ?>
-                        <form method="post" class="form">
-                            <input type="hidden" name="form_action" value="save_custom_name">
-                            <label class="form__label" for="custom_display_name">Własna nazwa komputera</label>
-                            <input type="text" id="custom_display_name" name="custom_display_name" maxlength="120" value="<?= htmlspecialchars($customName ?? '') ?>" placeholder="Podaj nazwę widoczną w panelu" <?= $canRename ? '' : 'disabled' ?> />
-                            <p class="form__hint">Zostaw puste pole, aby usunąć własną nazwę. Bieżąca nazwa systemowa: <?= htmlspecialchars($baseName) ?>.</p>
-                            <div class="form__actions">
-                                <button type="submit" class="btn" <?= $canRename ? '' : 'disabled' ?>>Zapisz nazwę</button>
-                            </div>
-                        </form>
-                    </div>
-                <?php endif; ?>
+            </article>
+        <?php endif; ?>
+
+        <?php if ($showRenameControl): ?>
+            <article class="panel">
+                <header class="panel__header">
+                    <h2>Nazwa urządzenia</h2>
+                </header>
+                <div class="panel__body panel__body--stack">
+                    <?php if (!$canRename): ?>
+                        <div class="alert alert--info">Zmiana nazwy tego komputera została zablokowana.</div>
+                    <?php endif; ?>
+                    <form method="post" class="form">
+                        <input type="hidden" name="form_action" value="save_custom_name">
+                        <label class="form__label" for="custom_display_name">Własna nazwa komputera</label>
+                        <input type="text" id="custom_display_name" name="custom_display_name" maxlength="120" value="<?= htmlspecialchars($customName ?? '') ?>" placeholder="Podaj nazwę widoczną w panelu" <?= $canRename ? '' : 'disabled' ?> />
+                        <p class="form__hint">Zostaw puste pole, aby usunąć własną nazwę. Bieżąca nazwa systemowa: <?= htmlspecialchars($baseName) ?>.</p>
+                        <div class="form__actions">
+                            <button type="submit" class="btn" <?= $canRename ? '' : 'disabled' ?>>Zapisz nazwę</button>
+                        </div>
+                    </form>
+                </div>
             </article>
         <?php endif; ?>
 
@@ -1020,13 +1030,14 @@ $generatedAt = new DateTimeImmutable('now');
             </div>
         </article>
 
-        <article class="panel panel--accordion" data-info-accordion>
-            <header class="panel__header">
-                <h2>Szczegóły agenta</h2>
-            </header>
-            <div class="panel__body panel__body--accordion" data-info-accordion-body>
-                <?php if ($showAgentInfoSection): ?>
-                    <details class="drawer is-open" data-info-section open>
+        <?php if ($showAgentInfoSection || $showCredentialsSection || $showMetadataSection): ?>
+            <article class="panel panel--accordion" data-info-accordion>
+                <header class="panel__header">
+                    <h2>Szczegóły agenta</h2>
+                </header>
+                <div class="panel__body panel__body--accordion" data-info-accordion-body>
+                    <?php if ($showAgentInfoSection): ?>
+                        <details class="drawer is-open" data-info-section open>
                         <summary>
                             <span>Informacje o Agencie</span>
                             <span class="drawer__chevron" aria-hidden="true"></span>
@@ -1090,79 +1101,86 @@ $generatedAt = new DateTimeImmutable('now');
                             <?php endif; ?>
                         </div>
                     </details>
-                <?php endif; ?>
-                <?php if ($showCredentialsSection): ?>
-                <details class="drawer" data-info-section>
-                    <summary>
-                        <span>Dane uwierzytelniające</span>
-                        <span class="drawer__chevron" aria-hidden="true"></span>
-                    </summary>
-                    <div class="drawer__content">
-                        <?php if ($allowCredentials): ?>
-                            <div class="drawer__grid">
-                                <?php $applicationIdMask = str_repeat('•', max(8, min(32, strlen((string) $computer['application_id'])))); ?>
-                                <div class="drawer__row">
-                                    <span class="panel__label">Identyfikator aplikacji</span>
-                                    <div class="drawer__value">
-                                        <div class="credential" data-credential>
-                                            <code class="credential__code" data-credential-mask><?= htmlspecialchars($applicationIdMask) ?></code>
-                                            <code class="credential__code credential__code--secret is-hidden" data-credential-value><?= htmlspecialchars($computer['application_id']) ?></code>
-                                            <div class="credential__actions">
-                                                <button type="button" class="btn btn--ghost btn--small" data-credential-toggle aria-expanded="false">Pokaż</button>
-                                                <button type="button" class="btn btn--ghost btn--small" data-copy-text="<?= htmlspecialchars($computer['application_id']) ?>">Skopiuj</button>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                                <?php if (!empty($computer['token'])): ?>
-                                    <?php $tokenMask = str_repeat('•', max(8, min(32, strlen((string) $computer['token'])))); ?>
-                                    <div class="drawer__row">
-                                        <span class="panel__label">Token dostępu</span>
-                                        <div class="drawer__value">
-                                            <div class="credential" data-credential>
-                                                <code class="credential__code" data-credential-mask><?= htmlspecialchars($tokenMask) ?></code>
-                                                <code class="credential__code credential__code--secret is-hidden" data-credential-value><?= htmlspecialchars($computer['token']) ?></code>
-                                                <div class="credential__actions">
-                                                    <button type="button" class="btn btn--ghost btn--small" data-copy-text="<?= htmlspecialchars($computer['token']) ?>">Skopiuj</button>
-                                                    <button type="button" class="btn btn--ghost btn--small" data-credential-toggle aria-expanded="false">Pokaż</button>
+                    <?php endif; ?>
+                    <?php if ($showCredentialsSection): ?>
+                        <details class="drawer" data-info-section>
+                            <summary>
+                                <span>Dane uwierzytelniające</span>
+                                <span class="drawer__chevron" aria-hidden="true"></span>
+                            </summary>
+                            <div class="drawer__content">
+                                <?php if ($allowCredentials): ?>
+                                    <div class="drawer__grid">
+                                        <?php $applicationIdMask = str_repeat('•', max(8, min(32, strlen((string) $computer['application_id'])))); ?>
+                                        <div class="drawer__row">
+                                            <span class="panel__label">Identyfikator aplikacji</span>
+                                            <div class="drawer__value">
+                                                <div class="credential" data-credential>
+                                                    <code class="credential__code" data-credential-mask><?= htmlspecialchars($applicationIdMask) ?></code>
+                                                    <code class="credential__code credential__code--secret is-hidden" data-credential-value><?= htmlspecialchars($computer['application_id']) ?></code>
+                                                    <div class="credential__actions">
+                                                        <button type="button" class="btn btn--ghost btn--small" data-credential-toggle aria-expanded="false">Pokaż</button>
+                                                        <button type="button" class="btn btn--ghost btn--small" data-copy-text="<?= htmlspecialchars($computer['application_id']) ?>">Skopiuj</button>
+                                                    </div>
                                                 </div>
                                             </div>
                                         </div>
+                                        <?php if (!empty($computer['token'])): ?>
+                                            <?php $tokenMask = str_repeat('•', max(8, min(32, strlen((string) $computer['token'])))); ?>
+                                            <div class="drawer__row">
+                                                <span class="panel__label">Token dostępu</span>
+                                                <div class="drawer__value">
+                                                    <div class="credential" data-credential>
+                                                        <code class="credential__code" data-credential-mask><?= htmlspecialchars($tokenMask) ?></code>
+                                                        <code class="credential__code credential__code--secret is-hidden" data-credential-value><?= htmlspecialchars($computer['token']) ?></code>
+                                                        <div class="credential__actions">
+                                                            <button type="button" class="btn btn--ghost btn--small" data-copy-text="<?= htmlspecialchars($computer['token']) ?>">Skopiuj</button>
+                                                            <button type="button" class="btn btn--ghost btn--small" data-credential-toggle aria-expanded="false">Pokaż</button>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        <?php endif; ?>
                                     </div>
+                                    <?php if (empty($computer['token'])): ?>
+                                        <p class="muted">Brak tokena do wyświetlenia.</p>
+                                    <?php endif; ?>
+                                <?php else: ?>
+                                    <p class="muted">Brak dostępu do danych uwierzytelniających.</p>
                                 <?php endif; ?>
                             </div>
-                            <?php if (empty($computer['token'])): ?>
-                                <p class="muted">Brak tokena do wyświetlenia.</p>
-                            <?php endif; ?>
-                        <?php else: ?>
-                            <p class="muted">Brak dostępu do danych uwierzytelniających.</p>
-                        <?php endif; ?>
-                    </div>
-                </details>
-                <?php endif; ?>
+                        </details>
+                    <?php endif; ?>
 
-                <details class="drawer" data-info-section>
-                    <summary>
-                        <span>Meta dane</span>
-                        <span class="drawer__chevron" aria-hidden="true"></span>
-                    </summary>
-                    <div class="drawer__content">
-                        <?php if ($metaRows): ?>
-                            <div class="drawer__grid">
-                                <?php foreach ($metaRows as $row): ?>
-                                    <div class="drawer__row">
-                                        <span class="panel__label"><?= htmlspecialchars($row['label']) ?></span>
-                                        <p class="panel__value"><?= htmlspecialchars((string) $row['value']) ?></p>
-                                    </div>
-                                <?php endforeach; ?>
+                    <?php if ($showMetadataSection): ?>
+                        <details class="drawer" data-info-section>
+                            <summary>
+                                <span>Metadane</span>
+                                <span class="drawer__chevron" aria-hidden="true"></span>
+                            </summary>
+                            <div class="drawer__content">
+                                <?php if ($allowMetadata): ?>
+                                    <?php if ($metaRows): ?>
+                                        <div class="drawer__grid">
+                                            <?php foreach ($metaRows as $row): ?>
+                                                <div class="drawer__row">
+                                                    <span class="panel__label"><?= htmlspecialchars($row['label']) ?></span>
+                                                    <p class="panel__value"><?= htmlspecialchars((string) $row['value']) ?></p>
+                                                </div>
+                                            <?php endforeach; ?>
+                                        </div>
+                                    <?php else: ?>
+                                        <p class="muted">Brak dodatkowych metadanych.</p>
+                                    <?php endif; ?>
+                                <?php else: ?>
+                                    <p class="muted">Brak dostępu do metadanych.</p>
+                                <?php endif; ?>
                             </div>
-                        <?php else: ?>
-                            <p class="muted">Brak dodatkowych meta danych.</p>
-                        <?php endif; ?>
-                    </div>
-                </details>
-            </div>
-        </article>
+                        </details>
+                    <?php endif; ?>
+                </div>
+            </article>
+        <?php endif; ?>
     </aside>
     <?php endif; ?>
 </main>
