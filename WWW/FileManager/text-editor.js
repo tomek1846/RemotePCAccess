@@ -613,9 +613,18 @@
 
         persistCurrentDirectory();
 
+        let shouldRequestInitialPreview = false;
+        const initialPreviewPath = currentFile.path || fallbackPath || '';
+
         if (!viewerData) {
-            updateStatus('Brak danych pliku – wróć do eksploratora.', 'error');
-            updateViewerStatus('Nie udało się odczytać danych pliku.', 'error');
+            if (initialPreviewPath) {
+                shouldRequestInitialPreview = true;
+                updateStatus('Brak danych pliku – ponawiam żądanie podglądu.', 'info');
+                updateViewerStatus('Brak danych pliku – trwa ponowne pobieranie z agenta.', 'info');
+            } else {
+                updateStatus('Brak danych pliku – wróć do eksploratora.', 'error');
+                updateViewerStatus('Nie udało się odczytać danych pliku.', 'error');
+            }
             if (textarea) {
                 textarea.value = '';
                 refreshLineNumbers();
@@ -679,6 +688,10 @@
             searchButton?.toggleAttribute('disabled', !canSearch);
         };
 
+        if (viewerData?.pending && !currentFile.pendingActionId && initialPreviewPath) {
+            shouldRequestInitialPreview = true;
+        }
+
         if (currentFile.pendingActionId) {
             updateViewerStatus(WAITING_PREVIEW_MESSAGE, 'info');
         } else {
@@ -690,6 +703,77 @@
         setButtonsState();
         refreshLineNumbers();
         updateLineIndicator();
+
+        let previewRequestInFlight = false;
+        let previewRequested = Boolean(currentFile.pendingActionId);
+        const initialPreviewTarget = initialPreviewPath;
+
+        const requestPreview = async (path, { force = false } = {}) => {
+            const normalizedPath = (path || '').toString().trim();
+            if (!normalizedPath) {
+                return;
+            }
+            if (previewRequestInFlight) {
+                return;
+            }
+            if (!force && (currentFile?.pendingActionId || previewRequested)) {
+                return;
+            }
+            if (!agentOnline) {
+                updateStatus('Agent offline – podgląd niedostępny.', 'warning');
+                updateViewerStatus('Agent offline – podgląd niedostępny.', 'warning');
+                previewRequested = false;
+                return;
+            }
+            previewRequestInFlight = true;
+            previewRequested = true;
+            currentFile.pendingActionId = null;
+            currentFile.path = currentFile.path || normalizedPath;
+            updateFileMetadata();
+            updateViewerStatus(WAITING_PREVIEW_MESSAGE, 'info');
+            updateStatus('Wysyłanie żądania podglądu do agenta.', 'info');
+            if (textarea) {
+                textarea.setAttribute('disabled', 'true');
+            }
+            setButtonsState();
+            try {
+                const response = await postOperation({
+                    application_id: appId,
+                    operation: 'preview',
+                    path: normalizedPath,
+                });
+                const actionId = Number(response?.action_id ?? NaN);
+                if (Number.isFinite(actionId) && actionId > 0) {
+                    currentFile.pendingActionId = actionId;
+                    updateViewerStatus(WAITING_PREVIEW_MESSAGE, 'info');
+                    updateStatus(WAITING_PREVIEW_MESSAGE, 'info');
+                    persistCurrentDirectory();
+                } else {
+                    previewRequested = false;
+                    const message = 'Nie otrzymano identyfikatora żądania podglądu.';
+                    updateViewerStatus(message, 'error');
+                    updateStatus(message, 'error');
+                }
+            } catch (error) {
+                previewRequested = false;
+                console.error('Ponowne żądanie podglądu nie powiodło się:', error);
+                const offline = error && error.payload && error.payload.error === 'agent_offline';
+                if (offline) {
+                    setAgentOnline(false);
+                    updateViewerStatus('Agent offline – podgląd niedostępny.', 'error');
+                    updateStatus('Agent offline – podgląd niedostępny.', 'error');
+                } else if (error && error.payload && error.payload.message) {
+                    updateViewerStatus(error.payload.message, 'error');
+                    updateStatus(error.payload.message, 'error');
+                } else {
+                    updateViewerStatus('Nie udało się wysłać żądania podglądu.', 'error');
+                    updateStatus('Nie udało się wysłać żądania podglądu.', 'error');
+                }
+            } finally {
+                previewRequestInFlight = false;
+                setButtonsState();
+            }
+        };
 
         const schedulePoll = (delay = pollInterval) => {
             if (pollTimer) {
@@ -790,6 +874,10 @@
             setAgentOnline(true, { announce: false });
             return data;
         };
+
+        if (shouldRequestInitialPreview && initialPreviewTarget) {
+            void requestPreview(initialPreviewTarget, { force: true });
+        }
 
         const handleSave = async () => {
             if (!textarea || !currentFile) {
