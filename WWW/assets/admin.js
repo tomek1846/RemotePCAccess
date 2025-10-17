@@ -10,7 +10,7 @@
         }
     };
 
-    const parseRequires = (input) => {
+    function parseRequires(input) {
         if (!input) {
             return [];
         }
@@ -22,33 +22,48 @@
             .split(',')
             .map((value) => value.trim())
             .filter(Boolean);
-    };
+    }
 
-    const findPermissionRow = (card, key) => card.querySelector(`[data-permission-row][data-permission-key="${key}"]`);
-    const isQuickActionExempt = (input) => Boolean(input && input.hasAttribute('data-quick-exempt'));
+    function findPermissionRow(card, key) {
+        return card.querySelector(`[data-permission-row][data-permission-key="${key}"]`);
+    }
 
-    const showAlert = (card, message, tone = 'warning') => {
+    function isQuickActionExempt(input) {
+        return Boolean(input && input.hasAttribute('data-quick-exempt'));
+    }
+
+    function showAlert(card, message, tone = 'warning') {
         const alertBox = card.querySelector('[data-permission-alert]');
         if (!alertBox) {
             return;
         }
         alertBox.textContent = message;
         alertBox.hidden = false;
-        alertBox.classList.remove('admin-card__alert--success', 'admin-card__alert--error', 'admin-card__alert--info', 'admin-card__alert--warning');
+        alertBox.classList.remove(
+            'admin-card__alert--success',
+            'admin-card__alert--error',
+            'admin-card__alert--info',
+            'admin-card__alert--warning',
+        );
         alertBox.classList.add(`admin-card__alert--${tone}`);
-    };
+    }
 
-    const clearAlert = (card) => {
+    function clearAlert(card) {
         const alertBox = card.querySelector('[data-permission-alert]');
         if (!alertBox) {
             return;
         }
         alertBox.hidden = true;
         alertBox.textContent = '';
-        alertBox.classList.remove('admin-card__alert--success', 'admin-card__alert--error', 'admin-card__alert--info', 'admin-card__alert--warning');
-    };
+        alertBox.classList.remove(
+            'admin-card__alert--success',
+            'admin-card__alert--error',
+            'admin-card__alert--info',
+            'admin-card__alert--warning',
+        );
+    }
 
-    const syncGroupCounters = (card) => {
+    function syncGroupCounters(card) {
         card.querySelectorAll('[data-permission-group]').forEach((group) => {
             const counter = group.querySelector('[data-group-counter]');
             if (!counter) {
@@ -63,9 +78,9 @@
             });
             counter.textContent = `${enabled} / ${inputs.length}`;
         });
-    };
+    }
 
-    const refreshDependencyState = (card, state) => {
+    function refreshDependencyState(card, state) {
         card.querySelectorAll('[data-permission-row]').forEach((row) => {
             const input = row.querySelector('[data-permission-input]');
             if (!input || input.disabled) {
@@ -74,42 +89,90 @@
             }
             const requires = parseRequires(input);
             const blocked = requires.some((key) => !state[key]);
-            if (blocked) {
-                row.classList.add('is-blocked');
-            } else {
-                row.classList.remove('is-blocked');
-            }
+            row.classList.toggle('is-blocked', blocked);
         });
-    };
+    }
 
-    const updateRowState = (row, isActive) => {
+    function updateRowState(row, isActive) {
         if (!row) {
             return;
         }
         row.classList.toggle('is-active', Boolean(isActive));
-    };
+    }
 
-    const updateStatusNote = (card, state) => {
+    function updateCardVisualState(card, store) {
+        const state = store.state;
+        const isLockdown = Boolean(state[LOCKDOWN_KEY]);
+        const isVisible = Boolean(state[VISIBILITY_KEY]);
+
+        card.classList.toggle('admin-card--lockdown', isLockdown);
+        card.classList.toggle('admin-card--suspended', isLockdown || !isVisible);
+
+        const hiddenChip = card.querySelector('[data-suspended-chip]');
+        if (hiddenChip) {
+            hiddenChip.hidden = isVisible;
+        }
+
+        const lockdownChip = card.querySelector('[data-lockdown-chip]');
+        if (lockdownChip) {
+            lockdownChip.hidden = !isLockdown;
+        }
+
+        const statusChip = card.querySelector('[data-status-chip]');
+        if (statusChip) {
+            const defaultLabel = statusChip.getAttribute('data-default-label') || statusChip.textContent || '';
+            const defaultClass = statusChip.getAttribute('data-default-class') || 'status-chip--unknown';
+            statusChip.classList.forEach((cls) => {
+                if (cls.startsWith('status-chip--') && cls !== 'status-chip') {
+                    statusChip.classList.remove(cls);
+                }
+            });
+
+            if (isLockdown) {
+                const savedLockdown = Boolean(store.saved.permissions[LOCKDOWN_KEY]);
+                statusChip.classList.add('status-chip--lockdown');
+                statusChip.textContent = savedLockdown
+                    ? 'Całkowita blokada aktywna'
+                    : 'Całkowita blokada (czeka na zapis)';
+            } else if (!isVisible) {
+                const savedVisible = Boolean(store.saved.permissions[VISIBILITY_KEY]);
+                statusChip.classList.add('status-chip--suspended');
+                statusChip.textContent = savedVisible
+                    ? 'Ukrycie (czeka na zapis)'
+                    : 'Ukryty w panelu użytkownika';
+            } else {
+                statusChip.classList.add(defaultClass);
+                statusChip.textContent = defaultLabel;
+            }
+        }
+    }
+
+    function updateStatusNote(card, store) {
         const note = card.querySelector('[data-suspension-note]');
         if (!note) {
             return;
         }
 
-        const defaultSuspended = card.getAttribute('data-current-suspension') === '1';
-        const defaultLockdown = card.getAttribute('data-current-lockdown') === '1';
-        const isLockdown = Boolean(state[LOCKDOWN_KEY]);
-        const isVisible = Boolean(state[VISIBILITY_KEY]);
-        const willBeSuspended = !isVisible || isLockdown;
+        const savedLockdown = Boolean(store.saved.permissions[LOCKDOWN_KEY]);
+        const savedVisible = Boolean(store.saved.permissions[VISIBILITY_KEY]);
+        const isLockdown = Boolean(store.state[LOCKDOWN_KEY]);
+        const isVisible = Boolean(store.state[VISIBILITY_KEY]);
+        const savedName = store.saved.customName ?? '';
+        const currentName = store.customName ?? '';
 
         let message = '';
-        if (isLockdown && !defaultLockdown) {
-            message = 'Po zapisaniu komputer zostanie całkowicie zablokowany i ukryty dla użytkowników.';
-        } else if (!isLockdown && defaultLockdown) {
-            message = 'Całkowita blokada zostanie zdjęta po zapisaniu zmian.';
-        } else if (willBeSuspended && !defaultSuspended) {
-            message = 'Po zapisaniu komputer stanie się niewidoczny dla użytkowników.';
-        } else if (!willBeSuspended && defaultSuspended) {
-            message = 'Po zapisaniu komputer wróci do panelu użytkowników.';
+        if (isLockdown !== savedLockdown) {
+            message = isLockdown
+                ? 'Po zapisaniu komputer będzie całkowicie zablokowany. Użytkownik zobaczy komunikat o blokadzie.'
+                : 'Po zapisaniu blokada zostanie zdjęta.';
+        } else if (isVisible !== savedVisible) {
+            message = isVisible
+                ? 'Po zapisaniu komputer ponownie pojawi się na liście głównej.'
+                : 'Po zapisaniu komputer zniknie z listy, ale pozostanie dostępny z linku.';
+        } else if (currentName !== savedName) {
+            message = currentName === ''
+                ? 'Po zapisaniu przywrócisz nazwę systemową.'
+                : 'Po zapisaniu nowa nazwa pojawi się w panelu użytkownika.';
         }
 
         if (message) {
@@ -119,196 +182,342 @@
             note.textContent = '';
             note.hidden = true;
         }
-    };
+    }
 
-    const applyLockdownState = (card, state) => {
-        const isLockdown = Boolean(state[LOCKDOWN_KEY]);
-        card.classList.toggle('admin-card--lockdown', isLockdown);
+    function setCardErrors(card, errors) {
+        const container = card.querySelector('[data-form-errors]');
+        if (!container) {
+            return;
+        }
+        const list = container.querySelector('[data-error-list]');
+        if (!Array.isArray(errors) || errors.length === 0) {
+            if (list) {
+                list.innerHTML = '';
+            }
+            container.hidden = true;
+            return;
+        }
+
+        if (list) {
+            list.innerHTML = '';
+            errors.forEach((error) => {
+                const item = document.createElement('li');
+                item.textContent = error;
+                list.appendChild(item);
+            });
+        }
+        container.hidden = false;
+    }
+
+    const statusClasses = ['admin-header__status--success', 'admin-header__status--error', 'admin-header__status--info'];
+    let statusHideTimer = null;
+
+    function getStatusBar() {
+        return document.querySelector('[data-global-status]');
+    }
+
+    function hideGlobalStatus() {
+        const bar = getStatusBar();
+        if (!bar) {
+            return;
+        }
+        bar.hidden = true;
+        bar.textContent = '';
+        statusClasses.forEach((cls) => bar.classList.remove(cls));
+    }
+
+    function showGlobalStatus(message, tone = 'info', options = {}) {
+        const bar = getStatusBar();
+        if (!bar) {
+            return;
+        }
+        if (statusHideTimer) {
+            window.clearTimeout(statusHideTimer);
+            statusHideTimer = null;
+        }
+        statusClasses.forEach((cls) => bar.classList.remove(cls));
+        bar.classList.add(`admin-header__status--${tone}`);
+        bar.textContent = message;
+        bar.hidden = false;
+
+        if (!options.persist) {
+            const duration = typeof options.duration === 'number' ? options.duration : 3500;
+            statusHideTimer = window.setTimeout(() => {
+                hideGlobalStatus();
+            }, duration);
+        }
+    }
+
+    function hasPendingChanges(store) {
+        const savedPermissions = store.saved.permissions || {};
+        const permissionsChanged = Object.keys(store.state).some(
+            (key) => Boolean(store.state[key]) !== Boolean(savedPermissions[key]),
+        );
+        const savedName = store.saved.customName ?? '';
+        const currentName = store.customName ?? '';
+        return permissionsChanged || savedName !== currentName;
+    }
+
+    function refreshOverviewStats() {
+        const cards = Array.from(document.querySelectorAll('[data-admin-card]'));
+        const total = cards.length;
+        let visible = 0;
+        let lockdown = 0;
+
+        cards.forEach((card) => {
+            const store = card.__store;
+            if (store && store.saved && store.saved.permissions) {
+                if (store.saved.permissions[VISIBILITY_KEY]) {
+                    visible += 1;
+                }
+                if (store.saved.permissions[LOCKDOWN_KEY]) {
+                    lockdown += 1;
+                }
+                return;
+            }
+
+            const attrVisible = card.getAttribute('data-current-visibility') === '1';
+            const attrLockdown = card.getAttribute('data-current-lockdown') === '1';
+            if (attrVisible) {
+                visible += 1;
+            }
+            if (attrLockdown) {
+                lockdown += 1;
+            }
+        });
+
+        const totalEl = document.querySelector('[data-overview="total"]');
+        if (totalEl) {
+            totalEl.textContent = String(total);
+        }
+        const visibleEl = document.querySelector('[data-overview="visible"]');
+        if (visibleEl) {
+            visibleEl.textContent = String(visible);
+        }
+        const lockdownEl = document.querySelector('[data-overview="lockdown"]');
+        if (lockdownEl) {
+            lockdownEl.textContent = String(lockdown);
+        }
+    }
+
+    function applyCardState(card, store) {
         card.querySelectorAll('[data-permission-row]').forEach((row) => {
             const key = row.getAttribute('data-permission-key');
-            if (!key || key === LOCKDOWN_KEY) {
+            if (!key) {
                 return;
             }
             const input = row.querySelector('[data-permission-input]');
-            if (!input) {
-                return;
-            }
-            const isTemporarilyDisabled = row.hasAttribute('data-temporary-disabled');
-            if (isTemporarilyDisabled) {
-                return;
-            }
-            if (isLockdown) {
-                input.disabled = true;
-                row.classList.add('is-disabled');
-                row.setAttribute('data-lockdown-disabled', '1');
-            } else if (row.hasAttribute('data-lockdown-disabled')) {
-                input.disabled = false;
-                row.classList.remove('is-disabled');
-                row.removeAttribute('data-lockdown-disabled');
+            if (input) {
+                const value = Boolean(store.state[key]);
+                input.checked = value;
+                updateRowState(row, value);
             }
         });
+        refreshDependencyState(card, store.state);
+        syncGroupCounters(card);
+        updateCardVisualState(card, store);
+    }
 
-        card.querySelectorAll('[data-quick-action]').forEach((button) => {
-            button.disabled = isLockdown;
-            button.classList.toggle('is-disabled', isLockdown);
-        });
-    };
+    function scheduleSave(card, store, options = {}) {
+        if (store.saveTimer) {
+            window.clearTimeout(store.saveTimer);
+        }
+        const delay = options.immediate ? 0 : 350;
+        const attemptSave = () => {
+            if (store.saving) {
+                store.saveTimer = window.setTimeout(attemptSave, 200);
+                return;
+            }
+            store.saveTimer = null;
+            performSave(card, store);
+        };
+        store.saveTimer = window.setTimeout(attemptSave, delay);
+    }
 
-    const updateSuspensionState = (card, state) => {
-        const isVisible = Boolean(state[VISIBILITY_KEY]);
-        const isLockdown = Boolean(state[LOCKDOWN_KEY]);
-        const isSuspended = !isVisible || isLockdown;
-        card.classList.toggle('admin-card--suspended', isSuspended);
-        const suspendedChip = card.querySelector('[data-suspended-chip]');
-        if (suspendedChip) {
-            suspendedChip.hidden = !isSuspended;
+    function markDirty(card, store, options = {}) {
+        const hasChanges = hasPendingChanges(store);
+        if (!hasChanges) {
+            store.dirty = false;
+            card.classList.remove('is-dirty');
+            if (store.saveTimer) {
+                window.clearTimeout(store.saveTimer);
+                store.saveTimer = null;
+            }
+            updateStatusNote(card, store);
+            return;
         }
-        const lockdownChip = card.querySelector('[data-lockdown-chip]');
-        if (lockdownChip) {
-            lockdownChip.hidden = !isLockdown;
-        }
-        const defaultLockdown = card.getAttribute('data-current-lockdown') === '1';
-        const defaultSuspended = card.getAttribute('data-current-suspension') === '1';
-        const statusChip = card.querySelector('[data-status-chip]');
-        if (statusChip) {
-            const defaultLabel = statusChip.getAttribute('data-default-label') || statusChip.textContent || '';
-            const defaultClass = statusChip.getAttribute('data-default-class') || 'status-chip--unknown';
-            const resetStatusClasses = () => {
-                statusChip.classList.forEach((cls) => {
-                    if (cls.startsWith('status-chip--') && cls !== 'status-chip') {
-                        statusChip.classList.remove(cls);
-                    }
-                });
-            };
-            if (!isSuspended) {
-                resetStatusClasses();
-                statusChip.classList.add(defaultClass);
-                statusChip.textContent = defaultLabel;
-                statusChip.classList.remove('status-chip--suspended');
-                statusChip.classList.remove('status-chip--lockdown');
-            } else {
-                resetStatusClasses();
-                if (isLockdown) {
-                    const label = defaultLockdown ? defaultLabel : 'Całkowita blokada (do zapisu)';
-                    statusChip.textContent = label;
-                    statusChip.classList.add('status-chip--lockdown');
-                } else {
-                    const label = defaultSuspended ? defaultLabel : 'Zawieszony';
-                    statusChip.textContent = label;
-                    statusChip.classList.add('status-chip--suspended');
-                }
+
+        store.dirty = true;
+        card.classList.add('is-dirty');
+        updateStatusNote(card, store);
+        if (store.saving && store.currentRequest) {
+            try {
+                store.currentRequest.abort();
+            } catch (error) {
+                // ignore abort errors from already completed requests
             }
         }
-        updateStatusNote(card, state);
-        applyLockdownState(card, state);
-    };
+        scheduleSave(card, store, options);
+    }
 
-    const findInputByKey = (card, key) => card.querySelector(`[data-permission-input][name="permissions[${key}]"]`);
-
-    const setPermission = (card, state, input, value, options = {}) => {
+    function setPermission(card, store, input, value, options = {}) {
         if (!input || input.disabled) {
             return false;
         }
         const row = input.closest('[data-permission-row]');
-        const key = row ? row.getAttribute('data-permission-key') : null;
+        if (!row) {
+            return false;
+        }
+        const key = row.getAttribute('data-permission-key');
         if (!key) {
             return false;
         }
-
         const boolValue = Boolean(value);
 
-        if (state[LOCKDOWN_KEY] && key !== LOCKDOWN_KEY && boolValue && !options.skipLockdownCascade) {
-            return false;
-        }
-
-        const requires = parseRequires(input);
         if (boolValue && !options.skipValidation) {
-            const missing = requires.filter((requiredKey) => !state[requiredKey]);
+            const requires = parseRequires(input);
+            const missing = requires.filter((requiredKey) => !store.state[requiredKey]);
             if (missing.length > 0) {
-                const missingLabels = missing.map((missingKey) => {
-                    const missingRow = findPermissionRow(card, missingKey);
-                    const labelText = missingRow ? missingRow.getAttribute('data-permission-label') || missingKey : missingKey;
+                const missingLabels = missing.map((requiredKey) => {
+                    const requiredRow = findPermissionRow(card, requiredKey);
+                    const labelText = requiredRow
+                        ? requiredRow.getAttribute('data-permission-label') || requiredKey
+                        : requiredKey;
                     return `„${labelText}”`;
                 });
                 const label = row.getAttribute('data-permission-label') || key;
-                showAlert(card, `Do tego komputera jest zablokowane uprawnienie ${missingLabels.join(', ')}. Włącz je, aby aktywować „${label}”.`, 'warning');
-                card.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                input.checked = false;
+                showAlert(card, `Aby aktywować „${label}” włącz ${missingLabels.join(', ')}.`, 'warning');
+                input.checked = store.state[key];
+                updateRowState(row, store.state[key]);
                 return false;
             }
         }
 
-        if (boolValue && options.skipValidation) {
-            requires.forEach((requiredKey) => {
-                if (!state[requiredKey]) {
-                    const requiredInput = findInputByKey(card, requiredKey);
-                    if (requiredInput && requiredInput !== input) {
-                        setPermission(card, state, requiredInput, true, { skipValidation: true });
-                    } else {
-                        state[requiredKey] = true;
-                    }
-                }
-            });
+        store.state[key] = boolValue;
+        input.checked = boolValue;
+        updateRowState(row, boolValue);
+        clearAlert(card);
+        applyCardState(card, store);
+        markDirty(card, store, options);
+        return true;
+    }
+
+    async function performSave(card, store) {
+        if (!store.dirty || store.saving) {
+            return;
         }
 
-        state[key] = boolValue;
-        input.checked = boolValue;
-        updateRowState(row, state[key]);
+        const form = card.querySelector('.admin-card__form');
+        if (!form) {
+            return;
+        }
 
-        if (key === LOCKDOWN_KEY && state[key] && !options.skipLockdownCascade) {
-            const visibilityInput = findInputByKey(card, VISIBILITY_KEY);
-            if (visibilityInput) {
-                setPermission(card, state, visibilityInput, false, { skipValidation: true, skipLockdownCascade: true });
-            } else {
-                state[VISIBILITY_KEY] = false;
+        if (store.currentRequest) {
+            store.currentRequest.abort();
+        }
+
+        const controller = new AbortController();
+        store.currentRequest = controller;
+        store.saving = true;
+        card.classList.add('is-saving');
+        showGlobalStatus('Zapisywanie…', 'info', { persist: true });
+
+        const formData = new FormData();
+        const csrfInput = form.querySelector('input[name="csrf"]');
+        if (csrfInput) {
+            formData.append('csrf', csrfInput.value);
+        }
+        const applicationInput = form.querySelector('input[name="application_id"]');
+        formData.append('application_id', applicationInput ? applicationInput.value : '');
+        formData.append('action', 'save');
+        formData.append('custom_display_name', store.customName ?? '');
+
+        Object.keys(store.state).forEach((key) => {
+            formData.append(`permissions[${key}]`, store.state[key] ? '1' : '0');
+        });
+
+        try {
+            const response = await fetch(form.getAttribute('action') || window.location.href, {
+                method: 'POST',
+                headers: {
+                    Accept: 'application/json',
+                    'X-Requested-With': 'fetch',
+                },
+                body: formData,
+                signal: controller.signal,
+            });
+
+            let payload;
+            try {
+                payload = await response.json();
+            } catch (parseError) {
+                if (!response.ok) {
+                    throw new Error('Nie udało się zapisać zmian.');
+                }
+                throw parseError;
             }
 
-            card.querySelectorAll('[data-permission-input]').forEach((otherInput) => {
-                if (otherInput === input) {
-                    return;
-                }
-                const otherRow = otherInput.closest('[data-permission-row]');
-                if (!otherRow) {
-                    return;
-                }
-                const otherKey = otherRow.getAttribute('data-permission-key');
-                if (!otherKey || otherKey === LOCKDOWN_KEY) {
-                    return;
-                }
-                if (state[otherKey]) {
-                    setPermission(card, state, otherInput, false, { skipValidation: true, skipLockdownCascade: true });
+            if (!response.ok || !payload || payload.success === false) {
+                const errors = payload && Array.isArray(payload.errors)
+                    ? payload.errors
+                    : ['Nie udało się zapisać zmian.'];
+                setCardErrors(card, errors);
+                showGlobalStatus((payload && payload.message) || 'Nie udało się zapisać zmian.', 'error', { persist: true });
+                return;
+            }
+
+            setCardErrors(card, []);
+
+            const normalizedPermissions = {};
+            const payloadPermissions = payload.permissions || {};
+            Object.keys(store.state).forEach((key) => {
+                if (Object.prototype.hasOwnProperty.call(payloadPermissions, key)) {
+                    normalizedPermissions[key] = Boolean(payloadPermissions[key]);
+                } else {
+                    normalizedPermissions[key] = Boolean(store.state[key]);
                 }
             });
-        }
+            store.saved.permissions = normalizedPermissions;
+            store.state = Object.assign({}, normalizedPermissions);
 
-        if (!state[key]) {
-            const dependents = card.querySelectorAll('[data-permission-input]');
-            dependents.forEach((dependentInput) => {
-                const dependentRow = dependentInput.closest('[data-permission-row]');
-                if (!dependentRow) {
-                    return;
-                }
-                const dependentKey = dependentRow.getAttribute('data-permission-key');
-                if (!dependentKey || dependentKey === key) {
-                    return;
-                }
-                const dependentRequires = parseRequires(dependentInput);
-                if (dependentRequires.includes(key) && state[dependentKey]) {
-                    setPermission(card, state, dependentInput, false, { skipValidation: true });
-                }
-            });
-        }
+            const savedName = payload.custom_display_name !== undefined && payload.custom_display_name !== null
+                ? String(payload.custom_display_name)
+                : '';
+            store.saved.customName = savedName;
+            store.customName = savedName;
+            if (store.nameInput) {
+                store.nameInput.value = savedName;
+            }
 
-        refreshDependencyState(card, state);
-        syncGroupCounters(card);
-        updateSuspensionState(card, state);
-        return true;
-    };
+            store.dirty = false;
+            card.classList.remove('is-dirty');
+            card.setAttribute('data-current-lockdown', store.saved.permissions[LOCKDOWN_KEY] ? '1' : '0');
+            card.setAttribute('data-current-visibility', store.saved.permissions[VISIBILITY_KEY] ? '1' : '0');
+            applyCardState(card, store);
+            updateStatusNote(card, store);
+            clearAlert(card);
+            showGlobalStatus(payload.message || 'Zmiany zostały zapisane.', 'success');
+            refreshOverviewStats();
+        } catch (error) {
+            if (error.name === 'AbortError') {
+                return;
+            }
+            const message = error.message || 'Nie udało się zapisać zmian.';
+            setCardErrors(card, [message]);
+            showGlobalStatus(message, 'error', { persist: true });
+        } finally {
+            if (store.currentRequest === controller) {
+                store.currentRequest = null;
+            }
+            store.saving = false;
+            card.classList.remove('is-saving');
+        }
+    }
 
     ready(() => {
         document.querySelectorAll('[data-admin-card]').forEach((card) => {
-            const state = {};
             const inputs = Array.from(card.querySelectorAll('[data-permission-input]'));
+            const state = {};
             inputs.forEach((input) => {
                 const row = input.closest('[data-permission-row]');
                 if (!row) {
@@ -322,21 +531,30 @@
                 updateRowState(row, input.checked);
             });
 
-            refreshDependencyState(card, state);
-            syncGroupCounters(card);
-            updateSuspensionState(card, state);
+            const nameInput = card.querySelector('input[name="custom_display_name"]');
+            const initialName = nameInput ? nameInput.value : '';
+
+            const store = {
+                state,
+                saved: {
+                    permissions: Object.assign({}, state),
+                    customName: initialName,
+                },
+                customName: initialName,
+                dirty: false,
+                saveTimer: null,
+                saving: false,
+                currentRequest: null,
+                nameInput,
+            };
+            card.__store = store;
+
+            applyCardState(card, store);
+            updateStatusNote(card, store);
 
             inputs.forEach((input) => {
                 input.addEventListener('change', () => {
-                    if (!setPermission(card, state, input, input.checked)) {
-                        input.checked = false;
-                        const row = input.closest('[data-permission-row]');
-                        if (row) {
-                            updateRowState(row, false);
-                        }
-                    } else {
-                        clearAlert(card);
-                    }
+                    setPermission(card, store, input, input.checked);
                 });
             });
 
@@ -351,17 +569,15 @@
                             if (input.disabled || isQuickActionExempt(input)) {
                                 return;
                             }
-                            setPermission(card, state, input, true, { skipValidation: true });
+                            setPermission(card, store, input, true, { skipValidation: true });
                         });
-                        clearAlert(card);
                     } else if (action === 'clear-all') {
                         inputs.forEach((input) => {
                             if (input.disabled || isQuickActionExempt(input)) {
                                 return;
                             }
-                            setPermission(card, state, input, false, { skipValidation: true });
+                            setPermission(card, store, input, false, { skipValidation: true });
                         });
-                        clearAlert(card);
                     } else if (action === 'expand') {
                         card.querySelectorAll('[data-permission-group]').forEach((group) => {
                             group.open = true;
@@ -373,6 +589,29 @@
                     }
                 });
             });
+
+            if (nameInput) {
+                nameInput.addEventListener('input', () => {
+                    store.customName = nameInput.value;
+                    markDirty(card, store);
+                });
+                nameInput.addEventListener('change', () => {
+                    store.customName = nameInput.value;
+                    markDirty(card, store, { immediate: true });
+                });
+                nameInput.addEventListener('blur', () => {
+                    store.customName = nameInput.value;
+                    markDirty(card, store, { immediate: true });
+                });
+            }
+
+            const form = card.querySelector('.admin-card__form');
+            if (form) {
+                form.addEventListener('submit', (event) => {
+                    event.preventDefault();
+                    markDirty(card, store, { immediate: true });
+                });
+            }
         });
 
         document.querySelectorAll('form[data-confirm]').forEach((form) => {
@@ -383,5 +622,7 @@
                 }
             });
         });
+
+        refreshOverviewStats();
     });
 })();
