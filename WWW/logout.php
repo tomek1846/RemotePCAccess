@@ -11,5 +11,5 @@ try {
     // ignore
 }
 
-header('Location: /login.php');
+header('Location: ' . systeminfo_url('login.php'));
 exit;

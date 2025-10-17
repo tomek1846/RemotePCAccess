@@ -296,6 +296,8 @@ if (function_exists('mb_substr') && function_exists('mb_strtoupper')) {
 
 $stylesVersion = @filemtime(__DIR__ . '/../assets/styles.css') ?: time();
 $localStylesVersion = @filemtime(__DIR__ . '/styles.css') ?: time();
+$basePath = systeminfo_base_path();
+$backUrl = systeminfo_url('computer.php') . '?application_id=' . urlencode($applicationId);
 $scriptVersion = @filemtime(__DIR__ . '/app.js') ?: time();
 
 $initialState = $formState;
@@ -307,10 +309,10 @@ $initialState['closable'] = (bool) ($formState['closable'] ?? true);
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Panel komunikatów – <?= htmlspecialchars($displayName) ?></title>
-    <link rel="stylesheet" href="../assets/styles.css?v=<?= urlencode((string) $stylesVersion) ?>">
-    <link rel="stylesheet" href="styles.css?v=<?= urlencode((string) $localStylesVersion) ?>">
+    <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_asset('styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
+    <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_url('Komunikaty/styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $localStylesVersion) ?>">
 </head>
-<body class="layout notifications-layout">
+<body class="layout notifications-layout" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>">
 <header class="topbar">
     <div class="topbar__brand">
         <div class="topbar__logo" aria-hidden="true">
@@ -324,7 +326,7 @@ $initialState['closable'] = (bool) ($formState['closable'] ?? true);
     </div>
     <div class="topbar__actions">
         <span class="status-badge status-badge--<?= htmlspecialchars($statusState) ?>"><?= htmlspecialchars($statusLabel) ?></span>
-        <a class="btn" href="../computer.php?application_id=<?= urlencode($applicationId) ?>">⟵ Powrót do komputera</a>
+        <a class="btn" href="<?= htmlspecialchars($backUrl, ENT_QUOTES) ?>">⟵ Powrót do komputera</a>
     </div>
 </header>
 <main class="container notifications-grid" data-form-state='<?= htmlspecialchars(json_encode($initialState, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)) ?>'>

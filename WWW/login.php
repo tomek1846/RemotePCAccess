@@ -7,7 +7,7 @@ require_once __DIR__ . '/lib/auth.php';
 auth_start_session();
 $currentAccount = auth_current_user();
 if ($currentAccount !== null) {
-    header('Location: /index.php');
+    header('Location: ' . systeminfo_url('index.php'));
     exit;
 }
 
@@ -24,7 +24,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             try {
                 $pdo = systeminfo_pdo();
                 $account = auth_login_with_code($pdo, $code);
-                header('Location: /index.php');
+                header('Location: ' . systeminfo_url('index.php'));
                 exit;
             } catch (AuthException $e) {
                 $errors[] = $e->getMessage();
@@ -38,6 +38,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $csrfToken = auth_generate_csrf();
 $stylesVersion = @filemtime(__DIR__ . '/assets/styles.css') ?: time();
 $authScriptVersion = @filemtime(__DIR__ . '/assets/auth.js') ?: time();
+$basePath = systeminfo_base_path();
 ?>
 <!DOCTYPE html>
 <html lang="pl">
@@ -45,10 +46,10 @@ $authScriptVersion = @filemtime(__DIR__ . '/assets/auth.js') ?: time();
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Systeminfo – logowanie</title>
-    <link rel="stylesheet" href="/assets/styles.css?v=<?= urlencode((string) $stylesVersion) ?>">
-    <script defer src="/assets/auth.js?v=<?= urlencode((string) $authScriptVersion) ?>" data-csrf="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>"></script>
+    <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_asset('styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
+    <script defer src="<?= htmlspecialchars(systeminfo_asset('auth.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $authScriptVersion) ?>" data-csrf="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>"></script>
 </head>
-<body class="layout layout--auth">
+<body class="layout layout--auth" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>">
     <main class="auth">
         <section class="auth__panel">
             <div class="auth__branding">

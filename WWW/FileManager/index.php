@@ -118,11 +118,14 @@ $stylesVersion = @filemtime(__DIR__ . '/../assets/styles.css') ?: time();
 $pageStylesVersion = @filemtime(__DIR__ . '/styles.css') ?: time();
 $scriptsVersion = @filemtime(__DIR__ . '/file-manager.js') ?: time();
 $appScriptsVersion = @filemtime(__DIR__ . '/../assets/app.js') ?: time();
+$basePath = systeminfo_base_path();
 
 $pollInterval = 1200;
-$backUrl = '../computer.php?application_id=' . urlencode($applicationId);
-$apiUrl = '../API/file_manager.php';
-$adminRequestUrl = '../API/request_admin_privileges.php';
+$applicationIdQuery = urlencode($applicationId);
+$backUrl = systeminfo_url('computer.php') . '?application_id=' . $applicationIdQuery;
+$apiUrl = systeminfo_url('API/file_manager.php');
+$downloadUrl = systeminfo_url('API/file_manager_download.php');
+$adminRequestUrl = systeminfo_url('API/request_admin_privileges.php');
 $initialAdminState = $agentIsAdmin === null ? 'unknown' : ($agentIsAdmin ? 'true' : 'false');
 $now = new DateTimeImmutable('now');
 $adminRequestDisabled = $isLockdown || !$canRequestAdmin;
@@ -157,21 +160,22 @@ $permissionsJson = htmlspecialchars(json_encode($permissionPayload, JSON_THROW_O
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title><?= htmlspecialchars($displayName) ?> – Menedżer plików – Systeminfo</title>
-    <link rel="stylesheet" href="../assets/styles.css?v=<?= urlencode((string) $stylesVersion) ?>">
-    <link rel="stylesheet" href="styles.css?v=<?= urlencode((string) $pageStylesVersion) ?>">
-    <script defer src="../assets/app.js?v=<?= urlencode((string) $appScriptsVersion) ?>"></script>
-    <script defer src="file-manager.js?v=<?= urlencode((string) $scriptsVersion) ?>"
+    <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_asset('styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
+    <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_url('FileManager/styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $pageStylesVersion) ?>">
+    <script defer src="<?= htmlspecialchars(systeminfo_asset('app.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $appScriptsVersion) ?>"></script>
+    <script defer src="<?= htmlspecialchars(systeminfo_url('FileManager/file-manager.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $scriptsVersion) ?>"
         data-poll-interval="<?= (int) $pollInterval ?>"></script>
 </head>
 <body class="layout layout--file-manager"
-      data-app-id="<?= htmlspecialchars($applicationId) ?>"
-      data-fetch-url="<?= htmlspecialchars($apiUrl) ?>"
-      data-download-url="../API/file_manager_download.php"
+      data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>"
+      data-app-id="<?= htmlspecialchars($applicationId, ENT_QUOTES) ?>"
+      data-fetch-url="<?= htmlspecialchars($apiUrl, ENT_QUOTES) ?>"
+      data-download-url="<?= htmlspecialchars($downloadUrl, ENT_QUOTES) ?>"
       data-status-state="<?= htmlspecialchars($statusState) ?>"
       data-lockdown="<?= $isLockdown ? 'true' : 'false' ?>"
       data-poll-interval="<?= (int) $pollInterval ?>"
-      data-initial-admin="<?= htmlspecialchars($initialAdminState) ?>"
-      data-admin-request-url="<?= htmlspecialchars($adminRequestUrl) ?>"
+      data-initial-admin="<?= htmlspecialchars($initialAdminState, ENT_QUOTES) ?>"
+      data-admin-request-url="<?= htmlspecialchars($adminRequestUrl, ENT_QUOTES) ?>"
       data-permissions="<?= $permissionsJson ?>"
       data-can-request-admin="<?= ($canRequestAdmin && !$isLockdown) ? 'true' : 'false' ?>">
 <header class="topbar">
@@ -190,7 +194,7 @@ $permissionsJson = htmlspecialchars(json_encode($permissionPayload, JSON_THROW_O
     </div>
     <nav class="topbar__actions">
         <span class="status-chip status-chip--<?= htmlspecialchars($statusState) ?>" data-status-chip><?= htmlspecialchars($statusLabel) ?></span>
-        <a class="btn btn--ghost" href="<?= htmlspecialchars($backUrl) ?>">&larr; Powrót do panelu</a>
+        <a class="btn btn--ghost" href="<?= htmlspecialchars($backUrl, ENT_QUOTES) ?>">&larr; Powrót do panelu</a>
     </nav>
 </header>
 <main class="file-manager">

@@ -1,6 +1,31 @@
 (function () {
     const REFRESH_INTERVAL = 10_000;
 
+    const rawBasePath = document.body?.dataset?.baseUrl || '';
+    const basePath = (() => {
+        if (!rawBasePath || rawBasePath === '/') {
+            return '';
+        }
+        return rawBasePath.replace(/\/+$/, '');
+    })();
+
+    const toAbsoluteUrl = (path = '') => {
+        if (!path) {
+            return basePath || '/';
+        }
+        if (/^[a-z]+:/i.test(path) || path.startsWith('//')) {
+            return path;
+        }
+        const normalized = path.replace(/^\/+/, '');
+        if (!normalized) {
+            return basePath || '/';
+        }
+        if (!basePath) {
+            return `/${normalized}`;
+        }
+        return `${basePath}/${normalized}`;
+    };
+
     const ready = (fn) => {
         if (document.readyState !== 'loading') {
             fn();
@@ -394,8 +419,11 @@
                 return;
             }
 
+            const refreshEndpoint = toAbsoluteUrl(refreshUrl);
+
             try {
-                const response = await fetch(`${refreshUrl}?_=${Date.now()}`, {
+                const separator = refreshEndpoint.includes('?') ? '&' : '?';
+                const response = await fetch(`${refreshEndpoint}${separator}_=${Date.now()}`, {
                     headers: {
                         'Accept': 'application/json',
                     },
@@ -403,7 +431,7 @@
                     credentials: 'same-origin',
                 });
                 if (response.status === 401) {
-                    window.location.href = '/login.php';
+                    window.location.href = toAbsoluteUrl('login.php');
                     return;
                 }
                 if (!response.ok) {
@@ -470,6 +498,7 @@
         const tokenManager = document.querySelector('[data-token-manager]');
         const addTokenUrl = document.body.getAttribute('data-add-token-url');
         if (tokenManager && addTokenUrl) {
+            const addTokenEndpoint = toAbsoluteUrl(addTokenUrl);
             const form = tokenManager.querySelector('[data-token-form]');
             const input = tokenManager.querySelector('[data-token-input]');
             const status = tokenManager.querySelector('[data-token-status]');
@@ -492,7 +521,7 @@
 
                 try {
                     setStatus('Dodawanie tokenu...', 'info');
-                    const response = await fetch(addTokenUrl, {
+                    const response = await fetch(addTokenEndpoint, {
                         method: 'POST',
                         credentials: 'same-origin',
                         headers: {
@@ -506,7 +535,7 @@
                     });
 
                     if (response.status === 401) {
-                        window.location.href = '/login.php';
+                        window.location.href = toAbsoluteUrl('login.php');
                         return;
                     }
 

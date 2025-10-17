@@ -61,10 +61,13 @@ $stylesVersion = @filemtime(__DIR__ . '/../assets/styles.css') ?: time();
 $pageStylesVersion = @filemtime(__DIR__ . '/styles.css') ?: time();
 $scriptsVersion = @filemtime(__DIR__ . '/media-viewer.js') ?: time();
 $appScriptsVersion = @filemtime(__DIR__ . '/../assets/app.js') ?: time();
+$basePath = systeminfo_base_path();
 
 $pollInterval = 1200;
-$backUrl = 'index.php?application_id=' . urlencode($applicationId);
-$apiUrl = '../API/file_manager.php';
+$applicationIdQuery = urlencode($applicationId);
+$backUrl = systeminfo_url('FileManager/index.php') . '?application_id=' . $applicationIdQuery;
+$apiUrl = systeminfo_url('API/file_manager.php');
+$downloadUrl = systeminfo_url('API/file_manager_download.php');
 $now = new DateTimeImmutable('now');
 $kind = isset($_GET['kind']) ? trim((string) $_GET['kind']) : '';
 $initialPath = isset($_GET['path']) ? trim((string) $_GET['path']) : '';
@@ -80,24 +83,25 @@ $initialName = $initialNameParam !== ''
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title><?= htmlspecialchars($displayName) ?> – Podgląd pliku</title>
-    <link rel="stylesheet" href="../assets/styles.css?v=<?= urlencode((string) $stylesVersion) ?>">
-    <link rel="stylesheet" href="styles.css?v=<?= urlencode((string) $pageStylesVersion) ?>">
-    <script defer src="../assets/app.js?v=<?= urlencode((string) $appScriptsVersion) ?>"></script>
-    <script defer src="media-viewer.js?v=<?= urlencode((string) $scriptsVersion) ?>"
+    <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_asset('styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
+    <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_url('FileManager/styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $pageStylesVersion) ?>">
+    <script defer src="<?= htmlspecialchars(systeminfo_asset('app.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $appScriptsVersion) ?>"></script>
+    <script defer src="<?= htmlspecialchars(systeminfo_url('FileManager/media-viewer.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $scriptsVersion) ?>"
         data-poll-interval="<?= (int) $pollInterval ?>"></script>
 </head>
 <body class="layout layout--file-viewer layout--media-viewer"
-      data-app-id="<?= htmlspecialchars($applicationId) ?>"
-      data-fetch-url="<?= htmlspecialchars($apiUrl) ?>"
-      data-download-url="../API/file_manager_download.php"
-      data-status-state="<?= htmlspecialchars($statusState) ?>"
+      data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>"
+      data-app-id="<?= htmlspecialchars($applicationId, ENT_QUOTES) ?>"
+      data-fetch-url="<?= htmlspecialchars($apiUrl, ENT_QUOTES) ?>"
+      data-download-url="<?= htmlspecialchars($downloadUrl, ENT_QUOTES) ?>"
+      data-status-state="<?= htmlspecialchars($statusState, ENT_QUOTES) ?>"
       data-poll-interval="<?= (int) $pollInterval ?>"
-      data-viewer-token="<?= htmlspecialchars((string) ($_GET['token'] ?? '')) ?>"
-      data-back-url="<?= htmlspecialchars($backUrl) ?>"
-      data-media-kind="<?= htmlspecialchars($kind) ?>"
-      data-initial-path="<?= htmlspecialchars($initialPath) ?>"
-      data-initial-name="<?= htmlspecialchars($initialName) ?>"
-      data-pending-action-id="<?= htmlspecialchars($initialActionId) ?>">
+      data-viewer-token="<?= htmlspecialchars((string) ($_GET['token'] ?? ''), ENT_QUOTES) ?>"
+      data-back-url="<?= htmlspecialchars($backUrl, ENT_QUOTES) ?>"
+      data-media-kind="<?= htmlspecialchars($kind, ENT_QUOTES) ?>"
+      data-initial-path="<?= htmlspecialchars($initialPath, ENT_QUOTES) ?>"
+      data-initial-name="<?= htmlspecialchars($initialName, ENT_QUOTES) ?>"
+      data-pending-action-id="<?= htmlspecialchars($initialActionId, ENT_QUOTES) ?>">
 <header class="topbar">
     <div class="topbar__brand">
         <div class="topbar__logo">SI</div>
@@ -114,7 +118,7 @@ $initialName = $initialNameParam !== ''
     </div>
     <nav class="topbar__actions">
         <span class="status-chip status-chip--<?= htmlspecialchars($statusState) ?>" data-status-chip><?= htmlspecialchars($statusLabel) ?></span>
-        <a class="btn btn--ghost" href="<?= htmlspecialchars($backUrl) ?>" data-viewer-back-link>&larr; Powrót do eksploratora</a>
+        <a class="btn btn--ghost" href="<?= htmlspecialchars($backUrl, ENT_QUOTES) ?>" data-viewer-back-link>&larr; Powrót do eksploratora</a>
     </nav>
 </header>
 <main class="file-viewer">
