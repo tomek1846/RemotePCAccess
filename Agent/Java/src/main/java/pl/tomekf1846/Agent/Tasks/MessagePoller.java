@@ -7,7 +7,7 @@ import pl.tomekf1846.Agent.API.HttpUtil;
 import pl.tomekf1846.Agent.Logging.AgentLogger;
 import pl.tomekf1846.Agent.Logging.LogCategory;
 import pl.tomekf1846.Agent.Main;
-import pl.tomekf1846.Agent.Media.ScreenStreamer;
+import pl.tomekf1846.Agent.Media.stream.ScreenStreamer;
 import pl.tomekf1846.Agent.Notifications.NotificationManager;
 import pl.tomekf1846.Agent.Notifications.NotificationPayload;
 import pl.tomekf1846.Agent.Runtime.AgentRuntimeInfo;
