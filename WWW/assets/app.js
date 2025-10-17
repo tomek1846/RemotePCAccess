@@ -176,6 +176,13 @@
 
     ready(() => {
         startLiveClock()
+        let currentCsrf = document.body.getAttribute('data-csrf') || '';
+        const updateCsrfToken = (value) => {
+            if (typeof value === 'string' && value) {
+                currentCsrf = value;
+                document.body.setAttribute('data-csrf', value);
+            }
+        };
         const searchInput = document.querySelector('[data-search-input]');
         const filterButtons = document.querySelectorAll('[data-filter]');
         const cardMap = new Map();
@@ -393,7 +400,12 @@
                         'Accept': 'application/json',
                     },
                     cache: 'no-store',
+                    credentials: 'same-origin',
                 });
+                if (response.status === 401) {
+                    window.location.href = '/login.php';
+                    return;
+                }
                 if (!response.ok) {
                     return;
                 }
@@ -454,6 +466,85 @@
                 manualRefresh();
             });
         });
+
+        const tokenManager = document.querySelector('[data-token-manager]');
+        const addTokenUrl = document.body.getAttribute('data-add-token-url');
+        if (tokenManager && addTokenUrl) {
+            const form = tokenManager.querySelector('[data-token-form]');
+            const input = tokenManager.querySelector('[data-token-input]');
+            const status = tokenManager.querySelector('[data-token-status]');
+            const setStatus = (message, type = 'info') => {
+                if (!status) {
+                    return;
+                }
+                status.textContent = message || '';
+                status.classList.remove('is-success', 'is-error', 'is-info');
+                status.classList.add(`is-${type}`);
+                status.classList.toggle('is-hidden', !message);
+            };
+
+            const submitToken = async () => {
+                const value = (input?.value || '').trim();
+                if (!value) {
+                    setStatus('Podaj token komputera.', 'error');
+                    return;
+                }
+
+                try {
+                    setStatus('Dodawanie tokenu...', 'info');
+                    const response = await fetch(addTokenUrl, {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Accept': 'application/json',
+                        },
+                        body: JSON.stringify({
+                            token: value,
+                            csrf: currentCsrf,
+                        }),
+                    });
+
+                    if (response.status === 401) {
+                        window.location.href = '/login.php';
+                        return;
+                    }
+
+                    const payload = await response.json();
+                    if (!response.ok || payload.success === false) {
+                        const errorMessage = payload?.message || 'Nie udało się dodać tokenu.';
+                        setStatus(errorMessage, 'error');
+                        if (payload?.csrf) {
+                            updateCsrfToken(payload.csrf);
+                        }
+                        return;
+                    }
+
+                    input.value = '';
+                    updateCsrfToken(payload.csrf || '');
+                    if (payload.granted) {
+                        setStatus('Token dodany. Lista komputerów została zaktualizowana.', 'success');
+                    } else {
+                        setStatus('Token był już przypisany do Twojego konta.', 'info');
+                    }
+                    await manualRefresh();
+                } catch (error) {
+                    console.error('Nie można dodać tokenu:', error);
+                    setStatus('Wystąpił błąd podczas dodawania tokenu.', 'error');
+                }
+            };
+
+            form?.addEventListener('submit', (event) => {
+                event.preventDefault();
+                submitToken();
+            });
+
+            const submitButton = tokenManager.querySelector('[data-token-submit]');
+            submitButton?.addEventListener('click', (event) => {
+                event.preventDefault();
+                submitToken();
+            });
+        }
 
         document.addEventListener('visibilitychange', () => {
             if (document.hidden) {

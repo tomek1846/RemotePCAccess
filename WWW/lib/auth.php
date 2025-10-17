@@ -1,0 +1,594 @@
+<?php
+
+declare(strict_types=1);
+
+use lbuchs\WebAuthn\WebAuthn;
+
+require_once __DIR__ . '/../bootstrap.php';
+set_include_path(__DIR__ . '/../vendor/WebAuthn' . PATH_SEPARATOR . get_include_path());
+require_once __DIR__ . '/../vendor/WebAuthn/WebAuthn.php';
+require_once __DIR__ . '/utils.php';
+
+const AUTH_SESSION_COOKIE = 'systeminfo_auth';
+const AUTH_SESSION_STORAGE = 'secure_session';
+const AUTH_CSRF_KEY = 'auth_csrf';
+
+class AuthException extends RuntimeException
+{
+}
+
+function auth_session_key_path(): string
+{
+    $path = __DIR__ . '/../storage/auth_session.key';
+    $directory = dirname($path);
+    if (!is_dir($directory)) {
+        mkdir($directory, 0700, true);
+    }
+
+    if (!is_file($path)) {
+        $bytes = random_bytes(SODIUM_CRYPTO_SECRETBOX_KEYBYTES);
+        file_put_contents($path, $bytes, LOCK_EX);
+        chmod($path, 0600);
+    }
+
+    return $path;
+}
+
+function auth_secret_key(): string
+{
+    static $key = null;
+    if ($key !== null) {
+        return $key;
+    }
+
+    $env = getenv('SYSTEMINFO_SESSION_KEY');
+    if ($env) {
+        $raw = base64_decode($env, true);
+        if ($raw !== false && strlen($raw) >= SODIUM_CRYPTO_SECRETBOX_KEYBYTES) {
+            $key = substr($raw, 0, SODIUM_CRYPTO_SECRETBOX_KEYBYTES);
+            return $key;
+        }
+    }
+
+    $path = auth_session_key_path();
+    $bytes = file_get_contents($path);
+    if ($bytes === false || strlen($bytes) < SODIUM_CRYPTO_SECRETBOX_KEYBYTES) {
+        $bytes = random_bytes(SODIUM_CRYPTO_SECRETBOX_KEYBYTES);
+        file_put_contents($path, $bytes, LOCK_EX);
+    }
+
+    $key = substr($bytes, 0, SODIUM_CRYPTO_SECRETBOX_KEYBYTES);
+
+    return $key;
+}
+
+function auth_start_session(): void
+{
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        return;
+    }
+
+    if (!function_exists('sodium_crypto_secretbox')) {
+        throw new RuntimeException('Rozszerzenie libsodium jest wymagane do bezpiecznego przechowywania sesji.');
+    }
+
+    $secure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || (($_SERVER['SERVER_PORT'] ?? '') === '443');
+    session_set_cookie_params([
+        'lifetime' => 0,
+        'path' => '/',
+        'secure' => $secure,
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
+    session_name(AUTH_SESSION_COOKIE);
+    session_start();
+}
+
+function auth_encrypt_payload(array $payload): string
+{
+    $key = auth_secret_key();
+    $nonce = random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
+    $json = json_encode($payload, JSON_THROW_ON_ERROR);
+    $cipher = sodium_crypto_secretbox($json, $nonce, $key);
+
+    return base64_encode($nonce . $cipher);
+}
+
+function auth_decrypt_payload(string $payload): ?array
+{
+    $key = auth_secret_key();
+    $decoded = base64_decode($payload, true);
+    if ($decoded === false || strlen($decoded) < SODIUM_CRYPTO_SECRETBOX_NONCEBYTES + 1) {
+        return null;
+    }
+
+    $nonce = substr($decoded, 0, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
+    $cipher = substr($decoded, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
+
+    $json = sodium_crypto_secretbox_open($cipher, $nonce, $key);
+    if ($json === false) {
+        return null;
+    }
+
+    try {
+        $data = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
+    } catch (Throwable) {
+        return null;
+    }
+
+    return is_array($data) ? $data : null;
+}
+
+function auth_store_session(array $data): void
+{
+    auth_start_session();
+    $_SESSION[AUTH_SESSION_STORAGE] = auth_encrypt_payload($data);
+}
+
+function auth_clear_session(): void
+{
+    auth_start_session();
+    $_SESSION = [];
+    if (ini_get('session.use_cookies')) {
+        $params = session_get_cookie_params();
+        setcookie(session_name(), '', time() - 42000, $params['path'], $params['domain'], $params['secure'], $params['httponly']);
+    }
+    session_destroy();
+}
+
+function auth_hash_code(string $code): string
+{
+    return password_hash($code, PASSWORD_ARGON2ID);
+}
+
+function auth_verify_code(string $code, string $hash): bool
+{
+    return password_verify($code, $hash);
+}
+
+function auth_generate_access_code(int $length = 16): string
+{
+    $bytes = random_bytes($length);
+    $alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    $result = '';
+    for ($i = 0; $i < $length; $i++) {
+        $index = ord($bytes[$i]) % strlen($alphabet);
+        $result .= $alphabet[$index];
+    }
+
+    return $result;
+}
+
+function auth_session_token_hash(string $token): string
+{
+    return hash_hmac('sha3-512', $token, auth_secret_key());
+}
+
+function auth_create_session(PDO $pdo, int $accountId): array
+{
+    $token = bin2hex(random_bytes(32));
+    $hash = auth_session_token_hash($token);
+    $stmt = $pdo->prepare('INSERT INTO account_sessions (account_id, session_token_hash, user_agent, ip_address)
+        VALUES (:account_id, :hash, :user_agent, :ip)');
+    $stmt->execute([
+        ':account_id' => $accountId,
+        ':hash' => $hash,
+        ':user_agent' => substr($_SERVER['HTTP_USER_AGENT'] ?? '', 0, 512),
+        ':ip' => substr($_SERVER['REMOTE_ADDR'] ?? '', 0, 45),
+    ]);
+    $sessionId = (int) $pdo->lastInsertId();
+
+    $account = auth_fetch_account_by_id($pdo, $accountId);
+    if ($account === null) {
+        throw new RuntimeException('Nie udało się pobrać danych konta.');
+    }
+
+    auth_store_session([
+        'account_id' => $accountId,
+        'session_id' => $sessionId,
+        'session_token' => $token,
+        'nickname' => $account['nickname'] ?? null,
+    ]);
+
+    return $account;
+}
+
+function auth_fetch_account_by_id(PDO $pdo, int $accountId): ?array
+{
+    $stmt = $pdo->prepare('SELECT id, nickname, access_code_hash, is_admin, created_at, updated_at FROM accounts WHERE id = :id LIMIT 1');
+    $stmt->execute([':id' => $accountId]);
+    $account = $stmt->fetch(PDO::FETCH_ASSOC);
+    if (!$account) {
+        return null;
+    }
+
+    $account['is_admin'] = (bool) $account['is_admin'];
+    $account['access_code_hash'] = $account['access_code_hash'] ?: null;
+    $account['agents'] = auth_fetch_accessible_agents($pdo, $accountId);
+
+    return $account;
+}
+
+function auth_fetch_accessible_agents(PDO $pdo, int $accountId): array
+{
+    $stmt = $pdo->prepare('SELECT a.application_id FROM account_agent_access aaa JOIN agents a ON a.id = aaa.agent_id WHERE aaa.account_id = :account');
+    $stmt->execute([':account' => $accountId]);
+    $agents = [];
+    while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+        if (!empty($row['application_id'])) {
+            $agents[] = (string) $row['application_id'];
+        }
+    }
+
+    sort($agents);
+
+    return $agents;
+}
+
+function auth_resolve_session_account(): ?array
+{
+    auth_start_session();
+
+    static $resolved = false;
+    static $account = null;
+
+    if ($resolved) {
+        return $account;
+    }
+    $resolved = true;
+
+    $payload = $_SESSION[AUTH_SESSION_STORAGE] ?? null;
+    if (!$payload || !is_string($payload)) {
+        return null;
+    }
+
+    $data = auth_decrypt_payload($payload);
+    if (!$data || empty($data['account_id']) || empty($data['session_id']) || empty($data['session_token'])) {
+        return null;
+    }
+
+    try {
+        $pdo = systeminfo_pdo();
+    } catch (Throwable $e) {
+        return null;
+    }
+
+    $stmt = $pdo->prepare('SELECT s.id, s.session_token_hash, s.is_active, s.account_id, a.nickname, a.is_admin
+        FROM account_sessions s JOIN accounts a ON a.id = s.account_id
+        WHERE s.id = :id LIMIT 1');
+    $stmt->execute([':id' => (int) $data['session_id']]);
+    $session = $stmt->fetch(PDO::FETCH_ASSOC);
+    if (!$session || !$session['is_active']) {
+        return null;
+    }
+
+    $hash = auth_session_token_hash((string) $data['session_token']);
+    if (!hash_equals((string) $session['session_token_hash'], $hash)) {
+        return null;
+    }
+
+    $account = auth_fetch_account_by_id($pdo, (int) $session['account_id']);
+    if (!$account) {
+        return null;
+    }
+
+    $touch = $pdo->prepare('UPDATE account_sessions SET last_seen_at = NOW() WHERE id = :id');
+    $touch->execute([':id' => (int) $session['id']]);
+
+    return $account;
+}
+
+function auth_current_user(): ?array
+{
+    return auth_resolve_session_account();
+}
+
+function auth_require_user(): array
+{
+    $user = auth_current_user();
+    if ($user === null) {
+        header('Location: /login.php');
+        exit;
+    }
+
+    return $user;
+}
+
+function auth_require_admin(): array
+{
+    $user = auth_require_user();
+    if (empty($user['is_admin'])) {
+        http_response_code(403);
+        echo 'Dostęp zabroniony.';
+        exit;
+    }
+
+    return $user;
+}
+
+function auth_logout(PDO $pdo): void
+{
+    auth_start_session();
+    $payload = $_SESSION[AUTH_SESSION_STORAGE] ?? null;
+    if (is_string($payload)) {
+        $data = auth_decrypt_payload($payload);
+        if ($data && !empty($data['session_id'])) {
+            $stmt = $pdo->prepare('UPDATE account_sessions SET is_active = 0 WHERE id = :id');
+            $stmt->execute([':id' => (int) $data['session_id']]);
+        }
+    }
+
+    auth_clear_session();
+}
+
+function auth_login_with_code(PDO $pdo, string $code): array
+{
+    $stmt = $pdo->query('SELECT id, nickname, access_code_hash, is_admin FROM accounts WHERE access_code_hash IS NOT NULL');
+    while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+        $hash = $row['access_code_hash'];
+        if (!$hash) {
+            continue;
+        }
+        if (auth_verify_code($code, (string) $hash)) {
+            return auth_create_session($pdo, (int) $row['id']);
+        }
+    }
+
+    throw new AuthException('Nieprawidłowy kod dostępu.');
+}
+
+function auth_generate_csrf(): string
+{
+    auth_start_session();
+    if (empty($_SESSION[AUTH_CSRF_KEY])) {
+        $_SESSION[AUTH_CSRF_KEY] = bin2hex(random_bytes(32));
+    }
+
+    return (string) $_SESSION[AUTH_CSRF_KEY];
+}
+
+function auth_validate_csrf(string $token): bool
+{
+    auth_start_session();
+    $stored = $_SESSION[AUTH_CSRF_KEY] ?? '';
+
+    return is_string($stored) && hash_equals($stored, $token);
+}
+
+function auth_fetch_webauthn_credentials(PDO $pdo, int $accountId): array
+{
+    $stmt = $pdo->prepare('SELECT id, credential_id, public_key, sign_count FROM account_webauthn_credentials WHERE account_id = :id');
+    $stmt->execute([':id' => $accountId]);
+    return $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+}
+
+function auth_lookup_webauthn_account(PDO $pdo, string $credentialId): ?array
+{
+    $stmt = $pdo->prepare('SELECT id, account_id, credential_id, public_key, sign_count FROM account_webauthn_credentials WHERE credential_id = :id LIMIT 1');
+    $stmt->execute([':id' => $credentialId]);
+    $row = $stmt->fetch(PDO::FETCH_ASSOC);
+    if (!$row) {
+        return null;
+    }
+
+    $account = auth_fetch_account_by_id($pdo, (int) $row['account_id']);
+    if (!$account) {
+        return null;
+    }
+
+    $account['credential'] = $row;
+
+    return $account;
+}
+
+function auth_store_webauthn_credential(PDO $pdo, int $accountId, \stdClass $data, ?string $name = null): void
+{
+    $stmt = $pdo->prepare('INSERT INTO account_webauthn_credentials (account_id, credential_id, public_key, sign_count, transports, name)
+        VALUES (:account_id, :credential_id, :public_key, :sign_count, :transports, :name)');
+    $stmt->execute([
+        ':account_id' => $accountId,
+        ':credential_id' => $data->credentialId,
+        ':public_key' => $data->credentialPublicKey,
+        ':sign_count' => $data->signatureCounter ?? 0,
+        ':transports' => $data->transports ?? null,
+        ':name' => $name,
+    ]);
+}
+
+function auth_update_webauthn_counter(PDO $pdo, int $credentialId, int $signCount): void
+{
+    $stmt = $pdo->prepare('UPDATE account_webauthn_credentials SET sign_count = :count WHERE id = :id');
+    $stmt->execute([
+        ':count' => $signCount,
+        ':id' => $credentialId,
+    ]);
+}
+
+function auth_create_account(PDO $pdo, string $nickname): array
+{
+    $stmt = $pdo->prepare('INSERT INTO accounts (nickname) VALUES (:nickname)');
+    $stmt->execute([':nickname' => $nickname]);
+    $accountId = (int) $pdo->lastInsertId();
+
+    return auth_fetch_account_by_id($pdo, $accountId);
+}
+
+function auth_set_access_code(PDO $pdo, int $accountId, string $code): void
+{
+    $hash = auth_hash_code($code);
+    $stmt = $pdo->prepare('UPDATE accounts SET access_code_hash = :hash WHERE id = :id');
+    $stmt->execute([
+        ':hash' => $hash,
+        ':id' => $accountId,
+    ]);
+}
+
+function auth_update_nickname(PDO $pdo, int $accountId, string $nickname): void
+{
+    $stmt = $pdo->prepare('UPDATE accounts SET nickname = :nickname WHERE id = :id');
+    $stmt->execute([
+        ':nickname' => $nickname,
+        ':id' => $accountId,
+    ]);
+}
+
+function auth_grant_agent_access(PDO $pdo, int $accountId, string $token): array
+{
+    $token = trim($token);
+    if ($token === '') {
+        throw new InvalidArgumentException('Token nie może być pusty.');
+    }
+
+    $stmt = $pdo->prepare('SELECT id, application_id, computer_name, hostname FROM agents WHERE token = :token LIMIT 1');
+    $stmt->execute([':token' => $token]);
+    $agent = $stmt->fetch(PDO::FETCH_ASSOC);
+    if (!$agent) {
+        throw new AuthException('Nie znaleziono komputera o podanym tokenie.');
+    }
+
+    $link = $pdo->prepare('INSERT IGNORE INTO account_agent_access (account_id, agent_id) VALUES (:account_id, :agent_id)');
+    $link->execute([
+        ':account_id' => $accountId,
+        ':agent_id' => $agent['id'],
+    ]);
+
+    $granted = $link->rowCount() > 0;
+
+    return [
+        'granted' => $granted,
+        'agent' => [
+            'application_id' => $agent['application_id'],
+            'computer_name' => $agent['computer_name'],
+            'hostname' => $agent['hostname'],
+        ],
+    ];
+}
+
+function auth_require_user_for_api(): array
+{
+    $user = auth_current_user();
+    if ($user === null) {
+        http_response_code(401);
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode([
+            'success' => false,
+            'error' => 'unauthorized',
+            'message' => 'Sesja wygasła. Zaloguj się ponownie.',
+        ], JSON_THROW_ON_ERROR);
+        exit;
+    }
+
+    return $user;
+}
+
+function auth_build_webauthn(): WebAuthn
+{
+    $rpId = $_SERVER['HTTP_HOST'] ?? 'localhost';
+    $rpName = 'Systeminfo';
+    return new WebAuthn($rpName, $rpId, null, ['requireResidentKey' => false]);
+}
+
+function auth_start_webauthn_registration(PDO $pdo): array
+{
+    $webauthn = auth_build_webauthn();
+    $userId = bin2hex(random_bytes(16));
+    $challenge = $webauthn->getCreateArgs($userId, 'Systeminfo User');
+
+    auth_start_session();
+    $_SESSION['webauthn_challenge'] = $challenge['challenge'];
+    $_SESSION['webauthn_user_handle'] = $userId;
+
+    return $challenge;
+}
+
+function auth_finish_webauthn_registration(PDO $pdo, array $data): \stdClass
+{
+    $webauthn = auth_build_webauthn();
+    auth_start_session();
+    $challenge = $_SESSION['webauthn_challenge'] ?? null;
+    $userHandle = $_SESSION['webauthn_user_handle'] ?? null;
+    if (!$challenge || !$userHandle) {
+        throw new AuthException('Brak aktywnego wyzwania rejestracyjnego.');
+    }
+
+    try {
+        $clientDataJSON = base64_decode((string) ($data['clientDataJSON'] ?? ''), true);
+        $attestationObject = base64_decode((string) ($data['attestationObject'] ?? ''), true);
+        if ($clientDataJSON === false || $attestationObject === false) {
+            throw new RuntimeException('Niepoprawne dane zakodowane w base64.');
+        }
+
+        $result = $webauthn->processCreate($clientDataJSON, $attestationObject, $challenge, $userHandle);
+    } catch (Throwable $e) {
+        throw new AuthException('Nie udało się zakończyć rejestracji WebAuthn: ' . $e->getMessage());
+    }
+
+    unset($_SESSION['webauthn_challenge'], $_SESSION['webauthn_user_handle']);
+
+    return $result;
+}
+
+function auth_start_webauthn_authentication(PDO $pdo, ?int $accountId = null): array
+{
+    $webauthn = auth_build_webauthn();
+    $allow = [];
+    if ($accountId !== null) {
+        $credentials = auth_fetch_webauthn_credentials($pdo, $accountId);
+        $allow = array_map(static function (array $credential): array {
+            return ['id' => $credential['credential_id'], 'type' => 'public-key'];
+        }, $credentials);
+        if (!$allow) {
+            throw new AuthException('Konto nie posiada zarejestrowanych kluczy bezpieczeństwa.');
+        }
+    }
+
+    $args = $webauthn->getGetArgs($allow);
+
+    auth_start_session();
+    $_SESSION['webauthn_challenge'] = $args['challenge'];
+
+    return $args;
+}
+
+function auth_finish_webauthn_authentication(PDO $pdo, array $payload): array
+{
+    $webauthn = auth_build_webauthn();
+    auth_start_session();
+    $challenge = $_SESSION['webauthn_challenge'] ?? null;
+    if (!$challenge) {
+        throw new AuthException('Brak aktywnego wyzwania logowania.');
+    }
+
+    $credentialId = base64_decode((string) ($payload['id'] ?? ''), true);
+    if ($credentialId === false) {
+        throw new AuthException('Niepoprawne dane poświadczenia.');
+    }
+
+    $account = auth_lookup_webauthn_account($pdo, $credentialId);
+    if (!$account) {
+        throw new AuthException('Poświadczenie nie jest powiązane z żadnym kontem.');
+    }
+
+    try {
+        $clientDataJSON = base64_decode((string) ($payload['clientDataJSON'] ?? ''), true);
+        $authenticatorData = base64_decode((string) ($payload['authenticatorData'] ?? ''), true);
+        $signature = base64_decode((string) ($payload['signature'] ?? ''), true);
+        if ($clientDataJSON === false || $authenticatorData === false || $signature === false) {
+            throw new RuntimeException('Niepoprawne dane zakodowane w base64.');
+        }
+
+        $prevCounter = isset($account['credential']['sign_count']) ? (int) $account['credential']['sign_count'] : null;
+        $webauthn->processGet($clientDataJSON, $authenticatorData, $signature, (string) $account['credential']['public_key'], $challenge, $prevCounter);
+    } catch (Throwable $e) {
+        throw new AuthException('Weryfikacja logowania nie powiodła się: ' . $e->getMessage());
+    }
+
+    if (isset($account['credential']['id'])) {
+        $newCounter = ($account['credential']['sign_count'] ?? 0) + 1;
+        auth_update_webauthn_counter($pdo, (int) $account['credential']['id'], $newCounter);
+    }
+
+    unset($_SESSION['webauthn_challenge']);
+
+    return auth_create_session($pdo, (int) $account['id']);
+}
