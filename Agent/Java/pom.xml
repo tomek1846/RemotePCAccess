@@ -16,7 +16,6 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <webrtc.java.version>0.8.0</webrtc.java.version>
         <javafx.version>17.0.10</javafx.version>
-        <agent.panel.exe.absolute>D:\\SystemInfo\\Agent\\Java\\Agent\\AgentPanel-${agent.version}.exe</agent.panel.exe.absolute>
     </properties>
 
     <dependencies>
@@ -268,32 +267,6 @@
                                 <minVersion>17</minVersion>
                             </jre>
                             <icon>${project.basedir}/icon.ico</icon>
-                        </configuration>
-                    </execution>
-                </executions>
-            </plugin>
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-antrun-plugin</artifactId>
-                <version>3.1.0</version>
-                <executions>
-                    <execution>
-                        <id>copy-agent-panel-exe</id>
-                        <phase>package</phase>
-                        <goals>
-                            <goal>run</goal>
-                        </goals>
-                        <configuration>
-                            <target>
-                                <condition property="isWindows">
-                                    <os family="windows"/>
-                                </condition>
-                                <copy file="${agent.distribution.dir}/AgentPanel-${agent.version}.exe"
-                                      tofile="${agent.panel.exe.absolute}"
-                                      overwrite="true"
-                                      failonerror="false"
-                                      if="isWindows"/>
-                            </target>
                         </configuration>
                     </execution>
                 </executions>
