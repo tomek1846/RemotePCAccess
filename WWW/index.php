@@ -64,18 +64,24 @@ $basePath = systeminfo_base_path();
     <div class="topbar__meta">
         <span>Godzina i Data: <strong data-live-clock><?= $now->format('d.m.Y H:i:s') ?></strong></span>
         <div class="topbar__account" data-account>
-            <div class="topbar__user">
+            <button type="button" class="topbar__user" data-account-toggle aria-haspopup="true" aria-expanded="false">
                 <span><?= htmlspecialchars($currentUser['nickname'] ?? 'Użytkownik') ?></span>
                 <?php if ($isAdmin): ?>
                     <span class="badge badge--admin">Administrator</span>
                 <?php endif; ?>
-            </div>
+                <span class="topbar__caret" aria-hidden="true"></span>
+            </button>
             <div class="topbar__actions">
                 <?php if ($isAdmin): ?>
                     <a href="<?= htmlspecialchars(systeminfo_url('Admin/index.php'), ENT_QUOTES) ?>" class="btn btn--ghost btn--small">Panel admina</a>
                 <?php endif; ?>
                 <a href="<?= htmlspecialchars(systeminfo_url('logout.php'), ENT_QUOTES) ?>" class="btn btn--ghost btn--small">Wyloguj</a>
             </div>
+            <?php if (!$isAdmin): ?>
+                <div class="topbar__dropdown" data-account-menu>
+                    <button type="button" class="topbar__dropdown-item" data-token-modal-open>Rejestracja komputerów</button>
+                </div>
+            <?php endif; ?>
         </div>
     </div>
 </header>
@@ -112,20 +118,7 @@ $basePath = systeminfo_base_path();
                 <button type="button" data-filter="unknown">Brak danych</button>
             </div>
             <?php if (!$isAdmin): ?>
-                <section class="board__tokens" data-token-manager>
-                    <header>
-                        <h2>Dodaj token komputera</h2>
-                    </header>
-                    <form class="token-form" data-token-form>
-                        <label for="token-input" class="sr-only">Token komputera</label>
-                        <div class="token-form__group">
-                            <input type="text" id="token-input" name="token" placeholder="Wprowadź token" autocomplete="off" data-token-input maxlength="128" />
-                            <button type="button" class="btn btn--primary" data-token-submit>Dodaj</button>
-                        </div>
-                        <p class="token-form__hint">Token otrzymasz z aplikacji agenta zdalnego.</p>
-                    </form>
-                    <div class="token-form__status" data-token-status></div>
-                </section>
+                <button type="button" class="btn btn--primary board__add-computer" data-token-modal-open>Dodaj komputer</button>
             <?php endif; ?>
         </div>
         <div class="board__grid" data-grid>
@@ -136,13 +129,22 @@ $basePath = systeminfo_base_path();
                 </div>
             <?php endif; ?>
             <?php if (!$computers): ?>
-                <p class="empty-state">
-                    <?php if ($isAdmin): ?>
-                        Brak zarejestrowanych komputerów.
-                    <?php else: ?>
-                        Nie dodano jeszcze żadnych komputerów. Dodaj token powyżej, aby uzyskać dostęp.
-                    <?php endif; ?>
-                </p>
+                <div class="empty-state" role="status">
+                    <h2 class="empty-state__title">Brak zarejestrowanych komputerów</h2>
+                    <p class="empty-state__description">
+                        <?php if ($isAdmin): ?>
+                            Zacznij od zainstalowania agenta na pierwszym urządzeniu, aby pojawiło się na liście.
+                        <?php else: ?>
+                            Nie dodano jeszcze żadnych komputerów. Zainstaluj agenta na swoim urządzeniu i dodaj token, aby uzyskać dostęp.
+                        <?php endif; ?>
+                    </p>
+                    <div class="empty-state__actions">
+                        <?php if (!$isAdmin): ?>
+                            <button type="button" class="btn btn--primary" data-token-modal-open>Dodaj pierwszy komputer</button>
+                        <?php endif; ?>
+                        <a class="btn btn--ghost" href="https://api.tomekf1846.com.pl/Systeminfo/Download" target="_blank" rel="noopener">Pobierz agenta</a>
+                    </div>
+                </div>
             <?php endif; ?>
             <?php foreach ($computers as $computer): ?>
                 <?php
@@ -223,6 +225,29 @@ $basePath = systeminfo_base_path();
         </div>
     </section>
 </main>
+<?php if (!$isAdmin): ?>
+    <div class="modal" data-token-modal hidden>
+        <div class="modal__overlay" data-token-modal-close></div>
+        <div class="modal__dialog" role="dialog" aria-modal="true" aria-labelledby="token-modal-title">
+            <button type="button" class="modal__close" aria-label="Zamknij" data-token-modal-close></button>
+            <header class="modal__header">
+                <h2 id="token-modal-title">Rejestracja komputera</h2>
+                <p>Wprowadź token wygenerowany przez aplikację agenta, aby przypisać komputer do swojego konta.</p>
+            </header>
+            <section class="modal__body" data-token-manager>
+                <form class="token-form" data-token-form>
+                    <label for="token-input" class="sr-only">Token komputera</label>
+                    <div class="token-form__group">
+                        <input type="text" id="token-input" name="token" placeholder="Wprowadź token" autocomplete="off" data-token-input maxlength="128" />
+                        <button type="submit" class="btn btn--primary" data-token-submit>Dodaj</button>
+                    </div>
+                    <p class="token-form__hint">Token otrzymasz z aplikacji agenta zdalnego.</p>
+                </form>
+                <div class="token-form__status is-hidden" data-token-status></div>
+            </section>
+        </div>
+    </div>
+<?php endif; ?>
 <footer class="footer">
     <small>&copy; <?= date('Y') ?> Systeminfo. Wszelkie prawa zastrzeżone.</small>
 </footer>
