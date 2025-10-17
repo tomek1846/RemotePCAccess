@@ -34,12 +34,12 @@ public final class PanelBootstrap {
             "systeminfo.panel.javafx.version",
             "17.0.10"
     );
-    private static final List<String> JAVAFX_MODULES = List.of(
-            "javafx.controls",
-            "javafx.web",
-            "javafx.swing",
-            "javafx.graphics",
-            "javafx.media"
+    private static final List<JavaFxModule> JAVAFX_MODULES = List.of(
+            new JavaFxModule("javafx.controls", "javafx-controls"),
+            new JavaFxModule("javafx.web", "javafx-web"),
+            new JavaFxModule("javafx.swing", "javafx-swing"),
+            new JavaFxModule("javafx.graphics", "javafx-graphics"),
+            new JavaFxModule("javafx.media", "javafx-media")
     );
 
     private PanelBootstrap() {
@@ -177,8 +177,8 @@ public final class PanelBootstrap {
             return Collections.emptyList();
         }
         List<MavenArtifact> artifacts = new ArrayList<>();
-        for (String module : JAVAFX_MODULES) {
-            artifacts.add(new MavenArtifact(JAVAFX_GROUP, module, JAVAFX_VERSION, classifier));
+        for (JavaFxModule module : JAVAFX_MODULES) {
+            artifacts.add(new MavenArtifact(JAVAFX_GROUP, module.artifactId(), JAVAFX_VERSION, classifier));
         }
         return artifacts;
     }
@@ -203,7 +203,11 @@ public final class PanelBootstrap {
         command.add("--module-path");
         command.add(modulePathJoiner.toString());
         command.add("--add-modules");
-        command.add(String.join(",", JAVAFX_MODULES));
+        StringJoiner modules = new StringJoiner(",");
+        for (JavaFxModule module : JAVAFX_MODULES) {
+            modules.add(module.moduleName());
+        }
+        command.add(modules.toString());
         command.add("-cp");
         command.add(classPath);
         command.add(PanelEntryPoint.class.getName());
@@ -264,6 +268,13 @@ public final class PanelBootstrap {
                 return LINUX;
             }
             return UNSUPPORTED;
+        }
+    }
+
+    private record JavaFxModule(String moduleName, String artifactId) {
+        JavaFxModule {
+            Objects.requireNonNull(moduleName, "moduleName");
+            Objects.requireNonNull(artifactId, "artifactId");
         }
     }
 
