@@ -1654,6 +1654,10 @@ body.admin-layout {
     cursor: pointer;
 }
 
+.permission-toggle__control--ghost {
+    display: none;
+}
+
 .permission-toggle__switch {
     position: relative;
     width: 64px;
@@ -1685,6 +1689,58 @@ body.admin-layout {
 
 .permission-toggle.is-active .permission-toggle__thumb {
     transform: translateX(32px);
+}
+
+.permission-toggle--tri {
+    grid-template-columns: 1fr;
+    cursor: default;
+}
+
+.permission-toggle--tri .permission-toggle__control {
+    display: none;
+}
+
+.permission-toggle--tri .permission-toggle__switch {
+    display: none;
+}
+
+.permission-toggle__tri-options {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.5rem;
+}
+
+.permission-toggle__tri-option {
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    background: rgba(15, 23, 42, 0.45);
+    color: var(--text-muted);
+    padding: 0.45rem 0.75rem;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    transition: background 0.2s ease, border 0.2s ease, color 0.2s ease;
+}
+
+.permission-toggle__tri-option:hover {
+    border-color: rgba(96, 165, 250, 0.55);
+    color: #bfdbfe;
+}
+
+.permission-toggle__tri-option.is-selected {
+    border-color: rgba(37, 99, 235, 0.6);
+    background: rgba(37, 99, 235, 0.25);
+    color: #bfdbfe;
+}
+
+.permission-toggle__tri-option:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.permission-toggle--tri .permission-toggle__content {
+    margin-top: 0.75rem;
 }
 
 .permission-toggle__option {
