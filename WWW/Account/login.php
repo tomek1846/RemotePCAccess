@@ -30,10 +30,6 @@ $landingStylesVersion = @filemtime(__DIR__ . '/landing.css') ?: time();
         <span></span>
         <span></span>
     </div>
-    <a class="account-back" href="<?= htmlspecialchars(systeminfo_url('index.php'), ENT_QUOTES) ?>" onclick="if (history.length > 1) { history.back(); return false; }" aria-label="Wróć">
-        <svg viewBox="0 0 24 24" focusable="false" aria-hidden="true"><path d="M15.75 4.5a1 1 0 0 1 0 1.5L10.06 12l5.69 6a1 1 0 1 1-1.5 1.32l-6.38-6.73a1.5 1.5 0 0 1 0-2.1l6.38-6.73a1 1 0 0 1 1.5 0z"/></svg>
-        <span>Powrót</span>
-    </a>
     <main class="account-shell">
         <section class="account-panel account-panel--intro">
             <div class="account-branding">

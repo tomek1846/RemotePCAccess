@@ -1,27 +1,27 @@
 :root {
     color-scheme: dark;
-    --account-bg-1: #050d1f;
-    --account-bg-2: #0b162e;
-    --account-bg-3: #101f3d;
-    --account-card-bg: rgba(17, 28, 50, 0.88);
-    --account-card-border: rgba(96, 165, 250, 0.42);
-    --account-panel-bg: rgba(17, 28, 50, 0.78);
-    --account-panel-border: rgba(59, 130, 246, 0.28);
+    --account-bg-1: #0b1224;
+    --account-bg-2: #0f172a;
+    --account-bg-3: #111c32;
+    --account-card-bg: rgba(15, 23, 42, 0.82);
+    --account-card-border: rgba(96, 165, 250, 0.35);
+    --account-panel-bg: rgba(15, 23, 42, 0.78);
+    --account-panel-border: rgba(59, 130, 246, 0.24);
     --account-text: #e2e8f0;
     --account-muted: #94a3b8;
     --account-primary: #3b82f6;
     --account-primary-strong: #60a5fa;
-    --account-secondary: rgba(59, 130, 246, 0.16);
+    --account-secondary: rgba(37, 99, 235, 0.18);
     --account-success: #22c55e;
     --account-error: #f87171;
     --account-radius-lg: 28px;
     --account-radius: 20px;
     --account-shadow: 0 32px 90px rgba(2, 6, 23, 0.55);
     --account-transition: 0.25s ease;
-    --account-gradient: linear-gradient(135deg, #2563eb, #38bdf8 60%, #22d3ee);
-    --account-glow-primary: rgba(99, 179, 237, 0.45);
-    --account-glow-accent: rgba(56, 189, 248, 0.4);
-    --account-glow-flare: rgba(14, 165, 233, 0.5);
+    --account-gradient: linear-gradient(135deg, #2563eb, #3b82f6 55%, #38bdf8);
+    --account-glow-primary: rgba(96, 165, 250, 0.35);
+    --account-glow-accent: rgba(56, 189, 248, 0.32);
+    --account-glow-flare: rgba(59, 130, 246, 0.28);
     --account-card-inner-glow: rgba(255, 255, 255, 0.08);
     --account-card-overlay: linear-gradient(180deg, rgba(59, 130, 246, 0.16), rgba(15, 23, 42, 0.18) 70%);
     font-size: 16px;
@@ -52,10 +52,10 @@ body {
     font-family: 'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
     color: var(--account-text);
     background:
-        radial-gradient(circle at 12% 18%, rgba(59, 130, 246, 0.5), transparent 52%),
-        radial-gradient(circle at 88% 12%, rgba(37, 99, 235, 0.38), transparent 60%),
-        radial-gradient(circle at 28% 86%, rgba(56, 189, 248, 0.32), transparent 65%),
-        linear-gradient(160deg, var(--account-bg-1), var(--account-bg-2) 50%, var(--account-bg-3));
+        radial-gradient(circle at 10% 20%, rgba(37, 99, 235, 0.55), transparent 55%),
+        radial-gradient(circle at 85% 15%, rgba(59, 130, 246, 0.28), transparent 62%),
+        radial-gradient(circle at 25% 85%, rgba(56, 189, 248, 0.25), transparent 65%),
+        linear-gradient(160deg, var(--account-bg-1), var(--account-bg-2) 55%, var(--account-bg-3));
     background-attachment: fixed;
     min-height: 100vh;
     display: flex;
@@ -76,9 +76,9 @@ body::after {
 
 body::before {
     background:
-        radial-gradient(circle at 20% 15%, rgba(59, 130, 246, 0.32), transparent 55%),
-        radial-gradient(circle at 82% 82%, rgba(14, 165, 233, 0.28), transparent 60%),
-        conic-gradient(from 120deg, rgba(37, 99, 235, 0.25), rgba(56, 189, 248, 0.08), rgba(37, 99, 235, 0.18));
+        radial-gradient(circle at 18% 18%, rgba(37, 99, 235, 0.4), transparent 58%),
+        radial-gradient(circle at 80% 78%, rgba(56, 189, 248, 0.28), transparent 62%),
+        conic-gradient(from 110deg, rgba(30, 64, 175, 0.35), rgba(15, 23, 42, 0.35), rgba(56, 189, 248, 0.25));
     filter: blur(180px);
     opacity: 0.85;
     animation: aurora-drift 48s ease-in-out infinite;
@@ -86,10 +86,11 @@ body::before {
 
 body::after {
     background-image:
-        radial-gradient(rgba(148, 163, 184, 0.12) 1px, transparent 0),
-        radial-gradient(rgba(59, 130, 246, 0.12) 1px, transparent 0);
-    background-size: 120px 120px, 160px 160px;
-    background-position: 0 0, 60px 60px;
+        radial-gradient(rgba(148, 163, 184, 0.1) 1px, transparent 0),
+        radial-gradient(rgba(59, 130, 246, 0.12) 1px, transparent 0),
+        linear-gradient(120deg, rgba(59, 130, 246, 0.08) 25%, transparent 25% 50%, rgba(56, 189, 248, 0.06) 50% 75%, transparent 75%);
+    background-size: 140px 140px, 160px 160px, 220px 220px;
+    background-position: 0 0, 60px 60px, 0 0;
     opacity: 0.22;
     transform: rotate(-2deg) scale(1.05);
     animation: grid-glow 30s linear infinite;
@@ -158,9 +159,11 @@ body::after {
     content: '';
     position: absolute;
     inset: 0;
-    background: radial-gradient(circle at 30% 20%, rgba(59, 130, 246, 0.35), transparent 50%),
-        radial-gradient(circle at 70% 80%, rgba(56, 189, 248, 0.25), transparent 55%);
-    opacity: 0.65;
+    background:
+        radial-gradient(circle at 28% 22%, rgba(59, 130, 246, 0.32), transparent 52%),
+        radial-gradient(circle at 74% 78%, rgba(56, 189, 248, 0.22), transparent 60%),
+        linear-gradient(160deg, rgba(30, 64, 175, 0.22), transparent 60%);
+    opacity: 0.7;
     pointer-events: none;
     mix-blend-mode: screen;
 }
@@ -172,9 +175,9 @@ body::after {
 
 .account-panel--details {
     flex: 1 1 45%;
-    border-color: rgba(109, 245, 208, 0.25);
-    background: rgba(9, 18, 45, 0.76);
-    box-shadow: 0 20px 60px rgba(12, 18, 48, 0.55);
+    border-color: rgba(14, 165, 233, 0.24);
+    background: rgba(12, 20, 46, 0.78);
+    box-shadow: 0 26px 64px rgba(8, 15, 35, 0.55);
 }
 
 .account-branding {
@@ -764,15 +767,16 @@ body::after {
 .account-back--inline {
     top: 20px;
     left: 20px;
-    width: 38px;
-    height: 38px;
-    padding: 0;
-    border-radius: 12px;
-    gap: 0;
-    font-size: 1.1rem;
-    box-shadow: 0 16px 34px rgba(2, 6, 23, 0.55);
-    border: 1px solid rgba(96, 165, 250, 0.45);
-    background: radial-gradient(circle at 30% 20%, rgba(59, 130, 246, 0.28), transparent 70%), rgba(15, 23, 42, 0.85);
+    width: auto;
+    height: auto;
+    padding: 6px 10px;
+    border-radius: 999px;
+    gap: 6px;
+    font-size: 1.05rem;
+    box-shadow: none;
+    border: none;
+    background: transparent;
+    color: rgba(148, 163, 184, 0.9);
 }
 
 .account-back--inline span[aria-hidden='true'] {
@@ -781,8 +785,14 @@ body::after {
 
 .account-back--inline:hover,
 .account-back--inline:focus {
-    transform: translate(-4px, -4px) scale(1.05);
-    background: radial-gradient(circle at 30% 20%, rgba(96, 165, 250, 0.4), transparent 70%), rgba(15, 23, 42, 0.92);
+    transform: translateX(-4px);
+    color: #f8fafc;
+    background: transparent;
+}
+
+.account-back--inline:focus-visible {
+    outline: 2px solid rgba(96, 165, 250, 0.45);
+    outline-offset: 2px;
 }
 
 .account-card__footer--actions {
