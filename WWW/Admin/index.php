@@ -45,6 +45,29 @@ function log_admin_change(string $action, array $context = []): void
     @file_put_contents($logPath, $payload . PHP_EOL, FILE_APPEND | LOCK_EX);
 }
 
+function admin_request_wants_json(): bool
+{
+    $requestedWith = strtolower((string) ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? ''));
+    if ($requestedWith === 'xmlhttprequest' || $requestedWith === 'fetch') {
+        return true;
+    }
+
+    $accept = strtolower((string) ($_SERVER['HTTP_ACCEPT'] ?? ''));
+    if ($accept === 'application/json' || strpos($accept, 'application/json') !== false) {
+        return true;
+    }
+
+    return false;
+}
+
+function admin_json_response(array $payload, int $status = 200): void
+{
+    http_response_code($status);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    exit;
+}
+
 $flash = $_SESSION['admin_flash'] ?? null;
 unset($_SESSION['admin_flash']);
 
@@ -57,6 +80,7 @@ $csrfToken = $_SESSION['admin_csrf'];
 $pdoError = null;
 $pdo = null;
 $computers = [];
+$wantsJson = admin_request_wants_json();
 
 try {
     $pdo = systeminfo_pdo();
@@ -68,14 +92,15 @@ try {
 $permissionDefinitions = [
     'global_lockdown' => [
         'group' => 'Blokady dostępu',
-        'label' => 'Całkowita blokada komputera',
-        'description' => 'Wyłącza wszystkie moduły, ukrywa komputer i pozostawia użytkownikowi jedynie komunikat o blokadzie.',
+        'label' => 'Całkowita blokada dostępu',
+        'description' => 'Wyłącza wszystkie moduły i pokazuje użytkownikowi komunikat o blokadzie, ale komputer pozostaje widoczny na liście.',
+        'status_note' => 'Użytkownik z listy nadal zobaczy komputer, lecz przy wejściu zobaczy komunikat o blokadzie.',
         'quick_actions_exempt' => true,
     ],
     'is_visible' => [
         'group' => 'Blokady dostępu',
-        'label' => 'Widoczny i klikalny w panelu użytkownika',
-        'description' => 'Wyłącz, aby ukryć komputer w panelu pracownika i zablokować wszystkie interakcje w widoku szczegółowym.',
+        'label' => 'Wyświetlany w panelu użytkownika',
+        'description' => 'Wyłącz, aby ukryć komputer na liście głównej. Osoby z bezpośrednim linkiem nadal wejdą do widoku szczegółowego.',
         'quick_actions_exempt' => true,
     ],
 ];
@@ -247,7 +272,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 log_admin_change('save_permissions', $logContext);
 
-                $_SESSION['admin_flash'] = 'Zapisano uprawnienia dla komputera ' . $applicationId . '.';
+                if ($wantsJson) {
+                    admin_json_response([
+                        'success' => true,
+                        'message' => 'Zmiany zostały zapisane.',
+                        'application_id' => $applicationId,
+                        'custom_display_name' => $customName,
+                        'permissions' => $normalizedPermissions,
+                    ]);
+                }
+
+                $_SESSION['admin_flash'] = 'Zmiany dla komputera ' . $applicationId . ' zostały zapisane.';
                 header('Location: ' . $_SERVER['REQUEST_URI']);
                 exit;
             } catch (Throwable $exception) {
@@ -261,10 +296,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } else {
                 $formErrors['_global'] = $errors;
             }
+
+            if ($wantsJson) {
+                admin_json_response([
+                    'success' => false,
+                    'message' => 'Nie udało się zapisać zmian.',
+                    'application_id' => $applicationId !== '' ? $applicationId : null,
+                    'errors' => $errors,
+                ], 422);
+            }
         }
     }
 
-    if ($pdo && !$pdoError) {
+    if (!$wantsJson && $pdo && !$pdoError) {
         try {
             $computers = fetch_computers($pdo);
         } catch (Throwable $exception) {
@@ -280,12 +324,15 @@ $summary = summarize_statuses($computers);
 $computersCount = count($computers);
 $suspendedCount = $summary['suspended'] ?? 0;
 $lockdownCount = 0;
+$visibleCount = 0;
 foreach ($computers as $computer) {
     if (!empty($computer['permissions']['global_lockdown'])) {
         $lockdownCount++;
     }
+    if (!empty($computer['permissions']['is_visible'])) {
+        $visibleCount++;
+    }
 }
-$activeVisibleCount = max(0, $computersCount - $suspendedCount);
 ?>
 <!DOCTYPE html>
 <html lang="pl">
@@ -305,6 +352,7 @@ $activeVisibleCount = max(0, $computersCount - $suspendedCount);
             <p>Centralne zarządzanie nazwami i uprawnieniami komputerów</p>
         </div>
     </div>
+    <div class="admin-header__status" data-global-status hidden role="status" aria-live="polite"></div>
     <nav class="admin-header__actions">
         <a class="btn btn--ghost" href="../index.php">&larr; Powrót do panelu użytkownika</a>
     </nav>
@@ -336,27 +384,27 @@ $activeVisibleCount = max(0, $computersCount - $suspendedCount);
             <div class="admin-overview__stats">
                 <div>
                     <span class="admin-overview__label">Łącznie urządzeń</span>
-                    <span class="admin-overview__value"><?= $computersCount ?></span>
+                    <span class="admin-overview__value" data-overview="total"><?= $computersCount ?></span>
                 </div>
                 <div>
-                    <span class="admin-overview__label">Aktywne (widoczne)</span>
-                    <span class="admin-overview__value"><?= $activeVisibleCount ?></span>
+                    <span class="admin-overview__label">Widoczne na liście</span>
+                    <span class="admin-overview__value" data-overview="visible"><?= $visibleCount ?></span>
                 </div>
                 <div>
                     <span class="admin-overview__label">Zawieszone</span>
-                    <span class="admin-overview__value admin-overview__value--warning"><?= $suspendedCount ?></span>
+                    <span class="admin-overview__value admin-overview__value--warning" data-overview="suspended"><?= $suspendedCount ?></span>
                 </div>
                 <div>
                     <span class="admin-overview__label">Całkowicie zablokowane</span>
-                    <span class="admin-overview__value admin-overview__value--danger"><?= $lockdownCount ?></span>
+                    <span class="admin-overview__value admin-overview__value--danger" data-overview="lockdown"><?= $lockdownCount ?></span>
                 </div>
                 <div>
                     <span class="admin-overview__label">Online</span>
-                    <span class="admin-overview__value admin-overview__value--success"><?= $summary['online'] ?? 0 ?></span>
+                    <span class="admin-overview__value admin-overview__value--success" data-overview="online"><?= $summary['online'] ?? 0 ?></span>
                 </div>
                 <div>
                     <span class="admin-overview__label">Offline</span>
-                    <span class="admin-overview__value admin-overview__value--muted"><?= $summary['offline'] ?? 0 ?></span>
+                    <span class="admin-overview__value admin-overview__value--muted" data-overview="offline"><?= $summary['offline'] ?? 0 ?></span>
                 </div>
             </div>
             <p>Każdy komputer ma własny panel konfiguracji. Steruj widocznością oraz blokadą dostępu, aby natychmiast reagować na zgłoszenia użytkowników.</p>
@@ -364,11 +412,11 @@ $activeVisibleCount = max(0, $computersCount - $suspendedCount);
         <div class="admin-overview__card admin-overview__card--info">
             <h2>Bezpieczeństwo i strefa administracyjna</h2>
             <ul class="admin-overview__list">
-                <li><strong>Całkowita blokada</strong> wyłącza wszystkie moduły i automatycznie ukrywa komputer przed użytkownikami.</li>
-                <li><strong>Ukrycie i blokada klikania</strong> usuwa komputer z panelu pracownika, jednocześnie uniemożliwiając uruchomienie terminala czy menedżera plików z bezpośrednich linków.</li>
+                <li><strong>Całkowita blokada</strong> wyłącza wszystkie moduły i wyświetla komunikat o blokadzie, pozostawiając komputer na liście.</li>
+                <li><strong>Ukrycie z listy</strong> usuwa kafelek z panelu pracownika, ale nie blokuje wejścia z bezpośredniego linku.</li>
                 <li>W każdej karcie znajdziesz <em>Strefę zagrożenia</em> umożliwiającą trwałe usunięcie komputera z systemu.</li>
             </ul>
-            <p class="admin-overview__hint">Zmiany wymagają zapisu. Blokady oraz usunięcia są logowane natychmiast po zatwierdzeniu formularza.</p>
+            <p class="admin-overview__hint">Zmiany zapisują się automatycznie i są od razu rejestrowane w dzienniku administratora.</p>
         </div>
     </section>
 
@@ -403,6 +451,7 @@ $activeVisibleCount = max(0, $computersCount - $suspendedCount);
             $pendingSuspended = !$isVisible || $pendingLockdown;
             $originalSuspended = $statusStateRaw === 'suspended';
             $originalLockdown = !empty($originalPermissions['global_lockdown']);
+            $originalVisible = array_key_exists('is_visible', $originalPermissions) ? (bool) $originalPermissions['is_visible'] : true;
             $articleClasses = 'admin-card';
             if ($pendingSuspended) {
                 $articleClasses .= ' admin-card--suspended';
@@ -411,7 +460,7 @@ $activeVisibleCount = max(0, $computersCount - $suspendedCount);
                 $articleClasses .= ' admin-card--lockdown';
             }
             ?>
-            <article class="<?= $articleClasses ?>" data-admin-card data-current-suspension="<?= $originalSuspended ? '1' : '0' ?>" data-current-lockdown="<?= $originalLockdown ? '1' : '0' ?>">
+            <article class="<?= $articleClasses ?>" data-admin-card data-current-suspension="<?= $originalSuspended ? '1' : '0' ?>" data-current-lockdown="<?= $originalLockdown ? '1' : '0' ?>" data-current-visibility="<?= $originalVisible ? '1' : '0' ?>">
                 <header class="admin-card__header">
                     <div class="admin-card__identity">
                         <span class="admin-card__state admin-card__state--<?= $statusState ?>" aria-hidden="true"></span>
@@ -427,7 +476,7 @@ $activeVisibleCount = max(0, $computersCount - $suspendedCount);
                 </header>
                 <div class="admin-card__status" data-suspension-indicator>
                     <span class="status-chip status-chip--<?= $statusState ?>" data-status-chip data-default-label="<?= $statusLabel ?>" data-default-class="status-chip--<?= $statusState ?>"><?= $statusLabel ?></span>
-                    <span class="status-chip status-chip--suspended" data-suspended-chip <?= $pendingSuspended ? '' : 'hidden' ?>>Zawieszony (niewidoczny dla użytkowników)</span>
+                    <span class="status-chip status-chip--suspended" data-suspended-chip <?= (!$isVisible) ? '' : 'hidden' ?>>Ukryty w panelu użytkownika</span>
                     <span class="status-chip status-chip--lockdown" data-lockdown-chip <?= $pendingLockdown ? '' : 'hidden' ?>>Całkowita blokada aktywna</span>
                 </div>
                 <div class="admin-card__status-note" data-suspension-note hidden></div>
@@ -533,18 +582,14 @@ $activeVisibleCount = max(0, $computersCount - $suspendedCount);
                             </details>
                         <?php endforeach; ?>
                     </div>
-                    <?php if ($errors): ?>
-                        <div class="admin-alert admin-alert--error" role="alert">
-                            <ul>
-                                <?php foreach ($errors as $error): ?>
-                                    <li><?= htmlspecialchars($error) ?></li>
-                                <?php endforeach; ?>
-                            </ul>
-                        </div>
-                    <?php endif; ?>
-                    <footer class="admin-card__footer">
-                        <button type="submit" class="btn btn--primary">Zapisz uprawnienia</button>
-                    </footer>
+                    <?php $hasErrors = !empty($errors); ?>
+                    <div class="admin-alert admin-alert--error" role="alert" data-form-errors <?= $hasErrors ? '' : 'hidden' ?>>
+                        <ul data-error-list>
+                            <?php foreach ($errors as $error): ?>
+                                <li><?= htmlspecialchars($error) ?></li>
+                            <?php endforeach; ?>
+                        </ul>
+                    </div>
                 </form>
                 <form method="post" class="admin-card__danger" data-confirm="Usunąć komputer <?= htmlspecialchars($displayName) ?>? Tej operacji nie można cofnąć." novalidate>
                     <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken) ?>">

@@ -75,31 +75,7 @@ function normalize_permission_flag($value, bool $default): bool
 
 function apply_lockdown_rules(array $permissions): array
 {
-    if (empty($permissions['global_lockdown'])) {
-        return synchronize_visibility_permissions($permissions);
-    }
-
-    foreach ($permissions as $key => $value) {
-        if ($key === 'global_lockdown') {
-            continue;
-        }
-
-        $permissions[$key] = false;
-    }
-
-    $permissions['is_visible'] = false;
-
-    return synchronize_visibility_permissions($permissions);
-}
-
-function synchronize_visibility_permissions(array $permissions): array
-{
-    $isVisible = !empty($permissions['is_visible']);
-
-    if ($isVisible) {
-        $permissions['can_manage'] = true;
-        $permissions['can_rename'] = true;
-    } else {
+    if (!empty($permissions['global_lockdown'])) {
         $permissions['can_manage'] = false;
         $permissions['can_rename'] = false;
     }
