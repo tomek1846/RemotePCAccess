@@ -26,6 +26,8 @@ function computer_permission_blueprint(): array
         'home_agent_info_visible' => true,
         'home_credentials' => true,
         'home_credentials_visible' => true,
+        'home_metadata' => true,
+        'home_metadata_visible' => true,
         'home_media_zone' => true,
 
         // Menedżer plików
@@ -97,6 +99,8 @@ function apply_lockdown_rules(array $permissions): array
         $permissions['can_manage'] = false;
         $permissions['can_rename'] = false;
         $permissions['can_request_admin'] = false;
+        $permissions['home_metadata'] = false;
+        $permissions['home_metadata_visible'] = false;
         $permissions['file_manager_access'] = false;
         $permissions['file_manager_download'] = false;
         $permissions['file_manager_upload'] = false;

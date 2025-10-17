@@ -163,11 +163,18 @@ $permissionDefinitions = [
         'visibility_key' => 'home_credentials_visible',
         'visibility_mode' => 'tri',
     ],
+    'home_metadata' => [
+        'group' => 'Strona główna',
+        'label' => 'Metadane',
+        'description' => 'Udostępnia sekcję z dodatkowymi metadanymi agenta.',
+        'requires' => ['home_access'],
+        'visibility_key' => 'home_metadata_visible',
+        'visibility_mode' => 'tri',
+    ],
     'file_manager_access' => [
         'group' => 'Menedżer plików',
         'label' => 'Zezwalaj na używanie menedżera',
         'description' => 'Po wyłączeniu menedżer plików nie będzie dostępny dla tego komputera.',
-        'requires' => ['home_access'],
     ],
     'file_manager_rename' => [
         'group' => 'Menedżer plików',
@@ -256,6 +263,13 @@ $permissionDefinitions = [
         'group' => 'Strona główna',
         'label' => 'Widoczność danych uwierzytelniających',
         'description' => 'Steruje widocznością sekcji z identyfikatorem i tokenem.',
+        'hidden' => true,
+        'quick_actions_exempt' => true,
+    ],
+    'home_metadata_visible' => [
+        'group' => 'Strona główna',
+        'label' => 'Widoczność metadanych',
+        'description' => 'Pozwala ukryć sekcję z metadanymi agenta.',
         'hidden' => true,
         'quick_actions_exempt' => true,
     ],
@@ -694,6 +708,9 @@ foreach ($computers as $computer) {
                                     <?php else: ?>
                                         <div class="permission-group__quick-actions" data-group-actions>
                                             <button type="button" class="chip" data-group-action="select-all">Nadaj wszystkie uprawnienia</button>
+                                            <?php if ($groupName === 'Strona główna'): ?>
+                                                <button type="button" class="chip chip--ghost" data-group-action="hide-all">Ukryj wszystko możliwe</button>
+                                            <?php endif; ?>
                                             <button type="button" class="chip chip--ghost" data-group-action="clear-all">Zabierz wszystkie uprawnienia</button>
                                         </div>
                                     <?php endif; ?>
@@ -702,13 +719,6 @@ foreach ($computers as $computer) {
                                         $isChecked = !empty($permissions[$permissionKey]);
                                         $requires = $definition['requires'] ?? [];
                                         $requiresAttr = $requires ? htmlspecialchars(implode(',', $requires)) : '';
-                                        $requiresLabelParts = [];
-                                        foreach ($requires as $requiredKey) {
-                                            $requiresLabelParts[] = $permissionDefinitions[$requiredKey]['label'] ?? $requiredKey;
-                                        }
-                                        $requiresText = $requiresLabelParts
-                                            ? implode(', ', array_map(static fn ($label) => htmlspecialchars((string) $label), $requiresLabelParts))
-                                            : '';
                                         $inputId = $permissionKey . '_' . md5($applicationId);
                                         $isTemporarilyDisabled = in_array($permissionKey, $temporarilyDisabledPermissionKeys, true);
                                         if ($isTemporarilyDisabled) {
@@ -770,10 +780,10 @@ foreach ($computers as $computer) {
                                                     data-permission-input-key="<?= htmlspecialchars($visibilityKey) ?>"
                                                     data-permission-role="visibility"<?= $temporaryInputAttr ?>
                                                 >
-                                                <div class="permission-toggle__tri-options" data-tristate-options role="radiogroup" aria-label="Wybierz ustawienie uprawnienia">
+                                                <div class="permission-toggle__tri-switch" data-tristate-switch role="radiogroup" aria-label="Wybierz ustawienie uprawnienia">
                                                     <button type="button" class="permission-toggle__tri-option<?= $triStateCurrent === 'allow' ? ' is-selected' : '' ?>" data-tristate-option data-tristate-value="allow" aria-pressed="<?= $triStateCurrent === 'allow' ? 'true' : 'false' ?>"<?= $isTemporarilyDisabled ? ' disabled aria-disabled="true"' : '' ?>>TAK</button>
                                                     <button type="button" class="permission-toggle__tri-option<?= $triStateCurrent === 'deny' ? ' is-selected' : '' ?>" data-tristate-option data-tristate-value="deny" aria-pressed="<?= $triStateCurrent === 'deny' ? 'true' : 'false' ?>"<?= $isTemporarilyDisabled ? ' disabled aria-disabled="true"' : '' ?>>NIE</button>
-                                                    <button type="button" class="permission-toggle__tri-option<?= $triStateCurrent === 'hide' ? ' is-selected' : '' ?>" data-tristate-option data-tristate-value="hide" aria-pressed="<?= $triStateCurrent === 'hide' ? 'true' : 'false' ?>"<?= $isTemporarilyDisabled ? ' disabled aria-disabled="true"' : '' ?>>NIE UKRYJ</button>
+                                                    <button type="button" class="permission-toggle__tri-option<?= $triStateCurrent === 'hide' ? ' is-selected' : '' ?>" data-tristate-option data-tristate-value="hide" aria-pressed="<?= $triStateCurrent === 'hide' ? 'true' : 'false' ?>"<?= $isTemporarilyDisabled ? ' disabled aria-disabled="true"' : '' ?>>UKRYJ</button>
                                                 </div>
                                             <?php else: ?>
                                                 <span class="permission-toggle__switch" aria-hidden="true">
@@ -787,9 +797,6 @@ foreach ($computers as $computer) {
                                                 <span class="permission-toggle__description"><?= htmlspecialchars($definition['description']) ?></span>
                                                 <?php if (!empty($definition['status_note'])): ?>
                                                     <span class="permission-toggle__status"><?= htmlspecialchars($definition['status_note']) ?></span>
-                                                <?php endif; ?>
-                                                <?php if ($requiresText !== ''): ?>
-                                                    <span class="permission-toggle__status">Wymaga: <?= $requiresText ?></span>
                                                 <?php endif; ?>
                                             </span>
                                         </<?= $rowTag ?>>

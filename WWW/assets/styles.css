@@ -2050,39 +2050,51 @@ body.admin-layout {
     display: none;
 }
 
-.permission-toggle__tri-options {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0.5rem;
+.permission-toggle__tri-switch {
+    display: flex;
+    width: 100%;
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.25);
+    overflow: hidden;
 }
 
 .permission-toggle__tri-option {
-    border: 1px solid rgba(148, 163, 184, 0.35);
-    background: rgba(15, 23, 42, 0.45);
+    flex: 1 1 0;
+    border: 0;
+    background: transparent;
     color: var(--text-muted);
-    padding: 0.45rem 0.75rem;
-    border-radius: 999px;
+    padding: 0.45rem 0.6rem;
     font-size: 0.75rem;
     font-weight: 700;
     letter-spacing: 0.05em;
     text-transform: uppercase;
-    transition: background 0.2s ease, border 0.2s ease, color 0.2s ease;
+    cursor: pointer;
+    transition: background 0.2s ease, color 0.2s ease;
+}
+
+.permission-toggle__tri-option + .permission-toggle__tri-option {
+    border-left: 1px solid rgba(148, 163, 184, 0.35);
 }
 
 .permission-toggle__tri-option:hover {
-    border-color: rgba(96, 165, 250, 0.55);
+    background: rgba(37, 99, 235, 0.18);
     color: #bfdbfe;
 }
 
 .permission-toggle__tri-option.is-selected {
-    border-color: rgba(37, 99, 235, 0.6);
-    background: rgba(37, 99, 235, 0.25);
+    background: rgba(37, 99, 235, 0.3);
     color: #bfdbfe;
 }
 
 .permission-toggle__tri-option:disabled {
     opacity: 0.5;
     cursor: not-allowed;
+}
+
+.permission-toggle__tri-option:focus-visible {
+    outline: 2px solid rgba(191, 219, 254, 0.8);
+    outline-offset: -4px;
 }
 
 .permission-toggle--tri .permission-toggle__content {

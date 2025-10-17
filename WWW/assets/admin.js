@@ -136,6 +136,10 @@
         } else if (!isEnabled && !isVisible) {
             mode = 'hide';
         }
+        const triSwitch = row.querySelector('[data-tristate-switch]');
+        if (triSwitch) {
+            triSwitch.setAttribute('data-tristate-mode', mode);
+        }
         row.querySelectorAll('[data-tristate-option]').forEach((button) => {
             const value = button.getAttribute('data-tristate-value');
             const selected = value === mode;
@@ -420,26 +424,55 @@
         }
         const rowKey = row.getAttribute('data-permission-key');
         const boolValue = Boolean(value);
+        const visited = options.visited || new Set();
+        if (visited.has(key) && store.state[key] === boolValue) {
+            return true;
+        }
+        visited.add(key);
+        const nextOptions = Object.assign({}, options, { visited });
 
-        if (boolValue && !options.skipValidation) {
-            const requires = parseRequires(input);
-            const missing = requires.filter((requiredKey) => !store.state[requiredKey]);
-            if (missing.length > 0) {
-                const missingLabels = missing.map((requiredKey) => {
-                    const requiredRow = findPermissionRow(card, requiredKey);
-                    const labelText = requiredRow
-                        ? requiredRow.getAttribute('data-permission-label') || requiredKey
-                        : requiredKey;
-                    return `„${labelText}”`;
-                });
-                const label = row.getAttribute('data-permission-label') || key;
-                showAlert(card, `Aby aktywować „${label}” włącz ${missingLabels.join(', ')}.`, 'warning');
-                input.checked = Boolean(store.state[key]);
-                if (rowKey === key) {
-                    updateRowState(row, store.state[key]);
+        if (boolValue && !options.skipDependencies) {
+            const requirements = parseRequires(input);
+            requirements.forEach((requiredKey) => {
+                if (store.state[requiredKey]) {
+                    return;
                 }
-                return false;
+                const requiredRow = findPermissionRow(card, requiredKey);
+                if (!requiredRow) {
+                    store.state[requiredKey] = true;
+                    return;
+                }
+                if (requiredRow.hasAttribute('data-temporary-disabled')) {
+                    return;
+                }
+                if (requiredRow.hasAttribute('data-visibility-key')) {
+                    setTriState(card, store, requiredRow, 'allow', Object.assign({}, nextOptions, { skipValidation: false }));
+                } else {
+                    const requiredInput = requiredRow.querySelector('[data-permission-input][data-permission-role="primary"]');
+                    if (requiredInput && !requiredInput.disabled) {
+                        setPermission(card, store, requiredInput, true, Object.assign({}, nextOptions));
+                    }
+                }
+            });
+        }
+
+        const requires = parseRequires(input);
+        const missing = boolValue ? requires.filter((requiredKey) => !store.state[requiredKey]) : [];
+        if (missing.length > 0 && !options.skipValidation) {
+            const missingLabels = missing.map((requiredKey) => {
+                const requiredRow = findPermissionRow(card, requiredKey);
+                const labelText = requiredRow
+                    ? requiredRow.getAttribute('data-permission-label') || requiredKey
+                    : requiredKey;
+                return `„${labelText}”`;
+            });
+            const label = row.getAttribute('data-permission-label') || key;
+            showAlert(card, `Aby aktywować „${label}” włącz ${missingLabels.join(', ')}.`, 'warning');
+            input.checked = Boolean(store.state[key]);
+            if (rowKey === key) {
+                updateRowState(row, store.state[key]);
             }
+            return false;
         }
 
         store.state[key] = boolValue;
@@ -685,6 +718,12 @@
                                     setTriState(card, store, row, 'allow', { skipValidation: true });
                                 } else {
                                     setPermission(card, store, primaryInput, true, { skipValidation: true });
+                                }
+                            } else if (action === 'hide-all') {
+                                if (row.hasAttribute('data-visibility-key')) {
+                                    setTriState(card, store, row, 'hide', { skipValidation: true });
+                                } else {
+                                    setPermission(card, store, primaryInput, false, { skipValidation: true });
                                 }
                             } else if (action === 'clear-all') {
                                 if (row.hasAttribute('data-visibility-key')) {
