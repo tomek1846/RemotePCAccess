@@ -30,7 +30,7 @@ function systeminfo_webauthn_registration_options(string $rpId, string $rpName, 
             'name' => 'systeminfo-user',
             'displayName' => 'Systeminfo User',
         ],
-        'attestation' => 'direct',
+        'attestation' => 'none',
         'pubKeyCredParams' => [
             ['type' => 'public-key', 'alg' => -7],
             ['type' => 'public-key', 'alg' => -257],

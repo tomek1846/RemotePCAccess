@@ -116,21 +116,34 @@
     });
 
     const fetchJson = async (url, options = {}) => {
+        const { skipRedirectOn401 = false, ...fetchOptions } = options;
         const response = await fetch(toAbsoluteUrl(url), {
             credentials: 'same-origin',
             headers: {
                 'Accept': 'application/json',
-                ...(options.headers || {}),
+                ...(fetchOptions.headers || {}),
             },
-            ...options,
+            ...fetchOptions,
         });
-        if (response.status === 401) {
+        let payload = null;
+        try {
+            payload = await response.json();
+        } catch (error) {
+            if (response.status >= 200 && response.status < 300) {
+                throw error;
+            }
+        }
+        if (response.status === 401 && !skipRedirectOn401) {
             window.location.href = toAbsoluteUrl('login.php');
             return null;
         }
-        const payload = await response.json();
-        if (!response.ok || payload.success === false) {
-            const error = new Error(payload.message || 'Żądanie zakończyło się niepowodzeniem.');
+        if (response.status === 401 && payload) {
+            const error = new Error(payload.message || 'Sesja wygasła. Zaloguj się ponownie.');
+            error.payload = payload;
+            throw error;
+        }
+        if (!response.ok || payload?.success === false) {
+            const error = new Error(payload?.message || 'Żądanie zakończyło się niepowodzeniem.');
             error.payload = payload;
             throw error;
         }
@@ -196,7 +209,7 @@
 
     const handleRegistration = async () => {
         try {
-            const start = await fetchJson('API/auth/start_registration.php', { method: 'POST' });
+            const start = await fetchJson('API/auth/start_registration.php', { method: 'POST', skipRedirectOn401: true });
             if (!start) {
                 return;
             }
@@ -211,6 +224,7 @@
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(registrationPayload(credential)),
+                skipRedirectOn401: true,
             });
             if (!finish) {
                 return;
@@ -225,13 +239,17 @@
             if (error.payload?.csrf) {
                 updateCsrf(error.payload.csrf);
             }
+            if (error?.name === 'NotAllowedError' || error?.name === 'AbortError') {
+                alert('Rejestracja Windows Hello została anulowana.');
+                return;
+            }
             alert(error.message || 'Nie udało się ukończyć rejestracji.');
         }
     };
 
     const handleAuthentication = async () => {
         try {
-            const start = await fetchJson('API/auth/start_authentication.php', { method: 'POST' });
+            const start = await fetchJson('API/auth/start_authentication.php', { method: 'POST', skipRedirectOn401: true });
             if (!start) {
                 return;
             }
@@ -246,6 +264,7 @@
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(authenticationPayload(assertion)),
+                skipRedirectOn401: true,
             });
             if (!finish) {
                 return;
@@ -263,6 +282,10 @@
             console.error(error);
             if (error.payload?.csrf) {
                 updateCsrf(error.payload.csrf);
+            }
+            if (error?.name === 'NotAllowedError' || error?.name === 'AbortError') {
+                alert('Logowanie Windows Hello zostało anulowane.');
+                return;
             }
             alert(error.message || 'Nie udało się zalogować przy pomocy Windows Hello.');
         }
