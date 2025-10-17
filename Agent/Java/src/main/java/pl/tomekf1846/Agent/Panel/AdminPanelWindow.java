@@ -137,6 +137,7 @@ public final class AdminPanelWindow {
 
             frame.setVisible(true);
 
+            PanelWebCache.installPersistentCache();
             JavaFxRuntime.ensureInitialized();
             JavaFxRuntime.runLater(this::initializeWebView);
         } catch (Throwable e) {
@@ -190,6 +191,8 @@ public final class AdminPanelWindow {
         contentWrapperPanel.add(rounded, BorderLayout.CENTER);
         chromePanel.add(contentWrapperPanel, BorderLayout.CENTER);
 
+        installWindowDragSupport(chromePanel);
+
         return chromePanel;
     }
 
@@ -215,8 +218,6 @@ public final class AdminPanelWindow {
         actions.add(windowControls);
 
         header.add(actions, BorderLayout.EAST);
-
-        installWindowDragSupport(header);
 
         return header;
     }
@@ -271,6 +272,7 @@ public final class AdminPanelWindow {
         webView.setFontSmoothingType(FontSmoothingType.LCD);
         engine = webView.getEngine();
         engine.setJavaScriptEnabled(true);
+        PanelWebCache.prepareWebEngine(engine);
         engine.setUserAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
                 "(KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36 SystemInfoPanel/" +
                 Toolkit.getDefaultToolkit().getScreenResolution());
@@ -581,10 +583,16 @@ public final class AdminPanelWindow {
         if (component == null) {
             return;
         }
-        if (!(component instanceof AbstractButton)) {
-            component.addMouseListener(windowDragHandler);
-            component.addMouseMotionListener(windowDragHandler);
+        if (component instanceof AbstractButton || component instanceof javafx.embed.swing.JFXPanel) {
+            if (component instanceof java.awt.Container container) {
+                for (java.awt.Component child : container.getComponents()) {
+                    installWindowDragSupport(child);
+                }
+            }
+            return;
         }
+        component.addMouseListener(windowDragHandler);
+        component.addMouseMotionListener(windowDragHandler);
         if (component instanceof java.awt.Container container) {
             for (java.awt.Component child : container.getComponents()) {
                 installWindowDragSupport(child);
