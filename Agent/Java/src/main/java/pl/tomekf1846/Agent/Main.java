@@ -5,7 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import pl.tomekf1846.Agent.API.HttpUtil;
 import pl.tomekf1846.Agent.Logging.AgentLogger;
 import pl.tomekf1846.Agent.Logging.LogCategory;
-import pl.tomekf1846.Agent.Panel.AdminPanelLauncher;
+import pl.tomekf1846.Agent.Panel.PanelBootstrap;
 import pl.tomekf1846.Agent.System.SystemInfo;
 import pl.tomekf1846.Agent.System.WinAPI;
 import pl.tomekf1846.Agent.Tasks.MessagePoller;
@@ -34,7 +34,7 @@ public final class Main {
 
     public static void main(String[] args) throws Exception {
         if (args != null && Arrays.stream(args).anyMatch("panel"::equalsIgnoreCase)) {
-            AdminPanelLauncher.launchStandalone();
+            PanelBootstrap.launchStandalone(args);
             return;
         }
 
