@@ -42,22 +42,37 @@ public final class PanelBootstrap {
             new JavaFxModule("javafx.graphics", "javafx-graphics"),
             new JavaFxModule("javafx.media", "javafx-media")
     );
+    private static final List<String> REQUIRED_JAVAFX_CLASSES = List.of(
+            "javafx.application.Platform",
+            "javafx.scene.Scene",
+            "javafx.embed.swing.JFXPanel",
+            "javafx.scene.web.WebView",
+            "javafx.scene.media.Media"
+    );
 
     private PanelBootstrap() {
     }
 
     public static void launchStandalone(String[] args) {
-        if (isRunningFromExplodedClasses()) {
+        boolean exploded = isRunningFromExplodedClasses();
+        boolean hasJavaFx = hasJavaFxOnClasspath();
+        if (exploded && hasJavaFx) {
             // Running from IDE or exploded build where dependencies are already
             // provided by the build tool. No bootstrapping required.
             AdminPanelLauncher.launchStandalone();
             return;
+        }
+        if (exploded) {
+            System.out.println("[Panel] Nie znaleziono bibliotek JavaFX na classpath. Pobieram brakujące moduły...");
         }
 
         Platform platform = Platform.detect();
         if (platform == Platform.UNSUPPORTED) {
             System.err.println("[Panel] Niewspierany system operacyjny do automatycznego pobierania JavaFX.");
             System.err.println("[Panel] Upewnij się, że wymagane biblioteki JavaFX znajdują się na classpath.");
+            if (!hasJavaFx) {
+                throw new IllegalStateException("Brak bibliotek JavaFX w classpath oraz brak możliwości automatycznego pobrania.");
+            }
             AdminPanelLauncher.launchStandalone();
             return;
         }
@@ -247,6 +262,17 @@ public final class PanelBootstrap {
             return candidate;
         }
         return Paths.get(executable);
+    }
+
+    private static boolean hasJavaFxOnClasspath() {
+        for (String className : REQUIRED_JAVAFX_CLASSES) {
+            try {
+                Class.forName(className, false, PanelBootstrap.class.getClassLoader());
+            } catch (ClassNotFoundException e) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private enum Platform {
