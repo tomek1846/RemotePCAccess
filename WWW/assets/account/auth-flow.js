@@ -91,6 +91,55 @@
         return result;
     };
 
+    const extractTransports = (source) => {
+        if (!source) {
+            return null;
+        }
+
+        const transports = new Set();
+        const pushAll = (list) => {
+            if (!Array.isArray(list)) {
+                return;
+            }
+            list.forEach((item) => {
+                if (typeof item === 'string' && item.trim()) {
+                    transports.add(item.trim());
+                }
+            });
+        };
+
+        try {
+            if (typeof source.getTransports === 'function') {
+                const list = source.getTransports();
+                pushAll(Array.isArray(list) ? list : []);
+            }
+        } catch (error) {
+            console.warn('Nie udało się pobrać transportów WebAuthn:', error);
+        }
+
+        const response = source.response || null;
+        if (response) {
+            try {
+                if (typeof response.getTransports === 'function') {
+                    const list = response.getTransports();
+                    pushAll(Array.isArray(list) ? list : []);
+                }
+            } catch (error) {
+                console.warn('Nie udało się pobrać transportów z odpowiedzi WebAuthn:', error);
+            }
+
+            if (Array.isArray(response.transports)) {
+                pushAll(response.transports);
+            }
+        }
+
+        if (Array.isArray(source.transports)) {
+            pushAll(source.transports);
+        }
+
+        return transports.size > 0 ? Array.from(transports) : null;
+    };
+
     const registrationPayload = (credential) => ({
         credential: {
             id: credential.id,
@@ -98,6 +147,7 @@
             type: credential.type,
             clientDataJSON: bufferEncode(credential.response.clientDataJSON),
             attestationObject: bufferEncode(credential.response.attestationObject),
+            transports: extractTransports(credential),
         },
         csrf: csrfToken,
     });
@@ -111,6 +161,7 @@
             authenticatorData: bufferEncode(assertion.response.authenticatorData),
             signature: bufferEncode(assertion.response.signature),
             userHandle: assertion.response.userHandle ? bufferEncode(assertion.response.userHandle) : null,
+            transports: extractTransports(assertion),
         },
         csrf: csrfToken,
     });
@@ -274,9 +325,53 @@
         handleRegistration();
     };
 
+    const performWebauthnSignin = async () => {
+        const start = await fetchJson('API/auth/start_authentication.php', { method: 'POST', skipRedirectOn401: true });
+        if (!start) {
+            return null;
+        }
+
+        updateCsrf(start.csrf || '');
+        const options = prepareRequestOptions(start.options);
+        const assertion = await navigator.credentials.get({ publicKey: options.publicKey });
+        if (!assertion) {
+            throw new Error('Logowanie zostało przerwane.');
+        }
+
+        const finish = await fetchJson('API/auth/finish_authentication.php', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(authenticationPayload(assertion)),
+            skipRedirectOn401: true,
+        });
+
+        if (!finish) {
+            return null;
+        }
+
+        updateCsrf(finish.csrf || '');
+
+        return finish;
+    };
+
+    const completeSignin = (payload, notify) => {
+        if (!payload) {
+            return;
+        }
+
+        if (payload.pendingProfile) {
+            notify?.('Wymagana konfiguracja profilu. Za chwilę nastąpi przekierowanie…');
+            window.location.href = toAbsoluteUrl('Account/nickname.php');
+            return;
+        }
+
+        window.location.href = toAbsoluteUrl('index.php');
+    };
+
     const handleSigninPage = () => {
         const button = document.querySelector('[data-action="signin-webauthn"]');
         const messageNode = document.querySelector('[data-signin-message]');
+        const originalHref = button?.getAttribute('href') || '';
 
         const showMessage = (message, type = 'info') => {
             if (!messageNode) {
@@ -291,72 +386,158 @@
             messageNode.classList.toggle('is-hidden', !message);
         };
 
+        const disableSigninControl = () => {
+            if (!button) {
+                return;
+            }
+            if (button.tagName === 'A') {
+                if (!button.dataset.href && originalHref) {
+                    button.dataset.href = originalHref;
+                }
+                button.setAttribute('href', '#');
+                button.setAttribute('aria-disabled', 'true');
+                button.classList.add('is-disabled');
+            } else {
+                button.setAttribute('disabled', 'disabled');
+            }
+        };
+
+        const isSigninControlDisabled = () => {
+            if (!button) {
+                return true;
+            }
+            if (button.tagName === 'A') {
+                return button.getAttribute('aria-disabled') === 'true';
+            }
+            return button.hasAttribute('disabled');
+        };
+
         if (!window.PublicKeyCredential) {
-            button?.setAttribute('disabled', 'disabled');
+            disableSigninControl();
             showMessage('Twoje urządzenie nie obsługuje Windows Hello. Skorzystaj z kodu dostępu.', 'error');
             return;
         }
 
         if (!isSecure) {
-            button?.setAttribute('disabled', 'disabled');
+            disableSigninControl();
             showMessage('Windows Hello wymaga bezpiecznego połączenia HTTPS lub localhost.', 'error');
             return;
         }
 
-        const handleAuthentication = async () => {
-            if (!button) {
+        button?.addEventListener('click', (event) => {
+            if (isSigninControlDisabled()) {
+                event.preventDefault();
                 return;
             }
-            try {
-                button.disabled = true;
-                showMessage('Trwa logowanie przez Windows Hello…');
-                const start = await fetchJson('API/auth/start_authentication.php', { method: 'POST', skipRedirectOn401: true });
-                if (!start) {
-                    return;
-                }
-                updateCsrf(start.csrf || '');
-                const options = prepareRequestOptions(start.options);
-                const assertion = await navigator.credentials.get({ publicKey: options.publicKey });
-                if (!assertion) {
-                    throw new Error('Logowanie zostało przerwane.');
-                }
+            event.preventDefault();
+            window.location.href = toAbsoluteUrl('Account/signin_webauthn.php');
+        });
+    };
 
-                const finish = await fetchJson('API/auth/finish_authentication.php', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(authenticationPayload(assertion)),
-                    skipRedirectOn401: true,
-                });
+    const handleSigninProgressPage = () => {
+        const statusNode = document.querySelector('[data-signin-status]');
+        const errorNode = document.querySelector('[data-signin-error]');
+        const retryButton = document.querySelector('[data-signin-retry]');
+        const spinner = statusNode?.querySelector('.account-progress__spinner');
+
+        const setStatus = (title, description) => {
+            if (!statusNode) {
+                return;
+            }
+            const titleNode = statusNode.querySelector('strong');
+            const descriptionNode = statusNode.querySelector('p');
+            if (titleNode) {
+                titleNode.textContent = title;
+            }
+            if (descriptionNode) {
+                descriptionNode.textContent = description;
+            }
+        };
+
+        const setError = (message) => {
+            if (!errorNode) {
+                if (message) {
+                    alert(message);
+                }
+                return;
+            }
+            if (message) {
+                errorNode.textContent = message;
+                errorNode.classList.remove('is-hidden');
+            } else {
+                errorNode.textContent = '';
+                errorNode.classList.add('is-hidden');
+            }
+        };
+
+        const setRetryDisabled = (disabled) => {
+            if (!retryButton) {
+                return;
+            }
+            if (disabled) {
+                retryButton.setAttribute('disabled', 'disabled');
+            } else {
+                retryButton.removeAttribute('disabled');
+            }
+        };
+
+        const startSpinner = () => {
+            spinner?.classList.remove('is-hidden');
+        };
+
+        const stopSpinner = () => {
+            spinner?.classList.add('is-hidden');
+        };
+
+        if (!window.PublicKeyCredential) {
+            setStatus('Twoje urządzenie nie obsługuje Windows Hello', 'Zaloguj się przy użyciu kodu dostępu.');
+            setError('Twoje urządzenie nie obsługuje Windows Hello.');
+            setRetryDisabled(true);
+            stopSpinner();
+            return;
+        }
+
+        if (!isSecure) {
+            setStatus('Wymagane bezpieczne połączenie', 'Windows Hello wymaga HTTPS lub połączenia lokalnego.');
+            setError('Połącz się przez HTTPS lub użyj kodu dostępu.');
+            setRetryDisabled(true);
+            stopSpinner();
+            return;
+        }
+
+        const handleAuthentication = async () => {
+            setError('');
+            setRetryDisabled(true);
+            startSpinner();
+            try {
+                const finish = await performWebauthnSignin();
                 if (!finish) {
                     return;
                 }
-                updateCsrf(finish.csrf || '');
-
-                if (finish.pendingProfile) {
-                    showMessage('Wymagana konfiguracja profilu. Za chwilę nastąpi przekierowanie…');
-                    window.location.href = toAbsoluteUrl('Account/nickname.php');
-                    return;
-                }
-
-                window.location.href = toAbsoluteUrl('index.php');
+                completeSignin(finish, (message) => setStatus('Logowanie zakończone', message || 'Przekierowujemy Cię…'));
             } catch (error) {
                 console.error(error);
-                button.disabled = false;
                 if (error?.payload?.csrf) {
                     updateCsrf(error.payload.csrf);
                 }
                 if (error?.name === 'NotAllowedError' || error?.name === 'AbortError') {
-                    showMessage('Logowanie Windows Hello zostało anulowane.', 'error');
-                    return;
+                    setError('Logowanie Windows Hello zostało anulowane.');
+                } else {
+                    setError(error?.message || 'Nie udało się zalogować przy pomocy Windows Hello.');
                 }
-                showMessage(error?.message || 'Nie udało się zalogować przy pomocy Windows Hello.', 'error');
+                setStatus('Logowanie nie powiodło się', 'Spróbuj ponownie lub wróć do ekranu logowania.');
+            } finally {
+                stopSpinner();
+                setRetryDisabled(false);
             }
         };
 
-        button?.addEventListener('click', (event) => {
+        retryButton?.addEventListener('click', (event) => {
             event.preventDefault();
             handleAuthentication();
         });
+
+        handleAuthentication();
     };
 
     const handleNicknamePage = () => {
@@ -416,6 +597,9 @@
             break;
         case 'signin':
             handleSigninPage();
+            break;
+        case 'signin-webauthn':
+            handleSigninProgressPage();
             break;
         case 'nickname':
             handleNicknamePage();
