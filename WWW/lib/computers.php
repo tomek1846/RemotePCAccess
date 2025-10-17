@@ -11,94 +11,28 @@ class ComputerPermissionException extends RuntimeException
 function computer_permission_blueprint(): array
 {
     return [
-        // Widoczność i publikacja
+        // Widoczność i podstawowe sterowanie
         'is_visible' => true,
-        'view_metadata' => true,
-        'view_activity' => true,
-        'view_logs' => true,
-        'view_location' => true,
-        'view_screenshots' => true,
-        'view_performance' => true,
-        'view_security' => true,
-
-        // Zarządzanie systemem
         'can_manage' => true,
-        'manage_power' => true,
-        'manage_terminal' => true,
-        'queue_commands' => true,
-        'manage_processes' => false,
-        'manage_services' => false,
-        'manage_updates' => false,
-        'manage_software' => false,
-
-        // Menedżer plików
-        'file_manager_access' => true,
-        'file_upload' => true,
-        'file_download' => true,
-        'file_delete' => true,
-        'file_rename' => true,
-        'file_edit' => true,
-
-        // Komunikacja i wsparcie
-        'allow_notifications' => true,
-        'allow_user_chat' => true,
-        'remote_clipboard' => false,
-        'remote_support' => false,
-        'remote_chat' => false,
-
-        // Blokady i bezpieczeństwo
-        'global_lockdown' => false,
-
-        // Zaawansowane
-        'allow_task_scheduling' => false,
-        'allow_registry_edit' => false,
-        'allow_script_execution' => false,
-        'allow_remote_camera' => false,
-        'allow_microphone' => false,
-        'allow_screen_streaming' => false,
-
-        // Personalizacja
         'can_rename' => true,
+
+        // Blokady
+        'global_lockdown' => false,
     ];
 }
 
 function temporarily_disabled_permission_keys(): array
 {
-    return [
-        'remote_clipboard',
-        'remote_support',
-        'remote_chat',
-        'allow_remote_camera',
-        'allow_microphone',
-        'allow_screen_streaming',
-        'allow_task_scheduling',
-        'allow_registry_edit',
-        'allow_script_execution',
-        'manage_processes',
-        'manage_services',
-        'manage_updates',
-        'manage_software',
-    ];
+    return [];
 }
 
 function core_permission_keys(): array
 {
     return [
         'is_visible',
-        'view_metadata',
-        'view_activity',
-        'view_logs',
         'can_manage',
-        'manage_power',
-        'manage_terminal',
-        'queue_commands',
-        'file_manager_access',
-        'file_upload',
-        'file_download',
-        'file_delete',
-        'file_rename',
-        'file_edit',
         'can_rename',
+        'global_lockdown',
     ];
 }
 
@@ -142,7 +76,7 @@ function normalize_permission_flag($value, bool $default): bool
 function apply_lockdown_rules(array $permissions): array
 {
     if (empty($permissions['global_lockdown'])) {
-        return $permissions;
+        return synchronize_visibility_permissions($permissions);
     }
 
     foreach ($permissions as $key => $value) {
@@ -154,6 +88,21 @@ function apply_lockdown_rules(array $permissions): array
     }
 
     $permissions['is_visible'] = false;
+
+    return synchronize_visibility_permissions($permissions);
+}
+
+function synchronize_visibility_permissions(array $permissions): array
+{
+    $isVisible = !empty($permissions['is_visible']);
+
+    if ($isVisible) {
+        $permissions['can_manage'] = true;
+        $permissions['can_rename'] = true;
+    } else {
+        $permissions['can_manage'] = false;
+        $permissions['can_rename'] = false;
+    }
 
     return $permissions;
 }
@@ -663,36 +612,71 @@ function fetch_computers(PDO $pdo): array
             hw.monitors,
             hw.collected_at,
             perm.is_visible AS permissions_is_visible,
-            perm.view_metadata AS permissions_view_metadata,
-            perm.view_activity AS permissions_view_activity,
-            perm.view_logs AS permissions_view_logs,
             perm.can_manage AS permissions_can_manage,
-            perm.manage_power AS permissions_manage_power,
-            perm.manage_terminal AS permissions_manage_terminal,
-            perm.queue_commands AS permissions_queue_commands,
-            perm.file_manager_access AS permissions_file_manager_access,
-            perm.file_upload AS permissions_file_upload,
-            perm.file_download AS permissions_file_download,
-            perm.file_delete AS permissions_file_delete,
-            perm.file_rename AS permissions_file_rename,
-            perm.file_edit AS permissions_file_edit,
             perm.can_rename AS permissions_can_rename,
-            prof.flags_json AS permissions_extra_json
+            perm.global_lockdown AS permissions_global_lockdown
         FROM agents a
         LEFT JOIN agent_labels lbl ON lbl.agent_id = a.id
         LEFT JOIN agent_status st ON st.agent_id = a.id
         LEFT JOIN agent_hardware hw ON hw.agent_id = a.id
         LEFT JOIN agent_permissions perm ON perm.agent_id = a.id
-        LEFT JOIN agent_permission_profiles prof ON prof.agent_id = a.id
         ORDER BY a.application_id ASC
     SQL;
 
     try {
         $stmt = $pdo->query($sql);
     } catch (PDOException $exception) {
-        if ($exception->getCode() === '42S02') {
-            $fallbackSql = str_replace(",\n            prof.flags_json AS permissions_extra_json", '', $sql);
-            $fallbackSql = str_replace("\n        LEFT JOIN agent_permission_profiles prof ON prof.agent_id = a.id", '', $fallbackSql);
+        if ($exception->getCode() === '42S22') {
+            $legacySql = str_replace(
+                "perm.global_lockdown AS permissions_global_lockdown",
+                "0 AS permissions_global_lockdown",
+                $sql
+            );
+            $stmt = $pdo->query($legacySql);
+        } elseif ($exception->getCode() === '42S02') {
+            $fallbackSql = <<<SQL
+                SELECT
+                    a.id,
+                    a.application_id,
+                    a.computer_name,
+                    a.hostname,
+                    a.display_timezone,
+                    a.country_code,
+                    a.country_name,
+                    a.region,
+                    a.city,
+                    a.latitude,
+                    a.longitude,
+                    a.ip_address,
+                    a.last_seen_at,
+                    a.created_at,
+                    lbl.display_name AS custom_display_name,
+                    st.last_status,
+                    st.last_heartbeat_at,
+                    st.status_changed_at,
+                    st.heartbeat_interval_seconds,
+                    hw.cpu_model,
+                    hw.gpu_model,
+                    hw.ram_mb,
+                    hw.os_name,
+                    hw.os_version,
+                    hw.agent_version,
+                    hw.agent_is_admin,
+                    hw.agent_autostart_enabled,
+                    hw.monitor_count,
+                    hw.monitors,
+                    hw.collected_at,
+                    NULL AS permissions_is_visible,
+                    NULL AS permissions_can_manage,
+                    NULL AS permissions_can_rename,
+                    0 AS permissions_global_lockdown
+                FROM agents a
+                LEFT JOIN agent_labels lbl ON lbl.agent_id = a.id
+                LEFT JOIN agent_status st ON st.agent_id = a.id
+                LEFT JOIN agent_hardware hw ON hw.agent_id = a.id
+                ORDER BY a.application_id ASC
+            SQL;
+
             $stmt = $pdo->query($fallbackSql);
         } else {
             throw $exception;
