@@ -20,7 +20,12 @@ public final class PanelAuthenticator {
     public boolean authenticateWithWindowsHello() {
         if (!windowsHelloAuthenticator.isSupported()) {
             AgentLogger.log(LogCategory.ERROR, "Windows Hello nie jest wspierane na tym systemie. Panel nie zostanie uruchomiony.");
-            showMessage("Windows Hello jest dostępne wyłącznie w systemie Windows. Panel zostanie zamknięty.", JOptionPane.ERROR_MESSAGE);
+            if (allowWithoutWindowsHello(
+                    "Windows Hello jest dostępne wyłącznie w systemie Windows. Czy chcesz kontynuować bez dodatkowej weryfikacji?"
+            )) {
+                AgentLogger.log(LogCategory.INFO, "Kontynuowanie bez uwierzytelnienia Windows Hello na niewspieranym systemie");
+                return true;
+            }
             return false;
         }
 
@@ -41,7 +46,12 @@ public final class PanelAuthenticator {
                 }
                 case UNAVAILABLE -> {
                     AgentLogger.log(LogCategory.ERROR, "Windows Hello jest niedostępne" + suffix(diagnostic));
-                    showMessage("System Windows Hello nie jest skonfigurowany na tym urządzeniu. Panel zostanie zamknięty.", JOptionPane.ERROR_MESSAGE);
+                    if (allowWithoutWindowsHello(
+                            "System Windows Hello nie jest skonfigurowany na tym urządzeniu. Czy chcesz kontynuować bez dodatkowej weryfikacji?"
+                    )) {
+                        AgentLogger.log(LogCategory.INFO, "Kontynuowanie bez uwierzytelnienia Windows Hello na żądanie użytkownika");
+                        return true;
+                    }
                     return false;
                 }
                 case RETRY -> {
@@ -90,6 +100,17 @@ public final class PanelAuthenticator {
             Object[] options = {"Ponów", "Zamknij"};
             int selected = JOptionPane.showOptionDialog(null, message, TITLE, JOptionPane.YES_NO_OPTION,
                     JOptionPane.QUESTION_MESSAGE, null, options, options[0]);
+            choice.set(selected);
+        });
+        return choice.get() != null && choice.get() == JOptionPane.YES_OPTION;
+    }
+
+    private boolean allowWithoutWindowsHello(String message) {
+        AtomicReference<Integer> choice = new AtomicReference<>(JOptionPane.NO_OPTION);
+        runOnEdt(() -> {
+            Object[] options = {"Kontynuuj", "Zamknij"};
+            int selected = JOptionPane.showOptionDialog(null, message, TITLE, JOptionPane.YES_NO_OPTION,
+                    JOptionPane.WARNING_MESSAGE, null, options, options[0]);
             choice.set(selected);
         });
         return choice.get() != null && choice.get() == JOptionPane.YES_OPTION;
