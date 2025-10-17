@@ -32,11 +32,13 @@ $scriptVersion = @filemtime(__DIR__ . '/auth-flow.js') ?: time();
         <span></span>
         <span></span>
     </div>
-    <a class="account-back" href="<?= htmlspecialchars(systeminfo_url('Account/login.php'), ENT_QUOTES) ?>" onclick="if (history.length > 1) { history.back(); return false; }" aria-label="Wróć">
-        <svg viewBox="0 0 24 24" focusable="false" aria-hidden="true"><path d="M15.75 4.5a1 1 0 0 1 0 1.5L10.06 12l5.69 6a1 1 0 1 1-1.5 1.32l-6.38-6.73a1.5 1.5 0 0 1 0-2.1l6.38-6.73a1 1 0 0 1 1.5 0z"/></svg>
-        <span>Powrót</span>
-    </a>
     <main class="account-shell">
+        <a class="account-back" href="<?= htmlspecialchars(systeminfo_url('Account/nickname.php'), ENT_QUOTES) ?>" data-account-back data-back-fallback="<?= htmlspecialchars(systeminfo_url('Account/nickname.php'), ENT_QUOTES) ?>" aria-label="Wróć do poprzedniego kroku">
+            <span class="account-back__icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" focusable="false"><path d="M15.78 4.47a.75.75 0 0 1 0 1.06L10.31 11l5.47 5.47a.75.75 0 1 1-1.06 1.06l-6-6a.75.75 0 0 1 0-1.06l6-6a.75.75 0 0 1 1.06 0Z" /></svg>
+            </span>
+            <span class="sr-only">Powrót</span>
+        </a>
         <section class="account-card">
             <header class="account-card__header">
                 <div class="account-logo">
