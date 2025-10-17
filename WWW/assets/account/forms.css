@@ -1,0 +1,84 @@
+.account--signin,
+.account--register,
+.account--nickname,
+.account--complete {
+    justify-content: center;
+}
+
+.account--signin .account-shell,
+.account--register .account-shell,
+.account--nickname .account-shell,
+.account--complete .account-shell {
+    justify-content: center;
+}
+
+.account-form {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.account-form label {
+    font-weight: 600;
+    color: var(--account-text);
+}
+
+.account-form input {
+    border: 1px solid #c9cfe0;
+    border-radius: 12px;
+    padding: 12px 14px;
+    font-size: 1rem;
+    transition: border-color var(--account-transition), box-shadow var(--account-transition);
+}
+
+.account-form input:focus {
+    border-color: var(--account-primary);
+    box-shadow: 0 0 0 3px rgba(42, 90, 223, 0.18);
+    outline: none;
+}
+
+.account-form__hint {
+    margin: -6px 0 6px;
+    font-size: 0.85rem;
+    color: var(--account-muted);
+}
+
+.account-card--progress .account-card__footer {
+    border-top: none;
+}
+
+.account-card--progress .account-card__footer .account-button {
+    margin-top: 8px;
+}
+
+.account-card--progress .account-card__footer .account-link {
+    display: inline-block;
+}
+
+.account-highlight {
+    background: linear-gradient(135deg, rgba(42, 90, 223, 0.12), rgba(42, 90, 223, 0.04));
+    border: 1px solid rgba(42, 90, 223, 0.18);
+}
+
+.account-card__footer a.account-link {
+    font-weight: 600;
+}
+
+.account-alert ul {
+    margin: 8px 0 0;
+    padding-left: 18px;
+}
+
+.account-alert ul li {
+    margin-bottom: 4px;
+}
+
+.account-card__body > .account-alert:last-child {
+    margin-bottom: 0;
+}
+
+@media (max-width: 520px) {
+    .account-card {
+        width: 100%;
+    }
+}
