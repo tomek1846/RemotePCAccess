@@ -25,14 +25,102 @@
 }
 
 .account-form input {
-    border: 1px solid rgba(123, 203, 255, 0.32);
+    border: 1px solid rgba(96, 165, 250, 0.32);
     border-radius: 16px;
     padding: 14px 16px;
     font-size: 1rem;
-    background: rgba(10, 22, 48, 0.75);
+    background: rgba(9, 18, 38, 0.78);
     color: var(--account-text);
     transition: border-color var(--account-transition), box-shadow var(--account-transition), background var(--account-transition);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.account-input-group {
+    position: relative;
+    display: flex;
+    align-items: stretch;
+    gap: 10px;
+    padding: 6px;
+    border-radius: 18px;
+    background: rgba(7, 14, 30, 0.8);
+    border: 1px solid rgba(96, 165, 250, 0.28);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 22px 40px rgba(2, 6, 23, 0.45);
+    transition: border-color var(--account-transition), box-shadow var(--account-transition), transform var(--account-transition);
+}
+
+.account-input-group:focus-within {
+    border-color: rgba(96, 165, 250, 0.55);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 28px 48px rgba(2, 6, 23, 0.55);
+    transform: translateY(-1px);
+}
+
+.account-input-group input {
+    flex: 1;
+    background: transparent;
+    border: none;
+    padding: 14px 12px 14px 18px;
+    box-shadow: none;
+    font-size: 1.05rem;
+    letter-spacing: 0.08em;
+    font-weight: 600;
+}
+
+.account-input-group input:focus {
+    outline: none;
+    border: none;
+    box-shadow: none;
+}
+
+.account-input-group__actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-right: 4px;
+}
+
+.account-icon-button {
+    width: 44px;
+    height: 44px;
+    border-radius: 14px;
+    border: 1px solid rgba(96, 165, 250, 0.35);
+    background: linear-gradient(135deg, rgba(15, 23, 42, 0.95), rgba(37, 99, 235, 0.25));
+    color: #e0f2fe;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    font-size: 1.2rem;
+    transition: transform var(--account-transition), box-shadow var(--account-transition), border-color var(--account-transition),
+        background var(--account-transition);
+}
+
+.account-icon-button:hover,
+.account-icon-button:focus {
+    transform: translateY(-2px) scale(1.04);
+    border-color: rgba(96, 165, 250, 0.6);
+    background: linear-gradient(135deg, rgba(37, 99, 235, 0.45), rgba(56, 189, 248, 0.35));
+    box-shadow: 0 16px 30px rgba(37, 99, 235, 0.35);
+}
+
+.account-icon-button:active {
+    transform: scale(0.97);
+}
+
+.account-input-feedback {
+    margin: -8px 0 0;
+    min-height: 20px;
+    font-size: 0.9rem;
+    color: rgba(148, 197, 255, 0.9);
+    text-shadow: 0 0 12px rgba(37, 99, 235, 0.45);
+}
+
+.account-input-feedback[data-state='success'] {
+    color: #5eead4;
+    text-shadow: 0 0 12px rgba(45, 212, 191, 0.35);
+}
+
+.account-input-feedback[data-state='error'] {
+    color: #fca5a5;
+    text-shadow: 0 0 12px rgba(248, 113, 113, 0.3);
 }
 
 .account-form input::placeholder {
@@ -40,10 +128,10 @@
 }
 
 .account-form input:focus {
-    border-color: rgba(109, 245, 208, 0.6);
-    box-shadow: 0 0 0 4px rgba(123, 203, 255, 0.22);
+    border-color: rgba(96, 165, 250, 0.6);
+    box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.25);
     outline: none;
-    background: rgba(10, 24, 58, 0.92);
+    background: rgba(9, 21, 45, 0.92);
 }
 
 .account-form__hint {
@@ -66,8 +154,8 @@
 }
 
 .account-highlight {
-    background: linear-gradient(140deg, rgba(123, 78, 255, 0.2), rgba(59, 181, 255, 0.08));
-    border: 1px solid rgba(109, 245, 208, 0.35);
+    background: linear-gradient(140deg, rgba(37, 99, 235, 0.24), rgba(56, 189, 248, 0.12));
+    border: 1px solid rgba(56, 189, 248, 0.35);
 }
 
 .account-card__footer a.account-link {

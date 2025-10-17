@@ -372,6 +372,12 @@
         const button = document.querySelector('[data-action="signin-webauthn"]');
         const messageNode = document.querySelector('[data-signin-message]');
         const originalHref = button?.getAttribute('href') || '';
+        const codeInput = document.querySelector('[data-access-code-input]');
+        const copyButton = document.querySelector('[data-action="copy-code"]');
+        const downloadButton = document.querySelector('[data-action="download-code"]');
+        const feedbackNode = document.querySelector('[data-code-feedback]');
+        const backButton = document.querySelector('[data-action="signin-back"]');
+        const fallbackLoginUrl = toAbsoluteUrl('Account/login.php');
 
         const showMessage = (message, type = 'info') => {
             if (!messageNode) {
@@ -411,6 +417,122 @@
             }
             return button.hasAttribute('disabled');
         };
+
+        let feedbackTimer = null;
+        const showFeedback = (message, state = 'info') => {
+            if (feedbackNode) {
+                if (feedbackTimer) {
+                    window.clearTimeout(feedbackTimer);
+                    feedbackTimer = null;
+                }
+                feedbackNode.textContent = message || '';
+                if (state === 'success' || state === 'error') {
+                    feedbackNode.dataset.state = state;
+                } else {
+                    delete feedbackNode.dataset.state;
+                }
+                if (message) {
+                    feedbackTimer = window.setTimeout(() => {
+                        feedbackNode.textContent = '';
+                        delete feedbackNode.dataset.state;
+                        feedbackTimer = null;
+                    }, 4000);
+                }
+            } else if (message) {
+                console.info(message);
+            }
+        };
+
+        const getCodeValues = () => {
+            const raw = codeInput?.value ?? '';
+            return { raw, normalized: raw.trim() };
+        };
+
+        const handleCopyCode = async () => {
+            const { raw, normalized } = getCodeValues();
+            if (!normalized) {
+                showFeedback('Wpisz kod, aby skorzystać z przycisków.', 'error');
+                return;
+            }
+            try {
+                if (navigator.clipboard?.writeText) {
+                    await navigator.clipboard.writeText(raw);
+                } else if (codeInput) {
+                    const { selectionStart, selectionEnd } = codeInput;
+                    codeInput.focus();
+                    codeInput.select();
+                    const successful = document.execCommand('copy');
+                    if (!successful) {
+                        throw new Error('Kopiowanie nie jest dostępne.');
+                    }
+                    window.requestAnimationFrame(() => {
+                        const start = typeof selectionStart === 'number' ? selectionStart : raw.length;
+                        const end = typeof selectionEnd === 'number' ? selectionEnd : raw.length;
+                        codeInput.setSelectionRange(start, end);
+                    });
+                } else {
+                    throw new Error('Brak pola kodu.');
+                }
+                showFeedback('Kod skopiowany do schowka.', 'success');
+            } catch (error) {
+                console.error('Nie udało się skopiować kodu:', error);
+                showFeedback('Nie udało się skopiować kodu.', 'error');
+            }
+        };
+
+        const handleDownloadCode = () => {
+            const { raw, normalized } = getCodeValues();
+            if (!normalized) {
+                showFeedback('Wpisz kod, aby pobrać plik.', 'error');
+                return;
+            }
+            try {
+                const blob = new Blob([`${raw}\n`], { type: 'text/plain;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                const anchor = document.createElement('a');
+                anchor.href = url;
+                anchor.download = 'remoteaccessor-kod.txt';
+                document.body.appendChild(anchor);
+                anchor.click();
+                document.body.removeChild(anchor);
+                window.setTimeout(() => {
+                    URL.revokeObjectURL(url);
+                }, 0);
+                showFeedback('Plik z kodem został pobrany.', 'success');
+            } catch (error) {
+                console.error('Nie udało się pobrać kodu:', error);
+                showFeedback('Nie udało się pobrać kodu.', 'error');
+            }
+        };
+
+        copyButton?.addEventListener('click', (event) => {
+            event.preventDefault();
+            handleCopyCode();
+        });
+
+        downloadButton?.addEventListener('click', (event) => {
+            event.preventDefault();
+            handleDownloadCode();
+        });
+
+        backButton?.addEventListener('click', (event) => {
+            event.preventDefault();
+            if (window.history.length > 1) {
+                window.history.back();
+                return;
+            }
+            window.location.href = fallbackLoginUrl;
+        });
+
+        codeInput?.addEventListener('input', () => {
+            if (!feedbackNode) {
+                return;
+            }
+            if (!codeInput.value.trim()) {
+                feedbackNode.textContent = '';
+                delete feedbackNode.dataset.state;
+            }
+        });
 
         if (!window.PublicKeyCredential) {
             disableSigninControl();
