@@ -38,8 +38,29 @@ if (!$computer) {
 $permissions = $computer['permissions'] ?? default_computer_permissions();
 $isLockdown = !empty($permissions['global_lockdown']);
 $canManage = (bool) ($permissions['can_manage'] ?? true);
-if ($isLockdown) {
+$canAccessHome = (bool) ($permissions['home_access'] ?? true);
+$canRequestAdmin = (bool) ($permissions['can_request_admin'] ?? true);
+$fileManagerAccess = (bool) ($permissions['file_manager_access'] ?? true);
+$fileManagerDownload = (bool) ($permissions['file_manager_download'] ?? true);
+$fileManagerUpload = (bool) ($permissions['file_manager_upload'] ?? true);
+$fileManagerDelete = (bool) ($permissions['file_manager_delete'] ?? true);
+$fileManagerRename = (bool) ($permissions['file_manager_rename'] ?? true);
+$fileManagerCreate = (bool) ($permissions['file_manager_create'] ?? true);
+$fileManagerOpenText = (bool) ($permissions['file_manager_open_text'] ?? true);
+$fileManagerEditText = (bool) ($permissions['file_manager_edit_text'] ?? true);
+$fileManagerOpenMedia = (bool) ($permissions['file_manager_open_media'] ?? true);
+if ($isLockdown || !$canAccessHome) {
     $canManage = false;
+    $canRequestAdmin = false;
+    $fileManagerAccess = false;
+    $fileManagerDownload = false;
+    $fileManagerUpload = false;
+    $fileManagerDelete = false;
+    $fileManagerRename = false;
+    $fileManagerCreate = false;
+    $fileManagerOpenText = false;
+    $fileManagerEditText = false;
+    $fileManagerOpenMedia = false;
 }
 
 $status = $computer['status_summary'] ?? determine_status($computer);
@@ -49,11 +70,13 @@ if (!in_array($statusState, ['online', 'offline', 'unknown'], true)) {
 }
 $statusLabel = (string) ($status['label'] ?? 'Brak danych');
 $isOnline = $statusState === 'online';
-$fileManagerAvailable = $isOnline && $canManage && !$isLockdown;
+$fileManagerAvailable = $isOnline && $canManage && !$isLockdown && $fileManagerAccess;
 $fileManagerBlockedReason = null;
 if ($isLockdown) {
     $fileManagerBlockedReason = 'lockdown';
-} elseif (!$canManage) {
+} elseif (!$canAccessHome) {
+    $fileManagerBlockedReason = 'home';
+} elseif (!$canManage || !$fileManagerAccess) {
     $fileManagerBlockedReason = 'permissions';
 } elseif (!$isOnline) {
     $fileManagerBlockedReason = 'offline';
@@ -92,7 +115,7 @@ $apiUrl = '../API/file_manager.php';
 $adminRequestUrl = '../API/request_admin_privileges.php';
 $initialAdminState = $agentIsAdmin === null ? 'unknown' : ($agentIsAdmin ? 'true' : 'false');
 $now = new DateTimeImmutable('now');
-$adminRequestDisabled = !$canManage || $isLockdown;
+$adminRequestDisabled = !$canManage || $isLockdown || !$canRequestAdmin;
 $fileManagerOverlayTitle = 'Agent offline';
 $fileManagerOverlayMessage = 'Połącz komputer, aby zarządzać plikami.';
 if ($fileManagerBlockedReason === 'lockdown') {
@@ -101,7 +124,22 @@ if ($fileManagerBlockedReason === 'lockdown') {
 } elseif ($fileManagerBlockedReason === 'permissions') {
     $fileManagerOverlayTitle = 'Zarządzanie wyłączone';
     $fileManagerOverlayMessage = 'Włącz zdalne zarządzanie, aby korzystać z menedżera plików.';
+} elseif ($fileManagerBlockedReason === 'home') {
+    $fileManagerOverlayTitle = 'Brak dostępu';
+    $fileManagerOverlayMessage = 'Administrator wyłączył dostęp do tego modułu.';
 }
+$permissionPayload = [
+    'access' => $fileManagerAccess,
+    'download' => $fileManagerDownload,
+    'upload' => $fileManagerUpload,
+    'delete' => $fileManagerDelete,
+    'rename' => $fileManagerRename,
+    'create' => $fileManagerCreate,
+    'open_text' => $fileManagerOpenText,
+    'edit_text' => $fileManagerEditText,
+    'open_media' => $fileManagerOpenMedia,
+];
+$permissionsJson = htmlspecialchars(json_encode($permissionPayload, JSON_THROW_ON_ERROR), ENT_QUOTES, 'UTF-8');
 ?>
 <!DOCTYPE html>
 <html lang="pl">
@@ -123,7 +161,9 @@ if ($fileManagerBlockedReason === 'lockdown') {
       data-lockdown="<?= $isLockdown ? 'true' : 'false' ?>"
       data-poll-interval="<?= (int) $pollInterval ?>"
       data-initial-admin="<?= htmlspecialchars($initialAdminState) ?>"
-      data-admin-request-url="<?= htmlspecialchars($adminRequestUrl) ?>">
+      data-admin-request-url="<?= htmlspecialchars($adminRequestUrl) ?>"
+      data-permissions="<?= $permissionsJson ?>"
+      data-can-request-admin="<?= ($canManage && $canRequestAdmin) ? 'true' : 'false' ?>">
 <header class="topbar">
     <div class="topbar__brand">
         <div class="topbar__logo">SI</div>
@@ -154,7 +194,11 @@ if ($fileManagerBlockedReason === 'lockdown') {
         <div class="alert alert--warning">
             Ten komputer jest objęty całkowitą blokadą administracyjną. Menedżer plików pozostaje niedostępny.
         </div>
-<?php elseif (!$canManage): ?>
+<?php elseif (!$canAccessHome): ?>
+        <div class="alert alert--warning">
+            Dostęp do menedżera plików został wyłączony przez administratora.
+        </div>
+<?php elseif (!$canManage || !$fileManagerAccess): ?>
         <div class="alert alert--info">
             Zdalne zarządzanie zostało wyłączone, dlatego operacje na plikach są niedostępne.
         </div>
@@ -172,20 +216,20 @@ if ($fileManagerBlockedReason === 'lockdown') {
                     <button type="button" class="btn btn--ghost" data-log-toggle>Pokaż komunikaty</button>
                     <button type="button" class="btn btn--ghost" data-refresh>Odśwież</button>
                     <div class="file-manager__create" data-create-wrapper>
-                        <button type="button" class="btn" data-create-toggle>Utwórz</button>
+                        <button type="button" class="btn" data-create-toggle<?= $fileManagerCreate ? '' : ' disabled' ?>>Utwórz</button>
                         <div class="file-manager__create-menu" data-create-menu>
-                            <button type="button" class="file-manager__create-item" data-create-directory>Nowy folder</button>
-                            <button type="button" class="file-manager__create-item" data-create-file>Nowy plik tekstowy</button>
+                            <button type="button" class="file-manager__create-item" data-create-directory<?= $fileManagerCreate ? '' : ' disabled' ?>>Nowy folder</button>
+                            <button type="button" class="file-manager__create-item" data-create-file<?= ($fileManagerCreate && $fileManagerOpenText) ? '' : ' disabled' ?>>Nowy plik tekstowy</button>
                         </div>
                     </div>
-                    <button type="button" class="btn btn--ghost" data-download disabled>Pobierz</button>
-                    <button type="button" class="btn btn--ghost" data-rename disabled>Zmień nazwę</button>
-                    <button type="button" class="btn btn--ghost btn--danger" data-delete disabled>Usuń</button>
-                    <label class="btn btn--ghost file-manager__upload">
-                        <input type="file" data-upload-input hidden />
+                    <button type="button" class="btn btn--ghost" data-download<?= ($fileManagerDownload && $fileManagerAccess) ? '' : ' disabled' ?> disabled>Pobierz</button>
+                    <button type="button" class="btn btn--ghost" data-rename<?= ($fileManagerRename && $fileManagerAccess) ? '' : ' disabled' ?> disabled>Zmień nazwę</button>
+                    <button type="button" class="btn btn--ghost btn--danger" data-delete<?= ($fileManagerDelete && $fileManagerAccess) ? '' : ' disabled' ?> disabled>Usuń</button>
+                    <label class="btn btn--ghost file-manager__upload<?= ($fileManagerUpload && $fileManagerAccess) ? '' : ' is-disabled' ?>">
+                        <input type="file" data-upload-input hidden <?= ($fileManagerUpload && $fileManagerAccess) ? '' : 'disabled' ?> />
                         <span>Wybierz plik</span>
                     </label>
-                    <button type="button" class="btn" data-upload disabled>Wyślij</button>
+                    <button type="button" class="btn" data-upload<?= ($fileManagerUpload && $fileManagerAccess) ? '' : ' disabled' ?> disabled>Wyślij</button>
                 </div>
             </header>
             <div class="file-manager__status" data-status-message></div>

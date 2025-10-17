@@ -210,11 +210,51 @@ $permissions = $computer['permissions'] ?? default_computer_permissions();
 $isLockdown = !empty($permissions['global_lockdown']);
 $canManage = (bool) ($permissions['can_manage'] ?? true);
 $canRename = (bool) ($permissions['can_rename'] ?? true);
+$canAccessHome = (bool) ($permissions['home_access'] ?? true);
+$canManageAutostart = (bool) ($permissions['can_manage_autostart'] ?? true);
+$canRequestAdmin = (bool) ($permissions['can_request_admin'] ?? true);
+$fileManagerAccess = (bool) ($permissions['file_manager_access'] ?? true);
+$fileManagerDownload = (bool) ($permissions['file_manager_download'] ?? true);
+$fileManagerUpload = (bool) ($permissions['file_manager_upload'] ?? true);
+$fileManagerDelete = (bool) ($permissions['file_manager_delete'] ?? true);
+$fileManagerRename = (bool) ($permissions['file_manager_rename'] ?? true);
+$fileManagerCreate = (bool) ($permissions['file_manager_create'] ?? true);
+$fileManagerOpenText = (bool) ($permissions['file_manager_open_text'] ?? true);
+$fileManagerEditText = (bool) ($permissions['file_manager_edit_text'] ?? true);
+$fileManagerOpenMedia = (bool) ($permissions['file_manager_open_media'] ?? true);
 
 if ($isLockdown) {
     $canManage = false;
     $canRename = false;
+    $canRequestAdmin = false;
+    $fileManagerAccess = false;
+    $fileManagerDownload = false;
+    $fileManagerUpload = false;
+    $fileManagerDelete = false;
+    $fileManagerRename = false;
+    $fileManagerCreate = false;
+    $fileManagerOpenText = false;
+    $fileManagerEditText = false;
+    $fileManagerOpenMedia = false;
 }
+
+if (!$canAccessHome) {
+    $canManage = false;
+    $canRename = false;
+    $canRequestAdmin = false;
+    $fileManagerAccess = false;
+    $fileManagerDownload = false;
+    $fileManagerUpload = false;
+    $fileManagerDelete = false;
+    $fileManagerRename = false;
+    $fileManagerCreate = false;
+    $fileManagerOpenText = false;
+    $fileManagerEditText = false;
+    $fileManagerOpenMedia = false;
+}
+
+$canUseTerminal = $canManage && !$isLockdown && $canAccessHome;
+$canUseFileManager = $canManage && !$isLockdown && $canAccessHome && $fileManagerAccess;
 
 $status = $computer['status_summary'];
 $timezone = $computer['display_timezone'] ?? $computer['timezone'] ?? null;
@@ -457,7 +497,7 @@ if ($isOffline) {
     $adminControlState = 'already-admin';
 }
 
-if (!$canManage) {
+if (!$canManage || !$canRequestAdmin) {
     $adminControlState = 'blocked';
 }
 
@@ -554,7 +594,9 @@ $generatedAt = new DateTimeImmutable('now');
       data-application-id="<?= htmlspecialchars($computer['application_id']) ?>"
       data-refresh-url="API/inventory.php?application_id=<?= urlencode($computer['application_id']) ?>"
       data-admin-request-url="API/request_admin_privileges.php"
-      data-status-state="<?= htmlspecialchars(strtolower((string) ($status['state'] ?? 'unknown'))) ?>">
+      data-status-state="<?= htmlspecialchars(strtolower((string) ($status['state'] ?? 'unknown'))) ?>"
+      data-home-access="<?= $canAccessHome ? 'true' : 'false' ?>"
+      data-can-manage="<?= $canManage ? 'true' : 'false' ?>">
 <header class="topbar">
     <div class="topbar__brand">
         <div class="topbar__logo">SI</div>
@@ -571,15 +613,23 @@ $generatedAt = new DateTimeImmutable('now');
     </div>
     <nav class="topbar__actions">
         <a class="btn btn--ghost" href="index.php">&larr; Powrót do listy</a>
-        <?php if ($isLockdown): ?>
+        <?php if ($isLockdown || !$canAccessHome): ?>
             <span class="btn is-disabled" aria-disabled="true">Panel komunikatów</span>
             <span class="btn is-disabled" aria-disabled="true">Terminal</span>
             <span class="btn is-disabled" aria-disabled="true">Menedżer plików</span>
             <span class="btn is-disabled" aria-disabled="true">Logi/Błędy</span>
         <?php else: ?>
             <a class="btn" href="Komunikaty/?application_id=<?= urlencode($computer['application_id']) ?>">Panel komunikatów</a>
-            <a class="btn" href="Terminal/?application_id=<?= urlencode($computer['application_id']) ?>">Terminal</a>
-            <a class="btn" href="FileManager/?application_id=<?= urlencode($computer['application_id']) ?>">Menedżer plików</a>
+            <?php if ($canUseTerminal): ?>
+                <a class="btn" href="Terminal/?application_id=<?= urlencode($computer['application_id']) ?>">Terminal</a>
+            <?php else: ?>
+                <span class="btn is-disabled" aria-disabled="true">Terminal</span>
+            <?php endif; ?>
+            <?php if ($canUseFileManager): ?>
+                <a class="btn" href="FileManager/?application_id=<?= urlencode($computer['application_id']) ?>">Menedżer plików</a>
+            <?php else: ?>
+                <span class="btn is-disabled" aria-disabled="true">Menedżer plików</span>
+            <?php endif; ?>
             <a class="btn" href="LogErrors/?application_id=<?= urlencode($computer['application_id']) ?>">Logi/Błędy</a>
         <?php endif; ?>
     </nav>
@@ -607,6 +657,16 @@ $generatedAt = new DateTimeImmutable('now');
                 <p class="muted">Skontaktuj się z administratorem, aby ponownie włączyć uprawnienia lub zdjąć blokadę.</p>
             </div>
         </section>
+    <?php elseif (!$canAccessHome): ?>
+        <section class="panel panel--lockdown">
+            <header class="panel__header">
+                <h2>Dostęp wyłączony</h2>
+            </header>
+            <div class="panel__body panel__body--lockdown">
+                <p>Dostęp do strony głównej tego komputera został wyłączony przez administratora.</p>
+                <p class="muted">Skontaktuj się z administratorem, aby ponownie przyznać uprawnienia.</p>
+            </div>
+        </section>
     <?php else: ?>
     <section class="details__primary">
         <article class="panel" data-status-card>
@@ -614,7 +674,7 @@ $generatedAt = new DateTimeImmutable('now');
                 <h2>Status systemu</h2>
                     <div class="panel__header-actions">
                         <span class="status-chip status-chip--<?= htmlspecialchars($status['state']) ?>" data-status-chip><?= htmlspecialchars($status['label']) ?></span>
-                        <button type="button" class="btn btn--ghost btn--small" data-refresh-status>Odśwież status</button>
+                        <button type="button" class="btn btn--ghost btn--small" data-refresh-status<?= $canManage ? '' : ' disabled aria-disabled="true"' ?>>Odśwież status</button>
                     </div>
             </header>
             <div class="panel__body panel__body--grid">
@@ -656,7 +716,7 @@ $generatedAt = new DateTimeImmutable('now');
             <header class="panel__header">
                 <h2>Informacje o lokalizacji</h2>
                 <div class="panel__header-actions">
-                    <button type="button" class="btn btn--ghost btn--small" data-refresh-location>Odśwież lokalizację</button>
+                    <button type="button" class="btn btn--ghost btn--small" data-refresh-location<?= $canManage ? '' : ' disabled aria-disabled="true"' ?>>Odśwież lokalizację</button>
                 </div>
             </header>
 
@@ -830,7 +890,7 @@ $generatedAt = new DateTimeImmutable('now');
             <header class="panel__header">
                 <h2>Sprzęt i oprogramowanie</h2>
                     <div class="panel__header-actions">
-                        <button type="button" class="btn btn--ghost btn--small" data-refresh-hardware>Odśwież sprzęt</button>
+                        <button type="button" class="btn btn--ghost btn--small" data-refresh-hardware<?= $canManage ? '' : ' disabled aria-disabled="true"' ?>>Odśwież sprzęt</button>
                     </div>
             </header>
             <div class="panel__body panel__body--grid" data-hardware-body>
@@ -900,11 +960,27 @@ $generatedAt = new DateTimeImmutable('now');
             <div class="panel__body panel__body--compact">
                 <p>Przydatne skróty do zarządzania komputerem. Część modułów jest w przygotowaniu.</p>
                 <div class="panel__actions-grid">
-                    <a class="btn btn--full" href="Komunikaty/?application_id=<?= urlencode($computer['application_id']) ?>">Panel komunikatów</a>
-                    <a class="btn btn--full" href="Terminal/?application_id=<?= urlencode($computer['application_id']) ?>">Terminal</a>
-                    <a class="btn btn--full" href="LogErrors/?application_id=<?= urlencode($computer['application_id']) ?>">Logi/Błędy</a>
+                    <?php if ($canAccessHome): ?>
+                        <a class="btn btn--full" href="Komunikaty/?application_id=<?= urlencode($computer['application_id']) ?>">Panel komunikatów</a>
+                    <?php else: ?>
+                        <span class="btn btn--full is-disabled" aria-disabled="true">Panel komunikatów</span>
+                    <?php endif; ?>
+                    <?php if ($canUseTerminal): ?>
+                        <a class="btn btn--full" href="Terminal/?application_id=<?= urlencode($computer['application_id']) ?>">Terminal</a>
+                    <?php else: ?>
+                        <span class="btn btn--full is-disabled" aria-disabled="true">Terminal</span>
+                    <?php endif; ?>
+                    <?php if ($canAccessHome): ?>
+                        <a class="btn btn--full" href="LogErrors/?application_id=<?= urlencode($computer['application_id']) ?>">Logi/Błędy</a>
+                    <?php else: ?>
+                        <span class="btn btn--full is-disabled" aria-disabled="true">Logi/Błędy</span>
+                    <?php endif; ?>
                     <button type="button" class="btn btn--full" disabled>Urządzenia Wejścia</button>
-                    <a class="btn btn--full" href="FileManager/?application_id=<?= urlencode($computer['application_id']) ?>">Menedżer plików</a>
+                    <?php if ($canUseFileManager): ?>
+                        <a class="btn btn--full" href="FileManager/?application_id=<?= urlencode($computer['application_id']) ?>">Menedżer plików</a>
+                    <?php else: ?>
+                        <span class="btn btn--full is-disabled" aria-disabled="true">Menedżer plików</span>
+                    <?php endif; ?>
                     <button type="button" class="btn btn--full" disabled>Ustawienia</button>
                 </div>
             </div>
@@ -948,10 +1024,12 @@ $generatedAt = new DateTimeImmutable('now');
                                                 data-agent-admin-state="<?= htmlspecialchars($adminControlState) ?>"
                                                 data-agent-initial-is-admin="<?= $agentInfo['is_admin'] === null ? '' : ($agentInfo['is_admin'] ? 'true' : 'false') ?>"
                                                 aria-disabled="<?= $adminControlState !== 'ready' ? 'true' : 'false' ?>"
-                                                data-remote-action<?= $canManage ? '' : ' disabled' ?>>Wymuś uprawnienia administratora</button>
+                                                data-remote-action<?= ($canManage && $canRequestAdmin) ? '' : ' disabled' ?>>Wymuś uprawnienia administratora</button>
                                     </form>
                                     <?php if (!$canManage): ?>
                                         <p class="muted">Funkcja niedostępna – zarządzanie jest zablokowane.</p>
+                                    <?php elseif (!$canRequestAdmin): ?>
+                                        <p class="muted">Wysyłanie próśb o podniesienie uprawnień zostało zablokowane.</p>
                                     <?php endif; ?>
                                 </div>
                             </div>
@@ -959,7 +1037,11 @@ $generatedAt = new DateTimeImmutable('now');
                                 <span class="panel__label">Autostart agenta</span>
                                 <div class="drawer__value">
                                     <span class="<?= htmlspecialchars($agentAutostartBadge['class']) ?>" data-agent-autostart-badge><?= htmlspecialchars($agentAutostartBadge['label']) ?></span>
-                                    <button type="button" class="btn btn--ghost btn--small" data-agent-autostart-toggle disabled title="Funkcja w przygotowaniu">Zmień (wkrótce)</button>
+                                    <?php if ($canManageAutostart && $canManage && !$isLockdown): ?>
+                                        <button type="button" class="btn btn--ghost btn--small" data-agent-autostart-toggle disabled title="Funkcja w przygotowaniu">Zmień (wkrótce)</button>
+                                    <?php else: ?>
+                                        <button type="button" class="btn btn--ghost btn--small is-disabled" disabled title="Funkcja niedostępna w tych uprawnieniach">Zmień (wkrótce)</button>
+                                    <?php endif; ?>
                                 </div>
                             </div>
                         </div>

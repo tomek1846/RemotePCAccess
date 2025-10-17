@@ -13,8 +13,22 @@ function computer_permission_blueprint(): array
     return [
         // Widoczność i podstawowe sterowanie
         'is_visible' => true,
+        'home_access' => true,
         'can_manage' => true,
         'can_rename' => true,
+        'can_manage_autostart' => true,
+        'can_request_admin' => true,
+
+        // Menedżer plików
+        'file_manager_access' => true,
+        'file_manager_download' => true,
+        'file_manager_upload' => true,
+        'file_manager_delete' => true,
+        'file_manager_rename' => true,
+        'file_manager_create' => true,
+        'file_manager_open_text' => true,
+        'file_manager_edit_text' => true,
+        'file_manager_open_media' => true,
 
         // Blokady
         'global_lockdown' => false,
@@ -28,12 +42,7 @@ function temporarily_disabled_permission_keys(): array
 
 function core_permission_keys(): array
 {
-    return [
-        'is_visible',
-        'can_manage',
-        'can_rename',
-        'global_lockdown',
-    ];
+    return [];
 }
 
 function default_computer_permissions(): array
@@ -78,6 +87,16 @@ function apply_lockdown_rules(array $permissions): array
     if (!empty($permissions['global_lockdown'])) {
         $permissions['can_manage'] = false;
         $permissions['can_rename'] = false;
+        $permissions['can_request_admin'] = false;
+        $permissions['file_manager_access'] = false;
+        $permissions['file_manager_download'] = false;
+        $permissions['file_manager_upload'] = false;
+        $permissions['file_manager_delete'] = false;
+        $permissions['file_manager_rename'] = false;
+        $permissions['file_manager_create'] = false;
+        $permissions['file_manager_open_text'] = false;
+        $permissions['file_manager_edit_text'] = false;
+        $permissions['file_manager_open_media'] = false;
     }
 
     return $permissions;
@@ -95,53 +114,43 @@ function hydrate_permissions(array &$computer, ?array $row = null): void
     $defaults = default_computer_permissions();
     $result = $defaults;
 
-    foreach ($defaults as $key => $default) {
-        $columnKey = 'permissions_' . $key;
-        $sourceValue = null;
-        if (isset($computer[$columnKey])) {
-            $sourceValue = $computer[$columnKey];
-            unset($computer[$columnKey]);
-        } elseif ($row !== null && array_key_exists($key, $row)) {
-            $sourceValue = $row[$key];
-        } elseif (array_key_exists($key, $computer)) {
-            $sourceValue = $computer[$key];
-        }
+    $payload = null;
+    $source = $row ?? $computer;
 
-        $result[$key] = normalize_permission_flag($sourceValue, $default);
+    if (array_key_exists('permissions_json', $source)) {
+        $payload = $source['permissions_json'];
+    } elseif (array_key_exists('permissions', $source) && is_string($source['permissions'])) {
+        $payload = $source['permissions'];
     }
 
-    $extraPayload = null;
-    if ($row !== null) {
-        if (array_key_exists('permissions_extra_json', $row)) {
-            $extraPayload = $row['permissions_extra_json'];
-            unset($computer['permissions_extra_json']);
-        } elseif (array_key_exists('permissions_extra', $row)) {
-            $extraPayload = $row['permissions_extra'];
-            unset($computer['permissions_extra']);
-        }
-    } else {
-        if (array_key_exists('permissions_extra_json', $computer)) {
-            $extraPayload = $computer['permissions_extra_json'];
-            unset($computer['permissions_extra_json']);
-        } elseif (array_key_exists('permissions_extra', $computer)) {
-            $extraPayload = $computer['permissions_extra'];
-            unset($computer['permissions_extra']);
-        }
-    }
-
-    if ($extraPayload !== null) {
+    if ($payload !== null) {
         try {
-            $decoded = json_decode((string) $extraPayload, true, 512, JSON_THROW_ON_ERROR);
+            $decoded = json_decode((string) $payload, true, 512, JSON_THROW_ON_ERROR);
         } catch (Throwable) {
             $decoded = [];
         }
 
         if (is_array($decoded)) {
-            foreach ($decoded as $key => $value) {
-                if (array_key_exists($key, $result)) {
-                    $result[$key] = normalize_permission_flag($value, $result[$key]);
+            foreach ($defaults as $key => $default) {
+                if (array_key_exists($key, $decoded)) {
+                    $result[$key] = normalize_permission_flag($decoded[$key], $default);
                 }
             }
+        }
+    } else {
+        foreach ($defaults as $key => $default) {
+            $columnKey = 'permissions_' . $key;
+            $sourceValue = null;
+            if (isset($computer[$columnKey])) {
+                $sourceValue = $computer[$columnKey];
+                unset($computer[$columnKey]);
+            } elseif ($row !== null && array_key_exists($key, $row)) {
+                $sourceValue = $row[$key];
+            } elseif (array_key_exists($key, $computer)) {
+                $sourceValue = $computer[$key];
+            }
+
+            $result[$key] = normalize_permission_flag($sourceValue, $default);
         }
     }
 
@@ -156,10 +165,10 @@ function hydrate_permissions(array &$computer, ?array $row = null): void
 
 function advanced_permission_keys(): array
 {
-    return array_values(array_diff(array_keys(default_computer_permissions()), core_permission_keys()));
+    return [];
 }
 
-function ensure_permission_profiles_table(PDO $pdo): void
+function ensure_permission_records_table(PDO $pdo): void
 {
     static $ensured = false;
     if ($ensured) {
@@ -167,117 +176,66 @@ function ensure_permission_profiles_table(PDO $pdo): void
     }
 
     $sql = <<<'SQL'
-        CREATE TABLE IF NOT EXISTS agent_permission_profiles (
+        CREATE TABLE IF NOT EXISTS agent_permission_records (
             agent_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
-            flags_json LONGTEXT DEFAULT NULL,
+            permissions_json LONGTEXT NOT NULL,
+            changed_by_ip VARCHAR(45) DEFAULT NULL,
             created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
             updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-            CONSTRAINT fk_permission_profiles_agent FOREIGN KEY (agent_id) REFERENCES agents(id) ON DELETE CASCADE
+            CONSTRAINT fk_permission_records_agent FOREIGN KEY (agent_id) REFERENCES agents(id) ON DELETE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     SQL;
 
     try {
         $pdo->exec($sql);
     } catch (Throwable) {
-        // ignore – table might not be creatable due to permissions; advanced permissions will be skipped
+        // ignore – tabela może nie być możliwa do utworzenia, ale operacje odczytu/zapisu poradzą sobie z brakiem
     }
 
     $ensured = true;
 }
 
-function fetch_advanced_permission_map(PDO $pdo, int $agentId): array
-{
-    try {
-        ensure_permission_profiles_table($pdo);
-    } catch (Throwable) {
-        return [];
-    }
-
-    try {
-        $stmt = $pdo->prepare('SELECT flags_json FROM agent_permission_profiles WHERE agent_id = :id LIMIT 1');
-        $stmt->execute([':id' => $agentId]);
-        $row = $stmt->fetch(PDO::FETCH_ASSOC);
-    } catch (Throwable) {
-        return [];
-    }
-
-    if (!$row) {
-        return [];
-    }
-
-    try {
-        $decoded = json_decode((string)($row['flags_json'] ?? ''), true, 512, JSON_THROW_ON_ERROR);
-    } catch (Throwable) {
-        return [];
-    }
-
-    return is_array($decoded) ? $decoded : [];
-}
-
-function save_advanced_permission_map(PDO $pdo, int $agentId, array $permissions): void
-{
-    ensure_permission_profiles_table($pdo);
-
-    try {
-        $stmt = $pdo->prepare(
-            'INSERT INTO agent_permission_profiles (agent_id, flags_json, updated_at)
-            VALUES (:id, :flags, NOW())
-            ON DUPLICATE KEY UPDATE flags_json = VALUES(flags_json), updated_at = VALUES(updated_at)'
-        );
-
-        $stmt->execute([
-            ':id' => $agentId,
-            ':flags' => json_encode($permissions, JSON_THROW_ON_ERROR),
-        ]);
-    } catch (Throwable $exception) {
-        throw new ComputerPermissionException('Nie udało się zapisać rozszerzonych uprawnień: ' . $exception->getMessage(), 0, $exception);
-    }
-}
-
 function fetch_agent_permissions(PDO $pdo, int $agentId): array
 {
     $defaults = default_computer_permissions();
-    $coreKeys = core_permission_keys();
-    $advancedKeys = advanced_permission_keys();
+    $payload = null;
 
-    $row = [];
+    try {
+        ensure_permission_records_table($pdo);
+    } catch (Throwable) {
+        // table might not be creatable – ignore and fall back to defaults
+    }
 
-    if ($coreKeys) {
-        $columns = implode(', ', $coreKeys);
+    try {
+        $stmt = $pdo->prepare('SELECT permissions_json FROM agent_permission_records WHERE agent_id = :id LIMIT 1');
+        $stmt->execute([':id' => $agentId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC) ?: [];
+        if ($row) {
+            $payload = $row['permissions_json'] ?? null;
+        }
+    } catch (Throwable $exception) {
+        $payload = null;
+    }
 
+    $decoded = [];
+    if (is_string($payload) && $payload !== '') {
         try {
-            $stmt = $pdo->prepare("SELECT {$columns} FROM agent_permissions WHERE agent_id = :id LIMIT 1");
-            $stmt->execute([':id' => $agentId]);
-            $row = $stmt->fetch(PDO::FETCH_ASSOC) ?: [];
-        } catch (Throwable $exception) {
-            if ($exception instanceof ComputerPermissionException) {
-                throw $exception;
+            $maybeArray = json_decode($payload, true, 512, JSON_THROW_ON_ERROR);
+            if (is_array($maybeArray)) {
+                $decoded = $maybeArray;
             }
-
-            $row = [];
+        } catch (Throwable) {
+            $decoded = [];
         }
     }
 
-    $advanced = [];
-    if ($advancedKeys) {
-        try {
-            $advanced = fetch_advanced_permission_map($pdo, $agentId);
-        } catch (ComputerPermissionException $exception) {
-            throw $exception;
-        }
-    }
-
-    if (!$row && !$advanced) {
-        return $defaults;
+    if (!$decoded) {
+        return apply_lockdown_rules($defaults);
     }
 
     $normalized = [];
     foreach ($defaults as $key => $default) {
-        if (in_array($key, $coreKeys, true)) {
-            $normalized[$key] = normalize_permission_flag($row[$key] ?? null, $default);
-        } else {
-            $normalized[$key] = normalize_permission_flag($advanced[$key] ?? null, $default);
-        }
+        $normalized[$key] = normalize_permission_flag($decoded[$key] ?? null, $default);
     }
 
     return apply_lockdown_rules($normalized);
@@ -293,7 +251,7 @@ function resolve_computer_permissions(PDO $pdo, string $applicationId): array
     return fetch_agent_permissions($pdo, $agentId);
 }
 
-function save_computer_permissions(PDO $pdo, string $applicationId, array $permissions): void
+function save_computer_permissions(PDO $pdo, string $applicationId, array $permissions, ?string $changedByIp = null): void
 {
     $agentId = resolve_agent_id($pdo, $applicationId);
     if ($agentId === null) {
@@ -301,8 +259,6 @@ function save_computer_permissions(PDO $pdo, string $applicationId, array $permi
     }
 
     $defaults = default_computer_permissions();
-    $coreKeys = core_permission_keys();
-    $advancedKeys = advanced_permission_keys();
     $normalized = [];
     foreach ($defaults as $key => $default) {
         $normalized[$key] = normalize_permission_flag($permissions[$key] ?? null, $default);
@@ -310,35 +266,26 @@ function save_computer_permissions(PDO $pdo, string $applicationId, array $permi
 
     $normalized = apply_lockdown_rules($normalized);
 
-    if ($coreKeys) {
-        $columnSql = implode(', ', $coreKeys);
-        $placeholderSql = implode(', ', array_map(static fn(string $key): string => ':' . $key, $coreKeys));
-        $updateSql = implode(', ', array_map(static fn(string $key): string => $key . ' = VALUES(' . $key . ')', $coreKeys));
-
-        $stmt = $pdo->prepare(
-            'INSERT INTO agent_permissions (agent_id, ' . $columnSql . ', updated_at)
-            VALUES (:agent_id, ' . $placeholderSql . ', NOW())
-            ON DUPLICATE KEY UPDATE ' . $updateSql . ', updated_at = VALUES(updated_at)'
-        );
-
-        $params = [':agent_id' => $agentId];
-        foreach ($coreKeys as $key) {
-            $params[':' . $key] = $normalized[$key] ? 1 : 0;
-        }
-
-        $stmt->execute($params);
+    try {
+        ensure_permission_records_table($pdo);
+    } catch (Throwable) {
+        // brak możliwości utworzenia tabeli nie blokuje zapisu – logika operuje dalej
     }
 
-    if ($advancedKeys) {
-        $advancedPayload = [];
-        foreach ($advancedKeys as $key) {
-            $advancedPayload[$key] = $normalized[$key];
-        }
+    $payload = json_encode($normalized, JSON_THROW_ON_ERROR);
 
-        save_advanced_permission_map($pdo, $agentId, $advancedPayload);
-    }
+    $stmt = $pdo->prepare(
+        'INSERT INTO agent_permission_records (agent_id, permissions_json, changed_by_ip, created_at, updated_at)'
+        . ' VALUES (:agent_id, :payload, :ip, NOW(), NOW())'
+        . ' ON DUPLICATE KEY UPDATE permissions_json = VALUES(permissions_json), changed_by_ip = VALUES(changed_by_ip), updated_at = NOW()'
+    );
+
+    $stmt->execute([
+        ':agent_id' => $agentId,
+        ':payload' => $payload,
+        ':ip' => $changedByIp !== null ? substr($changedByIp, 0, 45) : null,
+    ]);
 }
-
 /**
  * Resolve agent database row by application identifier.
  */
@@ -549,12 +496,6 @@ function hydrate_location(array &$computer): void
 
 function fetch_computers(PDO $pdo): array
 {
-    try {
-        ensure_permission_profiles_table($pdo);
-    } catch (Throwable) {
-        // ignore – table może jeszcze nie istnieć
-    }
-
     $sql = <<<SQL
         SELECT
             a.id,
@@ -587,29 +528,21 @@ function fetch_computers(PDO $pdo): array
             hw.monitor_count,
             hw.monitors,
             hw.collected_at,
-            perm.is_visible AS permissions_is_visible,
-            perm.can_manage AS permissions_can_manage,
-            perm.can_rename AS permissions_can_rename,
-            perm.global_lockdown AS permissions_global_lockdown
+            perm.permissions_json AS permissions_json,
+            perm.changed_by_ip AS permissions_changed_by_ip,
+            perm.updated_at AS permissions_updated_at
         FROM agents a
         LEFT JOIN agent_labels lbl ON lbl.agent_id = a.id
         LEFT JOIN agent_status st ON st.agent_id = a.id
         LEFT JOIN agent_hardware hw ON hw.agent_id = a.id
-        LEFT JOIN agent_permissions perm ON perm.agent_id = a.id
+        LEFT JOIN agent_permission_records perm ON perm.agent_id = a.id
         ORDER BY a.application_id ASC
     SQL;
 
     try {
         $stmt = $pdo->query($sql);
     } catch (PDOException $exception) {
-        if ($exception->getCode() === '42S22') {
-            $legacySql = str_replace(
-                "perm.global_lockdown AS permissions_global_lockdown",
-                "0 AS permissions_global_lockdown",
-                $sql
-            );
-            $stmt = $pdo->query($legacySql);
-        } elseif ($exception->getCode() === '42S02') {
+        if ($exception->getCode() === '42S02') {
             $fallbackSql = <<<SQL
                 SELECT
                     a.id,
@@ -642,10 +575,9 @@ function fetch_computers(PDO $pdo): array
                     hw.monitor_count,
                     hw.monitors,
                     hw.collected_at,
-                    NULL AS permissions_is_visible,
-                    NULL AS permissions_can_manage,
-                    NULL AS permissions_can_rename,
-                    0 AS permissions_global_lockdown
+                    NULL AS permissions_json,
+                    NULL AS permissions_changed_by_ip,
+                    NULL AS permissions_updated_at
                 FROM agents a
                 LEFT JOIN agent_labels lbl ON lbl.agent_id = a.id
                 LEFT JOIN agent_status st ON st.agent_id = a.id
@@ -841,6 +773,7 @@ function delete_computer(PDO $pdo, string $applicationId): void
         ]);
         pdo_execute_ignore_missing_table($pdo, 'DELETE FROM agent_status WHERE agent_id = :id', [':id' => $agentId]);
         pdo_execute_ignore_missing_table($pdo, 'DELETE FROM agent_hardware WHERE agent_id = :id', [':id' => $agentId]);
+        pdo_execute_ignore_missing_table($pdo, 'DELETE FROM agent_permission_records WHERE agent_id = :id', [':id' => $agentId]);
         pdo_execute_ignore_missing_table($pdo, 'DELETE FROM agent_permissions WHERE agent_id = :id', [':id' => $agentId]);
         pdo_execute_ignore_missing_table($pdo, 'DELETE FROM agent_permission_profiles WHERE agent_id = :id', [':id' => $agentId]);
         pdo_execute_ignore_missing_table($pdo, 'DELETE FROM agent_labels WHERE agent_id = :id', [':id' => $agentId]);
@@ -865,8 +798,16 @@ function queue_remote_action(PDO $pdo, string $applicationId, string $actionType
     if (!$force) {
         $permissions = fetch_agent_permissions($pdo, $agentId);
         ensure_computer_not_locked($permissions);
-        if (!$permissions['can_manage']) {
-            throw new ComputerPermissionException('Zarządzanie tym komputerem jest zablokowane przez administratora.');
+        $requiredKeys = resolve_action_permission_keys($actionType, $payload);
+        if (!$requiredKeys) {
+            $requiredKeys = ['can_manage'];
+        }
+
+        foreach ($requiredKeys as $key) {
+            $flag = $permissions[$key] ?? false;
+            if (!$flag) {
+                throw new ComputerPermissionException(permission_denied_message($key));
+            }
         }
     }
 
@@ -885,6 +826,80 @@ function queue_remote_action(PDO $pdo, string $applicationId, string $actionType
     ]);
 
     return (int) $pdo->lastInsertId();
+}
+
+function resolve_action_permission_keys(string $actionType, array $payload = []): array
+{
+    $normalizedType = strtoupper(trim($actionType));
+    $required = ['can_manage', 'home_access'];
+
+    switch ($normalizedType) {
+        case 'REQUEST_ADMIN_PRIVILEGES':
+            $required[] = 'can_request_admin';
+            break;
+        case 'FILE_LIST':
+            $required[] = 'file_manager_access';
+            break;
+        case 'FILE_DOWNLOAD':
+            $required[] = 'file_manager_access';
+            $required[] = 'file_manager_download';
+            break;
+        case 'FILE_UPLOAD':
+            $required[] = 'file_manager_access';
+            $required[] = 'file_manager_upload';
+            break;
+        case 'FILE_DELETE':
+            $required[] = 'file_manager_access';
+            $required[] = 'file_manager_delete';
+            break;
+        case 'FILE_RENAME':
+            $required[] = 'file_manager_access';
+            $required[] = 'file_manager_rename';
+            break;
+        case 'FILE_CREATE_DIRECTORY':
+            $required[] = 'file_manager_access';
+            $required[] = 'file_manager_create';
+            break;
+        case 'FILE_SAVE_TEXT':
+            $required[] = 'file_manager_access';
+            $required[] = 'file_manager_edit_text';
+            break;
+        case 'FILE_PREVIEW':
+            $required[] = 'file_manager_access';
+            $kind = strtolower((string) ($payload['viewer_kind'] ?? $payload['kind'] ?? ''));
+            if ($kind === 'text' || $kind === 'editor') {
+                $required[] = 'file_manager_open_text';
+            } elseif (in_array($kind, ['image', 'video', 'audio', 'media'], true)) {
+                $required[] = 'file_manager_open_media';
+            } else {
+                $required[] = 'file_manager_open_text';
+                $required[] = 'file_manager_open_media';
+            }
+            break;
+        default:
+            break;
+    }
+
+    return array_values(array_unique($required));
+}
+
+function permission_denied_message(string $key): string
+{
+    return match ($key) {
+        'can_manage' => 'Zarządzanie tym komputerem jest zablokowane przez administratora.',
+        'home_access' => 'Dostęp do tego komputera został wyłączony przez administratora.',
+        'can_request_admin' => 'Wysyłanie żądań o uprawnienia administratora jest zablokowane.',
+        'file_manager_access' => 'Dostęp do menedżera plików jest wyłączony przez administratora.',
+        'file_manager_download' => 'Pobieranie plików zostało wyłączone przez administratora.',
+        'file_manager_upload' => 'Wysyłanie plików zostało wyłączone przez administratora.',
+        'file_manager_delete' => 'Usuwanie plików i katalogów zostało wyłączone przez administratora.',
+        'file_manager_rename' => 'Zmiana nazw plików i katalogów została wyłączona przez administratora.',
+        'file_manager_create' => 'Tworzenie nowych plików lub katalogów zostało wyłączone przez administratora.',
+        'file_manager_edit_text' => 'Edycja plików tekstowych została wyłączona przez administratora.',
+        'file_manager_open_text' => 'Otwieranie plików w edytorze tekstowym zostało wyłączone przez administratora.',
+        'file_manager_open_media' => 'Odtwarzanie plików multimedialnych zostało wyłączone przez administratora.',
+        default => 'Działanie zostało zablokowane przez administratora.',
+    };
 }
 
 function serialize_computer_payload(array $computer, ?string $preferredTimezone = null): array

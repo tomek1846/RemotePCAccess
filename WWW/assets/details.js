@@ -2123,7 +2123,16 @@
     };
 
     ready(() => {
-        const bodyState = (document.body.getAttribute('data-status-state') || '').toLowerCase();
+        const body = document.body;
+        if (!body) {
+            return;
+        }
+        const hasHomeAccessAttr = (body.getAttribute('data-home-access') || '').toLowerCase();
+        const hasHomeAccess = hasHomeAccessAttr === 'true' || hasHomeAccessAttr === '';
+        if (!hasHomeAccess) {
+            return;
+        }
+        const bodyState = (body.getAttribute('data-status-state') || '').toLowerCase();
         if (bodyState) {
             currentStatusState = bodyState;
         }
