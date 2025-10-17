@@ -357,7 +357,37 @@ function auth_fetch_webauthn_credentials(PDO $pdo, int $accountId): array
 {
     $stmt = $pdo->prepare('SELECT id, credential_id, public_key, sign_count, transports FROM account_webauthn_credentials WHERE account_id = :id');
     $stmt->execute([':id' => $accountId]);
-    return $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+    $rows = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+
+    foreach ($rows as &$row) {
+        if (isset($row['credential_id']) && is_resource($row['credential_id'])) {
+            $row['credential_id'] = stream_get_contents($row['credential_id']);
+        }
+        if (isset($row['public_key']) && is_resource($row['public_key'])) {
+            $row['public_key'] = stream_get_contents($row['public_key']);
+        }
+    }
+
+    unset($row);
+
+    return $rows;
+}
+
+function auth_bind_binary_value(PDO $pdo, \PDOStatement $stmt, string $parameter, string $value): void
+{
+    static $stringDrivers = null;
+    if ($stringDrivers === null) {
+        $stringDrivers = ['mysql' => true, 'pgsql' => true, 'sqlsrv' => true];
+    }
+
+    $driver = strtolower((string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME));
+    if (isset($stringDrivers[$driver])) {
+        $stmt->bindValue($parameter, $value, PDO::PARAM_STR);
+
+        return;
+    }
+
+    $stmt->bindValue($parameter, $value, PDO::PARAM_LOB);
 }
 
 function auth_encode_webauthn_transports($value): ?string
@@ -410,11 +440,19 @@ function auth_encode_webauthn_transports($value): ?string
 function auth_lookup_webauthn_account(PDO $pdo, string $credentialId): ?array
 {
     $stmt = $pdo->prepare('SELECT id, account_id, credential_id, public_key, sign_count FROM account_webauthn_credentials WHERE credential_id = :id LIMIT 1');
-    $stmt->bindValue(':id', $credentialId, PDO::PARAM_LOB);
+    auth_bind_binary_value($pdo, $stmt, ':id', $credentialId);
     $stmt->execute();
     $row = $stmt->fetch(PDO::FETCH_ASSOC);
     if (!$row) {
         return null;
+    }
+
+    if (isset($row['credential_id']) && is_resource($row['credential_id'])) {
+        $row['credential_id'] = stream_get_contents($row['credential_id']);
+    }
+
+    if (isset($row['public_key']) && is_resource($row['public_key'])) {
+        $row['public_key'] = stream_get_contents($row['public_key']);
     }
 
     $account = auth_fetch_account_by_id($pdo, (int) $row['account_id']);
@@ -433,8 +471,8 @@ function auth_store_webauthn_credential(PDO $pdo, int $accountId, \stdClass $dat
         VALUES (:account_id, :credential_id, :public_key, :sign_count, :transports, :name)');
 
     $stmt->bindValue(':account_id', $accountId, PDO::PARAM_INT);
-    $stmt->bindValue(':credential_id', $data->credentialId, PDO::PARAM_LOB);
-    $stmt->bindValue(':public_key', $data->credentialPublicKey, PDO::PARAM_LOB);
+    auth_bind_binary_value($pdo, $stmt, ':credential_id', $data->credentialId);
+    auth_bind_binary_value($pdo, $stmt, ':public_key', $data->credentialPublicKey);
     $stmt->bindValue(':sign_count', $data->signatureCounter ?? 0, PDO::PARAM_INT);
     $transports = auth_encode_webauthn_transports($data->transports ?? null);
     if ($transports === null) {
