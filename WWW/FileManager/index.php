@@ -41,7 +41,6 @@ $canManage = (bool) ($permissions['can_manage'] ?? true);
 if ($isLockdown) {
     $canManage = false;
 }
-$hasFileManagerAccess = !empty($permissions['file_manager_access']);
 
 $status = $computer['status_summary'] ?? determine_status($computer);
 $statusState = strtolower((string) ($status['state'] ?? 'unknown'));
@@ -50,14 +49,12 @@ if (!in_array($statusState, ['online', 'offline', 'unknown'], true)) {
 }
 $statusLabel = (string) ($status['label'] ?? 'Brak danych');
 $isOnline = $statusState === 'online';
-$fileManagerAvailable = $isOnline && $canManage && $hasFileManagerAccess && !$isLockdown;
+$fileManagerAvailable = $isOnline && $canManage && !$isLockdown;
 $fileManagerBlockedReason = null;
 if ($isLockdown) {
     $fileManagerBlockedReason = 'lockdown';
 } elseif (!$canManage) {
     $fileManagerBlockedReason = 'permissions';
-} elseif (!$hasFileManagerAccess) {
-    $fileManagerBlockedReason = 'access';
 } elseif (!$isOnline) {
     $fileManagerBlockedReason = 'offline';
 }
@@ -104,9 +101,6 @@ if ($fileManagerBlockedReason === 'lockdown') {
 } elseif ($fileManagerBlockedReason === 'permissions') {
     $fileManagerOverlayTitle = 'Zarządzanie wyłączone';
     $fileManagerOverlayMessage = 'Włącz zdalne zarządzanie, aby korzystać z menedżera plików.';
-} elseif ($fileManagerBlockedReason === 'access') {
-    $fileManagerOverlayTitle = 'Brak dostępu';
-    $fileManagerOverlayMessage = 'Uprawnienia menedżera plików są wyłączone dla tego komputera.';
 }
 ?>
 <!DOCTYPE html>
@@ -160,15 +154,11 @@ if ($fileManagerBlockedReason === 'lockdown') {
         <div class="alert alert--warning">
             Ten komputer jest objęty całkowitą blokadą administracyjną. Menedżer plików pozostaje niedostępny.
         </div>
-    <?php elseif (!$canManage): ?>
+<?php elseif (!$canManage): ?>
         <div class="alert alert--info">
             Zdalne zarządzanie zostało wyłączone, dlatego operacje na plikach są niedostępne.
         </div>
-    <?php elseif (!$hasFileManagerAccess): ?>
-        <div class="alert alert--info">
-            Menedżer plików został wyłączony w ustawieniach uprawnień tego komputera.
-        </div>
-    <?php endif; ?>
+<?php endif; ?>
     <div class="file-manager__alerts" data-alert-stack></div>
     <div class="file-manager__layout" data-file-layout>
         <section class="file-manager__panel">
