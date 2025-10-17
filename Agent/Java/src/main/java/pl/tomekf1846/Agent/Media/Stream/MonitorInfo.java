@@ -1,4 +1,4 @@
-package pl.tomekf1846.Agent.Media.stream;
+package pl.tomekf1846.Agent.Media.Stream;
 
 import java.awt.GraphicsDevice;
 import java.awt.Rectangle;

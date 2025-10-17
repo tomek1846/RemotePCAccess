@@ -1,4 +1,4 @@
-package pl.tomekf1846.Agent.Media.stream;
+package pl.tomekf1846.Agent.Media.Stream;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import pl.tomekf1846.Agent.Logging.AgentLogger;
