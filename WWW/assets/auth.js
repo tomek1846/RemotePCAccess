@@ -41,6 +41,8 @@
         return bytes.buffer;
     };
 
+    const bufferDecodeView = (value) => new Uint8Array(bufferDecode(value));
+
     const bufferEncode = (buffer) => {
         const bytes = new Uint8Array(buffer);
         let binary = '';
@@ -56,12 +58,12 @@
         }
         const result = { ...options };
         const publicKey = { ...result.publicKey };
-        publicKey.challenge = bufferDecode(publicKey.challenge);
-        publicKey.user = { ...publicKey.user, id: bufferDecode(publicKey.user.id) };
+        publicKey.challenge = bufferDecodeView(publicKey.challenge);
+        publicKey.user = { ...publicKey.user, id: bufferDecodeView(publicKey.user.id) };
         if (Array.isArray(publicKey.excludeCredentials)) {
             publicKey.excludeCredentials = publicKey.excludeCredentials.map((item) => ({
                 ...item,
-                id: bufferDecode(item.id),
+                id: bufferDecodeView(item.id),
             }));
         }
         result.publicKey = publicKey;
@@ -74,11 +76,11 @@
         }
         const result = { ...options };
         const publicKey = { ...result.publicKey };
-        publicKey.challenge = bufferDecode(publicKey.challenge);
+        publicKey.challenge = bufferDecodeView(publicKey.challenge);
         if (Array.isArray(publicKey.allowCredentials)) {
             publicKey.allowCredentials = publicKey.allowCredentials.map((item) => ({
                 ...item,
-                id: bufferDecode(item.id),
+                id: bufferDecodeView(item.id),
             }));
         }
         result.publicKey = publicKey;
