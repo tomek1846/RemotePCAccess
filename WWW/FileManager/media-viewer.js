@@ -550,6 +550,108 @@
             setButtonsState();
         };
 
+        const getCandidateFileName = (file) => {
+            if (!file) {
+                return '';
+            }
+            const name = (file.name || '').toString().trim();
+            if (name) {
+                return name;
+            }
+            const path = (file.path || '').toString();
+            if (!path) {
+                return '';
+            }
+            const normalized = path.replace(/\\/g, '/');
+            const segments = normalized.split('/');
+            if (!segments.length) {
+                return '';
+            }
+            return segments[segments.length - 1];
+        };
+
+        const getExtension = (file) => {
+            const candidate = getCandidateFileName(file);
+            if (!candidate) {
+                return '';
+            }
+            const lastDot = candidate.lastIndexOf('.');
+            if (lastDot <= 0 || lastDot === candidate.length - 1) {
+                return '';
+            }
+            return candidate.slice(lastDot + 1).trim().toLowerCase();
+        };
+
+        const isExtensionIn = (extension, list) => {
+            if (!extension) {
+                return false;
+            }
+            return list.includes(extension.toLowerCase());
+        };
+
+        const inferMediaKind = (file) => {
+            const normalizedKind = (file?.kind || '').toString().trim().toLowerCase();
+            if (['image', 'video', 'audio'].includes(normalizedKind)) {
+                return normalizedKind;
+            }
+            const contentType = (file?.contentType || '').toString().trim().toLowerCase();
+            if (contentType.startsWith('image/')) {
+                return 'image';
+            }
+            if (contentType.startsWith('video/')) {
+                return 'video';
+            }
+            if (contentType.startsWith('audio/')) {
+                return 'audio';
+            }
+            const extension = getExtension(file);
+            if (isExtensionIn(extension, ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp', 'svg', 'tiff', 'tif', 'heic'])) {
+                return 'image';
+            }
+            if (isExtensionIn(extension, ['mp4', 'm4v', 'mkv', 'mov', 'avi', 'wmv', 'webm', 'mpeg', 'mpg'])) {
+                return 'video';
+            }
+            if (isExtensionIn(extension, ['mp3', 'ogg', 'wav', 'aac', 'flac', 'm4a'])) {
+                return 'audio';
+            }
+            return normalizedKind || 'video';
+        };
+
+        const base64ToBlob = (base64, contentType) => {
+            if (!base64) {
+                return null;
+            }
+            try {
+                const binary = window.atob(base64);
+                const length = binary.length;
+                const bytes = new Uint8Array(length);
+                for (let index = 0; index < length; index += 1) {
+                    bytes[index] = binary.charCodeAt(index);
+                }
+                return new Blob([bytes], { type: contentType || 'application/octet-stream' });
+            } catch (error) {
+                console.error('Nie udało się utworzyć bloba z danych podglądu:', error);
+                return null;
+            }
+        };
+
+        let currentObjectUrl = null;
+
+        const revokeCurrentObjectUrl = () => {
+            if (currentObjectUrl) {
+                try {
+                    window.URL.revokeObjectURL(currentObjectUrl);
+                } catch (error) {
+                    console.warn('Nie udało się zwolnić adresu URL podglądu:', error);
+                }
+                currentObjectUrl = null;
+            }
+        };
+
+        window.addEventListener('beforeunload', () => {
+            revokeCurrentObjectUrl();
+        });
+
         const viewerData = loadViewerPayload(viewerToken, 'media');
         const pendingActionIdAttr = Number(body?.dataset?.pendingActionId
             ?? body?.getAttribute?.('data-pending-action-id') ?? NaN);
@@ -685,27 +787,78 @@
                 updateViewerStatus('Nie udało się wczytać podglądu pliku.', 'error');
                 return;
             }
-            const kind = (currentFile.kind || '').toLowerCase();
-            const contentType = currentFile.contentType || (kind === 'image' ? 'image/*' : 'video/mp4');
-            const dataUrl = `data:${contentType};base64,${currentFile.base64}`;
-            if (kind === 'image') {
+            revokeCurrentObjectUrl();
+            const kind = inferMediaKind(currentFile);
+            const normalizedKind = kind || 'video';
+            const fallbackContentType = normalizedKind === 'image'
+                ? 'image/*'
+                : normalizedKind === 'audio'
+                    ? 'audio/mpeg'
+                    : 'video/mp4';
+            const contentType = currentFile.contentType || fallbackContentType;
+            if (normalizedKind === 'image') {
                 const img = document.createElement('img');
-                img.src = dataUrl;
+                img.className = 'file-viewer__media-image viewer-media__content';
                 img.alt = currentFile.name || 'Podgląd';
-                img.className = 'file-viewer__media-image';
+                const blob = base64ToBlob(currentFile.base64, contentType || 'image/*');
+                if (blob) {
+                    currentObjectUrl = window.URL.createObjectURL(blob);
+                    img.src = currentObjectUrl;
+                } else {
+                    img.src = `data:${contentType || 'image/*'};base64,${currentFile.base64}`;
+                }
+                img.addEventListener('load', () => {
+                    updateViewerStatus('Podgląd obrazu gotowy.', 'success');
+                }, { once: true });
+                img.addEventListener('error', () => {
+                    updateViewerStatus('Nie udało się wczytać obrazu.', 'error');
+                }, { once: true });
+                attachZoom(img);
                 container.appendChild(img);
-                updateViewerStatus('Podgląd obrazu gotowy.', 'success');
+                container.classList.remove(zoomClass);
+                document.body.classList.remove(bodyZoomClass);
+            } else if (normalizedKind === 'audio') {
+                const audio = document.createElement('audio');
+                audio.controls = true;
+                audio.autoplay = false;
+                audio.className = 'file-viewer__media-audio viewer-media__content';
+                const blob = base64ToBlob(currentFile.base64, contentType || 'audio/mpeg');
+                if (blob) {
+                    currentObjectUrl = window.URL.createObjectURL(blob);
+                    audio.src = currentObjectUrl;
+                } else {
+                    audio.src = `data:${contentType || 'audio/mpeg'};base64,${currentFile.base64}`;
+                }
+                audio.addEventListener('loadeddata', () => {
+                    updateViewerStatus('Odtwarzacz audio gotowy.', 'success');
+                }, { once: true });
+                audio.addEventListener('error', () => {
+                    updateViewerStatus('Nie udało się wczytać pliku audio.', 'error');
+                });
+                container.appendChild(audio);
+                updateStatus('Gotowe do odtwarzania.', 'info');
             } else {
                 const video = document.createElement('video');
-                video.src = dataUrl;
                 video.controls = true;
                 video.autoplay = false;
-                video.className = 'file-viewer__media-video';
+                video.className = 'file-viewer__media-video viewer-media__content';
                 video.setAttribute('playsinline', 'true');
+                const blob = base64ToBlob(currentFile.base64, contentType || 'video/mp4');
+                if (blob) {
+                    currentObjectUrl = window.URL.createObjectURL(blob);
+                    video.src = currentObjectUrl;
+                } else {
+                    video.src = `data:${contentType || 'video/mp4'};base64,${currentFile.base64}`;
+                }
+                video.addEventListener('loadeddata', () => {
+                    updateViewerStatus('Odtwarzacz wideo gotowy.', 'success');
+                }, { once: true });
+                video.addEventListener('error', () => {
+                    updateViewerStatus('Nie udało się wczytać pliku wideo.', 'error');
+                });
                 container.appendChild(video);
-                updateStatus('Gotowe do odtwarzania.', 'info');
                 attachZoom(video);
-                updateViewerStatus('Odtwarzacz wideo gotowy.', 'info');
+                updateStatus('Gotowe do odtwarzania.', 'info');
             }
         };
 
