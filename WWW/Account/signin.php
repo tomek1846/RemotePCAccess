@@ -63,6 +63,12 @@ $scriptVersion = @filemtime(__DIR__ . '/auth-flow.js') ?: time();
         <span class="sr-only">Powrót</span>
     </a>
     <main class="account-shell">
+        <a class="account-back" href="<?= htmlspecialchars(systeminfo_url('Account/login.php'), ENT_QUOTES) ?>" data-account-back data-action="signin-back" data-back-fallback="<?= htmlspecialchars(systeminfo_url('Account/login.php'), ENT_QUOTES) ?>" aria-label="Wróć do poprzedniego kroku">
+            <span class="account-back__icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" focusable="false"><path d="M15.78 4.47a.75.75 0 0 1 0 1.06L10.31 11l5.47 5.47a.75.75 0 1 1-1.06 1.06l-6-6a.75.75 0 0 1 0-1.06l6-6a.75.75 0 0 1 1.06 0Z" /></svg>
+            </span>
+            <span class="sr-only">Powrót</span>
+        </a>
         <section class="account-card account-card--luminous">
             <div class="account-card__aura" aria-hidden="true">
                 <span class="account-card__beam account-card__beam--primary"></span>
