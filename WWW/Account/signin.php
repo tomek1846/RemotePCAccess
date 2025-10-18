@@ -50,41 +50,69 @@ $scriptVersion = @filemtime(__DIR__ . '/auth-flow.js') ?: time();
 </head>
 <body class="account account--signin" data-page="signin" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>">
     <main class="account-shell">
-        <section class="account-card account-card--luminous">
+        <section class="account-card account-card--luminous account-card--choice" data-signin-shell>
             <header class="account-card__header">
                 <div class="account-logo">
                     <img src="<?= htmlspecialchars(systeminfo_asset('img/logo.png'), ENT_QUOTES) ?>" alt="Logo RemoteAccesor" loading="lazy" />
                 </div>
                 <div>
                     <h1>RemoteAccesor</h1>
-                    <p>Wejdź do swojego dowodzenia flotą</p>
+                    <p>Zaloguj się ulubioną metodą</p>
                 </div>
             </header>
             <div class="account-card__body">
-                <?php if ($errors): ?>
-                    <div class="account-alert account-alert--error">
-                        <strong>Nie udało się zalogować.</strong>
-                        <ul>
-                            <?php foreach ($errors as $error): ?>
-                                <li><?= htmlspecialchars($error) ?></li>
-                            <?php endforeach; ?>
-                        </ul>
-                    </div>
-                <?php endif; ?>
-                <form method="post" class="account-form" novalidate>
-                    <label for="access_code">Kod dostępu</label>
-                    <div class="account-input-group" data-access-code-panel>
-                        <input type="text" id="access_code" name="access_code" autocomplete="one-time-code" placeholder="Wpisz kod" required maxlength="64" data-access-code-input />
-                    </div>
-                    <p class="account-input-feedback" data-code-feedback aria-live="polite"></p>
-                    <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>" />
-                    <button type="submit" class="account-button account-button--primary account-button--block">Zaloguj się</button>
-                </form>
-                <div class="account-divider" role="presentation"><span>lub</span></div>
-                <a class="account-button account-button--secondary account-button--block" data-action="signin-webauthn" href="<?= htmlspecialchars(systeminfo_url('Account/signin_webauthn.php'), ENT_QUOTES) ?>">
-                    Zaloguj się przez Windows Hello
-                </a>
-                <div class="account-alert account-alert--info is-hidden" data-signin-message></div>
+                <div class="account-methods" data-signin-methods>
+                    <button type="button" class="account-method is-active" data-signin-method="webauthn">
+                        <span class="account-method__title">Windows Hello</span>
+                        <span class="account-method__badge">Domyślne</span>
+                        <span class="account-method__description">Natychmiastowe logowanie z biometrią i kluczami bezpieczeństwa.</span>
+                    </button>
+                    <button type="button" class="account-method" data-signin-method="classic">
+                        <span class="account-method__title">Klasyczne logowanie</span>
+                        <span class="account-method__description">Użyj nicku lub adresu e-mail wraz z hasłem.</span>
+                    </button>
+                    <button type="button" class="account-method account-method--disabled" disabled>
+                        <span class="account-method__title">Konto-tomekf1846</span>
+                        <span class="account-method__description">Tymczasowo wyłączone</span>
+                    </button>
+                </div>
+                <div class="account-card__section" data-signin-panel="webauthn">
+                    <p>Uwierzytelnij się przy pomocy Windows Hello lub kompatybilnego klucza bezpieczeństwa.</p>
+                    <a class="account-button account-button--primary account-button--block" data-action="signin-webauthn" href="<?= htmlspecialchars(systeminfo_url('Account/signin_webauthn.php'), ENT_QUOTES) ?>">
+                        Zaloguj się przez Windows Hello
+                    </a>
+                    <div class="account-alert account-alert--info is-hidden" data-signin-message></div>
+                </div>
+                <div class="account-card__section is-hidden" data-signin-panel="classic">
+                    <form class="account-form" data-signin-password-form novalidate>
+                        <label for="signin_identifier">Nick lub adres e-mail</label>
+                        <input type="text" id="signin_identifier" name="identifier" autocomplete="username" placeholder="np. kapitan@firma.pl" required maxlength="255" />
+                        <label for="signin_password">Hasło</label>
+                        <input type="password" id="signin_password" name="password" autocomplete="current-password" placeholder="Twoje hasło" required minlength="8" />
+                        <button type="submit" class="account-button account-button--primary account-button--block" data-signin-password-submit>Zaloguj się</button>
+                    </form>
+                    <div class="account-alert account-alert--error is-hidden" data-signin-password-error></div>
+                    <div class="account-divider" role="presentation"><span>lub użyj kodu dostępu</span></div>
+                    <?php if ($errors): ?>
+                        <div class="account-alert account-alert--error">
+                            <strong>Nie udało się zalogować kodem.</strong>
+                            <ul>
+                                <?php foreach ($errors as $error): ?>
+                                    <li><?= htmlspecialchars($error) ?></li>
+                                <?php endforeach; ?>
+                            </ul>
+                        </div>
+                    <?php endif; ?>
+                    <form method="post" class="account-form" novalidate data-access-code-form>
+                        <label for="access_code">Kod dostępu</label>
+                        <div class="account-input-group" data-access-code-panel>
+                            <input type="text" id="access_code" name="access_code" autocomplete="one-time-code" placeholder="Wpisz kod" required maxlength="64" data-access-code-input />
+                        </div>
+                        <p class="account-input-feedback" data-code-feedback aria-live="polite"></p>
+                        <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>" />
+                        <button type="submit" class="account-button account-button--secondary account-button--block">Zaloguj się kodem</button>
+                    </form>
+                </div>
             </div>
             <footer class="account-card__footer">
                 <p>Nie masz konta? <a href="<?= htmlspecialchars(systeminfo_url('Account/register.php'), ENT_QUOTES) ?>">Zarejestruj się w RemoteAccesor</a></p>
