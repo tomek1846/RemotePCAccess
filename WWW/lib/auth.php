@@ -496,17 +496,8 @@ function auth_webauthn_credential_id_variants(string $credentialId): array
 
 function auth_fetch_webauthn_credentials(PDO $pdo, int $accountId): array
 {
-    $columns = 'id, credential_id, public_key, sign_count, transports, name';
-    $query = 'SELECT ' . $columns . ', created_at FROM account_webauthn_credentials WHERE account_id = :id';
-    try {
-        $stmt = $pdo->prepare($query);
-        $stmt->execute([':id' => $accountId]);
-    } catch (PDOException $exception) {
-        $fallback = 'SELECT ' . $columns . ' FROM account_webauthn_credentials WHERE account_id = :id';
-        $stmt = $pdo->prepare($fallback);
-        $stmt->execute([':id' => $accountId]);
-    }
-
+    $stmt = $pdo->prepare('SELECT id, credential_id, public_key, sign_count, transports FROM account_webauthn_credentials WHERE account_id = :id');
+    $stmt->execute([':id' => $accountId]);
     $rows = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
 
     foreach ($rows as &$row) {
@@ -518,9 +509,6 @@ function auth_fetch_webauthn_credentials(PDO $pdo, int $accountId): array
         }
         if (isset($row['public_key']) && is_resource($row['public_key'])) {
             $row['public_key'] = stream_get_contents($row['public_key']);
-        }
-        if (array_key_exists('created_at', $row) && $row['created_at'] !== null) {
-            $row['created_at'] = (string) $row['created_at'];
         }
     }
 
@@ -635,7 +623,7 @@ function auth_lookup_webauthn_account(PDO $pdo, string $credentialId): ?array
     return null;
 }
 
-function auth_store_webauthn_credential(PDO $pdo, int $accountId, \stdClass $data, ?string $name = null): int
+function auth_store_webauthn_credential(PDO $pdo, int $accountId, \stdClass $data, ?string $name = null): void
 {
     $stmt = $pdo->prepare('INSERT INTO account_webauthn_credentials (account_id, credential_id, public_key, sign_count, transports, name)
         VALUES (:account_id, :credential_id, :public_key, :sign_count, :transports, :name)');
@@ -661,8 +649,6 @@ function auth_store_webauthn_credential(PDO $pdo, int $accountId, \stdClass $dat
 
         throw $exception;
     }
-
-    return (int) $pdo->lastInsertId();
 }
 
 function auth_update_webauthn_counter(PDO $pdo, int $credentialId, int $signCount): void
@@ -681,169 +667,6 @@ function auth_update_webauthn_transports(PDO $pdo, int $credentialId, string $tr
         ':transports' => $transports,
         ':id' => $credentialId,
     ]);
-}
-
-function auth_delete_webauthn_credential(PDO $pdo, int $credentialId, int $accountId): bool
-{
-    $stmt = $pdo->prepare('DELETE FROM account_webauthn_credentials WHERE id = :id AND account_id = :account');
-    $stmt->execute([
-        ':id' => $credentialId,
-        ':account' => $accountId,
-    ]);
-
-    return $stmt->rowCount() > 0;
-}
-
-function auth_count_webauthn_credentials(PDO $pdo, int $accountId): int
-{
-    $stmt = $pdo->prepare('SELECT COUNT(*) AS total FROM account_webauthn_credentials WHERE account_id = :account');
-    $stmt->execute([':account' => $accountId]);
-    $row = $stmt->fetch(PDO::FETCH_ASSOC);
-
-    return (int) ($row['total'] ?? 0);
-}
-
-function auth_account_has_password(array $account): bool
-{
-    return isset($account['password_hash']) && $account['password_hash'] !== null && $account['password_hash'] !== '';
-}
-
-function auth_verify_password(PDO $pdo, int $accountId, string $password): bool
-{
-    if ($password === '') {
-        return false;
-    }
-
-    $stmt = $pdo->prepare('SELECT password_hash FROM accounts WHERE id = :id LIMIT 1');
-    $stmt->execute([':id' => $accountId]);
-    $row = $stmt->fetch(PDO::FETCH_ASSOC);
-    if (!$row) {
-        return false;
-    }
-
-    $hash = (string) ($row['password_hash'] ?? '');
-    if ($hash === '') {
-        return false;
-    }
-
-    if (!password_verify($password, $hash)) {
-        return false;
-    }
-
-    if (password_needs_rehash($hash, PASSWORD_ARGON2ID)) {
-        $newHash = password_hash($password, PASSWORD_ARGON2ID);
-        if ($newHash !== false) {
-            $update = $pdo->prepare('UPDATE accounts SET password_hash = :hash WHERE id = :id');
-            $update->execute([
-                ':hash' => $newHash,
-                ':id' => $accountId,
-            ]);
-        }
-    }
-
-    return true;
-}
-
-function auth_set_password(PDO $pdo, int $accountId, string $password): void
-{
-    if (strlen($password) < 8) {
-        throw new AuthException('Hasło musi mieć co najmniej 8 znaków.');
-    }
-
-    $hash = password_hash($password, PASSWORD_ARGON2ID);
-    if ($hash === false) {
-        throw new RuntimeException('Nie udało się zabezpieczyć hasła.');
-    }
-
-    $stmt = $pdo->prepare('UPDATE accounts SET password_hash = :hash WHERE id = :id');
-    $stmt->execute([
-        ':hash' => $hash,
-        ':id' => $accountId,
-    ]);
-}
-
-function auth_remove_password(PDO $pdo, int $accountId): void
-{
-    $stmt = $pdo->prepare('UPDATE accounts SET password_hash = NULL WHERE id = :id');
-    $stmt->execute([':id' => $accountId]);
-}
-
-function auth_start_webauthn_registration_for_account(PDO $pdo, array $account): array
-{
-    auth_start_session();
-    [$rpId, $rpName, $origin] = auth_webauthn_context();
-    $challenge = systeminfo_webauthn_generate_challenge();
-
-    $userHandle = systeminfo_base64url_encode(pack('N', (int) $account['id']) . random_bytes(8));
-    $exclude = auth_fetch_webauthn_credentials($pdo, (int) $account['id']);
-
-    $_SESSION['webauthn_challenge'] = $challenge;
-    $_SESSION['webauthn_user_handle'] = $userHandle;
-    $_SESSION['webauthn_expected_origin'] = $origin;
-    $_SESSION['webauthn_expected_rp'] = $rpId;
-
-    $user = [
-        'id' => $userHandle,
-        'name' => (string) ($account['email'] ?? $account['nickname'] ?? ('user-' . $account['id'])),
-        'displayName' => (string) ($account['nickname'] ?? 'RemoteAccesor User'),
-    ];
-
-    return systeminfo_webauthn_registration_options($rpId, 'RemoteAccesor', $challenge, $userHandle, $exclude, $user);
-}
-
-function auth_verify_webauthn_for_account(PDO $pdo, int $accountId, array $payload): void
-{
-    auth_start_session();
-    $challenge = $_SESSION['webauthn_challenge'] ?? null;
-    $expectedOrigin = $_SESSION['webauthn_expected_origin'] ?? systeminfo_request_origin();
-    $rpId = $_SESSION['webauthn_expected_rp'] ?? systeminfo_relying_party_id();
-    if (!$challenge) {
-        throw new AuthException('Brak aktywnego wyzwania logowania.');
-    }
-
-    $credentialId = systeminfo_base64url_decode((string) ($payload['id'] ?? ''));
-    if ($credentialId === false) {
-        throw new AuthException('Niepoprawne dane poświadczenia.');
-    }
-
-    $account = auth_lookup_webauthn_account($pdo, $credentialId);
-    if (!$account || (int) $account['id'] !== $accountId) {
-        throw new AuthException('Poświadczenie nie jest powiązane z tym kontem.');
-    }
-
-    $clientDataJSON = systeminfo_base64url_decode((string) ($payload['clientDataJSON'] ?? ''));
-    $authenticatorData = systeminfo_base64url_decode((string) ($payload['authenticatorData'] ?? ''));
-    $signature = systeminfo_base64url_decode((string) ($payload['signature'] ?? ''));
-    if ($clientDataJSON === false || $authenticatorData === false || $signature === false) {
-        throw new AuthException('Niepoprawne dane logowania.');
-    }
-
-    try {
-        $result = systeminfo_webauthn_verify_assertion(
-            $rpId,
-            $expectedOrigin,
-            $challenge,
-            $clientDataJSON,
-            $authenticatorData,
-            $signature,
-            (string) $account['credential']['public_key'],
-            isset($account['credential']['sign_count']) ? (int) $account['credential']['sign_count'] : null
-        );
-    } catch (WebAuthnException $exception) {
-        throw new AuthException('Weryfikacja logowania nie powiodła się: ' . $exception->getMessage());
-    }
-
-    if (isset($account['credential']['id'])) {
-        $credentialIdInt = (int) $account['credential']['id'];
-        auth_update_webauthn_counter($pdo, $credentialIdInt, $result['signCount']);
-
-        $transports = auth_encode_webauthn_transports($payload['transports'] ?? null);
-        if ($transports !== null) {
-            auth_update_webauthn_transports($pdo, $credentialIdInt, $transports);
-        }
-    }
-
-    unset($_SESSION['webauthn_challenge'], $_SESSION['webauthn_expected_origin'], $_SESSION['webauthn_expected_rp']);
 }
 
 function auth_create_account(PDO $pdo, ?string $nickname, ?string $email = null, ?string $passwordHash = null): array

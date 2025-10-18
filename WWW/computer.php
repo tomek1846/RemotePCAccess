@@ -6,7 +6,6 @@ require_once __DIR__ . '/auth_guard.php';
 require_once __DIR__ . '/lib/computers.php';
 require_once __DIR__ . '/lib/utils.php';
 require_once __DIR__ . '/lib/RemoteCommand.php';
-require_once __DIR__ . '/partials/account_menu.php';
 
 if (!function_exists('redirect_to_computer')) {
     function redirect_to_computer(string $applicationId, array $params = []): void
@@ -628,7 +627,7 @@ $logErrorsUrl = systeminfo_url('LogErrors/index.php') . '?application_id=' . $ap
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title><?= htmlspecialchars($displayName) ?> – RemoteAccesor</title>
+    <title><?= htmlspecialchars($displayName) ?> – Systeminfo</title>
     <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_asset('styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
     <script defer src="<?= htmlspecialchars(systeminfo_asset('details.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $detailsVersion) ?>"></script>
 </head>
@@ -641,16 +640,10 @@ $logErrorsUrl = systeminfo_url('LogErrors/index.php') . '?application_id=' . $ap
       data-home-access="<?= $canAccessHome ? 'true' : 'false' ?>"
       data-can-manage="<?= $canManage ? 'true' : 'false' ?>">
 <header class="topbar">
-    <div class="topbar__brand topbar__brand--computer">
-        <div class="topbar__logo">
-            <img src="<?= htmlspecialchars(systeminfo_asset('img/logo.png'), ENT_QUOTES) ?>" alt="Logo RemoteAccesor" loading="lazy" />
-        </div>
-        <div class="topbar__brand-text">
-            <h1>RemoteAccesor</h1>
-            <p>Panel komputera</p>
-        </div>
-        <div class="topbar__computer-title">
-            <h2 data-display-name><?= htmlspecialchars($displayName) ?></h2>
+    <div class="topbar__brand">
+        <div class="topbar__logo">SI</div>
+        <div>
+            <h1 data-display-name><?= htmlspecialchars($displayName) ?></h1>
             <p>ID: <span data-application-id><?= htmlspecialchars($computer['application_id']) ?></span></p>
             <p class="topbar__alias<?= $customName ? '' : ' is-hidden' ?>" data-system-name>
                 <?= $customName ? 'Nazwa systemowa: ' . htmlspecialchars($baseName) : '' ?>
@@ -658,7 +651,7 @@ $logErrorsUrl = systeminfo_url('LogErrors/index.php') . '?application_id=' . $ap
         </div>
     </div>
     <div class="topbar__meta">
-        <?php render_account_menu($currentUser, $generatedAt); ?>
+        <span>Godzina i Data: <strong data-live-clock><?= htmlspecialchars($generatedAt->format('d.m.Y H:i:s')) ?></strong></span>
     </div>
     <nav class="topbar__actions">
         <a class="btn btn--ghost" href="<?= htmlspecialchars($panelUrl, ENT_QUOTES) ?>">&larr; Powrót do listy</a>
@@ -1212,7 +1205,7 @@ $logErrorsUrl = systeminfo_url('LogErrors/index.php') . '?application_id=' . $ap
     <?php endif; ?>
 </main>
 <footer class="footer">
-    <small>&copy; <?= date('Y') ?> RemoteAccesor</small>
+    <small>&copy; <?= date('Y') ?> Systeminfo</small>
 </footer>
 </body>
 </html>
