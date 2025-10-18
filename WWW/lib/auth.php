@@ -127,6 +127,28 @@ function auth_store_session(array $data): void
     $_SESSION[AUTH_SESSION_STORAGE] = auth_encrypt_payload($data);
 }
 
+function auth_refresh_session(PDO $pdo, int $accountId): void
+{
+    auth_start_session();
+    $payload = $_SESSION[AUTH_SESSION_STORAGE] ?? null;
+    if (!is_string($payload)) {
+        return;
+    }
+
+    $data = auth_decrypt_payload($payload);
+    if (!$data || (int) ($data['account_id'] ?? 0) !== $accountId) {
+        return;
+    }
+
+    $account = auth_fetch_account_by_id($pdo, $accountId);
+    if (!$account) {
+        return;
+    }
+
+    $data['nickname'] = $account['nickname'] ?? $data['nickname'] ?? null;
+    $_SESSION[AUTH_SESSION_STORAGE] = auth_encrypt_payload($data);
+}
+
 function auth_clear_session(): void
 {
     auth_start_session();
@@ -496,7 +518,7 @@ function auth_webauthn_credential_id_variants(string $credentialId): array
 
 function auth_fetch_webauthn_credentials(PDO $pdo, int $accountId): array
 {
-    $stmt = $pdo->prepare('SELECT id, credential_id, public_key, sign_count, transports FROM account_webauthn_credentials WHERE account_id = :id');
+    $stmt = $pdo->prepare('SELECT id, credential_id, public_key, sign_count, transports, name FROM account_webauthn_credentials WHERE account_id = :id');
     $stmt->execute([':id' => $accountId]);
     $rows = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
 
@@ -509,6 +531,9 @@ function auth_fetch_webauthn_credentials(PDO $pdo, int $accountId): array
         }
         if (isset($row['public_key']) && is_resource($row['public_key'])) {
             $row['public_key'] = stream_get_contents($row['public_key']);
+        }
+        if (isset($row['name']) && is_resource($row['name'])) {
+            $row['name'] = stream_get_contents($row['name']);
         }
     }
 
@@ -1037,4 +1062,64 @@ function auth_finish_webauthn_authentication(PDO $pdo, array $payload): array
     unset($_SESSION['webauthn_challenge'], $_SESSION['webauthn_expected_origin'], $_SESSION['webauthn_expected_rp']);
 
     return auth_create_session($pdo, (int) $account['id']);
+}
+
+function auth_start_account_assertion(PDO $pdo, int $accountId): array
+{
+    return auth_start_webauthn_authentication($pdo, $accountId);
+}
+
+function auth_finish_account_assertion(PDO $pdo, int $accountId, array $payload): void
+{
+    auth_start_session();
+    $challenge = $_SESSION['webauthn_challenge'] ?? null;
+    $expectedOrigin = $_SESSION['webauthn_expected_origin'] ?? systeminfo_request_origin();
+    $rpId = $_SESSION['webauthn_expected_rp'] ?? systeminfo_relying_party_id();
+    if (!$challenge) {
+        throw new AuthException('Brak aktywnego wyzwania logowania.');
+    }
+
+    $credentialId = systeminfo_base64url_decode((string) ($payload['id'] ?? ''));
+    if ($credentialId === false) {
+        throw new AuthException('Niepoprawne dane poświadczenia.');
+    }
+
+    $account = auth_lookup_webauthn_account($pdo, $credentialId);
+    if (!$account || (int) $account['id'] !== $accountId) {
+        throw new AuthException('Poświadczenie nie jest powiązane z bieżącym kontem.');
+    }
+
+    $clientDataJSON = systeminfo_base64url_decode((string) ($payload['clientDataJSON'] ?? ''));
+    $authenticatorData = systeminfo_base64url_decode((string) ($payload['authenticatorData'] ?? ''));
+    $signature = systeminfo_base64url_decode((string) ($payload['signature'] ?? ''));
+    if ($clientDataJSON === false || $authenticatorData === false || $signature === false) {
+        throw new AuthException('Niepoprawne dane logowania.');
+    }
+
+    try {
+        $result = systeminfo_webauthn_verify_assertion(
+            $rpId,
+            $expectedOrigin,
+            $challenge,
+            $clientDataJSON,
+            $authenticatorData,
+            $signature,
+            (string) $account['credential']['public_key'],
+            isset($account['credential']['sign_count']) ? (int) $account['credential']['sign_count'] : null
+        );
+    } catch (WebAuthnException $exception) {
+        throw new AuthException('Weryfikacja logowania nie powiodła się: ' . $exception->getMessage());
+    }
+
+    if (isset($account['credential']['id'])) {
+        $credentialIdInt = (int) $account['credential']['id'];
+        auth_update_webauthn_counter($pdo, $credentialIdInt, $result['signCount']);
+
+        $transports = auth_encode_webauthn_transports($payload['transports'] ?? null);
+        if ($transports !== null) {
+            auth_update_webauthn_transports($pdo, $credentialIdInt, $transports);
+        }
+    }
+
+    unset($_SESSION['webauthn_challenge'], $_SESSION['webauthn_expected_origin'], $_SESSION['webauthn_expected_rp']);
 }

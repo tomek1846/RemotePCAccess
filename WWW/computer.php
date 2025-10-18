@@ -612,6 +612,7 @@ if ($errorKey) {
 }
 
 $stylesVersion = @filemtime(__DIR__ . '/assets/styles.css') ?: time();
+$appScriptsVersion = @filemtime(__DIR__ . '/assets/app.js') ?: time();
 $detailsVersion = @filemtime(__DIR__ . '/assets/details.js') ?: time();
 $generatedAt = new DateTimeImmutable('now');
 $basePath = systeminfo_base_path();
@@ -621,18 +622,21 @@ $notificationsUrl = systeminfo_url('Komunikaty/index.php') . '?application_id=' 
 $terminalUrl = systeminfo_url('Terminal/index.php') . '?application_id=' . $applicationIdQuery;
 $fileManagerUrl = systeminfo_url('FileManager/index.php') . '?application_id=' . $applicationIdQuery;
 $logErrorsUrl = systeminfo_url('LogErrors/index.php') . '?application_id=' . $applicationIdQuery;
+$pageCsrf = auth_generate_csrf();
 ?>
 <!DOCTYPE html>
 <html lang="pl">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title><?= htmlspecialchars($displayName) ?> – Systeminfo</title>
+    <title><?= htmlspecialchars($displayName) ?> – RemoteAccesor</title>
     <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_asset('styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
+    <script defer src="<?= htmlspecialchars(systeminfo_asset('app.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $appScriptsVersion) ?>"></script>
     <script defer src="<?= htmlspecialchars(systeminfo_asset('details.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $detailsVersion) ?>"></script>
 </head>
 <body class="layout layout--details"
       data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>"
+      data-csrf="<?= htmlspecialchars($pageCsrf, ENT_QUOTES) ?>"
       data-application-id="<?= htmlspecialchars($computer['application_id']) ?>"
       data-refresh-url="<?= htmlspecialchars(systeminfo_url('API/inventory.php'), ENT_QUOTES) ?>?application_id=<?= urlencode($computer['application_id']) ?>"
       data-admin-request-url="<?= htmlspecialchars(systeminfo_url('API/request_admin_privileges.php'), ENT_QUOTES) ?>"
@@ -641,7 +645,9 @@ $logErrorsUrl = systeminfo_url('LogErrors/index.php') . '?application_id=' . $ap
       data-can-manage="<?= $canManage ? 'true' : 'false' ?>">
 <header class="topbar">
     <div class="topbar__brand">
-        <div class="topbar__logo">SI</div>
+        <div class="topbar__logo topbar__logo--image">
+            <img src="<?= htmlspecialchars(systeminfo_asset('img/logo.png'), ENT_QUOTES) ?>" alt="RemoteAccesor" loading="lazy" />
+        </div>
         <div>
             <h1 data-display-name><?= htmlspecialchars($displayName) ?></h1>
             <p>ID: <span data-application-id><?= htmlspecialchars($computer['application_id']) ?></span></p>
@@ -652,6 +658,24 @@ $logErrorsUrl = systeminfo_url('LogErrors/index.php') . '?application_id=' . $ap
     </div>
     <div class="topbar__meta">
         <span>Godzina i Data: <strong data-live-clock><?= htmlspecialchars($generatedAt->format('d.m.Y H:i:s')) ?></strong></span>
+        <div class="topbar__account" data-account>
+            <button type="button" class="topbar__user" data-account-toggle aria-haspopup="true" aria-expanded="false">
+                <span><?= htmlspecialchars($currentUser['nickname'] ?? 'Użytkownik') ?></span>
+                <?php if (!empty($currentUser['is_admin'])): ?>
+                    <span class="badge badge--admin">Administrator</span>
+                <?php endif; ?>
+                <span class="topbar__caret" aria-hidden="true"></span>
+            </button>
+            <div class="topbar__dropdown" data-account-menu>
+                <?php if (!empty($currentUser['is_admin'])): ?>
+                    <a href="<?= htmlspecialchars(systeminfo_url('Admin/index.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Panel admina</a>
+                <?php endif; ?>
+                <a href="<?= htmlspecialchars(systeminfo_url('profile.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Mój profil</a>
+                <a href="<?= htmlspecialchars(systeminfo_url('profile.php#security'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Zabezpieczenia</a>
+                <a href="<?= htmlspecialchars(systeminfo_url('profile.php#computers'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Dodawanie Komputera</a>
+                <a href="<?= htmlspecialchars(systeminfo_url('logout.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Wyloguj się</a>
+            </div>
+        </div>
     </div>
     <nav class="topbar__actions">
         <a class="btn btn--ghost" href="<?= htmlspecialchars($panelUrl, ENT_QUOTES) ?>">&larr; Powrót do listy</a>
