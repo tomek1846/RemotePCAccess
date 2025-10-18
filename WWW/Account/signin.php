@@ -48,7 +48,7 @@ $scriptVersion = @filemtime(__DIR__ . '/auth-flow.js') ?: time();
     <title>RemoteAccesor – logowanie</title>
     <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_url('Account/account.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $accountStylesVersion) ?>">
 </head>
-<body class="account account--signin" data-page="signin" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>">
+<body class="account account--signin" data-page="signin" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>" data-default-signin-method="<?= htmlspecialchars($errors ? 'code' : '', ENT_QUOTES) ?>">
     <main class="account-shell">
         <section class="account-card account-card--luminous account-card--choice" data-signin-shell>
             <header class="account-card__header">
@@ -62,21 +62,28 @@ $scriptVersion = @filemtime(__DIR__ . '/auth-flow.js') ?: time();
             </header>
             <div class="account-card__body">
                 <div class="account-methods" data-signin-methods>
-                    <button type="button" class="account-method is-active" data-signin-method="webauthn">
+                    <button type="button" class="account-method" data-signin-method="webauthn" aria-pressed="false">
                         <span class="account-method__title">Windows Hello</span>
-                        <span class="account-method__badge">Domyślne</span>
+                        <span class="account-method__badge">Zalecane</span>
                         <span class="account-method__description">Natychmiastowe logowanie z biometrią i kluczami bezpieczeństwa.</span>
                     </button>
-                    <button type="button" class="account-method" data-signin-method="classic">
+                    <button type="button" class="account-method" data-signin-method="classic" aria-pressed="false">
                         <span class="account-method__title">Klasyczne logowanie</span>
                         <span class="account-method__description">Użyj nicku lub adresu e-mail wraz z hasłem.</span>
+                    </button>
+                    <button type="button" class="account-method" data-signin-method="code" aria-pressed="false">
+                        <span class="account-method__title">Kod dostępu</span>
+                        <span class="account-method__description">Użyj jednorazowego kodu autoryzacyjnego.</span>
                     </button>
                     <button type="button" class="account-method account-method--disabled" disabled>
                         <span class="account-method__title">Konto-tomekf1846</span>
                         <span class="account-method__description">Tymczasowo wyłączone</span>
                     </button>
                 </div>
-                <div class="account-card__section" data-signin-panel="webauthn">
+                <div class="account-card__section account-card__section--placeholder" data-signin-placeholder>
+                    <p>Wybierz metodę logowania, aby kontynuować.</p>
+                </div>
+                <div class="account-card__section is-hidden" data-signin-panel="webauthn">
                     <p>Uwierzytelnij się przy pomocy Windows Hello lub kompatybilnego klucza bezpieczeństwa.</p>
                     <a class="account-button account-button--primary account-button--block" data-action="signin-webauthn" href="<?= htmlspecialchars(systeminfo_url('Account/signin_webauthn.php'), ENT_QUOTES) ?>">
                         Zaloguj się przez Windows Hello
@@ -92,7 +99,8 @@ $scriptVersion = @filemtime(__DIR__ . '/auth-flow.js') ?: time();
                         <button type="submit" class="account-button account-button--primary account-button--block" data-signin-password-submit>Zaloguj się</button>
                     </form>
                     <div class="account-alert account-alert--error is-hidden" data-signin-password-error></div>
-                    <div class="account-divider" role="presentation"><span>lub użyj kodu dostępu</span></div>
+                </div>
+                <div class="account-card__section is-hidden" data-signin-panel="code">
                     <?php if ($errors): ?>
                         <div class="account-alert account-alert--error">
                             <strong>Nie udało się zalogować kodem.</strong>
