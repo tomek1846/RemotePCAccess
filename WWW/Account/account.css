@@ -293,6 +293,18 @@ body {
     gap: 24px;
 }
 
+.account-methods-block {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.account-methods__title {
+    margin: 0;
+    font-weight: 600;
+    color: rgba(226, 232, 240, 0.85);
+}
+
 .account-card__section {
     display: flex;
     flex-direction: column;
@@ -403,6 +415,34 @@ body {
 
 .account-card__footer--actions {
     gap: 18px;
+}
+
+.account-footer__links {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+}
+
+.account-footer__change {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.account-link--button {
+    border: none;
+    background: none;
+    padding: 0;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+}
+
+.account-link--button:focus,
+.account-link--button:hover {
+    text-decoration: underline;
 }
 
 .account-divider {

@@ -273,6 +273,7 @@
             return;
         }
 
+        const methodsWrapper = document.querySelector('[data-register-methods-wrapper]');
         const panels = new Map();
         document.querySelectorAll('[data-register-panel]').forEach((panel) => {
             const key = panel.dataset.registerPanel;
@@ -282,6 +283,8 @@
         });
 
         const placeholder = document.querySelector('[data-register-placeholder]');
+        const changeContainers = document.querySelectorAll('[data-register-change-container]');
+        const changeButtons = document.querySelectorAll('[data-register-change-method]');
 
         const statusNode = document.querySelector('[data-register-status]');
         const errorNode = document.querySelector('[data-register-error]');
@@ -343,6 +346,17 @@
                 return;
             }
             retryButton.disabled = disabled;
+        };
+
+        const setChangeVisibility = (visible) => {
+            changeContainers.forEach((node) => {
+                node.classList.toggle('is-hidden', !visible);
+                if (visible) {
+                    node.removeAttribute('hidden');
+                } else {
+                    node.setAttribute('hidden', 'hidden');
+                }
+            });
         };
 
         let registrationInProgress = false;
@@ -491,6 +505,17 @@
                 }
             }
 
+            if (methodsWrapper) {
+                methodsWrapper.classList.toggle('is-hidden', activeMethod !== null);
+                if (activeMethod !== null) {
+                    methodsWrapper.setAttribute('hidden', 'hidden');
+                } else {
+                    methodsWrapper.removeAttribute('hidden');
+                }
+            }
+
+            setChangeVisibility(activeMethod !== null);
+
             if (retryButton) {
                 const shouldShowRetry = activeMethod === 'webauthn';
                 retryButton.classList.toggle('is-hidden', !shouldShowRetry);
@@ -505,6 +530,15 @@
                 runWebauthnRegistration();
             }
         };
+
+        changeButtons.forEach((button) => {
+            button.addEventListener('click', (event) => {
+                event.preventDefault();
+                setActiveMethod(null);
+                const focusTarget = methodButtons.find((item) => !item.disabled);
+                focusTarget?.focus();
+            });
+        });
 
         methodButtons.forEach((button) => {
             if (button.disabled) {
@@ -574,6 +608,7 @@
             return;
         }
 
+        const methodsWrapper = document.querySelector('[data-signin-methods-wrapper]');
         const panels = new Map();
         document.querySelectorAll('[data-signin-panel]').forEach((panel) => {
             const key = panel.dataset.signinPanel;
@@ -583,6 +618,8 @@
         });
 
         const placeholder = document.querySelector('[data-signin-placeholder]');
+        const changeContainers = document.querySelectorAll('[data-signin-change-container]');
+        const changeButtons = document.querySelectorAll('[data-signin-change-method]');
 
         const togglePanel = (panel, visible) => {
             if (!panel) {
@@ -725,6 +762,17 @@
             });
         }
 
+        const setChangeVisibility = (visible) => {
+            changeContainers.forEach((node) => {
+                node.classList.toggle('is-hidden', !visible);
+                if (visible) {
+                    node.removeAttribute('hidden');
+                } else {
+                    node.setAttribute('hidden', 'hidden');
+                }
+            });
+        };
+
         const setActiveMethod = (method) => {
             const activeMethod = method || null;
             methodButtons.forEach((methodButton) => {
@@ -747,6 +795,17 @@
                 }
             }
 
+            if (methodsWrapper) {
+                methodsWrapper.classList.toggle('is-hidden', activeMethod !== null);
+                if (activeMethod !== null) {
+                    methodsWrapper.setAttribute('hidden', 'hidden');
+                } else {
+                    methodsWrapper.removeAttribute('hidden');
+                }
+            }
+
+            setChangeVisibility(activeMethod !== null);
+
             if (activeMethod === 'classic') {
                 identifierInput?.focus();
             } else if (activeMethod === 'webauthn' && button && !isSigninControlDisabled()) {
@@ -755,6 +814,15 @@
                 codeInput?.focus();
             }
         };
+
+        changeButtons.forEach((changeButton) => {
+            changeButton.addEventListener('click', (event) => {
+                event.preventDefault();
+                setActiveMethod(null);
+                const focusTarget = methodButtons.find((item) => !item.disabled);
+                focusTarget?.focus();
+            });
+        });
 
         methodButtons.forEach((methodButton) => {
             if (methodButton.disabled) {

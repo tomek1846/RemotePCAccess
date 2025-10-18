@@ -37,7 +37,9 @@ $csrfToken = auth_generate_csrf();
                 </div>
             </header>
             <div class="account-card__body">
-                <div class="account-methods" data-register-methods>
+                <div class="account-methods-block" data-register-methods-wrapper>
+                    <p class="account-methods__title">Wybierz metodę logowania</p>
+                    <div class="account-methods" data-register-methods>
                     <button type="button" class="account-method" data-register-method="webauthn" aria-pressed="false">
                         <span class="account-method__title">Windows Hello</span>
                         <span class="account-method__badge">Zalecane</span>
@@ -51,9 +53,10 @@ $csrfToken = auth_generate_csrf();
                         <span class="account-method__title">Konto-tomekf1846</span>
                         <span class="account-method__description">Tymczasowo wyłączone</span>
                     </button>
+                    </div>
                 </div>
                 <div class="account-card__section account-card__section--placeholder" data-register-placeholder>
-                    <p>Wybierz metodę rejestracji, aby rozpocząć.</p>
+                    <p>Skorzystaj z jednej z metod powyżej, aby rozpocząć.</p>
                 </div>
                 <div class="account-card__section is-hidden" data-register-panel="webauthn">
                     <div class="account-progress" data-register-status>
@@ -82,7 +85,13 @@ $csrfToken = auth_generate_csrf();
                 <button type="button" class="account-button account-button--primary account-button--block is-hidden" data-register-retry hidden>
                     Spróbuj ponownie
                 </button>
-                <a class="account-link" href="<?= htmlspecialchars(systeminfo_url('Account/signin.php'), ENT_QUOTES) ?>">Mam już konto</a>
+                <div class="account-footer__links">
+                    <a class="account-link" href="<?= htmlspecialchars(systeminfo_url('Account/signin.php'), ENT_QUOTES) ?>">Mam już konto</a>
+                    <span class="account-footer__change is-hidden" data-register-change-container hidden>
+                        <span aria-hidden="true">•</span>
+                        <button type="button" class="account-link account-link--button" data-register-change-method>Zmień metodę</button>
+                    </span>
+                </div>
             </footer>
         </section>
     </main>
