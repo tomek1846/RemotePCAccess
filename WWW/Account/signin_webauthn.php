@@ -24,7 +24,16 @@ $scriptVersion = @filemtime(__DIR__ . '/auth-flow.js') ?: time();
     <title>RemoteAccesor – logowanie Windows Hello</title>
     <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_url('Account/account.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $accountStylesVersion) ?>">
 </head>
-<body class="account account--signin" data-page="signin-webauthn" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>">
+<body class="account account--signin" data-page="signin-webauthn" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>" data-theme="dark">
+    <div class="account-ambient" aria-hidden="true">
+        <div class="account-ambient__gradient"></div>
+        <div class="account-ambient__glow"></div>
+        <div class="account-ambient__particles">
+            <?php for ($i = 0; $i < 14; $i += 1): ?>
+                <span style="--i: <?= $i ?>"></span>
+            <?php endfor; ?>
+        </div>
+    </div>
     <main class="account-shell">
         <section class="account-card account-card--progress">
             <header class="account-card__header">
@@ -52,6 +61,11 @@ $scriptVersion = @filemtime(__DIR__ . '/auth-flow.js') ?: time();
             </footer>
         </section>
     </main>
+    <footer class="account-meta">
+        <span class="account-meta__brand">RemoteAccesor © 2025 TomekF1846</span>
+        <span class="account-meta__version">Wersja 2.5.0</span>
+        <button type="button" class="account-meta__toggle" data-theme-toggle data-theme-toggle-dark-label="☀️ Tryb jasny" data-theme-toggle-light-label="🌙 Tryb nocny">☀️ Tryb jasny</button>
+    </footer>
     <script defer src="<?= htmlspecialchars(systeminfo_url('Account/auth-flow.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $scriptVersion) ?>" data-csrf="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>"></script>
 </body>
 </html>
