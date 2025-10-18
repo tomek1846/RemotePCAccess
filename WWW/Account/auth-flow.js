@@ -4,6 +4,7 @@
     const body = document.body;
     const rawBase = script?.dataset?.baseUrl || body?.dataset?.baseUrl || '';
     const page = body?.dataset?.page || '';
+    const defaultSigninMethod = body?.dataset?.defaultSigninMethod || '';
     let profileToken = script?.dataset?.profileToken || body?.dataset?.profileToken || '';
 
     const basePath = (() => {
@@ -280,6 +281,8 @@
             }
         });
 
+        const placeholder = document.querySelector('[data-register-placeholder]');
+
         const statusNode = document.querySelector('[data-register-status]');
         const errorNode = document.querySelector('[data-register-error]');
         const retryButton = document.querySelector('[data-register-retry]');
@@ -336,9 +339,10 @@
         };
 
         const setRetryDisabled = (disabled) => {
-            if (retryButton) {
-                retryButton.disabled = disabled;
+            if (!retryButton) {
+                return;
             }
+            retryButton.disabled = disabled;
         };
 
         let registrationInProgress = false;
@@ -466,17 +470,38 @@
         }
 
         const setActiveMethod = (method) => {
+            const activeMethod = method || null;
             methodButtons.forEach((button) => {
-                const isActive = button.dataset.registerMethod === method;
+                const buttonMethod = button.dataset.registerMethod || '';
+                const isActive = activeMethod !== null && buttonMethod === activeMethod;
                 button.classList.toggle('is-active', isActive);
                 button.setAttribute('aria-pressed', isActive ? 'true' : 'false');
             });
 
             panels.forEach((panel, key) => {
-                togglePanel(panel, key === method);
+                togglePanel(panel, activeMethod !== null && key === activeMethod);
             });
 
-            if (method === 'webauthn') {
+            if (placeholder) {
+                placeholder.classList.toggle('is-hidden', activeMethod !== null);
+                if (activeMethod !== null) {
+                    placeholder.setAttribute('hidden', 'hidden');
+                } else {
+                    placeholder.removeAttribute('hidden');
+                }
+            }
+
+            if (retryButton) {
+                const shouldShowRetry = activeMethod === 'webauthn';
+                retryButton.classList.toggle('is-hidden', !shouldShowRetry);
+                if (shouldShowRetry) {
+                    retryButton.removeAttribute('hidden');
+                } else {
+                    retryButton.setAttribute('hidden', 'hidden');
+                }
+            }
+
+            if (activeMethod === 'webauthn') {
                 runWebauthnRegistration();
             }
         };
@@ -489,12 +514,13 @@
                 const method = button.dataset.registerMethod || '';
                 if (method) {
                     setActiveMethod(method);
+                } else {
+                    setActiveMethod(null);
                 }
             });
         });
 
-        const defaultMethod = window.PublicKeyCredential && isSecure ? 'webauthn' : 'classic';
-        setActiveMethod(defaultMethod);
+        setActiveMethod(null);
     };
 
     const performWebauthnSignin = async () => {
@@ -555,6 +581,8 @@
                 panels.set(key, panel);
             }
         });
+
+        const placeholder = document.querySelector('[data-signin-placeholder]');
 
         const togglePanel = (panel, visible) => {
             if (!panel) {
@@ -698,20 +726,33 @@
         }
 
         const setActiveMethod = (method) => {
+            const activeMethod = method || null;
             methodButtons.forEach((methodButton) => {
-                const isActive = methodButton.dataset.signinMethod === method;
+                const buttonMethod = methodButton.dataset.signinMethod || '';
+                const isActive = activeMethod !== null && buttonMethod === activeMethod;
                 methodButton.classList.toggle('is-active', isActive);
                 methodButton.setAttribute('aria-pressed', isActive ? 'true' : 'false');
             });
 
             panels.forEach((panel, key) => {
-                togglePanel(panel, key === method);
+                togglePanel(panel, activeMethod !== null && key === activeMethod);
             });
 
-            if (method === 'classic') {
+            if (placeholder) {
+                placeholder.classList.toggle('is-hidden', activeMethod !== null);
+                if (activeMethod !== null) {
+                    placeholder.setAttribute('hidden', 'hidden');
+                } else {
+                    placeholder.removeAttribute('hidden');
+                }
+            }
+
+            if (activeMethod === 'classic') {
                 identifierInput?.focus();
-            } else if (method === 'webauthn' && button && !isSigninControlDisabled()) {
+            } else if (activeMethod === 'webauthn' && button && !isSigninControlDisabled()) {
                 button.focus();
+            } else if (activeMethod === 'code') {
+                codeInput?.focus();
             }
         };
 
@@ -723,12 +764,16 @@
                 const method = methodButton.dataset.signinMethod || '';
                 if (method) {
                     setActiveMethod(method);
+                } else {
+                    setActiveMethod(null);
                 }
             });
         });
 
-        const defaultMethod = !window.PublicKeyCredential || !isSecure ? 'classic' : 'webauthn';
-        setActiveMethod(defaultMethod);
+        setActiveMethod(null);
+        if (defaultSigninMethod) {
+            setActiveMethod(defaultSigninMethod);
+        }
     };
 
     const handleSigninProgressPage = () => {

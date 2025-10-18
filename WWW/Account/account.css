@@ -299,6 +299,17 @@ body {
     gap: 18px;
 }
 
+.account-card__section--placeholder {
+    align-items: center;
+    text-align: center;
+    color: var(--account-muted);
+    padding: 24px 12px;
+}
+
+.account-card__section--placeholder p {
+    margin: 0;
+}
+
 .account-methods {
     display: flex;
     flex-direction: column;

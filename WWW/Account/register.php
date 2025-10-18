@@ -38,12 +38,12 @@ $csrfToken = auth_generate_csrf();
             </header>
             <div class="account-card__body">
                 <div class="account-methods" data-register-methods>
-                    <button type="button" class="account-method is-active" data-register-method="webauthn">
+                    <button type="button" class="account-method" data-register-method="webauthn" aria-pressed="false">
                         <span class="account-method__title">Windows Hello</span>
-                        <span class="account-method__badge">Domyślne</span>
+                        <span class="account-method__badge">Zalecane</span>
                         <span class="account-method__description">Najszybsza droga bez hasła i z pełnym wsparciem biometrii.</span>
                     </button>
-                    <button type="button" class="account-method" data-register-method="classic">
+                    <button type="button" class="account-method" data-register-method="classic" aria-pressed="false">
                         <span class="account-method__title">Klasyczna rejestracja</span>
                         <span class="account-method__description">Utwórz konto przy pomocy adresu e-mail i hasła.</span>
                     </button>
@@ -52,7 +52,10 @@ $csrfToken = auth_generate_csrf();
                         <span class="account-method__description">Tymczasowo wyłączone</span>
                     </button>
                 </div>
-                <div class="account-card__section" data-register-panel="webauthn">
+                <div class="account-card__section account-card__section--placeholder" data-register-placeholder>
+                    <p>Wybierz metodę rejestracji, aby rozpocząć.</p>
+                </div>
+                <div class="account-card__section is-hidden" data-register-panel="webauthn">
                     <div class="account-progress" data-register-status>
                         <span class="account-progress__spinner" aria-hidden="true"></span>
                         <strong>Trwa autoryzacja Windows Hello…</strong>
@@ -76,7 +79,7 @@ $csrfToken = auth_generate_csrf();
                 </div>
             </div>
             <footer class="account-card__footer account-card__footer--actions">
-                <button type="button" class="account-button account-button--primary account-button--block" data-register-retry>
+                <button type="button" class="account-button account-button--primary account-button--block is-hidden" data-register-retry hidden>
                     Spróbuj ponownie
                 </button>
                 <a class="account-link" href="<?= htmlspecialchars(systeminfo_url('Account/signin.php'), ENT_QUOTES) ?>">Mam już konto</a>

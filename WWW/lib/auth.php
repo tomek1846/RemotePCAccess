@@ -751,8 +751,11 @@ function auth_login_with_password(PDO $pdo, string $identifier, string $password
     }
 
     $normalized = mb_strtolower($identifier, 'UTF-8');
-    $stmt = $pdo->prepare('SELECT id, password_hash FROM accounts WHERE password_hash IS NOT NULL AND (LOWER(email) = :identifier OR LOWER(nickname) = :identifier) LIMIT 1');
-    $stmt->execute([':identifier' => $normalized]);
+    $stmt = $pdo->prepare('SELECT id, password_hash FROM accounts WHERE password_hash IS NOT NULL AND (LOWER(email) = :email_identifier OR LOWER(nickname) = :nickname_identifier) LIMIT 1');
+    $stmt->execute([
+        ':email_identifier' => $normalized,
+        ':nickname_identifier' => $normalized,
+    ]);
     $row = $stmt->fetch(PDO::FETCH_ASSOC);
     if (!$row) {
         throw new AuthException('Nie znaleziono konta o podanych danych.');
