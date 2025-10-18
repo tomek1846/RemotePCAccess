@@ -23,11 +23,6 @@ $accountStylesVersion = @filemtime(__DIR__ . '/account.css') ?: time();
     <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_url('Account/account.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $accountStylesVersion) ?>">
 </head>
 <body class="account account--landing" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>">
-    <div class="account-aurora" aria-hidden="true">
-        <span></span>
-        <span></span>
-        <span></span>
-    </div>
     <main class="account-shell">
         <section class="account-panel account-panel--intro">
             <div class="account-branding">

@@ -24,11 +24,6 @@ $scriptVersion = @filemtime(__DIR__ . '/auth-flow.js') ?: time();
     <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_url('Account/account.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $accountStylesVersion) ?>">
 </head>
 <body class="account account--register" data-page="register" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>">
-    <div class="account-aurora" aria-hidden="true">
-        <span></span>
-        <span></span>
-        <span></span>
-    </div>
     <main class="account-shell">
         <section class="account-card account-card--progress">
             <header class="account-card__header">

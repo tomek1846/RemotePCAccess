@@ -49,23 +49,8 @@ $scriptVersion = @filemtime(__DIR__ . '/auth-flow.js') ?: time();
     <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_url('Account/account.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $accountStylesVersion) ?>">
 </head>
 <body class="account account--signin" data-page="signin" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>">
-    <div class="account-aurora" aria-hidden="true">
-        <span></span>
-        <span></span>
-        <span></span>
-    </div>
     <main class="account-shell">
         <section class="account-card account-card--luminous">
-            <div class="account-card__aura" aria-hidden="true">
-                <span class="account-card__beam account-card__beam--primary"></span>
-                <span class="account-card__beam account-card__beam--accent"></span>
-                <span class="account-card__beam account-card__beam--flare"></span>
-            </div>
-            <div class="account-card__sparkles" aria-hidden="true">
-                <span></span>
-                <span></span>
-                <span></span>
-            </div>
             <header class="account-card__header">
                 <div class="account-logo">
                     <img src="<?= htmlspecialchars(systeminfo_asset('img/logo.png'), ENT_QUOTES) ?>" alt="Logo RemoteAccesor" loading="lazy" />
