@@ -1,0 +1,433 @@
+(() => {
+    const body = document.body;
+    const rawBase = body?.dataset?.baseUrl || '';
+    const basePath = rawBase && rawBase !== '/' ? rawBase.replace(/\/+$/, '') : '';
+    let currentCsrf = body?.dataset?.csrf || '';
+
+    const toUrl = (path = '') => {
+        if (!path) {
+            return basePath || '/';
+        }
+        if (/^[a-z]+:/i.test(path) || path.startsWith('//')) {
+            return path;
+        }
+        const normalized = path.replace(/^\/+/, '');
+        if (!normalized) {
+            return basePath || '/';
+        }
+        if (!basePath) {
+            return `/${normalized}`;
+        }
+        return `${basePath}/${normalized}`;
+    };
+
+    const updateCsrf = (value) => {
+        if (typeof value === 'string' && value) {
+            currentCsrf = value;
+            body?.setAttribute('data-csrf', value);
+            document.querySelectorAll('input[name="csrf"]').forEach((input) => {
+                // eslint-disable-next-line no-param-reassign
+                input.value = value;
+            });
+        }
+    };
+
+    const fetchJson = async (path, options = {}) => {
+        const { skipRedirectOn401 = false, headers = {}, body: requestBody, method = 'POST' } = options;
+        const requestInit = {
+            method,
+            credentials: 'same-origin',
+            headers: { ...headers },
+        };
+        if (requestBody !== undefined) {
+            requestInit.body = requestBody;
+        }
+
+        const response = await fetch(toUrl(path), requestInit);
+        if (response.status === 401 && !skipRedirectOn401) {
+            window.location.href = toUrl('login.php');
+            return null;
+        }
+
+        let data = null;
+        try {
+            data = await response.json();
+        } catch (error) {
+            data = null;
+        }
+
+        if (data && typeof data.csrf === 'string' && data.csrf) {
+            updateCsrf(data.csrf);
+        }
+
+        if (!response.ok) {
+            const error = new Error(data?.message || 'Żądanie nie powiodło się.');
+            error.payload = data;
+            throw error;
+        }
+
+        return data;
+    };
+
+    const sections = Array.from(document.querySelectorAll('[data-profile-section]'));
+    const navButtons = Array.from(document.querySelectorAll('[data-profile-nav]'));
+    const feedbackNode = document.querySelector('[data-security-feedback]');
+
+    const validSections = sections.map((section) => section.dataset.profileSection);
+    let activeSection = sections.find((section) => section.classList.contains('is-active'))?.dataset.profileSection || 'profile';
+
+    const showSecurityMessage = (message, tone = 'info') => {
+        if (!feedbackNode) {
+            return;
+        }
+        if (!message) {
+            feedbackNode.textContent = '';
+            feedbackNode.hidden = true;
+            return;
+        }
+        let classes = 'profile-alert';
+        if (tone === 'success') {
+            classes += ' profile-alert--success';
+        } else if (tone === 'info') {
+            classes += ' profile-alert--info';
+        }
+        feedbackNode.className = classes;
+        feedbackNode.textContent = message;
+        feedbackNode.hidden = false;
+    };
+
+    const setActiveSection = (sectionName, updateHash = true) => {
+        if (!sectionName || !validSections.includes(sectionName)) {
+            return;
+        }
+        activeSection = sectionName;
+        sections.forEach((section) => {
+            section.classList.toggle('is-active', section.dataset.profileSection === sectionName);
+        });
+        navButtons.forEach((button) => {
+            const target = button.dataset.profileNav;
+            button.classList.toggle('is-active', target === sectionName);
+        });
+        if (updateHash) {
+            window.history.replaceState(null, '', `#${sectionName}`);
+        }
+    };
+
+    if (window.location.hash) {
+        const hashSection = window.location.hash.replace('#', '').toLowerCase();
+        if (validSections.includes(hashSection)) {
+            setActiveSection(hashSection, false);
+        }
+    }
+
+    navButtons.forEach((button) => {
+        button.addEventListener('click', () => {
+            const target = button.dataset.profileNav;
+            if (target) {
+                setActiveSection(target);
+            }
+        });
+    });
+
+    window.addEventListener('hashchange', () => {
+        const hash = window.location.hash.replace('#', '').toLowerCase();
+        if (validSections.includes(hash)) {
+            setActiveSection(hash, false);
+        }
+    });
+
+    const copyToClipboard = async (value) => {
+        if (!value) {
+            return false;
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            try {
+                await navigator.clipboard.writeText(value);
+                return true;
+            } catch (error) {
+                // Ignore fallback
+            }
+        }
+        try {
+            const textarea = document.createElement('textarea');
+            textarea.value = value;
+            textarea.setAttribute('readonly', 'true');
+            textarea.style.position = 'absolute';
+            textarea.style.left = '-9999px';
+            document.body.appendChild(textarea);
+            textarea.select();
+            document.execCommand('copy');
+            document.body.removeChild(textarea);
+            return true;
+        } catch (error) {
+            return false;
+        }
+    };
+
+    const handleCopyButton = (button) => {
+        const original = button.textContent;
+        button.classList.add('is-active');
+        button.textContent = 'Skopiowano';
+        window.setTimeout(() => {
+            button.textContent = original;
+            button.classList.remove('is-active');
+        }, 1600);
+    };
+
+    document.querySelectorAll('[data-copy-target]').forEach((button) => {
+        button.addEventListener('click', async () => {
+            const explicit = button.getAttribute('data-copy-value');
+            let value = explicit || '';
+            if (!value) {
+                const target = button.getAttribute('data-copy-target');
+                if (target) {
+                    const node = document.getElementById(target) || document.querySelector(`[data-copy-source="${target}"]`);
+                    value = node?.textContent?.trim() || '';
+                }
+            }
+            if (value) {
+                const success = await copyToClipboard(value);
+                if (success) {
+                    handleCopyButton(button);
+                }
+            }
+        });
+    });
+
+    const bufferDecode = (value) => {
+        if (!value) {
+            return new ArrayBuffer(0);
+        }
+        const normalized = value.replace(/-/g, '+').replace(/_/g, '/');
+        const padded = normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '=');
+        const binary = window.atob(padded);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i += 1) {
+            bytes[i] = binary.charCodeAt(i);
+        }
+        return bytes.buffer;
+    };
+
+    const bufferEncode = (buffer) => {
+        const bytes = new Uint8Array(buffer);
+        let string = '';
+        bytes.forEach((byte) => {
+            string += String.fromCharCode(byte);
+        });
+        return window.btoa(string).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/u, '');
+    };
+
+    const prepareCreateOptions = (options) => {
+        const prepared = JSON.parse(JSON.stringify(options));
+        if (prepared.publicKey) {
+            prepared.publicKey.challenge = bufferDecode(prepared.publicKey.challenge);
+            if (prepared.publicKey.user && prepared.publicKey.user.id) {
+                prepared.publicKey.user.id = bufferDecode(prepared.publicKey.user.id);
+            }
+            if (Array.isArray(prepared.publicKey.excludeCredentials)) {
+                prepared.publicKey.excludeCredentials = prepared.publicKey.excludeCredentials.map((credential) => ({
+                    ...credential,
+                    id: bufferDecode(credential.id),
+                }));
+            }
+        }
+        return prepared;
+    };
+
+    const prepareRequestOptions = (options) => {
+        const prepared = JSON.parse(JSON.stringify(options));
+        if (prepared.publicKey) {
+            prepared.publicKey.challenge = bufferDecode(prepared.publicKey.challenge);
+            if (Array.isArray(prepared.publicKey.allowCredentials)) {
+                prepared.publicKey.allowCredentials = prepared.publicKey.allowCredentials.map((credential) => ({
+                    ...credential,
+                    id: bufferDecode(credential.id),
+                }));
+            }
+        }
+        return prepared;
+    };
+
+    const registrationPayload = (credential, extra = {}) => ({
+        id: credential.id,
+        rawId: bufferEncode(credential.rawId),
+        type: credential.type,
+        response: {
+            clientDataJSON: bufferEncode(credential.response.clientDataJSON),
+            attestationObject: bufferEncode(credential.response.attestationObject),
+            transports: credential.response.getTransports ? credential.response.getTransports() : [],
+        },
+        csrf: currentCsrf,
+        ...extra,
+    });
+
+    const authenticationPayload = (assertion, extra = {}) => ({
+        id: assertion.id,
+        rawId: bufferEncode(assertion.rawId),
+        type: assertion.type,
+        response: {
+            clientDataJSON: bufferEncode(assertion.response.clientDataJSON),
+            authenticatorData: bufferEncode(assertion.response.authenticatorData),
+            signature: bufferEncode(assertion.response.signature),
+            userHandle: assertion.response.userHandle ? bufferEncode(assertion.response.userHandle) : null,
+        },
+        csrf: currentCsrf,
+        ...extra,
+    });
+
+    const isWebAuthnSupported = typeof window.PublicKeyCredential !== 'undefined';
+
+    const verifyButton = document.querySelector('[data-webauthn-verify]');
+    if (verifyButton && !isWebAuthnSupported) {
+        verifyButton.disabled = true;
+        verifyButton.title = 'Windows Hello jest niedostępne w tej przeglądarce.';
+    }
+
+    if (verifyButton && isWebAuthnSupported) {
+        verifyButton.addEventListener('click', async () => {
+            try {
+                verifyButton.disabled = true;
+                showSecurityMessage('Uruchamianie Windows Hello…', 'info');
+                const start = await fetchJson('API/account/start_assertion.php', { method: 'POST' });
+                if (!start) {
+                    return;
+                }
+                const options = prepareRequestOptions(start.options);
+                const assertion = await navigator.credentials.get({ publicKey: options.publicKey });
+                if (!assertion) {
+                    throw new Error('Logowanie zostało przerwane.');
+                }
+                const payload = JSON.stringify(authenticationPayload(assertion));
+                const finish = await fetchJson('API/account/finish_assertion.php', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: payload,
+                });
+                if (!finish) {
+                    return;
+                }
+                showSecurityMessage('Tożsamość potwierdzona. Możesz bezpiecznie kontynuować zmiany.', 'success');
+            } catch (error) {
+                console.error(error);
+                if (error?.name === 'NotAllowedError' || error?.name === 'AbortError') {
+                    showSecurityMessage('Weryfikacja Windows Hello została anulowana.', 'info');
+                } else {
+                    const message = error?.payload?.message || error.message || 'Nie udało się potwierdzić tożsamości.';
+                    showSecurityMessage(message);
+                }
+            } finally {
+                verifyButton.disabled = false;
+            }
+        });
+    }
+
+    const addKeyButton = document.querySelector('[data-webauthn-add]');
+    if (addKeyButton && !isWebAuthnSupported) {
+        addKeyButton.disabled = true;
+        addKeyButton.title = 'Dodawanie kluczy Windows Hello nie jest obsługiwane w tej przeglądarce.';
+    }
+
+    if (addKeyButton && isWebAuthnSupported) {
+        addKeyButton.addEventListener('click', async () => {
+            try {
+                addKeyButton.disabled = true;
+                showSecurityMessage('Rozpoczynanie rejestracji nowego klucza…', 'info');
+                const start = await fetchJson('API/account/start_webauthn_registration.php', { method: 'POST' });
+                if (!start) {
+                    return;
+                }
+                const options = prepareCreateOptions(start.options);
+                const credential = await navigator.credentials.create({ publicKey: options.publicKey });
+                if (!credential) {
+                    throw new Error('Rejestracja klucza została przerwana.');
+                }
+                const name = window.prompt('Nadaj nazwę kluczowi (opcjonalnie):', '') || '';
+                const payload = registrationPayload(credential, name ? { name } : {});
+                await fetchJson('API/account/finish_webauthn_registration.php', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload),
+                });
+                showSecurityMessage('Dodano nowy klucz bezpieczeństwa. Odświeżanie…', 'success');
+                window.setTimeout(() => {
+                    window.location.reload();
+                }, 800);
+            } catch (error) {
+                console.error(error);
+                if (error?.name === 'NotAllowedError' || error?.name === 'AbortError') {
+                    showSecurityMessage('Rejestracja Windows Hello została anulowana.', 'info');
+                } else {
+                    const message = error?.payload?.message || error.message || 'Nie udało się dodać klucza bezpieczeństwa.';
+                    showSecurityMessage(message);
+                }
+            } finally {
+                addKeyButton.disabled = false;
+            }
+        });
+    }
+
+    const credentialsList = document.querySelector('[data-webauthn-list]');
+    if (credentialsList) {
+        credentialsList.addEventListener('click', async (event) => {
+            const actionButton = event.target.closest('[data-credential-action]');
+            if (!actionButton) {
+                return;
+            }
+            const container = actionButton.closest('[data-credential-id]');
+            if (!container) {
+                return;
+            }
+            const credentialId = Number(container.dataset.credentialId);
+            const action = actionButton.dataset.credentialAction;
+            if (!credentialId || !action) {
+                return;
+            }
+
+            if (action === 'remove') {
+                if (!window.confirm('Czy na pewno chcesz usunąć ten klucz bezpieczeństwa?')) {
+                    return;
+                }
+                let password = '';
+                if (body?.dataset?.requirePassword === '1') {
+                    password = window.prompt('Podaj hasło (lub pozostaw puste, jeśli potwierdziłeś Windows Hello):', '') || '';
+                }
+                try {
+                    await fetchJson('API/account/remove_webauthn_credential.php', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ credential_id: credentialId, password, csrf: currentCsrf }),
+                    });
+                    showSecurityMessage('Klucz został usunięty. Odświeżanie…', 'success');
+                    window.setTimeout(() => {
+                        window.location.reload();
+                    }, 600);
+                } catch (error) {
+                    console.error(error);
+                    const message = error?.payload?.message || error.message || 'Nie udało się usunąć klucza.';
+                    showSecurityMessage(message);
+                }
+            } else if (action === 'rename') {
+                const currentName = container.querySelector('h3')?.textContent || '';
+                const newName = window.prompt('Wprowadź nową nazwę klucza:', currentName) || '';
+                try {
+                    await fetchJson('API/account/rename_webauthn_credential.php', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ credential_id: credentialId, name: newName, csrf: currentCsrf }),
+                    });
+                    if (newName) {
+                        const header = container.querySelector('h3');
+                        if (header) {
+                            header.textContent = newName;
+                        }
+                    }
+                    showSecurityMessage('Nazwa klucza została zaktualizowana.', 'success');
+                } catch (error) {
+                    console.error(error);
+                    const message = error?.payload?.message || error.message || 'Nie udało się zaktualizować nazwy klucza.';
+                    showSecurityMessage(message);
+                }
+            }
+        });
+    }
+})();

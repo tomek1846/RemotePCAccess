@@ -48,16 +48,18 @@ $basePath = systeminfo_base_path();
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Systeminfo – panel główny</title>
+    <title>RemoteAccesor – panel główny</title>
     <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_asset('styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
     <script defer src="<?= htmlspecialchars(systeminfo_asset('app.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $scriptsVersion) ?>"></script>
 </head>
 <body class="layout" data-refresh-url="API/inventory.php" data-csrf="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>" data-add-token-url="API/auth/add_token.php" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>">
 <header class="topbar">
     <div class="topbar__brand">
-        <div class="topbar__logo">SI</div>
+        <div class="topbar__logo topbar__logo--image">
+            <img src="<?= htmlspecialchars(systeminfo_asset('img/logo.png'), ENT_QUOTES) ?>" alt="RemoteAccesor" loading="lazy" />
+        </div>
         <div>
-            <h1>Systeminfo</h1>
+            <h1>RemoteAccesor</h1>
             <p>Centrum dowodzenia flotą komputerów</p>
         </div>
     </div>
@@ -71,17 +73,19 @@ $basePath = systeminfo_base_path();
                 <?php endif; ?>
                 <span class="topbar__caret" aria-hidden="true"></span>
             </button>
-            <div class="topbar__actions">
+            <div class="topbar__dropdown" data-account-menu>
                 <?php if ($isAdmin): ?>
-                    <a href="<?= htmlspecialchars(systeminfo_url('Admin/index.php'), ENT_QUOTES) ?>" class="btn btn--ghost btn--small">Panel admina</a>
+                    <a href="<?= htmlspecialchars(systeminfo_url('Admin/index.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Panel admina</a>
                 <?php endif; ?>
-                <a href="<?= htmlspecialchars(systeminfo_url('logout.php'), ENT_QUOTES) ?>" class="btn btn--ghost btn--small">Wyloguj</a>
+                <a href="<?= htmlspecialchars(systeminfo_url('profile.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Mój profil</a>
+                <a href="<?= htmlspecialchars(systeminfo_url('profile.php#security'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Zabezpieczenia</a>
+                <?php if ($isAdmin): ?>
+                    <a href="<?= htmlspecialchars(systeminfo_url('profile.php#computers'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Dodawanie Komputera</a>
+                <?php else: ?>
+                    <button type="button" class="topbar__dropdown-item" data-token-modal-open>Dodawanie Komputera</button>
+                <?php endif; ?>
+                <a href="<?= htmlspecialchars(systeminfo_url('logout.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Wyloguj się</a>
             </div>
-            <?php if (!$isAdmin): ?>
-                <div class="topbar__dropdown" data-account-menu>
-                    <button type="button" class="topbar__dropdown-item" data-token-modal-open>Rejestracja komputerów</button>
-                </div>
-            <?php endif; ?>
         </div>
     </div>
 </header>

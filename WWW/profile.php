@@ -1,0 +1,710 @@
+<?php
+
+declare(strict_types=1);
+
+require_once __DIR__ . '/bootstrap.php';
+require_once __DIR__ . '/auth_guard.php';
+require_once __DIR__ . '/lib/account_profile.php';
+require_once __DIR__ . '/lib/auth.php';
+require_once __DIR__ . '/lib/totp.php';
+
+$pdo = systeminfo_pdo();
+account_profile_ensure_schema($pdo);
+
+$accountId = (int) $currentUser['id'];
+$account = account_profile_fetch_account($pdo, $accountId);
+if (!$account) {
+    http_response_code(500);
+    echo 'Nie udało się pobrać danych konta.';
+    exit;
+}
+
+$section = isset($_GET['section']) ? strtolower(trim((string) $_GET['section'])) : 'profile';
+$validSections = ['profile', 'security', 'computers'];
+if (!in_array($section, $validSections, true)) {
+    $section = 'profile';
+}
+
+$alerts = [];
+$nicknameChanged = false;
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $section = isset($_POST['section']) ? strtolower(trim((string) $_POST['section'])) : $section;
+    if (!in_array($section, $validSections, true)) {
+        $section = 'profile';
+    }
+
+    $csrf = (string) ($_POST['csrf'] ?? '');
+    if ($csrf === '' || !auth_validate_csrf($csrf)) {
+        $alerts[] = ['type' => 'error', 'message' => 'Sesja wygasła. Odśwież stronę i spróbuj ponownie.'];
+    } else {
+        $action = (string) ($_POST['form_action'] ?? '');
+        try {
+            switch ($action) {
+                case 'update_profile':
+                    $section = 'profile';
+                    $firstName = trim((string) ($_POST['first_name'] ?? ''));
+                    $lastName = trim((string) ($_POST['last_name'] ?? ''));
+                    $nickname = trim((string) ($_POST['nickname'] ?? ''));
+                    $discord = account_profile_normalize_discord($_POST['discord'] ?? null);
+                    $website = account_profile_validate_website($_POST['website'] ?? null);
+                    $bio = isset($_POST['bio']) ? trim((string) $_POST['bio']) : null;
+                    if ($bio !== null && $bio !== '' && function_exists('mb_strlen') && mb_strlen($bio) > 800) {
+                        throw new AuthException('Opis BIO może mieć maksymalnie 800 znaków.');
+                    }
+                    if ($bio !== null && $bio !== '') {
+                        $bio = $bio;
+                    } else {
+                        $bio = null;
+                    }
+
+                    if ($nickname === '') {
+                        throw new AuthException('Podaj swój nick.');
+                    }
+                    if (function_exists('mb_strlen')) {
+                        $length = mb_strlen($nickname);
+                    } else {
+                        $length = strlen($nickname);
+                    }
+                    if ($length < 3 || $length > 32) {
+                        throw new AuthException('Nick musi mieć od 3 do 32 znaków.');
+                    }
+                    if (!preg_match('/^[\p{L}\p{N}\s_.-]+$/u', $nickname)) {
+                        throw new AuthException('Nick może zawierać litery, cyfry, spacje oraz znaki _ . -');
+                    }
+
+                    if ($nickname !== $account['nickname']) {
+                        auth_update_nickname($pdo, $accountId, $nickname);
+                        $nicknameChanged = true;
+                    }
+
+                    $stmt = $pdo->prepare('UPDATE accounts SET first_name = :first_name, last_name = :last_name, discord_handle = :discord, website_url = :website, bio = :bio WHERE id = :id');
+                    $stmt->execute([
+                        ':first_name' => $firstName !== '' ? $firstName : null,
+                        ':last_name' => $lastName !== '' ? $lastName : null,
+                        ':discord' => $discord,
+                        ':website' => $website,
+                        ':bio' => $bio,
+                        ':id' => $accountId,
+                    ]);
+
+                    account_profile_log($pdo, $accountId, 'profile.updated', [
+                        'nickname_changed' => $nicknameChanged,
+                        'fields' => [
+                            'first_name' => $firstName !== '' ? 'set' : 'cleared',
+                            'last_name' => $lastName !== '' ? 'set' : 'cleared',
+                            'discord' => $discord !== null,
+                            'website' => $website !== null,
+                            'bio' => $bio !== null,
+                        ],
+                    ]);
+
+                    $alerts[] = ['type' => 'success', 'message' => 'Dane profilu zostały zaktualizowane.'];
+                    break;
+
+                case 'update_email':
+                    $section = 'profile';
+                    $emailInput = trim((string) ($_POST['email'] ?? ''));
+                    $normalizedEmail = $emailInput !== '' ? auth_normalize_email($emailInput) : null;
+                    if ($normalizedEmail !== null) {
+                        if (!filter_var($normalizedEmail, FILTER_VALIDATE_EMAIL)) {
+                            throw new AuthException('Podaj prawidłowy adres e-mail.');
+                        }
+                        if (auth_email_exists($pdo, $normalizedEmail, $accountId)) {
+                            throw new AuthException('Podany adres e-mail jest już zajęty.');
+                        }
+                    }
+                    $passwordVerification = (string) ($_POST['verification_password'] ?? '');
+                    account_profile_require_verification($pdo, $account, $passwordVerification);
+
+                    $stmt = $pdo->prepare('UPDATE accounts SET email = :email WHERE id = :id');
+                    $stmt->execute([
+                        ':email' => $normalizedEmail,
+                        ':id' => $accountId,
+                    ]);
+
+                    account_profile_log($pdo, $accountId, 'email.updated', [
+                        'previous' => $account['email'],
+                        'updated' => $normalizedEmail,
+                    ]);
+
+                    $alerts[] = ['type' => 'success', 'message' => 'Adres e-mail został zaktualizowany.'];
+                    break;
+
+                case 'update_password':
+                    $section = 'security';
+                    $currentPassword = (string) ($_POST['current_password'] ?? '');
+                    $newPassword = (string) ($_POST['new_password'] ?? '');
+                    $confirmPassword = (string) ($_POST['confirm_password'] ?? '');
+                    if ($newPassword === '') {
+                        throw new AuthException('Wprowadź nowe hasło.');
+                    }
+                    if ($newPassword !== $confirmPassword) {
+                        throw new AuthException('Podane hasła nie są takie same.');
+                    }
+                    account_profile_require_verification($pdo, $account, $currentPassword);
+                    account_profile_set_password($pdo, $accountId, $newPassword);
+
+                    account_profile_log($pdo, $accountId, 'password.updated');
+                    $alerts[] = ['type' => 'success', 'message' => 'Hasło zostało zaktualizowane.'];
+                    break;
+
+                case 'remove_password':
+                    $section = 'security';
+                    $verification = (string) ($_POST['current_password'] ?? '');
+                    if (!account_profile_has_webauthn($pdo, $accountId)) {
+                        throw new AuthException('Najpierw dodaj klucz bezpieczeństwa, aby móc usunąć hasło.');
+                    }
+                    account_profile_require_verification($pdo, $account, $verification);
+                    account_profile_disable_password($pdo, $accountId);
+                    account_profile_log($pdo, $accountId, 'password.removed');
+                    $alerts[] = ['type' => 'success', 'message' => 'Hasło zostało usunięte.'];
+                    break;
+
+                case 'upload_avatar':
+                    $section = 'profile';
+                    if (!isset($_FILES['avatar'])) {
+                        throw new AuthException('Nie przesłano pliku.');
+                    }
+                    account_profile_save_avatar($pdo, $account, $_FILES['avatar']);
+                    $alerts[] = ['type' => 'success', 'message' => 'Avatar został zaktualizowany.'];
+                    break;
+
+                case 'remove_avatar':
+                    $section = 'profile';
+                    account_profile_remove_avatar($pdo, $account);
+                    $alerts[] = ['type' => 'success', 'message' => 'Avatar został usunięty.'];
+                    break;
+
+                case 'start_totp':
+                    $section = 'security';
+                    $verification = (string) ($_POST['verification_password'] ?? '');
+                    account_profile_require_verification($pdo, $account, $verification);
+                    $secret = totp_generate_secret(32);
+                    $stmt = $pdo->prepare('UPDATE accounts SET two_factor_secret = :secret, two_factor_enabled = 0, two_factor_confirmed_at = NULL, two_factor_recovery_json = NULL WHERE id = :id');
+                    $stmt->execute([
+                        ':secret' => $secret,
+                        ':id' => $accountId,
+                    ]);
+                    account_profile_log($pdo, $accountId, 'totp.started');
+                    $alerts[] = ['type' => 'info', 'message' => 'Nowy klucz TOTP został wygenerowany. Zeskanuj go w aplikacji i potwierdź kodem.'];
+                    break;
+
+                case 'confirm_totp':
+                    $section = 'security';
+                    $code = preg_replace('/\s+/', '', (string) ($_POST['totp_code'] ?? ''));
+                    if (!$account['two_factor_secret']) {
+                        throw new AuthException('Najpierw wygeneruj klucz TOTP.');
+                    }
+                    if ($code === '' || !totp_verify_code((string) $account['two_factor_secret'], $code)) {
+                        throw new AuthException('Podany kod jednorazowy jest niepoprawny.');
+                    }
+                    $codes = totp_generate_recovery_codes();
+                    $storedCodes = account_profile_store_recovery_codes($codes);
+                    $timestamp = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d H:i:s');
+                    $stmt = $pdo->prepare('UPDATE accounts SET two_factor_enabled = 1, two_factor_confirmed_at = :confirmed, two_factor_recovery_json = :codes, two_factor_last_regenerated_at = :regenerated WHERE id = :id');
+                    $stmt->execute([
+                        ':confirmed' => $timestamp,
+                        ':codes' => $storedCodes,
+                        ':regenerated' => $timestamp,
+                        ':id' => $accountId,
+                    ]);
+                    account_profile_store_recovery_session($codes);
+                    account_profile_log($pdo, $accountId, 'totp.enabled');
+                    $alerts[] = ['type' => 'success', 'message' => 'Weryfikacja dwuetapowa została włączona. Zapisz kody zapasowe w bezpiecznym miejscu.'];
+                    break;
+
+                case 'regenerate_recovery':
+                    $section = 'security';
+                    if (!$account['two_factor_secret'] || empty($account['two_factor_enabled'])) {
+                        throw new AuthException('Weryfikacja dwuetapowa nie jest aktywna.');
+                    }
+                    $verification = (string) ($_POST['verification_password'] ?? '');
+                    account_profile_require_verification($pdo, $account, $verification);
+                    $codes = totp_generate_recovery_codes();
+                    $storedCodes = account_profile_store_recovery_codes($codes);
+                    $timestamp = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d H:i:s');
+                    $stmt = $pdo->prepare('UPDATE accounts SET two_factor_recovery_json = :codes, two_factor_last_regenerated_at = :regenerated WHERE id = :id');
+                    $stmt->execute([
+                        ':codes' => $storedCodes,
+                        ':regenerated' => $timestamp,
+                        ':id' => $accountId,
+                    ]);
+                    account_profile_store_recovery_session($codes);
+                    account_profile_log($pdo, $accountId, 'totp.recovery_regenerated');
+                    $alerts[] = ['type' => 'success', 'message' => 'Wygenerowano nowe kody zapasowe.'];
+                    break;
+
+                case 'disable_totp':
+                    $section = 'security';
+                    $verification = (string) ($_POST['verification_password'] ?? '');
+                    account_profile_require_verification($pdo, $account, $verification);
+                    $stmt = $pdo->prepare('UPDATE accounts SET two_factor_secret = NULL, two_factor_enabled = 0, two_factor_confirmed_at = NULL, two_factor_recovery_json = NULL, two_factor_last_regenerated_at = NULL WHERE id = :id');
+                    $stmt->execute([':id' => $accountId]);
+                    account_profile_log($pdo, $accountId, 'totp.disabled');
+                    $alerts[] = ['type' => 'success', 'message' => 'Weryfikacja dwuetapowa została wyłączona.'];
+                    break;
+
+                case 'add_computer':
+                    $section = 'computers';
+                    $token = trim((string) ($_POST['token'] ?? ''));
+                    if ($token === '') {
+                        throw new AuthException('Podaj token komputera.');
+                    }
+                    $result = auth_grant_agent_access($pdo, $accountId, $token);
+                    if (!empty($result['granted'])) {
+                        account_profile_log($pdo, $accountId, 'computer.added', $result['agent'] ?? []);
+                        $alerts[] = ['type' => 'success', 'message' => 'Komputer został dodany do konta.'];
+                    } else {
+                        $alerts[] = ['type' => 'info', 'message' => 'Ten komputer jest już przypisany do konta.'];
+                    }
+                    break;
+
+                case 'remove_computer':
+                    $section = 'computers';
+                    $applicationId = trim((string) ($_POST['application_id'] ?? ''));
+                    if ($applicationId === '') {
+                        throw new AuthException('Brak identyfikatora komputera.');
+                    }
+                    if (account_profile_revoke_agent($pdo, $accountId, $applicationId)) {
+                        account_profile_log($pdo, $accountId, 'computer.removed', ['application_id' => $applicationId]);
+                        $alerts[] = ['type' => 'success', 'message' => 'Komputer został usunięty z konta.'];
+                    } else {
+                        throw new AuthException('Nie znaleziono przypisanego komputera.');
+                    }
+                    break;
+
+                default:
+                    $alerts[] = ['type' => 'error', 'message' => 'Nieznane działanie formularza.'];
+                    break;
+            }
+        } catch (AuthException $exception) {
+            $alerts[] = ['type' => 'error', 'message' => $exception->getMessage()];
+        } catch (Throwable $exception) {
+            $alerts[] = ['type' => 'error', 'message' => 'Wystąpił nieoczekiwany błąd: ' . $exception->getMessage()];
+        }
+    }
+
+    $account = account_profile_fetch_account($pdo, $accountId);
+    if ($nicknameChanged) {
+        auth_refresh_session($pdo, $accountId);
+    }
+}
+
+$computers = account_profile_fetch_computers($pdo, $accountId);
+$webauthnCredentials = account_profile_webauthn_credentials($pdo, $accountId);
+$recoveryCodes = account_profile_take_recovery_session();
+$hasPassword = account_profile_has_password($account);
+$hasWebAuthn = !empty($webauthnCredentials);
+
+$totpSecret = (string) ($account['two_factor_secret'] ?? '');
+$totpEnabled = !empty($account['two_factor_enabled']);
+$totpPending = $totpSecret !== '' && !$totpEnabled;
+$totpIssuer = 'RemoteAccesor';
+$identityLabel = $account['email'] ?: ($account['nickname'] ?: ('user-' . $accountId));
+$otpauthUri = $totpSecret !== '' ? totp_build_otpauth_uri($totpSecret, $identityLabel, $totpIssuer) : null;
+
+$avatarUrl = null;
+if (!empty($account['avatar_path'])) {
+    $avatarFile = __DIR__ . '/storage/' . $account['avatar_path'];
+    if (is_file($avatarFile)) {
+        $avatarUrl = systeminfo_url('avatar.php') . '?v=' . urlencode((string) filemtime($avatarFile));
+    }
+}
+$initialSource = $account['nickname'] ?: ($account['email'] ?: 'R');
+if (function_exists('mb_substr')) {
+    $avatarInitial = mb_strtoupper(mb_substr($initialSource, 0, 1));
+} else {
+    $avatarInitial = strtoupper(substr($initialSource, 0, 1));
+}
+
+$now = new DateTimeImmutable('now');
+$stylesVersion = @filemtime(__DIR__ . '/assets/styles.css') ?: time();
+$profileStylesVersion = @filemtime(__DIR__ . '/assets/profile.css') ?: time();
+$appScriptsVersion = @filemtime(__DIR__ . '/assets/app.js') ?: time();
+$profileScriptVersion = @filemtime(__DIR__ . '/assets/profile.js') ?: time();
+$csrfToken = auth_generate_csrf();
+$basePath = systeminfo_base_path();
+?>
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>RemoteAccesor – mój profil</title>
+    <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_asset('styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
+    <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_asset('profile.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $profileStylesVersion) ?>">
+    <script defer src="<?= htmlspecialchars(systeminfo_asset('app.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $appScriptsVersion) ?>"></script>
+    <script defer src="<?= htmlspecialchars(systeminfo_asset('profile.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $profileScriptVersion) ?>"></script>
+</head>
+<body class="layout layout--profile" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>" data-csrf="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>" data-require-password="<?= $hasPassword ? '1' : '0' ?>">
+<header class="topbar">
+    <div class="topbar__brand">
+        <div class="topbar__logo topbar__logo--image">
+            <img src="<?= htmlspecialchars(systeminfo_asset('img/logo.png'), ENT_QUOTES) ?>" alt="RemoteAccesor" loading="lazy" />
+        </div>
+        <div>
+            <h1>RemoteAccesor</h1>
+            <p>Panel użytkownika</p>
+        </div>
+    </div>
+    <div class="topbar__meta">
+        <span>Godzina i Data: <strong data-live-clock><?= $now->format('d.m.Y H:i:s') ?></strong></span>
+        <div class="topbar__account" data-account>
+            <button type="button" class="topbar__user" data-account-toggle aria-haspopup="true" aria-expanded="false">
+                <span><?= htmlspecialchars($account['nickname'] ?? $currentUser['nickname'] ?? 'Użytkownik') ?></span>
+                <?php if (!empty($currentUser['is_admin'])): ?>
+                    <span class="badge badge--admin">Administrator</span>
+                <?php endif; ?>
+                <span class="topbar__caret" aria-hidden="true"></span>
+            </button>
+            <div class="topbar__dropdown" data-account-menu>
+                <a href="<?= htmlspecialchars(systeminfo_url('profile.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Mój profil</a>
+                <a href="<?= htmlspecialchars(systeminfo_url('profile.php#security'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Zabezpieczenia</a>
+                <a href="<?= htmlspecialchars(systeminfo_url('profile.php#computers'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Dodawanie Komputera</a>
+                <a href="<?= htmlspecialchars(systeminfo_url('logout.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Wyloguj się</a>
+            </div>
+        </div>
+    </div>
+</header>
+<main class="profile-shell">
+    <aside class="profile-sidebar">
+        <div class="profile-hero">
+            <div class="profile-avatar">
+                <?php if ($avatarUrl): ?>
+                    <img src="<?= htmlspecialchars($avatarUrl, ENT_QUOTES) ?>" alt="Avatar użytkownika" />
+                <?php else: ?>
+                    <span><?= htmlspecialchars($avatarInitial) ?></span>
+                <?php endif; ?>
+            </div>
+            <div>
+                <h2><?= htmlspecialchars($account['first_name'] && $account['last_name'] ? $account['first_name'] . ' ' . $account['last_name'] : $account['nickname']) ?></h2>
+                <p>Nick <?= htmlspecialchars($account['nickname'] ?? '') ?></p>
+            </div>
+        </div>
+        <nav class="profile-nav">
+            <button type="button" data-profile-nav="profile" class="<?= $section === 'profile' ? 'is-active' : '' ?>">Mój profil</button>
+            <button type="button" data-profile-nav="security" class="<?= $section === 'security' ? 'is-active' : '' ?>">Zabezpieczenia</button>
+            <button type="button" data-profile-nav="computers" class="<?= $section === 'computers' ? 'is-active' : '' ?>">Dodawanie Komputera</button>
+            <a href="<?= htmlspecialchars(systeminfo_url('logout.php'), ENT_QUOTES) ?>">Wyloguj się</a>
+        </nav>
+        <div class="profile-summary">
+            <div class="profile-chip">
+                <span>Adres e-mail</span>
+                <strong><?= htmlspecialchars($account['email'] ?? 'nie podano') ?></strong>
+            </div>
+            <div class="profile-chip">
+                <span>Hasło</span>
+                <strong><?= $hasPassword ? 'Skonfigurowane' : 'Brak' ?></strong>
+            </div>
+            <div class="profile-chip">
+                <span>Klucze Windows Hello</span>
+                <strong><?= count($webauthnCredentials) ?></strong>
+            </div>
+            <div class="profile-chip">
+                <span>2FA</span>
+                <strong><?= $totpEnabled ? 'Aktywne' : ($totpPending ? 'W trakcie konfiguracji' : 'Wyłączone') ?></strong>
+            </div>
+        </div>
+    </aside>
+    <div class="profile-content">
+        <?php foreach ($alerts as $alert): ?>
+            <div class="profile-alert<?= $alert['type'] === 'success' ? ' profile-alert--success' : ($alert['type'] === 'info' ? ' profile-alert--info' : '') ?>" role="alert">
+                <?= htmlspecialchars($alert['message']) ?>
+            </div>
+        <?php endforeach; ?>
+
+        <section id="profile" data-profile-section="profile" class="profile-section<?= $section === 'profile' ? ' is-active' : '' ?>">
+            <header>
+                <div>
+                    <h2>Informacje o koncie</h2>
+                    <p class="section-description">Zaktualizuj dane widoczne dla administratorów oraz swoje dane kontaktowe.</p>
+                </div>
+            </header>
+            <form method="post" class="profile-form" enctype="multipart/form-data">
+                <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>" />
+                <input type="hidden" name="section" value="profile" />
+                <div class="profile-grid profile-grid--two">
+                    <label>
+                        Imię
+                        <input type="text" name="first_name" value="<?= htmlspecialchars((string) ($account['first_name'] ?? ''), ENT_QUOTES) ?>" maxlength="120" />
+                    </label>
+                    <label>
+                        Nazwisko
+                        <input type="text" name="last_name" value="<?= htmlspecialchars((string) ($account['last_name'] ?? ''), ENT_QUOTES) ?>" maxlength="120" />
+                    </label>
+                </div>
+                <label>
+                    Nick
+                    <input type="text" name="nickname" value="<?= htmlspecialchars((string) ($account['nickname'] ?? ''), ENT_QUOTES) ?>" maxlength="32" required />
+                    <span class="profile-inline-hint">Nick jest widoczny w panelu i dla administratorów.</span>
+                </label>
+                <label>
+                    Discord
+                    <input type="text" name="discord" value="<?= htmlspecialchars((string) ($account['discord_handle'] ?? ''), ENT_QUOTES) ?>" maxlength="120" placeholder="np. Tomek#0001" />
+                </label>
+                <label>
+                    Strona WWW
+                    <input type="url" name="website" value="<?= htmlspecialchars((string) ($account['website_url'] ?? ''), ENT_QUOTES) ?>" placeholder="https://twojastrona.pl" />
+                </label>
+                <label>
+                    BIO
+                    <textarea name="bio" maxlength="800" placeholder="Krótki opis widoczny w panelu administratora."><?= htmlspecialchars((string) ($account['bio'] ?? '')) ?></textarea>
+                </label>
+                <div class="profile-avatar-upload">
+                    <div class="profile-avatar-preview">
+                        <?php if ($avatarUrl): ?>
+                            <img src="<?= htmlspecialchars($avatarUrl, ENT_QUOTES) ?>" alt="Aktualny avatar" />
+                        <?php else: ?>
+                            <span><?= htmlspecialchars($avatarInitial) ?></span>
+                        <?php endif; ?>
+                    </div>
+                    <div class="profile-avatar-actions">
+                        <label class="profile-button profile-button--ghost">
+                            <input type="file" name="avatar" accept="image/png,image/jpeg,image/webp" hidden />
+                            <span>Wybierz avatar</span>
+                        </label>
+                        <button type="submit" name="form_action" value="upload_avatar" class="profile-button profile-button--primary">Zapisz avatar</button>
+                        <?php if ($avatarUrl): ?>
+                            <button type="submit" name="form_action" value="remove_avatar" class="profile-button profile-button--ghost">Usuń avatar</button>
+                        <?php endif; ?>
+                    </div>
+                </div>
+                <div class="form-actions">
+                    <button type="submit" name="form_action" value="update_profile" class="profile-button profile-button--primary">Zapisz zmiany</button>
+                </div>
+            </form>
+            <div class="profile-divider"></div>
+            <form method="post" class="profile-form">
+                <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>" />
+                <input type="hidden" name="section" value="profile" />
+                <header>
+                    <div>
+                        <h2>Adres e-mail</h2>
+                        <p class="section-description">Adres e-mail służy do odzyskiwania dostępu i kontaktu.</p>
+                    </div>
+                </header>
+                <label>
+                    Adres e-mail
+                    <input type="email" name="email" value="<?= htmlspecialchars((string) ($account['email'] ?? ''), ENT_QUOTES) ?>" placeholder="twoj.email@domena.pl" />
+                </label>
+                <label>
+                    Potwierdź hasłem
+                    <input type="password" name="verification_password" placeholder="Twoje hasło" autocomplete="current-password" />
+                    <span class="profile-inline-hint">Jeśli nie masz hasła, potwierdź tożsamość przez Windows Hello.</span>
+                </label>
+                <div class="form-actions">
+                    <button type="submit" name="form_action" value="update_email" class="profile-button profile-button--primary">Zapisz adres</button>
+                </div>
+            </form>
+        </section>
+
+        <section id="security" data-profile-section="security" class="profile-section<?= $section === 'security' ? ' is-active' : '' ?>">
+            <header>
+                <div>
+                    <h2>Zabezpieczenia</h2>
+                    <p class="section-description">Zarządzaj hasłem, kluczami Windows Hello i weryfikacją dwuetapową.</p>
+                </div>
+                <div class="profile-status <?= $totpEnabled ? 'profile-status--success' : '' ?>" data-security-state>
+                    <?= $totpEnabled ? '2FA aktywna' : ($totpPending ? 'Wymaga potwierdzenia' : '2FA wyłączona') ?>
+                </div>
+            </header>
+            <div class="profile-alert profile-alert--info" data-security-feedback hidden></div>
+            <div class="profile-grid profile-grid--two">
+                <div class="profile-highlight">
+                    <strong>Potwierdzenie tożsamości</strong>
+                    <p class="profile-secondary">Niektóre działania wymagają hasła lub Windows Hello. Jeśli nie masz hasła, użyj przycisku poniżej.</p>
+                    <div class="profile-cta">
+                        <button type="button" class="profile-button profile-button--ghost" data-webauthn-verify>Potwierdź Windows Hello</button>
+                    </div>
+                </div>
+                <form method="post" class="profile-form">
+                    <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>" />
+                    <input type="hidden" name="form_action" value="update_password" />
+                    <input type="hidden" name="section" value="security" />
+                    <h3>Zmień hasło</h3>
+                    <label>
+                        Obecne hasło
+                        <input type="password" name="current_password" autocomplete="current-password" <?= $hasPassword ? '' : 'placeholder="Brak hasła – użyj Windows Hello"' ?> />
+                    </label>
+                    <label>
+                        Nowe hasło
+                        <input type="password" name="new_password" autocomplete="new-password" required minlength="8" />
+                    </label>
+                    <label>
+                        Powtórz hasło
+                        <input type="password" name="confirm_password" autocomplete="new-password" required minlength="8" />
+                    </label>
+                    <div class="form-actions">
+                        <button type="submit" class="profile-button profile-button--primary">Zaktualizuj hasło</button>
+                        <?php if ($hasPassword && $hasWebAuthn): ?>
+                            <button type="submit" name="form_action" value="remove_password" class="profile-button profile-button--ghost">Usuń hasło</button>
+                        <?php endif; ?>
+                    </div>
+                </form>
+            </div>
+
+            <div class="profile-divider"></div>
+
+            <section>
+                <header>
+                    <div>
+                        <h3>Weryfikacja dwuetapowa (TOTP)</h3>
+                        <p class="section-description">Skonfiguruj aplikację uwierzytelniającą, aby zabezpieczyć konto.</p>
+                    </div>
+                </header>
+                <?php if ($totpSecret && !$totpEnabled): ?>
+                    <div class="profile-note">Zeskanuj klucz w aplikacji uwierzytelniającej, a następnie wprowadź kod, aby zakończyć konfigurację.</div>
+                    <div class="profile-secret">
+                        <span id="totp-secret" data-copy-source="totp-secret"><?= htmlspecialchars($totpSecret) ?></span>
+                        <button type="button" data-copy-target="totp-secret">Skopiuj</button>
+                    </div>
+                    <?php if ($otpauthUri): ?>
+                        <div class="profile-cta">
+                            <a class="profile-button profile-button--ghost" href="<?= htmlspecialchars($otpauthUri, ENT_QUOTES) ?>">Otwórz w aplikacji</a>
+                            <button type="button" class="profile-button profile-button--ghost" data-copy-target="otpauth-uri" data-copy-value="<?= htmlspecialchars($otpauthUri, ENT_QUOTES) ?>">Skopiuj link otpauth</button>
+                        </div>
+                    <?php endif; ?>
+                    <form method="post" class="profile-form" style="margin-top:1.5rem;">
+                        <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>" />
+                        <input type="hidden" name="section" value="security" />
+                        <label>
+                            Kod z aplikacji
+                            <input type="text" name="totp_code" inputmode="numeric" pattern="[0-9]{6}" placeholder="123456" required />
+                        </label>
+                        <div class="form-actions">
+                            <button type="submit" name="form_action" value="confirm_totp" class="profile-button profile-button--primary">Potwierdź kod</button>
+                            <button type="submit" name="form_action" value="start_totp" class="profile-button profile-button--ghost">Wygeneruj ponownie</button>
+                        </div>
+                    </form>
+                <?php elseif ($totpEnabled): ?>
+                    <div class="profile-highlight">
+                        <strong>Weryfikacja dwuetapowa jest aktywna.</strong>
+                        <p class="profile-secondary">Użyj jednorazowych kodów w razie utraty dostępu do aplikacji.</p>
+                        <?php if ($recoveryCodes): ?>
+                            <div class="profile-code-list">
+                                <?php foreach ($recoveryCodes as $code): ?>
+                                    <code><?= htmlspecialchars($code) ?></code>
+                                <?php endforeach; ?>
+                            </div>
+                            <div class="profile-feedback">Zapisz kody w bezpiecznym miejscu. Po odświeżeniu strony nie będzie można ich ponownie wyświetlić.</div>
+                        <?php endif; ?>
+                        <form method="post" class="profile-form" style="margin-top:1rem;">
+                            <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>" />
+                            <input type="hidden" name="section" value="security" />
+                            <div class="profile-grid profile-grid--two">
+                                <label>
+                                    Potwierdź hasłem
+                                    <input type="password" name="verification_password" placeholder="Twoje hasło" autocomplete="current-password" />
+                                </label>
+                            </div>
+                            <div class="profile-actions-row">
+                                <button type="submit" name="form_action" value="regenerate_recovery" class="profile-button profile-button--ghost">Nowe kody zapasowe</button>
+                                <button type="submit" name="form_action" value="disable_totp" class="profile-button profile-button--ghost">Wyłącz 2FA</button>
+                            </div>
+                        </form>
+                    </div>
+                <?php else: ?>
+                    <div class="profile-note">Dodaj dodatkową warstwę zabezpieczeń, konfigurując weryfikację dwuetapową.</div>
+                    <form method="post" class="profile-form" style="margin-top:1rem;">
+                        <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>" />
+                        <input type="hidden" name="section" value="security" />
+                        <label>
+                            Potwierdź hasłem
+                            <input type="password" name="verification_password" placeholder="Twoje hasło" autocomplete="current-password" />
+                        </label>
+                        <div class="form-actions">
+                            <button type="submit" name="form_action" value="start_totp" class="profile-button profile-button--primary">Rozpocznij konfigurację</button>
+                        </div>
+                    </form>
+                <?php endif; ?>
+            </section>
+
+            <div class="profile-divider"></div>
+
+            <section>
+                <header>
+                    <div>
+                        <h3>Klucze bezpieczeństwa Windows Hello</h3>
+                        <p class="section-description">Dodawaj nowe klucze, nadawaj im nazwy i usuwaj nieużywane urządzenia.</p>
+                    </div>
+                    <button type="button" class="profile-button profile-button--primary" data-webauthn-add>Dodaj klucz</button>
+                </header>
+                <?php if ($webauthnCredentials): ?>
+                    <div class="webauthn-list" data-webauthn-list>
+                        <?php foreach ($webauthnCredentials as $credential): ?>
+                            <article class="webauthn-item" data-credential-id="<?= (int) $credential['id'] ?>">
+                                <header>
+                                    <h3><?= htmlspecialchars($credential['name'] ?: 'Klucz #' . $credential['id']) ?></h3>
+                                    <span class="profile-tag">ID <?= (int) $credential['id'] ?></span>
+                                </header>
+                                <div class="webauthn-meta">
+                                    <?php if (!empty($credential['created_at'])): ?>
+                                        <span>Zarejestrowano: <?= htmlspecialchars($credential['created_at']) ?></span>
+                                    <?php endif; ?>
+                                    <?php if (!empty($credential['sign_count'])): ?>
+                                        <span>Użycia: <?= (int) $credential['sign_count'] ?></span>
+                                    <?php endif; ?>
+                                </div>
+                                <div class="webauthn-actions">
+                                    <button type="button" data-credential-action="rename">Zmień nazwę</button>
+                                    <button type="button" data-credential-action="remove" class="danger">Usuń klucz</button>
+                                </div>
+                            </article>
+                        <?php endforeach; ?>
+                    </div>
+                <?php else: ?>
+                    <p class="profile-empty">Nie dodano jeszcze żadnych kluczy Windows Hello.</p>
+                <?php endif; ?>
+            </section>
+        </section>
+
+        <section id="computers" data-profile-section="computers" class="profile-section<?= $section === 'computers' ? ' is-active' : '' ?>">
+            <header>
+                <div>
+                    <h2>Przypisane komputery</h2>
+                    <p class="section-description">Zarządzaj komputerami połączonymi z Twoim kontem.</p>
+                </div>
+            </header>
+            <?php if ($computers): ?>
+                <table class="profile-table">
+                    <thead>
+                        <tr>
+                            <th>Nazwa</th>
+                            <th>ID aplikacji</th>
+                            <th>Host</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($computers as $computer): ?>
+                            <tr>
+                                <td><?= htmlspecialchars($computer['computer_name'] ?: 'Nieznany komputer') ?></td>
+                                <td><?= htmlspecialchars($computer['application_id']) ?></td>
+                                <td><?= htmlspecialchars($computer['hostname'] ?: '—') ?></td>
+                                <td>
+                                    <form method="post" class="profile-list-actions">
+                                        <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>" />
+                                        <input type="hidden" name="section" value="computers" />
+                                        <input type="hidden" name="application_id" value="<?= htmlspecialchars($computer['application_id'], ENT_QUOTES) ?>" />
+                                        <button type="submit" name="form_action" value="remove_computer" class="profile-button profile-button--ghost">Usuń</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            <?php else: ?>
+                <p class="profile-empty">Brak przypisanych komputerów. Dodaj pierwszy token, aby rozpocząć.</p>
+            <?php endif; ?>
+            <form method="post" class="profile-token-form">
+                <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>" />
+                <input type="hidden" name="section" value="computers" />
+                <input type="text" name="token" placeholder="Token komputera" autocomplete="off" />
+                <button type="submit" name="form_action" value="add_computer" class="profile-button profile-button--primary">Dodaj komputer</button>
+            </form>
+        </section>
+    </div>
+</main>
+</body>
+</html>
