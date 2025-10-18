@@ -80,6 +80,9 @@
         if (/^[a-z]+:/i.test(path) || path.startsWith('//')) {
             return path;
         }
+        if (path.startsWith('/')) {
+            return path;
+        }
         const normalized = path.replace(/^\/+/, '');
         if (!normalized) {
             return basePath || '/';
@@ -87,7 +90,11 @@
         if (!basePath) {
             return `/${normalized}`;
         }
-        return `${basePath}/${normalized}`;
+        const normalizedBase = basePath.replace(/\/+$/, '');
+        if (!normalizedBase) {
+            return `/${normalized}`;
+        }
+        return `${normalizedBase}/${normalized}`;
     };
 
     const buildNicknamePath = (tokenValue = profileToken) => {
@@ -595,7 +602,6 @@
         const card = document.querySelector('[data-register-progress]');
         const statusNode = document.querySelector('[data-register-status]');
         const errorNode = document.querySelector('[data-register-error]');
-        const retryButton = document.querySelector('[data-register-retry]');
         const spinner = statusNode?.querySelector('.account-progress__spinner');
 
         const setCardState = (state) => {
@@ -645,15 +651,42 @@
             updateErrorHighlight();
         };
 
-        const setRetryDisabled = (disabled) => {
-            if (!retryButton) {
+        const startButton = document.querySelector('[data-register-start]');
+        const startButtonInitialLabel = startButton?.dataset.startLabel || (startButton?.textContent || '').trim() || 'Rozpocznij autoryzację';
+        const startButtonRetryLabel = startButton?.dataset.retryLabel || 'Spróbuj ponownie';
+
+        const setStartButtonDisabled = (disabled) => {
+            if (!startButton) {
                 return;
             }
             if (disabled) {
-                retryButton.setAttribute('disabled', 'disabled');
+                startButton.setAttribute('disabled', 'disabled');
+                startButton.setAttribute('aria-disabled', 'true');
+                startButton.classList.add('is-disabled');
             } else {
-                retryButton.removeAttribute('disabled');
+                startButton.removeAttribute('disabled');
+                startButton.removeAttribute('aria-disabled');
+                startButton.classList.remove('is-disabled');
             }
+        };
+
+        const showStartButton = (label = startButtonInitialLabel) => {
+            if (!startButton) {
+                return;
+            }
+            if (label) {
+                startButton.textContent = label;
+            }
+            startButton.classList.remove('is-hidden');
+            startButton.removeAttribute('hidden');
+        };
+
+        const hideStartButton = () => {
+            if (!startButton) {
+                return;
+            }
+            startButton.classList.add('is-hidden');
+            startButton.setAttribute('hidden', 'hidden');
         };
 
         const startSpinner = () => {
@@ -667,7 +700,8 @@
         if (!window.PublicKeyCredential) {
             setStatus('Twoje urządzenie nie obsługuje Windows Hello', 'Wróć i wybierz klasyczną rejestrację.');
             setError('Twoje urządzenie nie obsługuje Windows Hello.');
-            setRetryDisabled(true);
+            setStartButtonDisabled(true);
+            showStartButton(startButtonInitialLabel);
             stopSpinner();
             return;
         }
@@ -675,20 +709,27 @@
         if (!isSecure) {
             setStatus('Wymagane bezpieczne połączenie', 'Windows Hello wymaga HTTPS lub połączenia lokalnego.');
             setError('Połącz się przez HTTPS lub użyj klasycznej rejestracji.');
-            setRetryDisabled(true);
+            setStartButtonDisabled(true);
+            showStartButton(startButtonInitialLabel);
             stopSpinner();
             return;
         }
 
         const handleRegistration = async () => {
+            let success = false;
             setError('');
-            setRetryDisabled(true);
+            hideStartButton();
+            setStartButtonDisabled(true);
             startSpinner();
+            setStatus('Trwa rejestracja Windows Hello…', 'Potwierdź rejestrację w oknie systemowym. Po zakończeniu przejdziesz do konfiguracji profilu.');
             try {
                 const finish = await performWebauthnRegistration();
                 if (!finish) {
+                    setError('Nie udało się ukończyć rejestracji przy pomocy Windows Hello.');
+                    setStatus('Rejestracja nie powiodła się', 'Spróbuj ponownie lub wróć do wyboru metody.');
                     return;
                 }
+                success = true;
                 completeRegistration(finish, (message) => setStatus('Rejestracja zakończona', message || 'Przenosimy Cię do konfiguracji profilu.'));
             } catch (error) {
                 console.error(error);
@@ -703,16 +744,26 @@
                 setStatus('Rejestracja nie powiodła się', 'Spróbuj ponownie lub wróć do wyboru metody.');
             } finally {
                 stopSpinner();
-                setRetryDisabled(false);
+                if (!success) {
+                    setStartButtonDisabled(false);
+                    showStartButton(startButtonRetryLabel);
+                }
             }
         };
 
-        retryButton?.addEventListener('click', (event) => {
+        startButton?.addEventListener('click', (event) => {
             event.preventDefault();
+            if (startButton.disabled || startButton.getAttribute('aria-disabled') === 'true') {
+                return;
+            }
             handleRegistration();
         });
 
-        handleRegistration();
+        setError('');
+        stopSpinner();
+        setStartButtonDisabled(false);
+        showStartButton(startButtonInitialLabel);
+        setStatus('Gotowy do rejestracji Windows Hello', 'Kliknij „Rozpocznij autoryzację”, aby otworzyć systemowe okno Windows Hello. Po zakończeniu przejdziesz do konfiguracji profilu.');
     };
 
     const performWebauthnSignin = async () => {
