@@ -13,7 +13,7 @@ if ($scriptName === 'set_nickname.php' && empty($currentUser['nickname'])) {
 }
 if (empty($currentUser['nickname']) && $scriptName !== 'set_nickname.php') {
     $token = auth_ensure_profile_completion_token((int) $currentUser['id']);
-    $redirect = systeminfo_url('Account/nickname.php');
+    $redirect = systeminfo_url('Account/account_profile.php?view=nickname');
     if ($token !== '') {
         $redirect .= (str_contains($redirect, '?') ? '&' : '?') . 'token=' . urlencode($token);
     }
