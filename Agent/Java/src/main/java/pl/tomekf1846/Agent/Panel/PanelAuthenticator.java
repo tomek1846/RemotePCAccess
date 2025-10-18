@@ -54,12 +54,6 @@ public final class PanelAuthenticator {
                     }
                     return false;
                 }
-                case RETRY -> {
-                    AgentLogger.log(LogCategory.WARNING, "Windows Hello zgłosiło konieczność ponowienia próby" + suffix(diagnostic));
-                    if (!showRetryDialog("Windows Hello jest chwilowo niedostępne lub wymaga ponowienia próby. Czy chcesz spróbować ponownie?")) {
-                        return false;
-                    }
-                }
                 case FAILED -> {
                     AgentLogger.log(LogCategory.WARNING, "Nie udało się potwierdzić tożsamości Windows Hello" + suffix(diagnostic));
                     if (!showRetryDialog("Nie udało się potwierdzić tożsamości przy użyciu Windows Hello. Czy chcesz spróbować ponownie?")) {

@@ -11,6 +11,10 @@ import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.layout.Background;
 import javafx.scene.layout.BackgroundFill;
+import javafx.scene.layout.Border;
+import javafx.scene.layout.BorderStroke;
+import javafx.scene.layout.BorderStrokeStyle;
+import javafx.scene.layout.BorderWidths;
 import javafx.scene.layout.CornerRadii;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
@@ -349,9 +353,10 @@ public final class AdminPanelWindow {
                         getWidth(), getHeight(), themePalette.contentBackgroundEnd
                 );
                 g2.setPaint(background);
-                g2.fillRoundRect(0, 0, getWidth(), getHeight(), WINDOW_CORNER_RADIUS - 6, WINDOW_CORNER_RADIUS - 6);
+                int radius = Math.max(12, WINDOW_CORNER_RADIUS - 2);
+                g2.fillRoundRect(0, 0, getWidth(), getHeight(), radius, radius);
                 g2.setColor(themePalette.contentBorder);
-                g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, WINDOW_CORNER_RADIUS - 6, WINDOW_CORNER_RADIUS - 6);
+                g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, radius, radius);
                 g2.dispose();
                 super.paintComponent(g);
             }
@@ -513,7 +518,7 @@ public final class AdminPanelWindow {
         container.setAlignment(Pos.CENTER);
         container.setPadding(new javafx.geometry.Insets(48));
         container.setMaxWidth(420);
-        container.setOpacity(0.95);
+        container.setOpacity(0.97);
 
         offlineIconWrapper = new StackPane();
         offlineIconWrapper.setAlignment(Pos.CENTER);
@@ -575,7 +580,14 @@ public final class AdminPanelWindow {
                 new Stop(0, toFx(themePalette.offlineBackgroundTop)),
                 new Stop(1, toFx(themePalette.offlineBackgroundBottom))
         );
-        container.setBackground(new Background(new BackgroundFill(gradient, new CornerRadii(26), javafx.geometry.Insets.EMPTY)));
+        CornerRadii radii = new CornerRadii(30);
+        container.setBackground(new Background(new BackgroundFill(gradient, radii, javafx.geometry.Insets.EMPTY)));
+        container.setBorder(new Border(new BorderStroke(
+                toFx(themePalette.offlineButtonBackground),
+                BorderStrokeStyle.SOLID,
+                radii,
+                new BorderWidths(1.2)
+        )));
         offlineTitle.setTextFill(toFx(themePalette.offlineTitleColor));
         offlineSubtitle.setTextFill(toFx(themePalette.offlineSubtitleColor));
         offlineRetryButton.setTextFill(toFx(themePalette.offlineButtonText));
@@ -866,21 +878,57 @@ public final class AdminPanelWindow {
 
     private boolean checkConnectivity() {
         try {
-            URL url = new URL(panelUrl);
-            HttpURLConnection connection = (HttpURLConnection) url.openConnection();
-            connection.setConnectTimeout(4000);
-            connection.setReadTimeout(4000);
-            connection.setUseCaches(true);
-            connection.setRequestMethod("HEAD");
-            int status = connection.getResponseCode();
-            if (status == HttpURLConnection.HTTP_BAD_METHOD) {
-                status = HttpURLConnection.HTTP_OK;
+            URL current = new URL(panelUrl);
+            for (int attempt = 0; attempt < 4; attempt++) {
+                HttpURLConnection connection = openConnection(current, "HEAD");
+                int status;
+                String location;
+                try {
+                    status = connection.getResponseCode();
+                    location = connection.getHeaderField("Location");
+                } finally {
+                    connection.disconnect();
+                }
+
+                if (status == HttpURLConnection.HTTP_BAD_METHOD) {
+                    connection = openConnection(current, "GET");
+                    try {
+                        status = connection.getResponseCode();
+                        location = connection.getHeaderField("Location");
+                    } finally {
+                        connection.disconnect();
+                    }
+                }
+
+                if (status >= 200 && status < 400) {
+                    return true;
+                }
+                if (status >= 300 && status < 400) {
+                    if (location == null || location.isBlank()) {
+                        return true;
+                    }
+                    current = new URL(current, location);
+                    continue;
+                }
+                if (status > 0 && status < 600) {
+                    return true;
+                }
             }
-            connection.disconnect();
-            return status > 0 && status < 600;
-        } catch (IOException e) {
+        } catch (IOException ignored) {
             return false;
         }
+        return false;
+    }
+
+    private HttpURLConnection openConnection(URL url, String method) throws IOException {
+        HttpURLConnection connection = (HttpURLConnection) url.openConnection();
+        connection.setInstanceFollowRedirects(false);
+        connection.setConnectTimeout(4500);
+        connection.setReadTimeout(4500);
+        connection.setUseCaches(false);
+        connection.setRequestMethod(method);
+        connection.setRequestProperty("User-Agent", "RemoteAccesor-Agent/1.0");
+        return connection;
     }
 
     private void stopConnectivityWatcher() {
@@ -1092,8 +1140,9 @@ public final class AdminPanelWindow {
         protected void paintComponent(Graphics g) {
             Graphics2D g2 = (Graphics2D) g.create();
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            int radius = Math.max(10, WINDOW_CORNER_RADIUS - 4);
             g2.setColor(themePalette.webViewBackground);
-            g2.fillRoundRect(0, 0, getWidth(), getHeight(), WINDOW_CORNER_RADIUS - 8, WINDOW_CORNER_RADIUS - 8);
+            g2.fillRoundRect(0, 0, getWidth(), getHeight(), radius, radius);
             g2.dispose();
             super.paintComponent(g);
         }
@@ -1102,8 +1151,9 @@ public final class AdminPanelWindow {
         protected void paintBorder(Graphics g) {
             Graphics2D g2 = (Graphics2D) g.create();
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            int radius = Math.max(10, WINDOW_CORNER_RADIUS - 4);
             g2.setColor(themePalette.webViewBorder);
-            g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, WINDOW_CORNER_RADIUS - 8, WINDOW_CORNER_RADIUS - 8);
+            g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, radius, radius);
             g2.dispose();
         }
     }
@@ -1327,14 +1377,14 @@ public final class AdminPanelWindow {
                 palette.windowButtonClose = new java.awt.Color(230, 96, 112);
                 palette.windowButtonCloseHover = new java.awt.Color(208, 72, 88);
                 palette.windowButtonClosePressed = new java.awt.Color(186, 54, 70);
-                palette.offlineBackgroundTop = new java.awt.Color(230, 236, 255, 235);
-                palette.offlineBackgroundBottom = new java.awt.Color(210, 222, 248, 220);
-                palette.offlineTitleColor = new java.awt.Color(42, 58, 104);
-                palette.offlineSubtitleColor = new java.awt.Color(82, 96, 134);
-                palette.offlineButtonBackground = new java.awt.Color(120, 146, 220);
-                palette.offlineButtonHover = new java.awt.Color(102, 137, 255);
-                palette.offlineButtonActive = new java.awt.Color(82, 124, 246);
-                palette.offlineButtonText = java.awt.Color.WHITE;
+                palette.offlineBackgroundTop = new java.awt.Color(16, 20, 32, 242);
+                palette.offlineBackgroundBottom = new java.awt.Color(6, 8, 16, 234);
+                palette.offlineTitleColor = new java.awt.Color(234, 238, 252);
+                palette.offlineSubtitleColor = new java.awt.Color(176, 186, 214);
+                palette.offlineButtonBackground = new java.awt.Color(70, 104, 232);
+                palette.offlineButtonHover = new java.awt.Color(88, 126, 244);
+                palette.offlineButtonActive = new java.awt.Color(60, 96, 220);
+                palette.offlineButtonText = new java.awt.Color(244, 247, 255);
                 return palette;
             }
             palette.windowBackgroundTop = new java.awt.Color(15, 24, 41, 245);
@@ -1362,14 +1412,14 @@ public final class AdminPanelWindow {
             palette.windowButtonClose = new java.awt.Color(220, 78, 94);
             palette.windowButtonCloseHover = new java.awt.Color(196, 64, 78);
             palette.windowButtonClosePressed = new java.awt.Color(168, 46, 60);
-            palette.offlineBackgroundTop = new java.awt.Color(20, 28, 48, 230);
-            palette.offlineBackgroundBottom = new java.awt.Color(18, 24, 40, 220);
-            palette.offlineTitleColor = new java.awt.Color(234, 238, 250);
-            palette.offlineSubtitleColor = new java.awt.Color(178, 188, 212);
-            palette.offlineButtonBackground = new java.awt.Color(72, 110, 232);
-            palette.offlineButtonHover = new java.awt.Color(92, 130, 242);
-            palette.offlineButtonActive = new java.awt.Color(72, 110, 232);
-            palette.offlineButtonText = new java.awt.Color(245, 247, 255);
+            palette.offlineBackgroundTop = new java.awt.Color(12, 16, 28, 240);
+            palette.offlineBackgroundBottom = new java.awt.Color(4, 6, 14, 232);
+            palette.offlineTitleColor = new java.awt.Color(238, 242, 255);
+            palette.offlineSubtitleColor = new java.awt.Color(182, 190, 214);
+            palette.offlineButtonBackground = new java.awt.Color(68, 108, 236);
+            palette.offlineButtonHover = new java.awt.Color(86, 128, 244);
+            palette.offlineButtonActive = new java.awt.Color(56, 92, 210);
+            palette.offlineButtonText = new java.awt.Color(244, 247, 255);
             return palette;
         }
     }
