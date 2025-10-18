@@ -26,7 +26,7 @@ $scriptVersion = @filemtime(__DIR__ . '/auth-flow.js') ?: time();
 </head>
 <body class="account account--signin" data-page="signin-webauthn" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>">
     <main class="account-shell">
-        <section class="account-card account-card--progress account-card--luminous">
+        <section class="account-card account-card--progress">
             <header class="account-card__header">
                 <div class="account-logo">
                     <img src="<?= htmlspecialchars(systeminfo_asset('img/logo.png'), ENT_QUOTES) ?>" alt="Logo RemoteAccesor" loading="lazy" />
@@ -45,21 +45,13 @@ $scriptVersion = @filemtime(__DIR__ . '/auth-flow.js') ?: time();
                 <div class="account-alert account-alert--error is-hidden" data-signin-error></div>
             </div>
             <footer class="account-card__footer account-card__footer--actions">
-                <button type="button" class="account-button account-button--gradient account-button--block account-button--pulse" data-signin-retry>
-                    <span class="account-button__icon" aria-hidden="true">🔁</span>
-                    <span>Spróbuj ponownie</span>
+                <button type="button" class="account-button account-button--primary account-button--block" data-signin-retry>
+                    Spróbuj ponownie
                 </button>
                 <a class="account-link" href="<?= htmlspecialchars(systeminfo_url('Account/account_entry.php?view=signin'), ENT_QUOTES) ?>">Wróć do ekranu logowania</a>
             </footer>
         </section>
     </main>
-    <footer class="account-footer-global">
-        <p class="account-footer-global__brand">RemoteAccesor © 2025 TomekF1846 · <span class="account-footer-global__version">v2025.1</span></p>
-        <button type="button" class="account-theme-toggle" data-theme-toggle>
-            <span aria-hidden="true" data-theme-icon>🌙</span>
-            <span class="sr-only">Przełącz tryb jasny/ciemny</span>
-        </button>
-    </footer>
     <script defer src="<?= htmlspecialchars(systeminfo_url('Account/auth-flow.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $scriptVersion) ?>" data-csrf="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>"></script>
 </body>
 </html>
