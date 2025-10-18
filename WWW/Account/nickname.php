@@ -6,7 +6,7 @@ require_once __DIR__ . '/../lib/auth.php';
 
 auth_start_session();
 $currentAccount = auth_current_user();
-$pendingAccount = $_SESSION['pending_profile_account'] ?? null;
+$pendingAccount = $_SESSION[AUTH_PENDING_PROFILE_ACCOUNT] ?? null;
 
 if (!$pendingAccount) {
     if ($currentAccount !== null) {
@@ -16,6 +16,20 @@ if (!$pendingAccount) {
     header('Location: ' . systeminfo_url('Account/login.php'));
     exit;
 }
+
+$pendingAccountId = (int) $pendingAccount;
+$tokenFromRequest = (string) ($_GET['token'] ?? '');
+if (!auth_validate_profile_completion_token($tokenFromRequest, $pendingAccountId)) {
+    $freshToken = auth_ensure_profile_completion_token($pendingAccountId, true);
+    $location = systeminfo_url('Account/nickname.php');
+    if ($freshToken !== '') {
+        $location .= (str_contains($location, '?') ? '&' : '?') . 'token=' . urlencode($freshToken);
+    }
+    header('Location: ' . $location);
+    exit;
+}
+
+$profileToken = auth_ensure_profile_completion_token($pendingAccountId);
 
 $basePath = systeminfo_base_path();
 $accountStylesVersion = @filemtime(__DIR__ . '/account.css') ?: time();
@@ -30,7 +44,7 @@ $csrfToken = auth_generate_csrf();
     <title>RemoteAccesor – ustaw swój nick</title>
     <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_url('Account/account.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $accountStylesVersion) ?>">
 </head>
-<body class="account account--nickname" data-page="nickname" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>">
+<body class="account account--nickname" data-page="nickname" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>" data-profile-token="<?= htmlspecialchars($profileToken, ENT_QUOTES) ?>">
     <main class="account-shell">
         <section class="account-card">
             <header class="account-card__header">

@@ -4,6 +4,7 @@
     const body = document.body;
     const rawBase = script?.dataset?.baseUrl || body?.dataset?.baseUrl || '';
     const page = body?.dataset?.page || '';
+    let profileToken = script?.dataset?.profileToken || body?.dataset?.profileToken || '';
 
     const basePath = (() => {
         if (!rawBase || rawBase === '/') {
@@ -13,6 +14,24 @@
     })();
 
     let csrfToken = initialCsrf;
+
+    const updateProfileToken = (value) => {
+        if (typeof value === 'string' && value) {
+            profileToken = value;
+        } else if (value === null || value === '' || typeof value === 'undefined') {
+            profileToken = '';
+        }
+
+        if (body) {
+            if (profileToken) {
+                body.dataset.profileToken = profileToken;
+            } else {
+                delete body.dataset.profileToken;
+            }
+        }
+    };
+
+    updateProfileToken(profileToken);
 
     const registerBackControls = () => {
         const nodes = document.querySelectorAll('[data-account-back]');
@@ -55,6 +74,13 @@
             return `/${normalized}`;
         }
         return `${basePath}/${normalized}`;
+    };
+
+    const buildNicknamePath = (tokenValue = profileToken) => {
+        if (typeof tokenValue === 'string' && tokenValue) {
+            return `Account/nickname.php?token=${encodeURIComponent(tokenValue)}`;
+        }
+        return 'Account/nickname.php';
     };
 
     const bufferDecode = (value) => {
@@ -212,6 +238,10 @@
             }
         }
 
+        if (payload && Object.prototype.hasOwnProperty.call(payload, 'profileToken')) {
+            updateProfileToken(payload.profileToken);
+        }
+
         if (response.status === 401 && !skipRedirectOn401) {
             window.location.href = toAbsoluteUrl('Account/login.php');
             return null;
@@ -326,7 +356,8 @@
                 }
                 updateCsrf(finish.csrf || '');
                 setStatus('Autoryzacja zakończona', 'Przenosimy Cię do konfiguracji profilu.');
-                window.location.href = toAbsoluteUrl('Account/nickname.php');
+                const target = buildNicknamePath(finish.profileToken ?? profileToken);
+                window.location.href = toAbsoluteUrl(target);
             } catch (error) {
                 console.error(error);
                 stopSpinner();
@@ -387,10 +418,12 @@
 
         if (payload.pendingProfile) {
             notify?.('Wymagana konfiguracja profilu. Za chwilę nastąpi przekierowanie…');
-            window.location.href = toAbsoluteUrl('Account/nickname.php');
+            const target = buildNicknamePath(payload.profileToken ?? profileToken);
+            window.location.href = toAbsoluteUrl(target);
             return;
         }
 
+        updateProfileToken(payload.profileToken ?? '');
         window.location.href = toAbsoluteUrl('index.php');
     };
 
@@ -698,11 +731,19 @@
             errorNode.classList.toggle('is-hidden', !message);
         };
 
+        if (!profileToken) {
+            setError('Sesja konfiguracji profilu wygasła. Odśwież stronę, aby kontynuować.');
+        }
+
         form.addEventListener('submit', async (event) => {
             event.preventDefault();
             const nickname = input.value.trim();
             if (nickname.length < 3) {
                 setError('Nick musi mieć co najmniej 3 znaki.');
+                return;
+            }
+            if (!profileToken) {
+                setError('Brak aktywnej sesji konfiguracji profilu. Odśwież stronę i spróbuj ponownie.');
                 return;
             }
             try {
@@ -712,7 +753,7 @@
                 const response = await fetchJson('API/auth/set_nickname.php', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ nickname, csrf: csrfToken }),
+                    body: JSON.stringify({ nickname, csrf: csrfToken, token: profileToken }),
                 });
                 updateCsrf(response.csrf || '');
                 window.location.href = toAbsoluteUrl('Account/complete.php');
@@ -722,6 +763,9 @@
                 button.textContent = 'Zapisz i kontynuuj';
                 if (error?.payload?.csrf) {
                     updateCsrf(error.payload.csrf);
+                }
+                if (error?.payload && Object.prototype.hasOwnProperty.call(error.payload, 'profileToken')) {
+                    updateProfileToken(error.payload.profileToken);
                 }
                 setError(error?.message || 'Nie udało się zapisać nicku. Spróbuj ponownie.');
             }
