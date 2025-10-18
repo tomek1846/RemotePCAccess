@@ -15,7 +15,15 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 public final class PanelAuthenticator {
     private static final String TITLE = "Panel agenta - Windows Hello";
-    private final WindowsHelloAuthenticator windowsHelloAuthenticator = new WindowsHelloAuthenticator();
+    private final WindowsHelloAuthenticator windowsHelloAuthenticator;
+
+    public PanelAuthenticator(String panelUrl) {
+        this.windowsHelloAuthenticator = new WindowsHelloAuthenticator(panelUrl);
+    }
+
+    public PanelAuthenticator() {
+        this(null);
+    }
 
     public boolean authenticateWithWindowsHello() {
         if (!windowsHelloAuthenticator.isSupported()) {

@@ -11,6 +11,10 @@ import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.layout.Background;
 import javafx.scene.layout.BackgroundFill;
+import javafx.scene.layout.Border;
+import javafx.scene.layout.BorderStroke;
+import javafx.scene.layout.BorderStrokeStyle;
+import javafx.scene.layout.BorderWidths;
 import javafx.scene.layout.CornerRadii;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
@@ -576,6 +580,12 @@ public final class AdminPanelWindow {
                 new Stop(1, toFx(themePalette.offlineBackgroundBottom))
         );
         container.setBackground(new Background(new BackgroundFill(gradient, new CornerRadii(26), javafx.geometry.Insets.EMPTY)));
+        container.setBorder(new Border(new BorderStroke(
+                toFx(themePalette.webViewBorder),
+                BorderStrokeStyle.SOLID,
+                new CornerRadii(26),
+                new BorderWidths(1.2)
+        )));
         offlineTitle.setTextFill(toFx(themePalette.offlineTitleColor));
         offlineSubtitle.setTextFill(toFx(themePalette.offlineSubtitleColor));
         offlineRetryButton.setTextFill(toFx(themePalette.offlineButtonText));
@@ -865,21 +875,43 @@ public final class AdminPanelWindow {
     }
 
     private boolean checkConnectivity() {
+        HttpURLConnection connection = null;
         try {
             URL url = new URL(panelUrl);
-            HttpURLConnection connection = (HttpURLConnection) url.openConnection();
-            connection.setConnectTimeout(4000);
-            connection.setReadTimeout(4000);
-            connection.setUseCaches(true);
-            connection.setRequestMethod("HEAD");
+            connection = (HttpURLConnection) url.openConnection();
+            connection.setConnectTimeout(5000);
+            connection.setReadTimeout(5000);
+            connection.setUseCaches(false);
+            connection.setInstanceFollowRedirects(true);
+            connection.setRequestMethod("GET");
+            connection.setRequestProperty("User-Agent", "RemoteAccesor-Agent/ConnectivityCheck");
+            connection.setRequestProperty("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8");
+            connection.connect();
             int status = connection.getResponseCode();
             if (status == HttpURLConnection.HTTP_BAD_METHOD) {
                 status = HttpURLConnection.HTTP_OK;
             }
-            connection.disconnect();
+
+            java.io.InputStream stream = null;
+            try {
+                stream = connection.getInputStream();
+            } catch (IOException ignored) {
+                stream = connection.getErrorStream();
+            }
+            if (stream != null) {
+                try (java.io.InputStream s = stream) {
+                    byte[] buffer = new byte[128];
+                    // Read a small chunk to ensure the connection is really open.
+                    s.read(buffer);
+                }
+            }
             return status > 0 && status < 600;
         } catch (IOException e) {
             return false;
+        } finally {
+            if (connection != null) {
+                connection.disconnect();
+            }
         }
     }
 
@@ -1362,13 +1394,13 @@ public final class AdminPanelWindow {
             palette.windowButtonClose = new java.awt.Color(220, 78, 94);
             palette.windowButtonCloseHover = new java.awt.Color(196, 64, 78);
             palette.windowButtonClosePressed = new java.awt.Color(168, 46, 60);
-            palette.offlineBackgroundTop = new java.awt.Color(20, 28, 48, 230);
-            palette.offlineBackgroundBottom = new java.awt.Color(18, 24, 40, 220);
-            palette.offlineTitleColor = new java.awt.Color(234, 238, 250);
-            palette.offlineSubtitleColor = new java.awt.Color(178, 188, 212);
-            palette.offlineButtonBackground = new java.awt.Color(72, 110, 232);
-            palette.offlineButtonHover = new java.awt.Color(92, 130, 242);
-            palette.offlineButtonActive = new java.awt.Color(72, 110, 232);
+            palette.offlineBackgroundTop = new java.awt.Color(12, 12, 18, 234);
+            palette.offlineBackgroundBottom = new java.awt.Color(6, 6, 12, 228);
+            palette.offlineTitleColor = new java.awt.Color(236, 240, 255);
+            palette.offlineSubtitleColor = new java.awt.Color(182, 190, 214);
+            palette.offlineButtonBackground = new java.awt.Color(88, 120, 250);
+            palette.offlineButtonHover = new java.awt.Color(108, 140, 255);
+            palette.offlineButtonActive = new java.awt.Color(74, 110, 242);
             palette.offlineButtonText = new java.awt.Color(245, 247, 255);
             return palette;
         }

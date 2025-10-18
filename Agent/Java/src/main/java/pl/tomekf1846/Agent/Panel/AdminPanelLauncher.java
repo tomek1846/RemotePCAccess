@@ -14,7 +14,7 @@ public final class AdminPanelLauncher {
     }
 
     public static void launchStandalone() {
-        PanelAuthenticator authenticator = new PanelAuthenticator();
+        PanelAuthenticator authenticator = new PanelAuthenticator(PANEL_URL);
         if (!authenticator.authenticateWithWindowsHello()) {
             return;
         }
