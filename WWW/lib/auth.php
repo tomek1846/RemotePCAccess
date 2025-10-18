@@ -12,6 +12,8 @@ const AUTH_PENDING_PROFILE_ACCOUNT = 'pending_profile_account';
 const AUTH_PENDING_PROFILE_TOKEN = 'pending_profile_token';
 const AUTH_PENDING_PROFILE_TOKEN_HASH = 'pending_profile_token_hash';
 const AUTH_PENDING_PROFILE_ISSUED_AT = 'pending_profile_issued_at';
+const AUTH_RECENT_AUTH_ACCOUNT = 'recent_auth_account';
+const AUTH_RECENT_AUTH_TIME = 'recent_auth_time';
 
 class AuthException extends RuntimeException
 {
@@ -227,6 +229,43 @@ function auth_clear_profile_completion(): void
     );
 }
 
+function auth_mark_reauthentication(int $accountId): void
+{
+    auth_start_session();
+    $_SESSION[AUTH_RECENT_AUTH_ACCOUNT] = $accountId;
+    $_SESSION[AUTH_RECENT_AUTH_TIME] = time();
+}
+
+function auth_clear_recent_reauthentication(): void
+{
+    auth_start_session();
+    unset($_SESSION[AUTH_RECENT_AUTH_ACCOUNT], $_SESSION[AUTH_RECENT_AUTH_TIME]);
+}
+
+function auth_has_recent_reauthentication(int $accountId, int $maxAge = 300): bool
+{
+    auth_start_session();
+
+    $storedAccount = (int) ($_SESSION[AUTH_RECENT_AUTH_ACCOUNT] ?? 0);
+    if ($storedAccount !== $accountId) {
+        return false;
+    }
+
+    $timestamp = (int) ($_SESSION[AUTH_RECENT_AUTH_TIME] ?? 0);
+    if ($timestamp <= 0) {
+        return false;
+    }
+
+    return (time() - $timestamp) <= $maxAge;
+}
+
+function auth_require_recent_reauthentication(int $accountId, int $maxAge = 300): void
+{
+    if (!auth_has_recent_reauthentication($accountId, $maxAge)) {
+        throw new AuthException('Aby wykonać tę operację, potwierdź swoją tożsamość.');
+    }
+}
+
 function auth_create_session(PDO $pdo, int $accountId): array
 {
     $token = bin2hex(random_bytes(32));
@@ -270,6 +309,15 @@ function auth_fetch_account_by_id(PDO $pdo, int $accountId): ?array
     $account['password_hash'] = $account['password_hash'] ?: null;
     $account['access_code_hash'] = $account['access_code_hash'] ?: null;
     $account['agents'] = auth_fetch_accessible_agents($pdo, $accountId);
+    $profile = auth_fetch_account_profile($pdo, $accountId);
+    $account['profile'] = $profile;
+    $account['full_name'] = $profile['full_name'];
+    $account['discord'] = $profile['discord'];
+    $account['website'] = $profile['website'];
+    $account['bio'] = $profile['bio'];
+    $account['avatar_path'] = $profile['avatar_path'];
+    $account['avatar_url'] = auth_avatar_public_url($profile['avatar_path']);
+    $account['has_password'] = auth_account_has_password($account);
 
     return $account;
 }
@@ -288,6 +336,715 @@ function auth_fetch_accessible_agents(PDO $pdo, int $accountId): array
     sort($agents);
 
     return $agents;
+}
+
+function auth_ensure_account_profile_schema(PDO $pdo): void
+{
+    static $ensured = false;
+    if ($ensured) {
+        return;
+    }
+
+    $pdo->exec('CREATE TABLE IF NOT EXISTS account_profiles (
+        account_id BIGINT UNSIGNED PRIMARY KEY,
+        full_name VARCHAR(191) NULL,
+        discord VARCHAR(64) NULL,
+        website VARCHAR(255) NULL,
+        bio TEXT NULL,
+        avatar_path VARCHAR(255) NULL,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        CONSTRAINT fk_account_profiles_account FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
+
+    $pdo->exec('CREATE TABLE IF NOT EXISTS account_change_logs (
+        id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        account_id BIGINT UNSIGNED NOT NULL,
+        change_type VARCHAR(64) NOT NULL,
+        old_value LONGTEXT NULL,
+        new_value LONGTEXT NULL,
+        ip_address VARCHAR(45) NULL,
+        user_agent VARCHAR(512) NULL,
+        context_json LONGTEXT NULL,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_account_change_logs_account (account_id),
+        INDEX idx_account_change_logs_type (change_type),
+        CONSTRAINT fk_account_change_logs_account FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
+
+    $pdo->exec('CREATE TABLE IF NOT EXISTS account_totp_secrets (
+        id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        account_id BIGINT UNSIGNED NOT NULL,
+        secret VARCHAR(191) NOT NULL,
+        label VARCHAR(191) NULL,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        revoked_at DATETIME NULL,
+        last_used_at DATETIME NULL,
+        UNIQUE KEY uniq_account_totp_secret (account_id, secret),
+        INDEX idx_account_totp_account (account_id),
+        CONSTRAINT fk_account_totp_account FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
+
+    $ensured = true;
+}
+
+function auth_account_change_context(): array
+{
+    $ip = isset($_SERVER['REMOTE_ADDR']) ? trim((string) $_SERVER['REMOTE_ADDR']) : '';
+    $userAgent = isset($_SERVER['HTTP_USER_AGENT']) ? trim((string) $_SERVER['HTTP_USER_AGENT']) : '';
+
+    return [
+        'ip' => $ip !== '' ? substr($ip, 0, 45) : null,
+        'user_agent' => $userAgent !== '' ? substr($userAgent, 0, 512) : null,
+    ];
+}
+
+function auth_log_account_change(PDO $pdo, int $accountId, string $type, array $oldValue = [], array $newValue = [], array $context = []): void
+{
+    auth_ensure_account_profile_schema($pdo);
+
+    $baseContext = auth_account_change_context();
+    $context = array_merge($baseContext, $context);
+
+    $oldJson = null;
+    if ($oldValue) {
+        try {
+            $oldJson = json_encode($oldValue, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        } catch (Throwable) {
+            $oldJson = null;
+        }
+    }
+
+    $newJson = null;
+    if ($newValue) {
+        try {
+            $newJson = json_encode($newValue, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        } catch (Throwable) {
+            $newJson = null;
+        }
+    }
+
+    $contextJson = null;
+    if ($context) {
+        try {
+            $contextJson = json_encode($context, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        } catch (Throwable) {
+            $contextJson = null;
+        }
+    }
+
+    $stmt = $pdo->prepare('INSERT INTO account_change_logs (account_id, change_type, old_value, new_value, ip_address, user_agent, context_json)
+        VALUES (:account_id, :change_type, :old_value, :new_value, :ip, :user_agent, :context_json)');
+    $stmt->execute([
+        ':account_id' => $accountId,
+        ':change_type' => substr($type, 0, 64),
+        ':old_value' => $oldJson,
+        ':new_value' => $newJson,
+        ':ip' => $context['ip'] ?? null,
+        ':user_agent' => $context['user_agent'] ?? null,
+        ':context_json' => $contextJson,
+    ]);
+}
+
+function auth_fetch_account_profile(PDO $pdo, int $accountId): array
+{
+    auth_ensure_account_profile_schema($pdo);
+
+    $stmt = $pdo->prepare('SELECT full_name, discord, website, bio, avatar_path FROM account_profiles WHERE account_id = :id LIMIT 1');
+    $stmt->execute([':id' => $accountId]);
+    $profile = $stmt->fetch(PDO::FETCH_ASSOC);
+
+    if (!$profile) {
+        $insert = $pdo->prepare('INSERT IGNORE INTO account_profiles (account_id) VALUES (:id)');
+        $insert->execute([':id' => $accountId]);
+        $profile = [
+            'full_name' => null,
+            'discord' => null,
+            'website' => null,
+            'bio' => null,
+            'avatar_path' => null,
+        ];
+    }
+
+    return [
+        'full_name' => isset($profile['full_name']) ? (trim((string) $profile['full_name']) ?: null) : null,
+        'discord' => isset($profile['discord']) ? (trim((string) $profile['discord']) ?: null) : null,
+        'website' => isset($profile['website']) ? (trim((string) $profile['website']) ?: null) : null,
+        'bio' => isset($profile['bio']) ? (trim((string) $profile['bio']) ?: null) : null,
+        'avatar_path' => isset($profile['avatar_path']) ? (trim((string) $profile['avatar_path']) ?: null) : null,
+    ];
+}
+
+function auth_avatar_storage_directory(): string
+{
+    $directory = __DIR__ . '/../storage/avatars';
+    if (!is_dir($directory)) {
+        mkdir($directory, 0775, true);
+    }
+
+    return $directory;
+}
+
+function auth_avatar_public_url(?string $relativePath): ?string
+{
+    if ($relativePath === null || $relativePath === '') {
+        return null;
+    }
+
+    $normalized = ltrim($relativePath, '/');
+
+    return systeminfo_url('storage/' . $normalized);
+}
+
+function auth_update_account_profile(PDO $pdo, int $accountId, array $fields): array
+{
+    $profile = auth_fetch_account_profile($pdo, $accountId);
+    $allowed = ['full_name', 'discord', 'website', 'bio'];
+    $updates = [];
+    $params = [':id' => $accountId];
+    $oldValues = [];
+    $newValues = [];
+
+    foreach ($allowed as $field) {
+        if (!array_key_exists($field, $fields)) {
+            continue;
+        }
+
+        $value = $fields[$field];
+        if ($value !== null && !is_string($value)) {
+            $value = (string) $value;
+        }
+
+        if (is_string($value)) {
+            $value = trim($value);
+        }
+
+        switch ($field) {
+            case 'full_name':
+                $value = $value !== null && $value !== '' ? mb_substr($value, 0, 120, 'UTF-8') : null;
+                break;
+            case 'discord':
+                $value = $value !== null && $value !== '' ? mb_substr($value, 0, 64, 'UTF-8') : null;
+                break;
+            case 'website':
+                if ($value !== null && $value !== '') {
+                    if (!preg_match('~^https?://~i', $value)) {
+                        $value = 'https://' . $value;
+                    }
+                    if (!filter_var($value, FILTER_VALIDATE_URL)) {
+                        throw new AuthException('Podaj prawidłowy adres strony internetowej.');
+                    }
+                    $value = mb_substr($value, 0, 255, 'UTF-8');
+                } else {
+                    $value = null;
+                }
+                break;
+            case 'bio':
+                if ($value !== null && $value !== '') {
+                    $value = mb_substr($value, 0, 1000, 'UTF-8');
+                } else {
+                    $value = null;
+                }
+                break;
+        }
+
+        $current = $profile[$field] ?? null;
+        if ($current !== $value) {
+            $updates[] = sprintf('%s = :%s', $field, $field);
+            $params[sprintf(':%s', $field)] = $value;
+            $oldValues[$field] = $current;
+            $newValues[$field] = $value;
+            $profile[$field] = $value;
+        }
+    }
+
+    if ($updates) {
+        $sql = 'UPDATE account_profiles SET ' . implode(', ', $updates) . ', updated_at = NOW() WHERE account_id = :id';
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute($params);
+        auth_log_account_change($pdo, $accountId, 'profile_update', $oldValues, $newValues);
+    }
+
+    return $profile;
+}
+
+function auth_current_avatar_path(PDO $pdo, int $accountId): ?string
+{
+    $profile = auth_fetch_account_profile($pdo, $accountId);
+
+    return $profile['avatar_path'] ?? null;
+}
+
+function auth_remove_avatar(PDO $pdo, int $accountId): void
+{
+    $current = auth_current_avatar_path($pdo, $accountId);
+    if ($current) {
+        $file = __DIR__ . '/../storage/' . ltrim($current, '/');
+        if (is_file($file)) {
+            @unlink($file);
+        }
+    }
+
+    $stmt = $pdo->prepare('UPDATE account_profiles SET avatar_path = NULL WHERE account_id = :id');
+    $stmt->execute([':id' => $accountId]);
+
+    auth_log_account_change($pdo, $accountId, 'avatar_removed', ['avatar_path' => $current], ['avatar_path' => null]);
+}
+
+function auth_update_avatar(PDO $pdo, int $accountId, array $file): string
+{
+    if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+        throw new AuthException('Nie udało się przesłać avatara. Spróbuj ponownie.');
+    }
+
+    $size = (int) ($file['size'] ?? 0);
+    if ($size <= 0 || $size > 5 * 1024 * 1024) {
+        throw new AuthException('Plik avatara musi mieć rozmiar do 5 MB.');
+    }
+
+    $tmp = $file['tmp_name'] ?? null;
+    if (!$tmp || !is_uploaded_file($tmp)) {
+        throw new AuthException('Niepoprawny plik avatara.');
+    }
+
+    $info = new finfo(FILEINFO_MIME_TYPE);
+    $mime = $info->file($tmp) ?: 'application/octet-stream';
+    $extension = null;
+    switch ($mime) {
+        case 'image/png':
+            $extension = 'png';
+            break;
+        case 'image/jpeg':
+            $extension = 'jpg';
+            break;
+        case 'image/webp':
+            $extension = 'webp';
+            break;
+        default:
+            throw new AuthException('Dozwolone formaty avatara to PNG, JPG oraz WEBP.');
+    }
+
+    $directory = auth_avatar_storage_directory();
+    $filename = sprintf('%d_%s.%s', $accountId, bin2hex(random_bytes(8)), $extension);
+    $destination = rtrim($directory, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . $filename;
+
+    if (!move_uploaded_file($tmp, $destination)) {
+        throw new AuthException('Nie udało się zapisać avatara.');
+    }
+
+    $relative = 'avatars/' . $filename;
+
+    $current = auth_current_avatar_path($pdo, $accountId);
+    if ($current) {
+        $currentFile = __DIR__ . '/../storage/' . ltrim($current, '/');
+        if (is_file($currentFile)) {
+            @unlink($currentFile);
+        }
+    }
+
+    $stmt = $pdo->prepare('UPDATE account_profiles SET avatar_path = :path, updated_at = NOW() WHERE account_id = :id');
+    $stmt->execute([
+        ':path' => $relative,
+        ':id' => $accountId,
+    ]);
+
+    auth_log_account_change($pdo, $accountId, 'avatar_updated', ['avatar_path' => $current], ['avatar_path' => $relative]);
+
+    return $relative;
+}
+
+function auth_update_email(PDO $pdo, int $accountId, ?string $email): array
+{
+    $email = $email !== null ? trim($email) : null;
+    if ($email === '') {
+        $email = null;
+    }
+
+    if ($email !== null) {
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            throw new AuthException('Podaj prawidłowy adres e-mail.');
+        }
+
+        if (auth_email_exists($pdo, $email, $accountId)) {
+            throw new AuthException('Podany adres e-mail jest już używany.');
+        }
+    }
+
+    $stmt = $pdo->prepare('SELECT email FROM accounts WHERE id = :id LIMIT 1');
+    $stmt->execute([':id' => $accountId]);
+    $current = $stmt->fetchColumn();
+    $currentEmail = is_string($current) ? ($current ?: null) : null;
+
+    if ($currentEmail === $email) {
+        return ['email' => $currentEmail];
+    }
+
+    $update = $pdo->prepare('UPDATE accounts SET email = :email WHERE id = :id');
+    $update->execute([
+        ':email' => $email,
+        ':id' => $accountId,
+    ]);
+
+    auth_log_account_change($pdo, $accountId, 'email_update', ['email' => $currentEmail], ['email' => $email]);
+
+    return ['email' => $email];
+}
+
+function auth_update_password(PDO $pdo, int $accountId, string $password): void
+{
+    if (mb_strlen($password, 'UTF-8') < 8) {
+        throw new AuthException('Hasło musi mieć co najmniej 8 znaków.');
+    }
+
+    $hash = password_hash($password, PASSWORD_ARGON2ID);
+    if ($hash === false) {
+        throw new AuthException('Nie udało się ustawić hasła.');
+    }
+
+    $stmt = $pdo->prepare('SELECT password_hash FROM accounts WHERE id = :id LIMIT 1');
+    $stmt->execute([':id' => $accountId]);
+    $current = $stmt->fetchColumn();
+    $hadPassword = is_string($current) && $current !== '';
+
+    $update = $pdo->prepare('UPDATE accounts SET password_hash = :hash WHERE id = :id');
+    $update->execute([
+        ':hash' => $hash,
+        ':id' => $accountId,
+    ]);
+
+    auth_log_account_change(
+        $pdo,
+        $accountId,
+        'password_update',
+        ['had_password' => $hadPassword],
+        ['had_password' => true]
+    );
+}
+
+function auth_totp_base32_alphabet(): string
+{
+    return 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+}
+
+function auth_totp_base32_decode(string $value): string
+{
+    $alphabet = auth_totp_base32_alphabet();
+    $clean = strtoupper(preg_replace('/[^A-Z2-7]/i', '', $value));
+    $bits = '';
+    for ($i = 0, $len = strlen($clean); $i < $len; $i++) {
+        $char = $clean[$i];
+        $index = strpos($alphabet, $char);
+        if ($index === false) {
+            continue;
+        }
+        $bits .= str_pad(decbin($index), 5, '0', STR_PAD_LEFT);
+    }
+
+    $binary = '';
+    for ($i = 0, $length = strlen($bits); $i + 8 <= $length; $i += 8) {
+        $binary .= chr(bindec(substr($bits, $i, 8)));
+    }
+
+    return $binary;
+}
+
+function auth_totp_base32_encode(string $bytes): string
+{
+    $alphabet = auth_totp_base32_alphabet();
+    $bits = '';
+    $length = strlen($bytes);
+    for ($i = 0; $i < $length; $i++) {
+        $bits .= str_pad(decbin(ord($bytes[$i])), 8, '0', STR_PAD_LEFT);
+    }
+
+    $chunks = str_split($bits, 5);
+    $output = '';
+    foreach ($chunks as $chunk) {
+        if (strlen($chunk) < 5) {
+            $chunk = str_pad($chunk, 5, '0', STR_PAD_RIGHT);
+        }
+        $output .= $alphabet[bindec($chunk)];
+    }
+
+    return $output;
+}
+
+function auth_generate_totp_secret(int $bytes = 20): string
+{
+    return auth_totp_base32_encode(random_bytes($bytes));
+}
+
+function auth_totp_generate_code(string $secret, ?int $timestamp = null, int $period = 30, int $digits = 6): ?string
+{
+    $timestamp ??= time();
+    $counter = intdiv($timestamp, $period);
+    $key = auth_totp_base32_decode($secret);
+    if ($key === '') {
+        return null;
+    }
+
+    $base = 0x100000000;
+    $high = (int) intdiv($counter, $base);
+    $low = (int) ($counter % $base);
+    $binaryCounter = pack('NN', $high, $low);
+
+    $hash = hash_hmac('sha1', $binaryCounter, $key, true);
+    $offset = ord($hash[19]) & 0x0f;
+    $truncated = ((ord($hash[$offset]) & 0x7f) << 24)
+        | ((ord($hash[$offset + 1]) & 0xff) << 16)
+        | ((ord($hash[$offset + 2]) & 0xff) << 8)
+        | (ord($hash[$offset + 3]) & 0xff);
+
+    $code = $truncated % (10 ** $digits);
+
+    return str_pad((string) $code, $digits, '0', STR_PAD_LEFT);
+}
+
+function auth_totp_build_uri(string $secret, string $accountLabel, string $issuer = 'RemoteAccesor'): string
+{
+    $label = rawurlencode($issuer . ':' . $accountLabel);
+    $issuerParam = rawurlencode($issuer);
+
+    return sprintf('otpauth://totp/%s?secret=%s&issuer=%s&algorithm=SHA1&digits=6&period=30', $label, $secret, $issuerParam);
+}
+
+function auth_store_totp_secret(PDO $pdo, int $accountId, string $secret, ?string $label = null): array
+{
+    auth_ensure_account_profile_schema($pdo);
+
+    $stmt = $pdo->prepare('INSERT INTO account_totp_secrets (account_id, secret, label) VALUES (:account_id, :secret, :label)');
+    $stmt->execute([
+        ':account_id' => $accountId,
+        ':secret' => $secret,
+        ':label' => $label,
+    ]);
+
+    $id = (int) $pdo->lastInsertId();
+
+    auth_log_account_change(
+        $pdo,
+        $accountId,
+        'totp_added',
+        [],
+        ['totp_id' => $id, 'label' => $label, 'preview' => substr($secret, 0, 4) . '…']
+    );
+
+    return ['id' => $id, 'secret' => $secret, 'label' => $label];
+}
+
+function auth_fetch_totp_entries(PDO $pdo, int $accountId): array
+{
+    auth_ensure_account_profile_schema($pdo);
+
+    $stmt = $pdo->prepare('SELECT id, secret, label, created_at, revoked_at FROM account_totp_secrets WHERE account_id = :id ORDER BY created_at DESC');
+    $stmt->execute([':id' => $accountId]);
+
+    $entries = [];
+    while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+        $entries[] = [
+            'id' => (int) $row['id'],
+            'secret' => (string) $row['secret'],
+            'label' => $row['label'] ? (string) $row['label'] : null,
+            'created_at' => $row['created_at'] ?? null,
+            'revoked_at' => $row['revoked_at'] ?? null,
+        ];
+    }
+
+    return $entries;
+}
+
+function auth_revoke_totp(PDO $pdo, int $accountId, int $entryId): void
+{
+    auth_ensure_account_profile_schema($pdo);
+
+    $stmt = $pdo->prepare('UPDATE account_totp_secrets SET revoked_at = NOW() WHERE id = :id AND account_id = :account');
+    $stmt->execute([
+        ':id' => $entryId,
+        ':account' => $accountId,
+    ]);
+
+    if ($stmt->rowCount() > 0) {
+        auth_log_account_change($pdo, $accountId, 'totp_revoked', ['totp_id' => $entryId], ['totp_id' => $entryId]);
+    }
+}
+
+function auth_remove_agent_access(PDO $pdo, int $accountId, string $applicationId): bool
+{
+    $applicationId = trim($applicationId);
+    if ($applicationId === '') {
+        throw new AuthException('Niepoprawny identyfikator komputera.');
+    }
+
+    $stmt = $pdo->prepare('SELECT id FROM agents WHERE application_id = :application LIMIT 1');
+    $stmt->execute([':application' => $applicationId]);
+    $agentId = $stmt->fetchColumn();
+    if (!$agentId) {
+        throw new AuthException('Nie znaleziono komputera o podanym identyfikatorze.');
+    }
+
+    $delete = $pdo->prepare('DELETE FROM account_agent_access WHERE account_id = :account AND agent_id = :agent');
+    $delete->execute([
+        ':account' => $accountId,
+        ':agent' => (int) $agentId,
+    ]);
+
+    $removed = $delete->rowCount() > 0;
+    if ($removed) {
+        auth_log_account_change(
+            $pdo,
+            $accountId,
+            'computer_unlinked',
+            ['application_id' => $applicationId],
+            ['application_id' => $applicationId]
+        );
+    }
+
+    return $removed;
+}
+
+function auth_security_summary(PDO $pdo, int $accountId): array
+{
+    $account = auth_fetch_account_by_id($pdo, $accountId);
+    $credentials = auth_fetch_webauthn_credentials($pdo, $accountId);
+
+    return [
+        'has_password' => auth_account_has_password($account),
+        'keys' => $credentials,
+    ];
+}
+
+function auth_start_account_webauthn_registration(PDO $pdo, int $accountId): array
+{
+    auth_start_session();
+    $options = auth_start_webauthn_registration($pdo);
+    $_SESSION['webauthn_register_account'] = $accountId;
+
+    return $options;
+}
+
+function auth_finish_account_webauthn_registration(PDO $pdo, array $payload, ?string $label = null): array
+{
+    auth_start_session();
+    $accountId = (int) ($_SESSION['webauthn_register_account'] ?? 0);
+    if ($accountId <= 0) {
+        throw new AuthException('Brak aktywnego procesu rejestracji klucza bezpieczeństwa.');
+    }
+
+    $attestation = auth_finish_webauthn_registration($pdo, $payload);
+    unset($_SESSION['webauthn_register_account']);
+
+    $name = $label !== null && $label !== '' ? mb_substr($label, 0, 120, 'UTF-8') : 'Windows Hello';
+    auth_store_webauthn_credential($pdo, $accountId, $attestation, $name);
+
+    auth_log_account_change(
+        $pdo,
+        $accountId,
+        'security_key_added',
+        [],
+        ['name' => $name, 'credentialId' => base64_encode((string) $attestation->credentialId)]
+    );
+
+    return auth_fetch_webauthn_credentials($pdo, $accountId);
+}
+
+function auth_remove_webauthn_credential(PDO $pdo, int $accountId, int $credentialId): void
+{
+    $account = auth_fetch_account_by_id($pdo, $accountId);
+    $credentials = auth_fetch_webauthn_credentials($pdo, $accountId);
+    $remaining = array_filter($credentials, static fn ($credential) => (int) ($credential['id'] ?? 0) !== $credentialId);
+
+    if (!auth_account_has_password($account) && count($remaining) === 0) {
+        throw new AuthException('Nie możesz usunąć ostatniego klucza bezpieczeństwa bez ustawionego hasła.');
+    }
+
+    $delete = $pdo->prepare('DELETE FROM account_webauthn_credentials WHERE id = :id AND account_id = :account');
+    $delete->execute([
+        ':id' => $credentialId,
+        ':account' => $accountId,
+    ]);
+
+    if ($delete->rowCount() === 0) {
+        throw new AuthException('Nie znaleziono wskazanego klucza bezpieczeństwa.');
+    }
+
+    auth_log_account_change($pdo, $accountId, 'security_key_removed', ['credential_id' => $credentialId], ['credential_id' => $credentialId]);
+}
+
+function auth_start_account_webauthn_authentication(PDO $pdo, int $accountId): array
+{
+    auth_start_session();
+    $options = auth_start_webauthn_authentication($pdo, $accountId);
+    $_SESSION['webauthn_auth_account'] = $accountId;
+
+    return $options;
+}
+
+function auth_finish_account_webauthn_authentication(PDO $pdo, array $payload): void
+{
+    auth_start_session();
+    $accountId = (int) ($_SESSION['webauthn_auth_account'] ?? 0);
+    if ($accountId <= 0) {
+        throw new AuthException('Brak aktywnego potwierdzenia tożsamości.');
+    }
+
+    $challenge = $_SESSION['webauthn_challenge'] ?? null;
+    $expectedOrigin = $_SESSION['webauthn_expected_origin'] ?? systeminfo_request_origin();
+    $rpId = $_SESSION['webauthn_expected_rp'] ?? systeminfo_relying_party_id();
+
+    if (!$challenge) {
+        throw new AuthException('Nie znaleziono danych wyzwania.');
+    }
+
+    $credentialId = systeminfo_base64url_decode((string) ($payload['id'] ?? ''));
+    if ($credentialId === false) {
+        throw new AuthException('Niepoprawne dane klucza bezpieczeństwa.');
+    }
+
+    $account = auth_lookup_webauthn_account($pdo, $credentialId);
+    if (!$account || (int) ($account['id'] ?? 0) !== $accountId) {
+        throw new AuthException('Klucz nie jest powiązany z tym kontem.');
+    }
+
+    $clientDataJSON = systeminfo_base64url_decode((string) ($payload['clientDataJSON'] ?? ''));
+    $authenticatorData = systeminfo_base64url_decode((string) ($payload['authenticatorData'] ?? ''));
+    $signature = systeminfo_base64url_decode((string) ($payload['signature'] ?? ''));
+    if ($clientDataJSON === false || $authenticatorData === false || $signature === false) {
+        throw new AuthException('Nie udało się zweryfikować odpowiedzi klucza bezpieczeństwa.');
+    }
+
+    try {
+        $result = systeminfo_webauthn_verify_assertion(
+            $rpId,
+            $expectedOrigin,
+            $challenge,
+            $clientDataJSON,
+            $authenticatorData,
+            $signature,
+            (string) $account['credential']['public_key'],
+            isset($account['credential']['sign_count']) ? (int) $account['credential']['sign_count'] : null
+        );
+    } catch (WebAuthnException $exception) {
+        throw new AuthException('Weryfikacja klucza nie powiodła się: ' . $exception->getMessage());
+    }
+
+    if (isset($account['credential']['id'])) {
+        $credentialPrimaryId = (int) $account['credential']['id'];
+        auth_update_webauthn_counter($pdo, $credentialPrimaryId, $result['signCount']);
+
+        $transports = auth_encode_webauthn_transports($payload['transports'] ?? null);
+        if ($transports !== null) {
+            auth_update_webauthn_transports($pdo, $credentialPrimaryId, $transports);
+        }
+    }
+
+    unset(
+        $_SESSION['webauthn_auth_account'],
+        $_SESSION['webauthn_challenge'],
+        $_SESSION['webauthn_expected_origin'],
+        $_SESSION['webauthn_expected_rp']
+    );
+
+    auth_mark_reauthentication($accountId);
 }
 
 function auth_resolve_session_account(): ?array
@@ -780,6 +1537,27 @@ function auth_login_with_password(PDO $pdo, string $identifier, string $password
     return auth_create_session($pdo, (int) $row['id']);
 }
 
+function auth_account_has_password(array $account): bool
+{
+    return !empty($account['password_hash']);
+}
+
+function auth_verify_password(PDO $pdo, int $accountId, string $password): bool
+{
+    if ($password === '') {
+        return false;
+    }
+
+    $stmt = $pdo->prepare('SELECT password_hash FROM accounts WHERE id = :id LIMIT 1');
+    $stmt->execute([':id' => $accountId]);
+    $hash = $stmt->fetchColumn();
+    if (!is_string($hash) || $hash === '') {
+        return false;
+    }
+
+    return password_verify($password, $hash);
+}
+
 function auth_set_access_code(PDO $pdo, int $accountId, string $code): void
 {
     $hash = auth_hash_code($code);
@@ -870,7 +1648,7 @@ function auth_require_user_for_api(): array
 function auth_webauthn_context(): array
 {
     $rpId = systeminfo_relying_party_id();
-    $rpName = 'Systeminfo';
+    $rpName = 'RemoteAccesor';
     $origin = systeminfo_request_origin();
 
     return [$rpId, $rpName, $origin];
