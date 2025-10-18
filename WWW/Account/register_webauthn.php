@@ -38,15 +38,15 @@ $scriptVersion = @filemtime(__DIR__ . '/auth-flow.js') ?: time();
             </header>
             <div class="account-card__body">
                 <div class="account-progress" data-register-status>
-                    <span class="account-progress__spinner" aria-hidden="true"></span>
-                    <strong>Trwa rejestracja Windows Hello…</strong>
-                    <p>Potwierdź rejestrację w oknie systemowym. Po zakończeniu przejdziesz do konfiguracji profilu.</p>
+                    <span class="account-progress__spinner is-hidden" aria-hidden="true"></span>
+                    <strong>Gotowy do rejestracji Windows Hello</strong>
+                    <p>Kliknij „Rozpocznij autoryzację”, aby otworzyć systemowe okno Windows Hello. Po zakończeniu przejdziesz do konfiguracji profilu.</p>
                 </div>
                 <div class="account-alert account-alert--error is-hidden" data-register-error></div>
             </div>
             <footer class="account-card__footer account-card__footer--actions">
-                <button type="button" class="account-button account-button--primary account-button--block" data-register-retry>
-                    Spróbuj ponownie
+                <button type="button" class="account-button account-button--primary account-button--block" data-register-start data-register-retry data-start-label="Rozpocznij autoryzację" data-retry-label="Spróbuj ponownie">
+                    Rozpocznij autoryzację
                 </button>
                 <a class="account-link" href="<?= htmlspecialchars(systeminfo_url('Account/account_entry.php?view=register'), ENT_QUOTES) ?>">Wróć do wyboru metody</a>
             </footer>

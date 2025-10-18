@@ -1,6 +1,6 @@
 :root {
     color-scheme: dark;
-    --account-background: radial-gradient(circle at top left, #1e3a8a, #0f172a 55%);
+    --account-background: radial-gradient(circle at top left, rgba(30, 58, 138, 0.8), rgba(15, 23, 42, 0.95));
     --account-surface: rgba(12, 20, 38, 0.85);
     --account-surface-alt: rgba(15, 25, 48, 0.8);
     --account-panel: rgba(16, 27, 52, 0.82);
@@ -92,6 +92,23 @@
     100% {
         opacity: 0;
         transform: scale(1.12);
+    }
+}
+
+@keyframes account-luminous-fade-neutral {
+    0% {
+        border-color: rgba(96, 165, 250, 0.28);
+        box-shadow: var(--account-shadow), 0 0 0 1px rgba(96, 165, 250, 0.28), 0 26px 68px rgba(37, 99, 235, 0.24);
+    }
+
+    75% {
+        border-color: rgba(96, 165, 250, 0.28);
+        box-shadow: var(--account-shadow), 0 0 0 1px rgba(96, 165, 250, 0.28), 0 26px 68px rgba(37, 99, 235, 0.24);
+    }
+
+    100% {
+        border-color: var(--account-border);
+        box-shadow: var(--account-shadow);
     }
 }
 
@@ -592,6 +609,9 @@ body.account.account--has-error .account-card--state-error:not(.account-card--lu
 .account-card--luminous.account-card--state-neutral {
     border-color: rgba(96, 165, 250, 0.28);
     box-shadow: var(--account-shadow), 0 0 0 1px rgba(96, 165, 250, 0.28), 0 26px 68px rgba(37, 99, 235, 0.24);
+    animation:
+        account-fade-up 0.85s cubic-bezier(0.22, 0.61, 0.36, 1) both,
+        account-luminous-fade-neutral 4s ease-in-out forwards;
 }
 
 .account-card--luminous.account-card--state-error {
