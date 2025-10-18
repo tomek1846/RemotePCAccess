@@ -61,7 +61,9 @@ $scriptVersion = @filemtime(__DIR__ . '/auth-flow.js') ?: time();
                 </div>
             </header>
             <div class="account-card__body">
-                <div class="account-methods" data-signin-methods>
+                <div class="account-methods-block" data-signin-methods-wrapper>
+                    <p class="account-methods__title">Wybierz metodę logowania</p>
+                    <div class="account-methods" data-signin-methods>
                     <button type="button" class="account-method" data-signin-method="webauthn" aria-pressed="false">
                         <span class="account-method__title">Windows Hello</span>
                         <span class="account-method__badge">Zalecane</span>
@@ -79,9 +81,10 @@ $scriptVersion = @filemtime(__DIR__ . '/auth-flow.js') ?: time();
                         <span class="account-method__title">Konto-tomekf1846</span>
                         <span class="account-method__description">Tymczasowo wyłączone</span>
                     </button>
+                    </div>
                 </div>
                 <div class="account-card__section account-card__section--placeholder" data-signin-placeholder>
-                    <p>Wybierz metodę logowania, aby kontynuować.</p>
+                    <p>Skorzystaj z jednej z metod powyżej, aby kontynuować.</p>
                 </div>
                 <div class="account-card__section is-hidden" data-signin-panel="webauthn">
                     <p>Uwierzytelnij się przy pomocy Windows Hello lub kompatybilnego klucza bezpieczeństwa.</p>
@@ -123,7 +126,14 @@ $scriptVersion = @filemtime(__DIR__ . '/auth-flow.js') ?: time();
                 </div>
             </div>
             <footer class="account-card__footer">
-                <p>Nie masz konta? <a href="<?= htmlspecialchars(systeminfo_url('Account/register.php'), ENT_QUOTES) ?>">Zarejestruj się w RemoteAccesor</a></p>
+                <p class="account-footer__links">
+                    Nie masz konta?
+                    <a href="<?= htmlspecialchars(systeminfo_url('Account/register.php'), ENT_QUOTES) ?>">Zarejestruj się w RemoteAccesor</a>
+                    <span class="account-footer__change is-hidden" data-signin-change-container hidden>
+                        <span aria-hidden="true">•</span>
+                        <button type="button" class="account-link account-link--button" data-signin-change-method>Zmień metodę</button>
+                    </span>
+                </p>
             </footer>
         </section>
     </main>
