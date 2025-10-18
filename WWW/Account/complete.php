@@ -13,8 +13,7 @@ if ($currentAccount === null) {
 
 $accessCode = $_SESSION['pending_profile_code'] ?? null;
 $basePath = systeminfo_base_path();
-$baseStylesVersion = @filemtime(__DIR__ . '/base.css') ?: time();
-$formStylesVersion = @filemtime(__DIR__ . '/forms.css') ?: time();
+$accountStylesVersion = @filemtime(__DIR__ . '/account.css') ?: time();
 $scriptVersion = @filemtime(__DIR__ . '/auth-flow.js') ?: time();
 ?>
 <!DOCTYPE html>
@@ -23,8 +22,7 @@ $scriptVersion = @filemtime(__DIR__ . '/auth-flow.js') ?: time();
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>RemoteAccesor – konfiguracja konta</title>
-    <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_url('Account/base.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $baseStylesVersion) ?>">
-    <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_url('Account/forms.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $formStylesVersion) ?>">
+    <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_url('Account/account.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $accountStylesVersion) ?>">
 </head>
 <body class="account account--complete" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>" data-page="complete">
     <div class="account-aurora" aria-hidden="true">

@@ -12,8 +12,7 @@ if ($currentAccount !== null) {
 }
 
 $basePath = systeminfo_base_path();
-$baseStylesVersion = @filemtime(__DIR__ . '/base.css') ?: time();
-$landingStylesVersion = @filemtime(__DIR__ . '/landing.css') ?: time();
+$accountStylesVersion = @filemtime(__DIR__ . '/account.css') ?: time();
 ?>
 <!DOCTYPE html>
 <html lang="pl">
@@ -21,8 +20,7 @@ $landingStylesVersion = @filemtime(__DIR__ . '/landing.css') ?: time();
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>RemoteAccesor – dostęp do konta</title>
-    <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_url('Account/base.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $baseStylesVersion) ?>">
-    <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_url('Account/landing.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $landingStylesVersion) ?>">
+    <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_url('Account/account.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $accountStylesVersion) ?>">
 </head>
 <body class="account account--landing" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>">
     <div class="account-aurora" aria-hidden="true">

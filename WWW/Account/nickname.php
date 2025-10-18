@@ -18,8 +18,7 @@ if (!$pendingAccount) {
 }
 
 $basePath = systeminfo_base_path();
-$baseStylesVersion = @filemtime(__DIR__ . '/base.css') ?: time();
-$formStylesVersion = @filemtime(__DIR__ . '/forms.css') ?: time();
+$accountStylesVersion = @filemtime(__DIR__ . '/account.css') ?: time();
 $scriptVersion = @filemtime(__DIR__ . '/auth-flow.js') ?: time();
 $csrfToken = auth_generate_csrf();
 ?>
@@ -29,8 +28,7 @@ $csrfToken = auth_generate_csrf();
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>RemoteAccesor – ustaw swój nick</title>
-    <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_url('Account/base.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $baseStylesVersion) ?>">
-    <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_url('Account/forms.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $formStylesVersion) ?>">
+    <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_url('Account/account.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $accountStylesVersion) ?>">
 </head>
 <body class="account account--nickname" data-page="nickname" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>">
     <div class="account-aurora" aria-hidden="true">
