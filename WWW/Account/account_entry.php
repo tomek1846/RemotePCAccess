@@ -103,7 +103,7 @@ if ($view === 'signin') {
     </head>
     <body class="account account--signin" data-page="signin" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>" data-default-signin-method="<?= htmlspecialchars($errors ? 'code' : '', ENT_QUOTES) ?>">
         <main class="account-shell">
-            <section class="account-card account-card--luminous account-card--choice" data-signin-shell data-state="<?= htmlspecialchars($errors ? 'error' : 'ready', ENT_QUOTES) ?>">
+            <section class="account-card account-card--luminous account-card--choice" data-signin-shell>
                 <header class="account-card__header">
                     <div class="account-logo">
                         <img src="<?= htmlspecialchars(systeminfo_asset('img/logo.png'), ENT_QUOTES) ?>" alt="Logo RemoteAccesor" loading="lazy" />
@@ -136,7 +136,7 @@ if ($view === 'signin') {
                         </button>
                         </div>
                     </div>
-                    <div class="account-card__section account-card__section--placeholder is-visible" data-signin-placeholder>
+                    <div class="account-card__section account-card__section--placeholder" data-signin-placeholder>
                         <p>Skorzystaj z jednej z metod powyżej, aby kontynuować.</p>
                     </div>
                     <div class="account-card__section is-hidden" data-signin-panel="webauthn">
@@ -156,15 +156,7 @@ if ($view === 'signin') {
                         </form>
                         <div class="account-alert account-alert--error is-hidden" data-signin-password-error></div>
                     </div>
-                    <?php
-                    $codePanelClasses = 'account-card__section';
-                    if ($errors) {
-                        $codePanelClasses .= ' is-visible';
-                    } else {
-                        $codePanelClasses .= ' is-hidden';
-                    }
-                    ?>
-                    <div class="<?= $codePanelClasses ?>" data-signin-panel="code">
+                    <div class="account-card__section is-hidden" data-signin-panel="code">
                         <?php if ($errors): ?>
                             <div class="account-alert account-alert--error">
                                 <strong>Nie udało się zalogować kodem.</strong>
@@ -217,7 +209,7 @@ if ($view === 'signin') {
 </head>
 <body class="account account--register" data-page="register" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>">
     <main class="account-shell">
-        <section class="account-card account-card--luminous account-card--progress account-card--choice" data-register-shell data-state="ready">
+        <section class="account-card account-card--progress account-card--choice" data-register-shell>
             <header class="account-card__header">
                 <div class="account-logo">
                     <img src="<?= htmlspecialchars(systeminfo_asset('img/logo.png'), ENT_QUOTES) ?>" alt="Logo RemoteAccesor" loading="lazy" />
@@ -246,7 +238,7 @@ if ($view === 'signin') {
                     </button>
                     </div>
                 </div>
-                <div class="account-card__section account-card__section--placeholder is-visible" data-register-placeholder>
+                <div class="account-card__section account-card__section--placeholder" data-register-placeholder>
                     <p>Skorzystaj z jednej z metod powyżej, aby rozpocząć.</p>
                 </div>
                 <div class="account-card__section is-hidden" data-register-panel="webauthn">
