@@ -34,6 +34,19 @@
 
     updateProfileToken(profileToken);
 
+    const updateErrorHighlight = () => {
+        if (!body) {
+            return;
+        }
+
+        const hasError =
+            document.querySelector('.account-alert--error:not(.is-hidden)') !== null ||
+            document.querySelector('[data-card-state="error"], .account-card--state-error') !== null ||
+            document.querySelector('[data-state="error"]') !== null;
+
+        body.classList.toggle('account--has-error', Boolean(hasError));
+    };
+
     const registerBackControls = () => {
         const nodes = document.querySelectorAll('[data-account-back]');
         if (!nodes.length) {
@@ -330,6 +343,7 @@
             card.classList.toggle('account-card--state-error', normalized === 'error');
             card.classList.toggle('account-card--state-success', normalized === 'success');
             card.classList.toggle('account-card--state-neutral', normalized === 'neutral');
+            updateErrorHighlight();
         };
         if (card) {
             setCardState(card.dataset.cardState || 'neutral');
@@ -380,6 +394,7 @@
                 errorNode.classList.add('is-hidden');
                 setCardState('neutral');
             }
+            updateErrorHighlight();
         };
 
         const setChangeVisibility = (visible) => {
@@ -531,7 +546,11 @@
                 } else {
                     setWebauthnButtonDisabled(false);
                     setError('');
-                    webauthnButton?.focus();
+                    const target = webauthnButton?.getAttribute('href') || webauthnButton?.dataset.hrefOriginal || '';
+                    if (target) {
+                        window.location.href = toAbsoluteUrl(target);
+                        return;
+                    }
                 }
             } else {
                 if (activeMethod === 'classic') {
@@ -573,10 +592,25 @@
     };
 
     const handleRegisterProgressPage = () => {
+        const card = document.querySelector('[data-register-progress]');
         const statusNode = document.querySelector('[data-register-status]');
         const errorNode = document.querySelector('[data-register-error]');
         const retryButton = document.querySelector('[data-register-retry]');
         const spinner = statusNode?.querySelector('.account-progress__spinner');
+
+        const setCardState = (state) => {
+            if (!card) {
+                updateErrorHighlight();
+                return;
+            }
+            const normalized = state === 'error' ? 'error' : 'neutral';
+            card.dataset.cardState = normalized;
+            card.classList.toggle('account-card--state-error', normalized === 'error');
+            card.classList.toggle('account-card--state-neutral', normalized === 'neutral');
+            updateErrorHighlight();
+        };
+
+        setCardState('neutral');
 
         const setStatus = (title, description) => {
             if (!statusNode) {
@@ -602,10 +636,13 @@
             if (message) {
                 errorNode.textContent = message;
                 errorNode.classList.remove('is-hidden');
+                setCardState('error');
             } else {
                 errorNode.textContent = '';
                 errorNode.classList.add('is-hidden');
+                setCardState('neutral');
             }
+            updateErrorHighlight();
         };
 
         const setRetryDisabled = (disabled) => {
@@ -745,6 +782,7 @@
             card.classList.toggle('account-card--state-error', normalized === 'error');
             card.classList.toggle('account-card--state-success', normalized === 'success');
             card.classList.toggle('account-card--state-neutral', normalized === 'neutral');
+            updateErrorHighlight();
         };
         if (card) {
             setCardState(card.dataset.cardState || 'neutral');
@@ -794,6 +832,7 @@
             } else {
                 setCardState('neutral');
             }
+            updateErrorHighlight();
         };
 
         const disableSigninControl = () => {
@@ -860,6 +899,7 @@
                 passwordError.classList.add('is-hidden');
                 setCardState('neutral');
             }
+            updateErrorHighlight();
         };
 
         if (passwordForm && passwordSubmit) {
@@ -994,10 +1034,25 @@
     };
 
     const handleSigninProgressPage = () => {
+        const card = document.querySelector('.account-card--progress');
         const statusNode = document.querySelector('[data-signin-status]');
         const errorNode = document.querySelector('[data-signin-error]');
         const retryButton = document.querySelector('[data-signin-retry]');
         const spinner = statusNode?.querySelector('.account-progress__spinner');
+
+        const setCardState = (state) => {
+            if (!card) {
+                updateErrorHighlight();
+                return;
+            }
+            const normalized = state === 'error' ? 'error' : 'neutral';
+            card.dataset.cardState = normalized;
+            card.classList.toggle('account-card--state-error', normalized === 'error');
+            card.classList.toggle('account-card--state-neutral', normalized === 'neutral');
+            updateErrorHighlight();
+        };
+
+        setCardState('neutral');
 
         const setStatus = (title, description) => {
             if (!statusNode) {
@@ -1023,10 +1078,13 @@
             if (message) {
                 errorNode.textContent = message;
                 errorNode.classList.remove('is-hidden');
+                setCardState('error');
             } else {
                 errorNode.textContent = '';
                 errorNode.classList.add('is-hidden');
+                setCardState('neutral');
             }
+            updateErrorHighlight();
         };
 
         const setRetryDisabled = (disabled) => {
@@ -1118,6 +1176,7 @@
             }
             errorNode.textContent = message;
             errorNode.classList.toggle('is-hidden', !message);
+            updateErrorHighlight();
         };
 
         if (!profileToken) {
@@ -1194,8 +1253,10 @@
                     feedbackNode.textContent = '';
                     delete feedbackNode.dataset.state;
                     feedbackTimer = null;
+                    updateErrorHighlight();
                 }, 4000);
             }
+            updateErrorHighlight();
         };
 
         const resolveCode = () => {
@@ -1276,4 +1337,6 @@
         default:
             break;
     }
+
+    updateErrorHighlight();
 })();
