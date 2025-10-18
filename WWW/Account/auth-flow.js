@@ -34,65 +34,6 @@
 
     updateProfileToken(profileToken);
 
-    const visibilityControllers = new WeakMap();
-
-    const setAnimatedVisibility = (element, visible) => {
-        if (!element) {
-            return;
-        }
-
-        const stop = visibilityControllers.get(element);
-        if (typeof stop === 'function') {
-            stop();
-            visibilityControllers.delete(element);
-        }
-
-        if (visible) {
-            element.classList.remove('is-hidden');
-            element.removeAttribute('hidden');
-            const raf =
-                (typeof window.requestAnimationFrame === 'function' && window.requestAnimationFrame.bind(window)) ||
-                ((callback) => window.setTimeout(callback, 16));
-            raf(() => {
-                element.classList.add('is-visible');
-            });
-            return;
-        }
-
-        if (element.classList.contains('is-hidden') && !element.classList.contains('is-visible')) {
-            element.setAttribute('hidden', 'hidden');
-            return;
-        }
-
-        element.classList.remove('is-visible');
-
-        const cleanup = () => {
-            element.classList.add('is-hidden');
-            element.setAttribute('hidden', 'hidden');
-            element.removeEventListener('transitionend', onTransitionEnd);
-            window.clearTimeout(fallbackTimeout);
-            visibilityControllers.delete(element);
-        };
-
-        const onTransitionEnd = (event) => {
-            if (event.target !== element) {
-                return;
-            }
-            cleanup();
-        };
-
-        const fallbackTimeout = window.setTimeout(cleanup, 420);
-        element.addEventListener('transitionend', onTransitionEnd);
-        visibilityControllers.set(element, () => {
-            element.removeEventListener('transitionend', onTransitionEnd);
-            window.clearTimeout(fallbackTimeout);
-        });
-
-        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-            cleanup();
-        }
-    };
-
     const registerBackControls = () => {
         const nodes = document.querySelectorAll('[data-account-back]');
         if (!nodes.length) {
@@ -341,28 +282,6 @@
             }
         });
 
-        const card = document.querySelector('[data-register-shell]');
-        let currentCardState = (card?.dataset?.state || 'ready').toString();
-
-        const applyCardState = (state) => {
-            currentCardState = (state || 'ready').toString();
-            if (card) {
-                card.dataset.state = currentCardState;
-            }
-        };
-
-        applyCardState(currentCardState);
-
-        const setCardState = (state) => {
-            applyCardState(state);
-        };
-
-        const resetCardState = (state) => {
-            if (!state || currentCardState === state) {
-                applyCardState('ready');
-            }
-        };
-
         const placeholder = document.querySelector('[data-register-placeholder]');
         const changeContainers = document.querySelectorAll('[data-register-change-container]');
         const changeButtons = document.querySelectorAll('[data-register-change-method]');
@@ -376,7 +295,15 @@
         const classicSubmit = classicForm?.querySelector('[data-register-classic-submit]');
 
         const togglePanel = (panel, visible) => {
-            setAnimatedVisibility(panel, visible);
+            if (!panel) {
+                return;
+            }
+            panel.classList.toggle('is-hidden', !visible);
+            if (visible) {
+                panel.removeAttribute('hidden');
+            } else {
+                panel.setAttribute('hidden', 'hidden');
+            }
         };
 
         const setError = (message) => {
@@ -386,11 +313,9 @@
             if (message) {
                 errorNode.textContent = message;
                 errorNode.classList.remove('is-hidden');
-                setCardState('error');
             } else {
                 errorNode.textContent = '';
                 errorNode.classList.add('is-hidden');
-                resetCardState('error');
             }
         };
 
@@ -410,12 +335,10 @@
 
         const startSpinner = () => {
             spinner?.classList.remove('is-hidden');
-            setCardState('busy');
         };
 
         const stopSpinner = () => {
             spinner?.classList.add('is-hidden');
-            resetCardState('busy');
         };
 
         const setRetryDisabled = (disabled) => {
@@ -483,7 +406,6 @@
                 }
                 updateCsrf(finish.csrf || '');
                 setStatus('Autoryzacja zakończona', 'Przenosimy Cię do konfiguracji profilu.');
-                setCardState('success');
                 const target = buildNicknamePath(finish.profileToken ?? profileToken);
                 window.location.href = toAbsoluteUrl(target);
             } catch (error) {
@@ -516,11 +438,9 @@
             if (message) {
                 classicError.textContent = message;
                 classicError.classList.remove('is-hidden');
-                setCardState('error');
             } else {
                 classicError.textContent = '';
                 classicError.classList.add('is-hidden');
-                resetCardState('error');
             }
         };
 
@@ -538,7 +458,6 @@
 
                 try {
                     classicSubmit.disabled = true;
-                    setCardState('busy');
                     setClassicError('');
                     const result = await fetchJson('API/auth/register_classic.php', {
                         method: 'POST',
@@ -550,7 +469,6 @@
                         return;
                     }
                     updateCsrf(result.csrf || '');
-                    setCardState('success');
                     const target = buildNicknamePath(result.profileToken ?? profileToken);
                     window.location.href = toAbsoluteUrl(target);
                 } catch (error) {
@@ -561,7 +479,6 @@
                     setClassicError(error?.message || 'Nie udało się utworzyć konta.');
                 } finally {
                     classicSubmit.disabled = false;
-                    resetCardState('busy');
                 }
             });
         }
@@ -580,7 +497,12 @@
             });
 
             if (placeholder) {
-                setAnimatedVisibility(placeholder, activeMethod === null);
+                placeholder.classList.toggle('is-hidden', activeMethod !== null);
+                if (activeMethod !== null) {
+                    placeholder.setAttribute('hidden', 'hidden');
+                } else {
+                    placeholder.removeAttribute('hidden');
+                }
             }
 
             if (methodsWrapper) {
@@ -593,10 +515,6 @@
             }
 
             setChangeVisibility(activeMethod !== null);
-
-            if (activeMethod === null || activeMethod === 'classic') {
-                resetCardState('error');
-            }
 
             if (retryButton) {
                 const shouldShowRetry = activeMethod === 'webauthn';
@@ -699,34 +617,20 @@
             }
         });
 
-        const card = document.querySelector('[data-signin-shell]');
-        let currentCardState = (card?.dataset?.state || 'ready').toString();
-
-        const applyCardState = (state) => {
-            currentCardState = (state || 'ready').toString();
-            if (card) {
-                card.dataset.state = currentCardState;
-            }
-        };
-
-        applyCardState(currentCardState);
-
-        const setCardState = (state) => {
-            applyCardState(state);
-        };
-
-        const resetCardState = (state) => {
-            if (!state || currentCardState === state) {
-                applyCardState('ready');
-            }
-        };
-
         const placeholder = document.querySelector('[data-signin-placeholder]');
         const changeContainers = document.querySelectorAll('[data-signin-change-container]');
         const changeButtons = document.querySelectorAll('[data-signin-change-method]');
 
         const togglePanel = (panel, visible) => {
-            setAnimatedVisibility(panel, visible);
+            if (!panel) {
+                return;
+            }
+            panel.classList.toggle('is-hidden', !visible);
+            if (visible) {
+                panel.removeAttribute('hidden');
+            } else {
+                panel.setAttribute('hidden', 'hidden');
+            }
         };
 
         const messageNode = document.querySelector('[data-signin-message]');
@@ -743,13 +647,6 @@
             messageNode.classList.remove('account-alert--info', 'account-alert--error');
             messageNode.classList.add(type === 'error' ? 'account-alert--error' : 'account-alert--info');
             messageNode.classList.toggle('is-hidden', !message);
-            if (message && type === 'error') {
-                setCardState('error');
-            } else if (!message) {
-                resetCardState('error');
-            } else if (type !== 'error') {
-                resetCardState('error');
-            }
         };
 
         const disableSigninControl = () => {
@@ -810,11 +707,9 @@
             if (message) {
                 passwordError.textContent = message;
                 passwordError.classList.remove('is-hidden');
-                setCardState('error');
             } else {
                 passwordError.textContent = '';
                 passwordError.classList.add('is-hidden');
-                resetCardState('error');
             }
         };
 
@@ -832,7 +727,6 @@
 
                 try {
                     passwordSubmit.disabled = true;
-                    setCardState('busy');
                     setPasswordError('');
                     const result = await fetchJson('API/auth/signin_password.php', {
                         method: 'POST',
@@ -844,7 +738,6 @@
                         return;
                     }
                     updateCsrf(result.csrf || '');
-                    setCardState('success');
                     completeSignin(result);
                 } catch (error) {
                     console.error(error);
@@ -854,7 +747,6 @@
                     setPasswordError(error?.message || 'Nie udało się zalogować.');
                 } finally {
                     passwordSubmit.disabled = false;
-                    resetCardState('busy');
                 }
             });
         }
@@ -895,7 +787,12 @@
             });
 
             if (placeholder) {
-                setAnimatedVisibility(placeholder, activeMethod === null);
+                placeholder.classList.toggle('is-hidden', activeMethod !== null);
+                if (activeMethod !== null) {
+                    placeholder.setAttribute('hidden', 'hidden');
+                } else {
+                    placeholder.removeAttribute('hidden');
+                }
             }
 
             if (methodsWrapper) {
@@ -908,10 +805,6 @@
             }
 
             setChangeVisibility(activeMethod !== null);
-
-            if (activeMethod === null || activeMethod === 'classic') {
-                resetCardState('error');
-            }
 
             if (activeMethod === 'classic') {
                 identifierInput?.focus();
