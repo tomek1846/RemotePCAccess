@@ -42,54 +42,23 @@ if ($view === 'landing') {
                 </div>
                 <div class="account-actions">
                     <h2>Witaj!</h2>
-                    <p class="account-actions__tagline">Bezpieczny dostęp. Inteligentne zarządzanie.</p>
                     <p>Zbuduj bezpieczne środowisko pracy, zarządzaj urządzeniami w czasie rzeczywistym i reaguj błyskawicznie na potrzeby zespołu.</p>
                     <div class="account-actions__buttons">
-                        <a class="account-button account-button--primary account-button--pulse" href="<?= htmlspecialchars(systeminfo_url('Account/account_entry.php?view=register'), ENT_QUOTES) ?>">
-                            <span class="account-button__icon" aria-hidden="true">👤</span>
-                            <span class="account-button__label">Zarejestruj się</span>
-                        </a>
-                        <a class="account-button account-button--secondary" href="<?= htmlspecialchars(systeminfo_url('Account/account_entry.php?view=signin'), ENT_QUOTES) ?>">
-                            <span class="account-button__icon" aria-hidden="true">🔑</span>
-                            <span class="account-button__label">Zaloguj się</span>
-                        </a>
+                        <a class="account-button account-button--primary" href="<?= htmlspecialchars(systeminfo_url('Account/account_entry.php?view=register'), ENT_QUOTES) ?>">Zarejestruj się</a>
+                        <a class="account-button account-button--secondary" href="<?= htmlspecialchars(systeminfo_url('Account/account_entry.php?view=signin'), ENT_QUOTES) ?>">Zaloguj się</a>
                     </div>
                 </div>
             </section>
             <aside class="account-panel account-panel--details">
                 <h2>Dlaczego warto?</h2>
                 <ul class="account-benefits">
-                    <li>
-                        <span class="account-benefits__icon" aria-hidden="true">🔍</span>
-                        <span>Spektakularne wizualizacje stanu floty i inteligentne alerty w czasie rzeczywistym.</span>
-                    </li>
-                    <li>
-                        <span class="account-benefits__icon" aria-hidden="true">🔐</span>
-                        <span>Natychmiastowe logowanie z Windows Hello, kodem dostępu i kluczami bezpieczeństwa.</span>
-                    </li>
-                    <li>
-                        <span class="account-benefits__icon" aria-hidden="true">⚙️</span>
-                        <span>Zwinne zarządzanie agentami i automatyczne wdrożenia na nowych urządzeniach.</span>
-                    </li>
-                    <li>
-                        <span class="account-benefits__icon" aria-hidden="true">💡</span>
-                        <span>Analityka predykcyjna oraz sugestie usprawniające infrastrukturę IT.</span>
-                    </li>
+                    <li>Spektakularne wizualizacje stanu floty i inteligentne alerty w czasie rzeczywistym.</li>
+                    <li>Natychmiastowe logowanie z Windows Hello, kodem dostępu i kluczami bezpieczeństwa.</li>
+                    <li>Zwinne zarządzanie agentami i automatyczne wdrożenia na nowych urządzeniach.</li>
                 </ul>
                 <p class="account-disclaimer">Zaufaj architekturze zero-trust i najnowszym metodom uwierzytelniania Windows Hello.</p>
             </aside>
         </main>
-        <footer class="account-meta" role="contentinfo">
-            <div class="account-meta__info">
-                <span class="account-meta__brand">RemoteAccesor © 2025 TomekF1846</span>
-                <span class="account-meta__version">Wersja 2.5.0</span>
-            </div>
-            <button type="button" class="account-meta__toggle" data-theme-toggle aria-live="polite">
-                <span class="account-meta__icon account-meta__icon--dark" aria-hidden="true">🌙</span>
-                <span class="account-meta__icon account-meta__icon--light" aria-hidden="true">☀️</span>
-                <span class="sr-only">Przełącz tryb jasny/ciemny</span>
-            </button>
-        </footer>
     </body>
     </html>
     <?php
@@ -223,17 +192,6 @@ if ($view === 'signin') {
                 </footer>
             </section>
         </main>
-        <footer class="account-meta" role="contentinfo">
-            <div class="account-meta__info">
-                <span class="account-meta__brand">RemoteAccesor © 2025 TomekF1846</span>
-                <span class="account-meta__version">Wersja 2.5.0</span>
-            </div>
-            <button type="button" class="account-meta__toggle" data-theme-toggle aria-live="polite">
-                <span class="account-meta__icon account-meta__icon--dark" aria-hidden="true">🌙</span>
-                <span class="account-meta__icon account-meta__icon--light" aria-hidden="true">☀️</span>
-                <span class="sr-only">Przełącz tryb jasny/ciemny</span>
-            </button>
-        </footer>
         <script defer src="<?= htmlspecialchars(systeminfo_url('Account/auth-flow.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $scriptVersion) ?>" data-csrf="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>"></script>
     </body>
     </html>
@@ -286,12 +244,12 @@ if ($view === 'signin') {
                         <p>Skorzystaj z jednej z metod powyżej, aby rozpocząć.</p>
                     </div>
                     <div class="account-card__section is-hidden" data-register-panel="webauthn">
-                        <p>Rozpocznij bezpieczną rejestrację z Windows Hello. W kolejnym kroku potwierdzisz operację w oknie systemowym.</p>
-                        <a class="account-button account-button--primary account-button--block account-button--pulse" data-action="register-webauthn" href="<?= htmlspecialchars(systeminfo_url('Account/register_webauthn.php'), ENT_QUOTES) ?>">
-                            <span class="account-button__icon" aria-hidden="true">👤</span>
-                            <span class="account-button__label">Rozpocznij rejestrację Windows Hello</span>
-                        </a>
-                        <div class="account-info account-info--support" data-register-webauthn-support></div>
+                        <div class="account-progress" data-register-status>
+                            <span class="account-progress__spinner" aria-hidden="true"></span>
+                            <strong>Trwa autoryzacja Windows Hello…</strong>
+                            <p>Potwierdź operację w wyświetlonym oknie systemowym. Po zakończeniu przejdziesz do personalizowanego kokpitu RemoteAccesor.</p>
+                        </div>
+                        <div class="account-alert account-alert--error is-hidden" data-register-error></div>
                         <div class="account-info" data-register-webauthn-info>
                             <p>Preferujesz klasykę? Wybierz „Klasyczna rejestracja” i załóż konto z hasłem.</p>
                         </div>
@@ -309,6 +267,9 @@ if ($view === 'signin') {
                     </div>
                 </div>
                 <footer class="account-card__footer account-card__footer--actions">
+                    <button type="button" class="account-button account-button--primary account-button--block is-hidden" data-register-retry hidden>
+                        Spróbuj ponownie
+                    </button>
                     <div class="account-footer__links">
                         <a class="account-link" href="<?= htmlspecialchars(systeminfo_url('Account/account_entry.php?view=signin'), ENT_QUOTES) ?>">Mam już konto</a>
                         <span class="account-footer__change is-hidden" data-register-change-container hidden>
@@ -319,17 +280,6 @@ if ($view === 'signin') {
                 </footer>
             </section>
     </main>
-    <footer class="account-meta" role="contentinfo">
-        <div class="account-meta__info">
-            <span class="account-meta__brand">RemoteAccesor © 2025 TomekF1846</span>
-            <span class="account-meta__version">Wersja 2.5.0</span>
-        </div>
-        <button type="button" class="account-meta__toggle" data-theme-toggle aria-live="polite">
-            <span class="account-meta__icon account-meta__icon--dark" aria-hidden="true">🌙</span>
-            <span class="account-meta__icon account-meta__icon--light" aria-hidden="true">☀️</span>
-            <span class="sr-only">Przełącz tryb jasny/ciemny</span>
-        </button>
-    </footer>
     <script defer src="<?= htmlspecialchars(systeminfo_url('Account/auth-flow.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $scriptVersion) ?>" data-csrf="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>"></script>
 </body>
 </html>
