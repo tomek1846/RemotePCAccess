@@ -412,8 +412,9 @@ function auth_webauthn_credential_id_variants(string $credentialId): array
     $base64Url = systeminfo_base64url_encode($credentialId);
     $base64 = base64_encode($credentialId);
     $hex = bin2hex($credentialId);
+    $upperHex = strtoupper($hex);
 
-    foreach ([$base64Url, $base64, $hex] as $candidate) {
+    foreach ([$base64Url, $base64, $hex, $upperHex] as $candidate) {
         if (!in_array($candidate, $variants, true)) {
             $variants[] = $candidate;
         }
