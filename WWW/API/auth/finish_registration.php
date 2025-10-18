@@ -36,8 +36,7 @@ try {
 
     $pdo->beginTransaction();
     try {
-        $placeholder = 'Użytkownik ' . strtoupper(substr(bin2hex(random_bytes(4)), 0, 8));
-        $account = auth_create_account($pdo, $placeholder);
+        $account = auth_create_account($pdo, null);
         auth_store_webauthn_credential($pdo, (int) $account['id'], $attestation, 'Windows Hello');
         $pdo->commit();
     } catch (Throwable $e) {
