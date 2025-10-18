@@ -1,7 +1,6 @@
 :root {
-    --account-color-scheme: dark;
-    color-scheme: var(--account-color-scheme);
-    --account-background: linear-gradient(135deg, #0b1220, #13294b, #0f172a);
+    color-scheme: dark;
+    --account-background: radial-gradient(circle at top left, #1e3a8a, #0f172a 55%);
     --account-surface: rgba(12, 20, 38, 0.85);
     --account-surface-alt: rgba(15, 25, 48, 0.8);
     --account-panel: rgba(16, 27, 52, 0.82);
@@ -30,20 +29,6 @@
     --account-transition: 0.3s ease;
     --account-font: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
     --account-button-gradient: linear-gradient(135deg, #007bff, #00b3ff);
-}
-
-@keyframes account-gradient {
-    0% {
-        background-position: 0% 50%;
-    }
-
-    50% {
-        background-position: 100% 50%;
-    }
-
-    100% {
-        background-position: 0% 50%;
-    }
 }
 
 @keyframes account-particles {
@@ -126,9 +111,9 @@ body {
     font-family: var(--account-font);
     color: var(--account-body-text);
     background: var(--account-background);
-    background-size: 220% 220%;
     background-attachment: fixed;
-    animation: account-gradient 30s ease-in-out infinite alternate;
+    background-repeat: no-repeat;
+    background-color: #0f172a;
     min-height: 100vh;
     display: flex;
     align-items: center;
@@ -136,7 +121,7 @@ body {
     padding: clamp(24px, 6vw, 80px);
     position: relative;
     overflow-x: hidden;
-    color-scheme: var(--account-color-scheme);
+    color-scheme: dark;
 }
 
 body::before,
@@ -163,25 +148,24 @@ body::after {
     animation: account-particles 46s linear infinite;
 }
 
-body[data-theme='light'] {
-    --account-color-scheme: light;
-    --account-background: linear-gradient(135deg, #f5f7ff, #e8f1ff, #f2f6ff);
-    --account-surface: rgba(255, 255, 255, 0.86);
-    --account-surface-alt: rgba(244, 248, 255, 0.82);
-    --account-panel: rgba(244, 248, 255, 0.88);
-    --account-panel-accent: rgba(223, 232, 255, 0.9);
-    --account-border: rgba(15, 23, 42, 0.12);
-    --account-border-strong: rgba(37, 99, 235, 0.35);
-    --account-text: #1b233d;
-    --account-body-text: #4c5875;
-    --account-muted: #6f7ea0;
-    --account-title-color: #1e2a4a;
-    --account-glow-primary: rgba(59, 130, 246, 0.22);
-    --account-glow-primary-soft: rgba(59, 130, 246, 0.16);
-    --account-glow-error: rgba(239, 68, 68, 0.22);
-    --account-glow-error-soft: rgba(248, 113, 113, 0.16);
-    --account-shadow-lg: 0 12px 38px rgba(15, 23, 42, 0.16);
-    --account-shadow: 0 8px 28px rgba(15, 23, 42, 0.12);
+body.account.account--has-error::before {
+    background:
+        radial-gradient(circle at 52% 38%, rgba(59, 130, 246, 0.25), transparent 68%),
+        radial-gradient(circle at 50% 56%, rgba(239, 68, 68, 0.28), transparent 78%);
+}
+
+body.account.account--has-error::after {
+    background-image:
+        radial-gradient(circle at 50% 50%, rgba(239, 68, 68, 0.24) 0, transparent 62%),
+        radial-gradient(circle at 20% 30%, rgba(255, 255, 255, 0.07) 0, transparent 60%),
+        radial-gradient(circle at 80% 22%, rgba(59, 130, 246, 0.12) 0, transparent 66%),
+        radial-gradient(circle at 68% 74%, rgba(45, 212, 191, 0.08) 0, transparent 64%),
+        radial-gradient(circle at 24% 78%, rgba(59, 130, 246, 0.1) 0, transparent 62%);
+}
+
+body.account.account--has-error .account-card--state-error:not(.account-card--luminous) {
+    box-shadow: var(--account-shadow), 0 0 0 1px rgba(239, 68, 68, 0.28), 0 26px 60px rgba(239, 68, 68, 0.22);
+    border-color: rgba(239, 68, 68, 0.45);
 }
 
 @keyframes account-light-drift {
@@ -326,12 +310,6 @@ body[data-theme='light'] {
     .account-shell::before {
         display: none;
     }
-
-    .account-meta {
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 14px;
-    }
 }
 
 .account--landing .account-shell {
@@ -438,10 +416,6 @@ body[data-theme='light'] {
     line-height: 1.6;
 }
 
-body[data-theme='light'] .account-tagline {
-    color: rgba(30, 41, 59, 0.72);
-}
-
 .account-actions {
     display: flex;
     flex-direction: column;
@@ -465,10 +439,6 @@ body[data-theme='light'] .account-tagline {
     font-weight: 600;
     color: var(--account-title-color);
     letter-spacing: 0.01em;
-}
-
-body[data-theme='light'] .account-actions p {
-    color: rgba(30, 41, 59, 0.68);
 }
 
 .account-actions__buttons {
@@ -506,10 +476,6 @@ body[data-theme='light'] .account-actions p {
     font-size: 1.25rem;
     line-height: 1;
     filter: drop-shadow(0 10px 22px rgba(96, 165, 250, 0.4));
-}
-
-body[data-theme='light'] .account-benefits li {
-    color: rgba(30, 41, 59, 0.78);
 }
 
 .account-disclaimer {
@@ -587,16 +553,6 @@ body[data-theme='light'] .account-benefits li {
     opacity: 0.6;
     box-shadow: none;
     transform: none;
-}
-
-body[data-theme='light'] .account-button--secondary {
-    background: rgba(255, 255, 255, 0.72);
-    color: var(--account-text);
-}
-
-body[data-theme='light'] .account-button--secondary:hover,
-body[data-theme='light'] .account-button--secondary:focus {
-    background: rgba(221, 233, 255, 0.95);
 }
 
 .account-card {
@@ -761,20 +717,6 @@ body[data-theme='light'] .account-button--secondary:focus {
     box-shadow: 0 16px 36px rgba(59, 130, 246, 0.28);
 }
 
-body[data-theme='light'] .account-method {
-    background: rgba(255, 255, 255, 0.82);
-    border-color: rgba(148, 163, 184, 0.18);
-}
-
-body[data-theme='light'] .account-method:hover,
-body[data-theme='light'] .account-method:focus-visible {
-    background: rgba(225, 235, 255, 0.9);
-}
-
-body[data-theme='light'] .account-method.is-active {
-    background: rgba(191, 219, 254, 0.75);
-}
-
 .account-method__title {
     font-weight: 600;
     font-size: 1.05rem;
@@ -901,116 +843,12 @@ body[data-theme='light'] .account-method.is-active {
     transform: scaleX(1);
 }
 
-.account-meta {
-    margin: clamp(32px, 6vw, 56px) auto 0;
-    width: min(1100px, 100%);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 18px;
-    color: rgba(226, 232, 240, 0.68);
-    font-size: 0.92rem;
-    letter-spacing: 0.02em;
-    position: relative;
-    z-index: 1;
-}
-
-.account-meta__info {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 12px;
-    align-items: center;
-}
-
-.account-meta__brand {
-    font-weight: 600;
-    color: var(--account-title-color);
-}
-
-.account-meta__version {
-    padding: 4px 12px;
-    border-radius: 999px;
-    background: rgba(59, 130, 246, 0.16);
-    color: rgba(226, 232, 240, 0.82);
-    font-size: 0.82rem;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-}
-
-.account-theme-toggle {
-    display: inline-flex;
-    align-items: center;
-    gap: 10px;
-    padding: 0.65rem 1.1rem;
-    border-radius: 999px;
-    border: 1px solid rgba(148, 163, 184, 0.28);
-    background: rgba(15, 23, 42, 0.65);
-    color: inherit;
-    font: inherit;
-    cursor: pointer;
-    transition: transform var(--account-transition), box-shadow var(--account-transition), border-color var(--account-transition);
-    box-shadow: 0 12px 28px rgba(15, 23, 42, 0.35);
-}
-
-.account-theme-toggle:hover,
-.account-theme-toggle:focus-visible {
-    transform: translateY(-2px);
-    border-color: rgba(96, 165, 250, 0.45);
-    box-shadow: 0 18px 34px rgba(37, 99, 235, 0.35);
-    outline: none;
-}
-
-.account-theme-toggle__icon {
-    font-size: 1.1rem;
-    line-height: 1;
-}
-
-.account-theme-toggle__label {
-    font-size: 0.92rem;
-    font-weight: 500;
-}
-
-body[data-theme='light'] .account-meta {
-    color: rgba(30, 41, 59, 0.68);
-}
-
-body[data-theme='light'] .account-meta__brand {
-    color: #1d2b4a;
-}
-
-body[data-theme='light'] .account-meta__version {
-    background: rgba(59, 130, 246, 0.16);
-    color: #1d2b4a;
-}
-
-body[data-theme='light'] .account-theme-toggle {
-    background: rgba(255, 255, 255, 0.82);
-    border-color: rgba(148, 163, 184, 0.22);
-    box-shadow: 0 10px 22px rgba(15, 23, 42, 0.12);
-}
-
 .account-footer__change {
     display: flex;
     align-items: center;
     justify-content: flex-end;
     gap: 10px;
     color: rgba(148, 163, 184, 0.92);
-}
-
-.account-footer__change .account-link--pill {
-    padding: 6px 14px;
-    border: 1px solid rgba(148, 163, 184, 0.22);
-    background: rgba(15, 23, 42, 0.45);
-    color: rgba(226, 232, 240, 0.85);
-    box-shadow: none;
-    font-weight: 500;
-}
-
-.account-footer__change .account-link--pill:hover,
-.account-footer__change .account-link--pill:focus {
-    background: rgba(59, 130, 246, 0.18);
-    color: #dbeafe;
-    box-shadow: none;
 }
 
 .account-link--button {
@@ -1025,26 +863,6 @@ body[data-theme='light'] .account-theme-toggle {
 .account-link--button:focus,
 .account-link--button:hover {
     text-decoration: underline;
-}
-
-.account-link--pill {
-    padding: 8px 18px;
-    border-radius: 999px;
-    border: 1px solid rgba(148, 163, 184, 0.22);
-    background: rgba(15, 23, 42, 0.65);
-    color: rgba(226, 232, 240, 0.9);
-    font-weight: 600;
-    box-shadow: 0 14px 32px rgba(8, 15, 35, 0.4);
-    transition: background var(--account-transition), color var(--account-transition), box-shadow var(--account-transition), transform var(--account-transition);
-}
-
-.account-link--pill:hover,
-.account-link--pill:focus {
-    background: rgba(37, 99, 235, 0.22);
-    color: #dbeafe;
-    text-decoration: none;
-    box-shadow: 0 18px 40px rgba(37, 99, 235, 0.35);
-    transform: translateY(-1px);
 }
 
 .account-divider {
@@ -1289,11 +1107,6 @@ body[data-theme='light'] .account-theme-toggle {
     box-shadow: 0 18px 36px rgba(37, 99, 235, 0.28);
 }
 
-body[data-theme='light'] .account-progress__icon {
-    background: rgba(59, 130, 246, 0.12);
-    box-shadow: 0 12px 28px rgba(59, 130, 246, 0.24);
-}
-
 .account-progress__spinner {
     width: 46px;
     height: 46px;
@@ -1343,6 +1156,18 @@ body[data-theme='light'] .account-progress__icon {
 .account-link:hover,
 .account-link:focus {
     text-decoration: underline;
+}
+
+.account-link--fallback {
+    display: inline-block;
+    margin-top: 12px;
+    font-size: 0.95rem;
+    opacity: 0.85;
+}
+
+.account-link--fallback:hover,
+.account-link--fallback:focus {
+    opacity: 1;
 }
 
 .account-card--progress .account-card__footer {

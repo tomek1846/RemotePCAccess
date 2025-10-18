@@ -24,7 +24,7 @@ $scriptVersion = @filemtime(__DIR__ . '/auth-flow.js') ?: time();
     <title>RemoteAccesor – rejestracja Windows Hello</title>
     <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_url('Account/account.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $accountStylesVersion) ?>">
 </head>
-<body class="account account--register" data-page="register-webauthn" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>" data-theme="dark">
+<body class="account account--register" data-page="register-webauthn" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>">
     <main class="account-shell">
         <section class="account-card account-card--progress" data-register-progress>
             <header class="account-card__header">
@@ -52,17 +52,6 @@ $scriptVersion = @filemtime(__DIR__ . '/auth-flow.js') ?: time();
             </footer>
         </section>
     </main>
-    <footer class="account-meta" role="contentinfo">
-        <div class="account-meta__info">
-            <span class="account-meta__brand">RemoteAccesor © 2025 TomekF1846</span>
-            <span class="account-meta__version" data-version-display>v2.5.0</span>
-        </div>
-        <button type="button" class="account-theme-toggle" data-theme-toggle aria-pressed="false">
-            <span class="account-theme-toggle__icon" data-theme-icon aria-hidden="true">🌙</span>
-            <span class="account-theme-toggle__label" data-theme-label>Włącz jasny tryb</span>
-        </button>
-    </footer>
-    <script defer src="<?= htmlspecialchars(systeminfo_url('Account/theme-toggle.js'), ENT_QUOTES) ?>"></script>
     <script defer src="<?= htmlspecialchars(systeminfo_url('Account/auth-flow.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $scriptVersion) ?>" data-csrf="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>"></script>
 </body>
 </html>
