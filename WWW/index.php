@@ -8,6 +8,7 @@ require_once __DIR__ . '/bootstrap.php';
 require_once __DIR__ . '/auth_guard.php';
 require_once __DIR__ . '/lib/computers.php';
 require_once __DIR__ . '/lib/utils.php';
+require_once __DIR__ . '/partials/account_menu.php';
 
 $pdoError = null;
 $isAdmin = !empty($currentUser['is_admin']);
@@ -48,41 +49,23 @@ $basePath = systeminfo_base_path();
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Systeminfo – panel główny</title>
+    <title>RemoteAccesor – panel główny</title>
     <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_asset('styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
     <script defer src="<?= htmlspecialchars(systeminfo_asset('app.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $scriptsVersion) ?>"></script>
 </head>
 <body class="layout" data-refresh-url="API/inventory.php" data-csrf="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>" data-add-token-url="API/auth/add_token.php" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>">
 <header class="topbar">
     <div class="topbar__brand">
-        <div class="topbar__logo">SI</div>
-        <div>
-            <h1>Systeminfo</h1>
+        <div class="topbar__logo">
+            <img src="<?= htmlspecialchars(systeminfo_asset('img/logo.png'), ENT_QUOTES) ?>" alt="Logo RemoteAccesor" loading="lazy" />
+        </div>
+        <div class="topbar__brand-text">
+            <h1>RemoteAccesor</h1>
             <p>Centrum dowodzenia flotą komputerów</p>
         </div>
     </div>
     <div class="topbar__meta">
-        <span>Godzina i Data: <strong data-live-clock><?= $now->format('d.m.Y H:i:s') ?></strong></span>
-        <div class="topbar__account" data-account>
-            <button type="button" class="topbar__user" data-account-toggle aria-haspopup="true" aria-expanded="false">
-                <span><?= htmlspecialchars($currentUser['nickname'] ?? 'Użytkownik') ?></span>
-                <?php if ($isAdmin): ?>
-                    <span class="badge badge--admin">Administrator</span>
-                <?php endif; ?>
-                <span class="topbar__caret" aria-hidden="true"></span>
-            </button>
-            <div class="topbar__actions">
-                <?php if ($isAdmin): ?>
-                    <a href="<?= htmlspecialchars(systeminfo_url('Admin/index.php'), ENT_QUOTES) ?>" class="btn btn--ghost btn--small">Panel admina</a>
-                <?php endif; ?>
-                <a href="<?= htmlspecialchars(systeminfo_url('logout.php'), ENT_QUOTES) ?>" class="btn btn--ghost btn--small">Wyloguj</a>
-            </div>
-            <?php if (!$isAdmin): ?>
-                <div class="topbar__dropdown" data-account-menu>
-                    <button type="button" class="topbar__dropdown-item" data-token-modal-open>Rejestracja komputerów</button>
-                </div>
-            <?php endif; ?>
-        </div>
+        <?php render_account_menu($currentUser, $now); ?>
     </div>
 </header>
 <main class="container">
