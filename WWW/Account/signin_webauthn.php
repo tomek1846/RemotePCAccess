@@ -48,7 +48,7 @@ $scriptVersion = @filemtime(__DIR__ . '/auth-flow.js') ?: time();
                 <button type="button" class="account-button account-button--primary account-button--block" data-signin-retry>
                     Spróbuj ponownie
                 </button>
-                <a class="account-link" href="<?= htmlspecialchars(systeminfo_url('Account/signin.php'), ENT_QUOTES) ?>">Wróć do ekranu logowania</a>
+                <a class="account-link" href="<?= htmlspecialchars(systeminfo_url('Account/account_entry.php?view=signin'), ENT_QUOTES) ?>">Wróć do ekranu logowania</a>
             </footer>
         </section>
     </main>

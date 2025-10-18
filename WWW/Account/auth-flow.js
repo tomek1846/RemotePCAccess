@@ -79,9 +79,9 @@
 
     const buildNicknamePath = (tokenValue = profileToken) => {
         if (typeof tokenValue === 'string' && tokenValue) {
-            return `Account/nickname.php?token=${encodeURIComponent(tokenValue)}`;
+            return `Account/account_profile.php?view=nickname&token=${encodeURIComponent(tokenValue)}`;
         }
-        return 'Account/nickname.php';
+        return 'Account/account_profile.php?view=nickname';
     };
 
     const bufferDecode = (value) => {
@@ -244,7 +244,7 @@
         }
 
         if (response.status === 401 && !skipRedirectOn401) {
-            window.location.href = toAbsoluteUrl('Account/login.php');
+            window.location.href = toAbsoluteUrl('Account/account_entry.php');
             return null;
         }
 
@@ -996,7 +996,7 @@
                     body: JSON.stringify({ nickname, csrf: csrfToken, token: profileToken }),
                 });
                 updateCsrf(response.csrf || '');
-                window.location.href = toAbsoluteUrl('Account/complete.php');
+                window.location.href = toAbsoluteUrl('Account/account_profile.php?view=complete');
             } catch (error) {
                 console.error(error);
                 button.disabled = false;

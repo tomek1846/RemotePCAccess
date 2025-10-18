@@ -9,7 +9,7 @@ $currentUser = auth_require_user();
 
 if (empty($currentUser['nickname'])) {
     $token = auth_ensure_profile_completion_token((int) $currentUser['id']);
-    $location = systeminfo_url('Account/nickname.php');
+    $location = systeminfo_url('Account/account_profile.php?view=nickname');
     if ($token !== '') {
         $location .= (str_contains($location, '?') ? '&' : '?') . 'token=' . urlencode($token);
     }
