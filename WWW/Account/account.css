@@ -420,29 +420,76 @@ body {
 .account-footer__links {
     display: flex;
     flex-wrap: wrap;
+    justify-content: space-between;
     align-items: center;
-    gap: 8px;
+    gap: 16px;
     margin: 0;
 }
 
-.account-footer__change {
+.account-footer__group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+}
+
+.account-footer__prompt {
+    color: rgba(226, 232, 240, 0.72);
+    font-size: 0.95rem;
+}
+
+.account-footer__action {
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: 8px;
-}
-
-.account-link--button {
-    border: none;
-    background: none;
-    padding: 0;
-    font: inherit;
+    padding: 0.6rem 1.3rem;
+    border-radius: 999px;
+    border: 1px solid transparent;
+    background: transparent;
     color: inherit;
+    font: inherit;
+    font-weight: 600;
+    font-size: 0.95rem;
+    text-decoration: none;
     cursor: pointer;
+    transition: background var(--account-transition), border-color var(--account-transition),
+        transform var(--account-transition), box-shadow var(--account-transition);
 }
 
-.account-link--button:focus,
-.account-link--button:hover {
-    text-decoration: underline;
+.account-footer__action:focus-visible {
+    outline: none;
+}
+
+.account-footer__action--primary {
+    background: linear-gradient(135deg, var(--account-accent), var(--account-accent-strong));
+    color: #fff;
+    box-shadow: 0 16px 32px rgba(37, 99, 235, 0.4);
+}
+
+.account-footer__action--primary:hover,
+.account-footer__action--primary:focus-visible {
+    transform: translateY(-1px);
+    box-shadow: 0 20px 42px rgba(37, 99, 235, 0.52);
+}
+
+.account-footer__action--ghost {
+    background: rgba(15, 23, 42, 0.45);
+    border-color: rgba(96, 165, 250, 0.35);
+    color: var(--account-text);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.account-footer__action--ghost:hover,
+.account-footer__action--ghost:focus-visible {
+    background: rgba(15, 23, 42, 0.65);
+    border-color: rgba(96, 165, 250, 0.55);
+    transform: translateY(-1px);
+}
+
+.account-footer__change {
+    display: flex;
+    align-items: center;
 }
 
 .account-divider {
@@ -756,6 +803,15 @@ body {
     .account-actions__buttons {
         flex-direction: column;
         align-items: stretch;
+    }
+
+    .account-footer__links {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .account-footer__group {
+        justify-content: space-between;
     }
 
     .account-card__header {

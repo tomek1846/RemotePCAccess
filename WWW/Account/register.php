@@ -86,11 +86,17 @@ $csrfToken = auth_generate_csrf();
                     Spróbuj ponownie
                 </button>
                 <div class="account-footer__links">
-                    <a class="account-link" href="<?= htmlspecialchars(systeminfo_url('Account/signin.php'), ENT_QUOTES) ?>">Mam już konto</a>
-                    <span class="account-footer__change is-hidden" data-register-change-container hidden>
-                        <span aria-hidden="true">•</span>
-                        <button type="button" class="account-link account-link--button" data-register-change-method>Zmień metodę</button>
-                    </span>
+                    <div class="account-footer__group">
+                        <span class="account-footer__prompt">Masz już konto?</span>
+                        <a class="account-footer__action account-footer__action--ghost" href="<?= htmlspecialchars(systeminfo_url('Account/signin.php'), ENT_QUOTES) ?>">
+                            Zaloguj się
+                        </a>
+                    </div>
+                    <div class="account-footer__group account-footer__change is-hidden" data-register-change-container hidden>
+                        <button type="button" class="account-footer__action account-footer__action--ghost" data-register-change-method>
+                            Zmień metodę
+                        </button>
+                    </div>
                 </div>
             </footer>
         </section>

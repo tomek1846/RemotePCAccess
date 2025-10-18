@@ -126,14 +126,19 @@ $scriptVersion = @filemtime(__DIR__ . '/auth-flow.js') ?: time();
                 </div>
             </div>
             <footer class="account-card__footer">
-                <p class="account-footer__links">
-                    Nie masz konta?
-                    <a href="<?= htmlspecialchars(systeminfo_url('Account/register.php'), ENT_QUOTES) ?>">Zarejestruj się w RemoteAccesor</a>
-                    <span class="account-footer__change is-hidden" data-signin-change-container hidden>
-                        <span aria-hidden="true">•</span>
-                        <button type="button" class="account-link account-link--button" data-signin-change-method>Zmień metodę</button>
-                    </span>
-                </p>
+                <div class="account-footer__links">
+                    <div class="account-footer__group">
+                        <span class="account-footer__prompt">Nie masz konta?</span>
+                        <a class="account-footer__action account-footer__action--primary" href="<?= htmlspecialchars(systeminfo_url('Account/register.php'), ENT_QUOTES) ?>">
+                            Utwórz konto
+                        </a>
+                    </div>
+                    <div class="account-footer__group account-footer__change is-hidden" data-signin-change-container hidden>
+                        <button type="button" class="account-footer__action account-footer__action--ghost" data-signin-change-method>
+                            Zmień metodę
+                        </button>
+                    </div>
+                </div>
             </footer>
         </section>
     </main>
