@@ -12,7 +12,6 @@ require_once __DIR__ . '/lib/utils.php';
 $pdoError = null;
 $isAdmin = !empty($currentUser['is_admin']);
 $accessibleAgents = $currentUser['agents'] ?? [];
-$avatarUrl = $currentUser['avatar_url'] ?? null;
 $csrfToken = auth_generate_csrf();
 try {
     $pdo = systeminfo_pdo();
@@ -49,43 +48,40 @@ $basePath = systeminfo_base_path();
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>RemoteAccesor – panel główny</title>
+    <title>Systeminfo – panel główny</title>
     <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_asset('styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
     <script defer src="<?= htmlspecialchars(systeminfo_asset('app.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $scriptsVersion) ?>"></script>
 </head>
 <body class="layout" data-refresh-url="API/inventory.php" data-csrf="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>" data-add-token-url="API/auth/add_token.php" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>">
 <header class="topbar">
     <div class="topbar__brand">
-        <div class="topbar__logo">
-            <img src="<?= htmlspecialchars(systeminfo_asset('img/logo.png'), ENT_QUOTES) ?>" alt="Logo RemoteAccesor" />
-        </div>
+        <div class="topbar__logo">SI</div>
         <div>
-            <h1>RemoteAccesor</h1>
-            <p class="topbar__alias">Nick: <?= htmlspecialchars($currentUser['nickname'] ?? 'Użytkownik') ?></p>
+            <h1>Systeminfo</h1>
+            <p>Centrum dowodzenia flotą komputerów</p>
         </div>
     </div>
     <div class="topbar__meta">
         <span>Godzina i Data: <strong data-live-clock><?= $now->format('d.m.Y H:i:s') ?></strong></span>
         <div class="topbar__account" data-account>
             <button type="button" class="topbar__user" data-account-toggle aria-haspopup="true" aria-expanded="false">
-                <?php if ($avatarUrl): ?>
-                    <span class="topbar__avatar"><img src="<?= htmlspecialchars($avatarUrl, ENT_QUOTES) ?>" alt="Avatar użytkownika" /></span>
-                <?php endif; ?>
                 <span><?= htmlspecialchars($currentUser['nickname'] ?? 'Użytkownik') ?></span>
                 <?php if ($isAdmin): ?>
                     <span class="badge badge--admin">Administrator</span>
                 <?php endif; ?>
                 <span class="topbar__caret" aria-hidden="true"></span>
             </button>
-            <div class="topbar__dropdown" data-account-menu>
-                <a class="topbar__dropdown-item" href="<?= htmlspecialchars(systeminfo_url('profile.php'), ENT_QUOTES) ?>">Mój profil</a>
-                <a class="topbar__dropdown-item" href="<?= htmlspecialchars(systeminfo_url('profile.php#security'), ENT_QUOTES) ?>">Zabezpieczenia</a>
-                <button type="button" class="topbar__dropdown-item" data-token-modal-open>Dodawanie komputera</button>
+            <div class="topbar__actions">
                 <?php if ($isAdmin): ?>
-                    <a class="topbar__dropdown-item" href="<?= htmlspecialchars(systeminfo_url('Admin/index.php'), ENT_QUOTES) ?>">Panel admina</a>
+                    <a href="<?= htmlspecialchars(systeminfo_url('Admin/index.php'), ENT_QUOTES) ?>" class="btn btn--ghost btn--small">Panel admina</a>
                 <?php endif; ?>
-                <a class="topbar__dropdown-item topbar__dropdown-item--danger" href="<?= htmlspecialchars(systeminfo_url('logout.php'), ENT_QUOTES) ?>">Wyloguj się</a>
+                <a href="<?= htmlspecialchars(systeminfo_url('logout.php'), ENT_QUOTES) ?>" class="btn btn--ghost btn--small">Wyloguj</a>
             </div>
+            <?php if (!$isAdmin): ?>
+                <div class="topbar__dropdown" data-account-menu>
+                    <button type="button" class="topbar__dropdown-item" data-token-modal-open>Rejestracja komputerów</button>
+                </div>
+            <?php endif; ?>
         </div>
     </div>
 </header>
@@ -253,7 +249,7 @@ $basePath = systeminfo_base_path();
     </div>
 <?php endif; ?>
 <footer class="footer">
-    <small>&copy; <?= date('Y') ?> RemoteAccesor. Wszelkie prawa zastrzeżone.</small>
+    <small>&copy; <?= date('Y') ?> Systeminfo. Wszelkie prawa zastrzeżone.</small>
 </footer>
 </body>
 </html>

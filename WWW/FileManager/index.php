@@ -153,14 +153,13 @@ $permissionPayload = [
     'open_media' => $fileManagerOpenMedia,
 ];
 $permissionsJson = htmlspecialchars(json_encode($permissionPayload, JSON_THROW_ON_ERROR), ENT_QUOTES, 'UTF-8');
-$avatarUrl = $currentUser['avatar_url'] ?? null;
 ?>
 <!DOCTYPE html>
 <html lang="pl">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title><?= htmlspecialchars($displayName) ?> – Menedżer plików – RemoteAccesor</title>
+    <title><?= htmlspecialchars($displayName) ?> – Menedżer plików – Systeminfo</title>
     <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_asset('styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
     <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_url('FileManager/styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $pageStylesVersion) ?>">
     <script defer src="<?= htmlspecialchars(systeminfo_asset('app.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $appScriptsVersion) ?>"></script>
@@ -181,40 +180,17 @@ $avatarUrl = $currentUser['avatar_url'] ?? null;
       data-can-request-admin="<?= ($canRequestAdmin && !$isLockdown) ? 'true' : 'false' ?>">
 <header class="topbar">
     <div class="topbar__brand">
-        <div class="topbar__logo">
-            <img src="<?= htmlspecialchars(systeminfo_asset('img/logo.png'), ENT_QUOTES) ?>" alt="Logo RemoteAccesor" />
-        </div>
+        <div class="topbar__logo">SI</div>
         <div>
-            <h1>RemoteAccesor</h1>
-            <p class="topbar__alias">Nick: <?= htmlspecialchars($currentUser['nickname'] ?? 'Użytkownik') ?></p>
-            <p class="topbar__alias">Komputer: <span><?= htmlspecialchars($displayName) ?></span></p>
+            <h1><?= htmlspecialchars($displayName) ?></h1>
             <p class="topbar__alias">ID: <?= htmlspecialchars($applicationId) ?></p>
-            <p class="topbar__alias<?= $customName ? '' : ' is-hidden' ?>" data-system-name><?= $customName ? 'Nazwa systemowa: ' . htmlspecialchars($baseName) : '' ?></p>
+            <p class="topbar__alias<?= $customName ? '' : ' is-hidden' ?>" data-system-name>
+                <?= $customName ? 'Nazwa systemowa: ' . htmlspecialchars($baseName) : '' ?>
+            </p>
         </div>
     </div>
     <div class="topbar__meta">
         <span>Godzina i Data: <strong data-live-clock><?= htmlspecialchars($now->format('d.m.Y H:i:s')) ?></strong></span>
-        <div class="topbar__account" data-account>
-            <button type="button" class="topbar__user" data-account-toggle aria-haspopup="true" aria-expanded="false">
-                <?php if ($avatarUrl): ?>
-                    <span class="topbar__avatar"><img src="<?= htmlspecialchars($avatarUrl, ENT_QUOTES) ?>" alt="Avatar użytkownika" /></span>
-                <?php endif; ?>
-                <span><?= htmlspecialchars($currentUser['nickname'] ?? 'Użytkownik') ?></span>
-                <?php if (!empty($currentUser['is_admin'])): ?>
-                    <span class="badge badge--admin">Administrator</span>
-                <?php endif; ?>
-                <span class="topbar__caret" aria-hidden="true"></span>
-            </button>
-            <div class="topbar__dropdown" data-account-menu>
-                <a class="topbar__dropdown-item" href="<?= htmlspecialchars(systeminfo_url('profile.php'), ENT_QUOTES) ?>">Mój profil</a>
-                <a class="topbar__dropdown-item" href="<?= htmlspecialchars(systeminfo_url('profile.php#security'), ENT_QUOTES) ?>">Zabezpieczenia</a>
-                <button type="button" class="topbar__dropdown-item" data-token-modal-open>Dodawanie komputera</button>
-                <?php if (!empty($currentUser['is_admin'])): ?>
-                    <a class="topbar__dropdown-item" href="<?= htmlspecialchars(systeminfo_url('Admin/index.php'), ENT_QUOTES) ?>">Panel admina</a>
-                <?php endif; ?>
-                <a class="topbar__dropdown-item topbar__dropdown-item--danger" href="<?= htmlspecialchars(systeminfo_url('logout.php'), ENT_QUOTES) ?>">Wyloguj się</a>
-            </div>
-        </div>
     </div>
     <nav class="topbar__actions">
         <span class="status-chip status-chip--<?= htmlspecialchars($statusState) ?>" data-status-chip><?= htmlspecialchars($statusLabel) ?></span>
@@ -317,24 +293,5 @@ $avatarUrl = $currentUser['avatar_url'] ?? null;
         </aside>
     </div>
 </main>
-<div class="modal" data-token-modal hidden>
-    <div class="modal__overlay" data-token-modal-close></div>
-    <div class="modal__dialog" role="dialog" aria-modal="true" aria-labelledby="token-modal-title">
-        <button type="button" class="modal__close" aria-label="Zamknij" data-token-modal-close></button>
-        <div class="modal__content">
-            <h2 id="token-modal-title">Rejestracja komputera</h2>
-            <p>Wprowadź token z aplikacji agenta, aby połączyć komputer z kontem.</p>
-            <form class="modal__form" data-token-form>
-                <label for="modal-token">Token komputera</label>
-                <input type="text" id="modal-token" name="token" autocomplete="off" />
-                <div class="modal__actions">
-                    <button type="button" class="btn btn--ghost" data-token-modal-close>Anuluj</button>
-                    <button type="submit" class="btn btn--primary">Dodaj komputer</button>
-                </div>
-                <p class="modal__hint">Token znajdziesz w aplikacji RemoteAccesor Agent.</p>
-            </form>
-        </div>
-    </div>
-</div>
 </body>
 </html>

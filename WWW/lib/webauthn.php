@@ -28,7 +28,7 @@ function systeminfo_webauthn_registration_options(string $rpId, string $rpName, 
         'user' => [
             'id' => $userHandle,
             'name' => 'systeminfo-user',
-            'displayName' => 'RemoteAccesor User',
+            'displayName' => 'Systeminfo User',
         ],
         'attestation' => 'none',
         'pubKeyCredParams' => [

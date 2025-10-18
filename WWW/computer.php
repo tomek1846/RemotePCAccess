@@ -94,7 +94,6 @@ if ($applicationId === '') {
 }
 
 $isAdmin = !empty($currentUser['is_admin']);
-$avatarUrl = $currentUser['avatar_url'] ?? null;
 $accessibleAgents = $currentUser['agents'] ?? [];
 if (!$isAdmin) {
     $allowedSet = array_flip(array_map('strval', $accessibleAgents));
@@ -628,7 +627,7 @@ $logErrorsUrl = systeminfo_url('LogErrors/index.php') . '?application_id=' . $ap
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title><?= htmlspecialchars($displayName) ?> – RemoteAccesor</title>
+    <title><?= htmlspecialchars($displayName) ?> – Systeminfo</title>
     <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_asset('styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
     <script defer src="<?= htmlspecialchars(systeminfo_asset('details.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $detailsVersion) ?>"></script>
 </head>
@@ -642,40 +641,17 @@ $logErrorsUrl = systeminfo_url('LogErrors/index.php') . '?application_id=' . $ap
       data-can-manage="<?= $canManage ? 'true' : 'false' ?>">
 <header class="topbar">
     <div class="topbar__brand">
-        <div class="topbar__logo">
-            <img src="<?= htmlspecialchars(systeminfo_asset('img/logo.png'), ENT_QUOTES) ?>" alt="Logo RemoteAccesor" />
-        </div>
+        <div class="topbar__logo">SI</div>
         <div>
-            <h1>RemoteAccesor</h1>
-            <p class="topbar__alias">Nick: <?= htmlspecialchars($currentUser['nickname'] ?? 'Użytkownik') ?></p>
-            <p class="topbar__alias">Komputer: <span data-display-name><?= htmlspecialchars($displayName) ?></span></p>
-            <p class="topbar__alias">ID: <span data-application-id><?= htmlspecialchars($computer['application_id']) ?></span></p>
-            <p class="topbar__alias<?= $customName ? '' : ' is-hidden' ?>" data-system-name><?= $customName ? 'Nazwa systemowa: ' . htmlspecialchars($baseName) : '' ?></p>
+            <h1 data-display-name><?= htmlspecialchars($displayName) ?></h1>
+            <p>ID: <span data-application-id><?= htmlspecialchars($computer['application_id']) ?></span></p>
+            <p class="topbar__alias<?= $customName ? '' : ' is-hidden' ?>" data-system-name>
+                <?= $customName ? 'Nazwa systemowa: ' . htmlspecialchars($baseName) : '' ?>
+            </p>
         </div>
     </div>
     <div class="topbar__meta">
         <span>Godzina i Data: <strong data-live-clock><?= htmlspecialchars($generatedAt->format('d.m.Y H:i:s')) ?></strong></span>
-        <div class="topbar__account" data-account>
-            <button type="button" class="topbar__user" data-account-toggle aria-haspopup="true" aria-expanded="false">
-                <?php if ($avatarUrl): ?>
-                    <span class="topbar__avatar"><img src="<?= htmlspecialchars($avatarUrl, ENT_QUOTES) ?>" alt="Avatar użytkownika" /></span>
-                <?php endif; ?>
-                <span><?= htmlspecialchars($currentUser['nickname'] ?? 'Użytkownik') ?></span>
-                <?php if ($isAdmin): ?>
-                    <span class="badge badge--admin">Administrator</span>
-                <?php endif; ?>
-                <span class="topbar__caret" aria-hidden="true"></span>
-            </button>
-            <div class="topbar__dropdown" data-account-menu>
-                <a class="topbar__dropdown-item" href="<?= htmlspecialchars(systeminfo_url('profile.php'), ENT_QUOTES) ?>">Mój profil</a>
-                <a class="topbar__dropdown-item" href="<?= htmlspecialchars(systeminfo_url('profile.php#security'), ENT_QUOTES) ?>">Zabezpieczenia</a>
-                <button type="button" class="topbar__dropdown-item" data-token-modal-open>Dodawanie komputera</button>
-                <?php if ($isAdmin): ?>
-                    <a class="topbar__dropdown-item" href="<?= htmlspecialchars(systeminfo_url('Admin/index.php'), ENT_QUOTES) ?>">Panel admina</a>
-                <?php endif; ?>
-                <a class="topbar__dropdown-item topbar__dropdown-item--danger" href="<?= htmlspecialchars(systeminfo_url('logout.php'), ENT_QUOTES) ?>">Wyloguj się</a>
-            </div>
-        </div>
     </div>
     <nav class="topbar__actions">
         <a class="btn btn--ghost" href="<?= htmlspecialchars($panelUrl, ENT_QUOTES) ?>">&larr; Powrót do listy</a>
@@ -1229,7 +1205,7 @@ $logErrorsUrl = systeminfo_url('LogErrors/index.php') . '?application_id=' . $ap
     <?php endif; ?>
 </main>
 <footer class="footer">
-    <small>&copy; <?= date('Y') ?> RemoteAccesor</small>
+    <small>&copy; <?= date('Y') ?> Systeminfo</small>
 </footer>
 </body>
 </html>
