@@ -114,7 +114,7 @@ if ($view === 'signin') {
                     </div>
                 </header>
                 <div class="account-card__body">
-                    <div class="account-methods-block" data-signin-methods-wrapper>
+                    <div class="account-methods-block is-visible" data-signin-methods-wrapper data-animate-section>
                         <p class="account-methods__title">Wybierz metodę logowania</p>
                         <div class="account-methods" data-signin-methods>
                         <button type="button" class="account-method" data-signin-method="webauthn" aria-pressed="false">
@@ -136,17 +136,17 @@ if ($view === 'signin') {
                         </button>
                         </div>
                     </div>
-                    <div class="account-card__section account-card__section--placeholder" data-signin-placeholder>
+                    <div class="account-card__section account-card__section--placeholder is-visible" data-signin-placeholder data-animate-section>
                         <p>Skorzystaj z jednej z metod powyżej, aby kontynuować.</p>
                     </div>
-                    <div class="account-card__section is-hidden" data-signin-panel="webauthn">
+                    <div class="account-card__section is-hidden" data-signin-panel="webauthn" data-animate-section>
                         <p>Uwierzytelnij się przy pomocy Windows Hello lub kompatybilnego klucza bezpieczeństwa.</p>
                         <a class="account-button account-button--primary account-button--block" data-action="signin-webauthn" href="<?= htmlspecialchars(systeminfo_url('Account/signin_webauthn.php'), ENT_QUOTES) ?>">
                             Zaloguj się przez Windows Hello
                         </a>
                         <div class="account-alert account-alert--info is-hidden" data-signin-message></div>
                     </div>
-                    <div class="account-card__section is-hidden" data-signin-panel="classic">
+                    <div class="account-card__section is-hidden" data-signin-panel="classic" data-animate-section>
                         <form class="account-form" data-signin-password-form novalidate>
                             <label for="signin_identifier">Nick lub adres e-mail</label>
                             <input type="text" id="signin_identifier" name="identifier" autocomplete="username" placeholder="np. kapitan@firma.pl" required maxlength="255" />
@@ -156,7 +156,7 @@ if ($view === 'signin') {
                         </form>
                         <div class="account-alert account-alert--error is-hidden" data-signin-password-error></div>
                     </div>
-                    <div class="account-card__section is-hidden" data-signin-panel="code">
+                    <div class="account-card__section is-hidden" data-signin-panel="code" data-animate-section>
                         <?php if ($errors): ?>
                             <div class="account-alert account-alert--error">
                                 <strong>Nie udało się zalogować kodem.</strong>
@@ -184,7 +184,7 @@ if ($view === 'signin') {
                             <span class="account-footer__cta-label">Nie masz konta?</span>
                             <a class="account-footer__cta-link" href="<?= htmlspecialchars(systeminfo_url('Account/account_entry.php?view=register'), ENT_QUOTES) ?>">Zarejestruj się w RemoteAccesor</a>
                         </div>
-                        <span class="account-footer__change is-hidden" data-signin-change-container hidden>
+                        <span class="account-footer__change is-hidden" data-signin-change-container data-animate-section hidden>
                             <button type="button" class="account-link account-link--button account-link--pill" data-signin-change-method>Zmień metodę</button>
                         </span>
                     </div>
