@@ -34,10 +34,12 @@ final class PanelWebCache {
         }
 
         Path cacheDir = PanelDirectories.resolveWebCacheDir();
+        Path dataDir = PanelDirectories.resolveWebDataDir();
         try {
             Files.createDirectories(cacheDir);
+            Files.createDirectories(dataDir);
         } catch (IOException e) {
-            System.err.println("[Panel] Nie udało się utworzyć katalogu pamięci podręcznej zasobów: " + e.getMessage());
+            System.err.println("[Panel] Nie udało się utworzyć katalogów pamięci podręcznej: " + e.getMessage());
             CACHE_INITIALIZED.set(false);
             return;
         }
@@ -51,15 +53,15 @@ final class PanelWebCache {
             return;
         }
 
-        CookieHandler handler = CookieHandler.getDefault();
-        if (!(handler instanceof CookieManager)) {
-            CookieManager manager = new CookieManager();
-            manager.setCookiePolicy(CookiePolicy.ACCEPT_ALL);
-            CookieHandler.setDefault(manager);
-        }
+        CookieManager cookieManager = new CookieManager(
+                new PersistentCookieStore(dataDir.resolve("cookies.store")),
+                CookiePolicy.ACCEPT_ALL
+        );
+        CookieHandler.setDefault(cookieManager);
 
         System.setProperty("com.sun.webkit.network.diskCache.enabled", "true");
         System.setProperty("com.sun.webkit.network.diskCache.maxsize", Long.toString(DEFAULT_MAX_SIZE));
+        System.setProperty("com.sun.webkit.network.cookie.persistent", "true");
     }
 
     static void prepareWebEngine(WebEngine engine) {
