@@ -127,7 +127,7 @@ $logsEndpoint = systeminfo_url('API/logs.php');
 $backUrl = $applicationId !== '' ? systeminfo_url('computer.php') . '?application_id=' . $applicationIdQuery : null;
 $autoRefreshInterval = 10; // seconds
 
-$displayName = 'Logi i błędy – RemoteAccesor';
+$displayName = 'Logi i błędy – Systeminfo';
 $systemIdLabel = 'ID: ' . $applicationId;
 $systemAliasLabel = null;
 $statusSummary = null;
@@ -150,7 +150,7 @@ if ($computer) {
 $baseName = is_array($computer) ? ($computer['computer_name'] ?? $computer['hostname'] ?? 'Komputer') : 'Komputer';
 $custom = is_array($computer) ? ($computer['custom_display_name'] ?? null) : null;
 $topbarTitle = $custom ? $custom . ' (' . $baseName . ')' : $baseName;
-$displayName = $topbarTitle . ' – Logi i błędy – RemoteAccesor';
+$displayName = $topbarTitle . ' – Logi i błędy – Systeminfo';
 if ($custom) {
     $systemAliasLabel = 'Nazwa systemowa: ' . $baseName;
 }
@@ -314,10 +314,6 @@ $initialStateJson = json_encode(
     $initialState,
     JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP
 );
-$now = new DateTimeImmutable('now');
-$avatarUrl = $currentUser['avatar_url'] ?? null;
-$nickname = $currentUser['nickname'] ?? 'Użytkownik';
-$isAdminAccount = !empty($currentUser['is_admin']);
 ?>
 <!DOCTYPE html>
 <html lang="pl">
@@ -333,13 +329,9 @@ $isAdminAccount = !empty($currentUser['is_admin']);
 <body class="layout layout--logs" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>" data-api-endpoint="<?= htmlspecialchars($logsEndpoint, ENT_QUOTES) ?>" data-application-id="<?= h($applicationId) ?>" data-action-id="<?= h($actionId !== null ? (string) $actionId : '') ?>">
 <header class="topbar">
     <div class="topbar__brand">
-        <div class="topbar__logo">
-            <img src="<?= htmlspecialchars(systeminfo_asset('img/logo.png'), ENT_QUOTES) ?>" alt="Logo RemoteAccesor" />
-        </div>
+        <div class="topbar__logo">SI</div>
         <div>
-            <h1>RemoteAccesor</h1>
-            <p class="topbar__alias">Nick: <?= h($nickname) ?></p>
-            <p class="topbar__alias">Logi i błędy – <?= h($topbarTitle) ?></p>
+            <h1><?= h($topbarTitle) ?></h1>
             <?php if ($systemIdLabel): ?>
                 <p class="topbar__alias"><?= h($systemIdLabel) ?></p>
             <?php endif; ?>
@@ -349,39 +341,12 @@ $isAdminAccount = !empty($currentUser['is_admin']);
         </div>
     </div>
     <div class="topbar__meta">
-        <span>Godzina i Data: <strong data-live-clock><?= htmlspecialchars($now->format('d.m.Y H:i:s')) ?></strong></span>
-        <div class="topbar__account" data-account>
-            <button type="button" class="topbar__user" data-account-toggle aria-haspopup="true" aria-expanded="false">
-                <?php if ($avatarUrl): ?>
-                    <span class="topbar__avatar"><img src="<?= htmlspecialchars($avatarUrl, ENT_QUOTES) ?>" alt="Avatar użytkownika" /></span>
-                <?php endif; ?>
-                <span><?= h($nickname) ?></span>
-                <?php if ($isAdminAccount): ?>
-                    <span class="badge badge--admin">Administrator</span>
-                <?php endif; ?>
-                <span class="topbar__caret" aria-hidden="true"></span>
-            </button>
-            <div class="topbar__dropdown" data-account-menu>
-                <a class="topbar__dropdown-item" href="<?= htmlspecialchars(systeminfo_url('profile.php'), ENT_QUOTES) ?>">Mój profil</a>
-                <a class="topbar__dropdown-item" href="<?= htmlspecialchars(systeminfo_url('profile.php#security'), ENT_QUOTES) ?>">Zabezpieczenia</a>
-                <button type="button" class="topbar__dropdown-item" data-token-modal-open>Dodawanie komputera</button>
-                <?php if ($isAdminAccount): ?>
-                    <a class="topbar__dropdown-item" href="<?= htmlspecialchars(systeminfo_url('Admin/index.php'), ENT_QUOTES) ?>">Panel admina</a>
-                <?php endif; ?>
-                <a class="topbar__dropdown-item topbar__dropdown-item--danger" href="<?= htmlspecialchars(systeminfo_url('logout.php'), ENT_QUOTES) ?>">Wyloguj się</a>
-            </div>
-        </div>
+        <span>Godzina i Data: <strong data-live-clock><?= (new DateTimeImmutable('now'))->format('d.m.Y H:i:s') ?></strong></span><br />
     </div>
     <nav class="topbar__actions">
         <span class="status-chip status-chip--<?= h($statusState) ?>" data-status-chip><?= h($statusLabel) ?></span>
-        <?php if ($lastHeartbeatLabel): ?>
-            <span class="topbar__alias">Ostatnie połączenie: <?= h($lastHeartbeatLabel) ?></span>
-        <?php endif; ?>
-        <?php if ($latestLogLabel): ?>
-            <span class="topbar__alias">Ostatni log: <?= h($latestLogLabel) ?></span>
-        <?php endif; ?>
         <?php if ($backUrl): ?>
-            <a class="btn btn--ghost" href="<?= htmlspecialchars($backUrl, ENT_QUOTES) ?>">&larr; Powrót do komputera</a>
+        <a class="btn btn--ghost" href="<?= htmlspecialchars($backUrl, ENT_QUOTES) ?>">&larr; Powrót do panelu</a>
         <?php endif; ?>
     </nav>
 </header>
@@ -460,25 +425,6 @@ $isAdminAccount = !empty($currentUser['is_admin']);
     </section>
 </main>
 
-<div class="modal" data-token-modal hidden>
-    <div class="modal__overlay" data-token-modal-close></div>
-    <div class="modal__dialog" role="dialog" aria-modal="true" aria-labelledby="token-modal-title">
-        <button type="button" class="modal__close" aria-label="Zamknij" data-token-modal-close></button>
-        <div class="modal__content">
-            <h2 id="token-modal-title">Rejestracja komputera</h2>
-            <p>Wprowadź token z aplikacji agenta, aby połączyć komputer z kontem.</p>
-            <form class="modal__form" data-token-form>
-                <label for="modal-token">Token komputera</label>
-                <input type="text" id="modal-token" name="token" autocomplete="off" />
-                <div class="modal__actions">
-                    <button type="button" class="btn btn--ghost" data-token-modal-close>Anuluj</button>
-                    <button type="submit" class="btn btn--primary">Dodaj komputer</button>
-                </div>
-                <p class="modal__hint">Token znajdziesz w aplikacji RemoteAccesor Agent.</p>
-            </form>
-        </div>
-    </div>
-</div>
 <script type="application/json" id="logs-bootstrap"><?= $initialStateJson ?></script>
 </body>
 </html>

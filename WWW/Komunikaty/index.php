@@ -279,79 +279,55 @@ if ($pdo && $agentId) {
 
 $statusSummary = $computer['status_summary'] ?? ['state' => 'unknown', 'label' => 'Brak danych'];
 $displayName = $computer['custom_display_name'] ?? ($computer['computer_name'] ?? $computer['hostname'] ?? 'Nieznany komputer');
-$statusState = strtolower((string) ($statusSummary['state'] ?? 'unknown'));
-if (!in_array($statusState, ['online', 'offline', 'unknown'], true)) {
-    $statusState = 'unknown';
-}
+$statusState = $statusSummary['state'] ?? 'unknown';
 $statusLabel = $statusSummary['label'] ?? 'Brak danych';
 $heartbeat = $statusSummary['last_heartbeat'] ?? null;
 $lastHeartbeat = $heartbeat instanceof DateTimeImmutable ? format_datetime($heartbeat, $computer['timezone'] ?? null) : null;
 
+$logoLabel = $displayName;
+if ($logoLabel === null || trim((string) $logoLabel) === '') {
+    $logoLabel = 'PC';
+}
+if (function_exists('mb_substr') && function_exists('mb_strtoupper')) {
+    $logoLabel = mb_strtoupper(mb_substr((string) $logoLabel, 0, 2));
+} else {
+    $logoLabel = strtoupper(substr((string) $logoLabel, 0, 2));
+}
+
 $stylesVersion = @filemtime(__DIR__ . '/../assets/styles.css') ?: time();
 $localStylesVersion = @filemtime(__DIR__ . '/styles.css') ?: time();
-$appScriptsVersion = @filemtime(__DIR__ . '/../assets/app.js') ?: time();
 $basePath = systeminfo_base_path();
 $backUrl = systeminfo_url('computer.php') . '?application_id=' . urlencode($applicationId);
 $scriptVersion = @filemtime(__DIR__ . '/app.js') ?: time();
 
 $initialState = $formState;
 $initialState['closable'] = (bool) ($formState['closable'] ?? true);
-$now = new DateTimeImmutable('now');
-$avatarUrl = $currentUser['avatar_url'] ?? null;
-$nickname = $currentUser['nickname'] ?? 'Użytkownik';
-$isAdminAccount = !empty($currentUser['is_admin']);
 ?>
 <!doctype html>
 <html lang="pl">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
-    <title>Panel komunikatów – <?= htmlspecialchars($displayName) ?> – RemoteAccesor</title>
+    <title>Panel komunikatów – <?= htmlspecialchars($displayName) ?></title>
     <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_asset('styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
     <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_url('Komunikaty/styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $localStylesVersion) ?>">
-    <script defer src="<?= htmlspecialchars(systeminfo_asset('app.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $appScriptsVersion) ?>"></script>
 </head>
 <body class="layout notifications-layout" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>">
 <header class="topbar">
     <div class="topbar__brand">
-        <div class="topbar__logo">
-            <img src="<?= htmlspecialchars(systeminfo_asset('img/logo.png'), ENT_QUOTES) ?>" alt="Logo RemoteAccesor" />
+        <div class="topbar__logo" aria-hidden="true">
+            <?= htmlspecialchars($logoLabel) ?>
         </div>
         <div>
-            <h1>RemoteAccesor</h1>
-            <p class="topbar__alias">Nick: <?= htmlspecialchars($nickname) ?></p>
-            <p class="topbar__alias">Panel komunikatów – <?= htmlspecialchars($displayName) ?></p>
-            <p class="topbar__alias">ID: <span><?= htmlspecialchars($applicationId ?: '–') ?></span></p>
+            <h1>Panel komunikatów</h1>
+            <p class="topbar__alias">Komputer: <?= htmlspecialchars($displayName) ?></p>
+            <p class="topbar__meta">ID: <code><?= htmlspecialchars($applicationId ?: '–') ?></code></p>
         </div>
     </div>
-    <div class="topbar__meta">
-        <span>Godzina i Data: <strong data-live-clock><?= htmlspecialchars($now->format('d.m.Y H:i:s')) ?></strong></span>
-        <div class="topbar__account" data-account>
-            <button type="button" class="topbar__user" data-account-toggle aria-haspopup="true" aria-expanded="false">
-                <?php if ($avatarUrl): ?>
-                    <span class="topbar__avatar"><img src="<?= htmlspecialchars($avatarUrl, ENT_QUOTES) ?>" alt="Avatar użytkownika" /></span>
-                <?php endif; ?>
-                <span><?= htmlspecialchars($nickname) ?></span>
-                <?php if ($isAdminAccount): ?>
-                    <span class="badge badge--admin">Administrator</span>
-                <?php endif; ?>
-                <span class="topbar__caret" aria-hidden="true"></span>
-            </button>
-            <div class="topbar__dropdown" data-account-menu>
-                <a class="topbar__dropdown-item" href="<?= htmlspecialchars(systeminfo_url('profile.php'), ENT_QUOTES) ?>">Mój profil</a>
-                <a class="topbar__dropdown-item" href="<?= htmlspecialchars(systeminfo_url('profile.php#security'), ENT_QUOTES) ?>">Zabezpieczenia</a>
-                <button type="button" class="topbar__dropdown-item" data-token-modal-open>Dodawanie komputera</button>
-                <?php if ($isAdminAccount): ?>
-                    <a class="topbar__dropdown-item" href="<?= htmlspecialchars(systeminfo_url('Admin/index.php'), ENT_QUOTES) ?>">Panel admina</a>
-                <?php endif; ?>
-                <a class="topbar__dropdown-item topbar__dropdown-item--danger" href="<?= htmlspecialchars(systeminfo_url('logout.php'), ENT_QUOTES) ?>">Wyloguj się</a>
-            </div>
-        </div>
+    <div class="topbar__actions">
+        <span class="status-badge status-badge--<?= htmlspecialchars($statusState) ?>"><?= htmlspecialchars($statusLabel) ?></span>
+        <a class="btn" href="<?= htmlspecialchars($backUrl, ENT_QUOTES) ?>">⟵ Powrót do komputera</a>
     </div>
-    <nav class="topbar__actions">
-        <span class="status-chip status-chip--<?= htmlspecialchars($statusState) ?>"><?= htmlspecialchars($statusLabel) ?></span>
-        <a class="btn btn--ghost" href="<?= htmlspecialchars($backUrl, ENT_QUOTES) ?>">⟵ Powrót do komputera</a>
-    </nav>
 </header>
 <main class="container notifications-grid" data-form-state='<?= htmlspecialchars(json_encode($initialState, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)) ?>'>
     <?php if ($flash): ?>
@@ -635,25 +611,6 @@ $isAdminAccount = !empty($currentUser['is_admin']);
         </section>
     <?php endif; ?>
 </main>
-<div class="modal" data-token-modal hidden>
-    <div class="modal__overlay" data-token-modal-close></div>
-    <div class="modal__dialog" role="dialog" aria-modal="true" aria-labelledby="token-modal-title">
-        <button type="button" class="modal__close" aria-label="Zamknij" data-token-modal-close></button>
-        <div class="modal__content">
-            <h2 id="token-modal-title">Rejestracja komputera</h2>
-            <p>Wprowadź token z aplikacji agenta, aby połączyć komputer z kontem.</p>
-            <form class="modal__form" data-token-form>
-                <label for="modal-token">Token komputera</label>
-                <input type="text" id="modal-token" name="token" autocomplete="off" />
-                <div class="modal__actions">
-                    <button type="button" class="btn btn--ghost" data-token-modal-close>Anuluj</button>
-                    <button type="submit" class="btn btn--primary">Dodaj komputer</button>
-                </div>
-                <p class="modal__hint">Token znajdziesz w aplikacji RemoteAccesor Agent.</p>
-            </form>
-        </div>
-    </div>
-</div>
 <script src="app.js?v=<?= urlencode((string) $scriptVersion) ?>" defer></script>
 </body>
 </html>

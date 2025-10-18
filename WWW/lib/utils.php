@@ -348,7 +348,7 @@ function approximate_location_from_ip(?string $ip): ?array
         'http' => [
             'timeout' => 3,
             'method' => 'GET',
-            'header' => "User-Agent: RemoteAccesor-Dashboard/1.0\r\nAccept: application/json\r\n",
+            'header' => "User-Agent: Systeminfo-Dashboard/1.0\r\nAccept: application/json\r\n",
         ],
     ]);
 
