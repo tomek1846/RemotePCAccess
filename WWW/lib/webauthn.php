@@ -17,7 +17,7 @@ function systeminfo_webauthn_generate_challenge(int $length = 32): string
     return systeminfo_base64url_encode(random_bytes($length));
 }
 
-function systeminfo_webauthn_registration_options(string $rpId, string $rpName, string $challenge, string $userHandle, array $excludeCredentials = []): array
+function systeminfo_webauthn_registration_options(string $rpId, string $rpName, string $challenge, string $userHandle, array $excludeCredentials = [], ?array $user = null): array
 {
     $publicKey = [
         'challenge' => $challenge,
@@ -41,6 +41,15 @@ function systeminfo_webauthn_registration_options(string $rpId, string $rpName, 
         ],
         'timeout' => 60000,
     ];
+
+    if ($user !== null) {
+        $prepared = [
+            'id' => $user['id'] ?? $userHandle,
+            'name' => $user['name'] ?? 'remoteaccessor-user',
+            'displayName' => $user['displayName'] ?? ($user['name'] ?? 'RemoteAccesor User'),
+        ];
+        $publicKey['user'] = $prepared;
+    }
 
     if ($excludeCredentials) {
         $normalized = [];
