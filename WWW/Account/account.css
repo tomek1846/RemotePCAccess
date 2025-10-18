@@ -419,16 +419,66 @@ body {
 
 .account-footer__links {
     display: flex;
+    flex-direction: column;
+    gap: 16px;
+    margin: 0;
+    width: 100%;
+}
+
+.account-footer__cta {
+    display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
-    margin: 0;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 16px 20px;
+    border-radius: var(--account-radius-sm);
+    background: linear-gradient(145deg, rgba(24, 37, 71, 0.92), rgba(15, 23, 42, 0.82));
+    border: 1px solid rgba(96, 165, 250, 0.25);
+    box-shadow: 0 18px 42px rgba(8, 15, 35, 0.45);
+}
+
+.account-footer__cta-label {
+    font-size: 0.98rem;
+    font-weight: 600;
+    color: rgba(226, 232, 240, 0.9);
+}
+
+.account-footer__cta-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 20px;
+    border-radius: 999px;
+    background: linear-gradient(135deg, var(--account-accent), var(--account-accent-strong));
+    color: #0b1220;
+    font-weight: 600;
+    text-decoration: none;
+    box-shadow: 0 16px 34px rgba(37, 99, 235, 0.45);
+    transition: transform var(--account-transition), box-shadow var(--account-transition), background var(--account-transition);
+}
+
+.account-footer__cta-link::after {
+    content: '→';
+    font-size: 1.1rem;
+    transition: transform var(--account-transition);
+}
+
+.account-footer__cta-link:hover,
+.account-footer__cta-link:focus {
+    transform: translateY(-1px);
+    box-shadow: 0 20px 40px rgba(37, 99, 235, 0.55);
+}
+
+.account-footer__cta-link:hover::after,
+.account-footer__cta-link:focus::after {
+    transform: translateX(3px);
 }
 
 .account-footer__change {
-    display: inline-flex;
+    display: flex;
     align-items: center;
-    gap: 8px;
+    justify-content: flex-end;
 }
 
 .account-link--button {
@@ -443,6 +493,26 @@ body {
 .account-link--button:focus,
 .account-link--button:hover {
     text-decoration: underline;
+}
+
+.account-link--pill {
+    padding: 8px 18px;
+    border-radius: 999px;
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    background: rgba(15, 23, 42, 0.65);
+    color: rgba(226, 232, 240, 0.9);
+    font-weight: 600;
+    box-shadow: 0 14px 32px rgba(8, 15, 35, 0.4);
+    transition: background var(--account-transition), color var(--account-transition), box-shadow var(--account-transition), transform var(--account-transition);
+}
+
+.account-link--pill:hover,
+.account-link--pill:focus {
+    background: rgba(37, 99, 235, 0.22);
+    color: #dbeafe;
+    text-decoration: none;
+    box-shadow: 0 18px 40px rgba(37, 99, 235, 0.35);
+    transform: translateY(-1px);
 }
 
 .account-divider {
@@ -718,6 +788,22 @@ body {
 
 .is-hidden {
     display: none !important;
+}
+
+@media (min-width: 720px) {
+    .account-footer__links {
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+    }
+
+    .account-footer__cta {
+        flex: 1 1 auto;
+    }
+
+    .account-footer__change {
+        flex: 0 0 auto;
+    }
 }
 
 @media (max-width: 1080px) {

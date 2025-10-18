@@ -179,14 +179,15 @@ if ($view === 'signin') {
                     </div>
                 </div>
                 <footer class="account-card__footer">
-                    <p class="account-footer__links">
-                        Nie masz konta?
-                        <a href="<?= htmlspecialchars(systeminfo_url('Account/account_entry.php?view=register'), ENT_QUOTES) ?>">Zarejestruj się w RemoteAccesor</a>
+                    <div class="account-footer__links">
+                        <div class="account-footer__cta">
+                            <span class="account-footer__cta-label">Nie masz konta?</span>
+                            <a class="account-footer__cta-link" href="<?= htmlspecialchars(systeminfo_url('Account/account_entry.php?view=register'), ENT_QUOTES) ?>">Zarejestruj się w RemoteAccesor</a>
+                        </div>
                         <span class="account-footer__change is-hidden" data-signin-change-container hidden>
-                            <span aria-hidden="true">•</span>
-                            <button type="button" class="account-link account-link--button" data-signin-change-method>Zmień metodę</button>
+                            <button type="button" class="account-link account-link--button account-link--pill" data-signin-change-method>Zmień metodę</button>
                         </span>
-                    </p>
+                    </div>
                 </footer>
             </section>
         </main>
