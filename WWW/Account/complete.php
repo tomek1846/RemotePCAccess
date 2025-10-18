@@ -11,6 +11,17 @@ if ($currentAccount === null) {
     exit;
 }
 
+if (empty($currentAccount['nickname'])) {
+    $token = auth_ensure_profile_completion_token((int) $currentAccount['id']);
+    $location = systeminfo_url('Account/nickname.php');
+    if ($token !== '') {
+        $location .= (str_contains($location, '?') ? '&' : '?') . 'token=' . urlencode($token);
+    }
+
+    header('Location: ' . $location);
+    exit;
+}
+
 $accessCode = $_SESSION['pending_profile_code'] ?? null;
 $basePath = systeminfo_base_path();
 $accountStylesVersion = @filemtime(__DIR__ . '/account.css') ?: time();

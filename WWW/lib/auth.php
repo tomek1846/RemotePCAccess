@@ -667,7 +667,7 @@ function auth_update_webauthn_transports(PDO $pdo, int $credentialId, string $tr
     ]);
 }
 
-function auth_create_account(PDO $pdo, string $nickname): array
+function auth_create_account(PDO $pdo, ?string $nickname): array
 {
     $stmt = $pdo->prepare('INSERT INTO accounts (nickname) VALUES (:nickname)');
     $stmt->execute([':nickname' => $nickname]);
