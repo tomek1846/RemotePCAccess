@@ -8,11 +8,12 @@ auth_start_session();
 $currentUser = auth_require_user();
 
 if (empty($currentUser['nickname'])) {
-    $pendingAccount = $_SESSION['pending_profile_account'] ?? null;
-    if ((int) $pendingAccount !== (int) $currentUser['id']) {
-        $_SESSION['pending_profile_account'] = (int) $currentUser['id'];
+    $token = auth_ensure_profile_completion_token((int) $currentUser['id']);
+    $location = systeminfo_url('Account/nickname.php');
+    if ($token !== '') {
+        $location .= (str_contains($location, '?') ? '&' : '?') . 'token=' . urlencode($token);
     }
 
-    header('Location: ' . systeminfo_url('Account/nickname.php'));
+    header('Location: ' . $location);
     exit;
 }

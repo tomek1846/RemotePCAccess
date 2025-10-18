@@ -8,6 +8,10 @@ require_once __DIR__ . '/utils.php';
 const AUTH_SESSION_COOKIE = 'systeminfo_auth';
 const AUTH_SESSION_STORAGE = 'secure_session';
 const AUTH_CSRF_KEY = 'auth_csrf';
+const AUTH_PENDING_PROFILE_ACCOUNT = 'pending_profile_account';
+const AUTH_PENDING_PROFILE_TOKEN = 'pending_profile_token';
+const AUTH_PENDING_PROFILE_TOKEN_HASH = 'pending_profile_token_hash';
+const AUTH_PENDING_PROFILE_ISSUED_AT = 'pending_profile_issued_at';
 
 class AuthException extends RuntimeException
 {
@@ -162,6 +166,67 @@ function auth_session_token_hash(string $token): string
     return hash_hmac('sha3-512', $token, auth_secret_key());
 }
 
+function auth_profile_token_digest(string $token): string
+{
+    return hash_hmac('sha3-512', $token, auth_secret_key());
+}
+
+function auth_ensure_profile_completion_token(int $accountId, bool $forceRefresh = false): string
+{
+    auth_start_session();
+
+    $storedAccount = (int) ($_SESSION[AUTH_PENDING_PROFILE_ACCOUNT] ?? 0);
+    $existingToken = $_SESSION[AUTH_PENDING_PROFILE_TOKEN] ?? '';
+
+    if (!$forceRefresh && $storedAccount === $accountId && is_string($existingToken) && $existingToken !== '') {
+        return $existingToken;
+    }
+
+    $token = systeminfo_base64url_encode(random_bytes(32));
+    $_SESSION[AUTH_PENDING_PROFILE_ACCOUNT] = $accountId;
+    $_SESSION[AUTH_PENDING_PROFILE_TOKEN] = $token;
+    $_SESSION[AUTH_PENDING_PROFILE_TOKEN_HASH] = auth_profile_token_digest($token);
+    $_SESSION[AUTH_PENDING_PROFILE_ISSUED_AT] = time();
+
+    return $token;
+}
+
+function auth_validate_profile_completion_token(?string $token, ?int $expectedAccount = null): bool
+{
+    auth_start_session();
+
+    $storedAccount = (int) ($_SESSION[AUTH_PENDING_PROFILE_ACCOUNT] ?? 0);
+    $storedHash = $_SESSION[AUTH_PENDING_PROFILE_TOKEN_HASH] ?? '';
+
+    if ($expectedAccount !== null && $storedAccount !== $expectedAccount) {
+        return false;
+    }
+
+    if (!is_string($token) || $token === '') {
+        return false;
+    }
+
+    if (!is_string($storedHash) || $storedHash === '') {
+        return false;
+    }
+
+    $calculated = auth_profile_token_digest($token);
+
+    return hash_equals($storedHash, $calculated);
+}
+
+function auth_clear_profile_completion(): void
+{
+    auth_start_session();
+
+    unset(
+        $_SESSION[AUTH_PENDING_PROFILE_ACCOUNT],
+        $_SESSION[AUTH_PENDING_PROFILE_TOKEN],
+        $_SESSION[AUTH_PENDING_PROFILE_TOKEN_HASH],
+        $_SESSION[AUTH_PENDING_PROFILE_ISSUED_AT]
+    );
+}
+
 function auth_create_session(PDO $pdo, int $accountId): array
 {
     $token = bin2hex(random_bytes(32));
@@ -287,6 +352,10 @@ function auth_require_user(): array
     if ($user === null) {
         header('Location: ' . systeminfo_url('login.php'));
         exit;
+    }
+
+    if (!empty($user['nickname'])) {
+        auth_clear_profile_completion();
     }
 
     return $user;
@@ -685,6 +754,10 @@ function auth_require_user_for_api(): array
             'message' => 'Sesja wygasła. Zaloguj się ponownie.',
         ], JSON_THROW_ON_ERROR);
         exit;
+    }
+
+    if (!empty($user['nickname'])) {
+        auth_clear_profile_completion();
     }
 
     return $user;

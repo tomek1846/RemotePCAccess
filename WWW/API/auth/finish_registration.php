@@ -48,7 +48,7 @@ try {
     $sessionAccount = auth_create_session($pdo, (int) $account['id']);
 
     auth_start_session();
-    $_SESSION['pending_profile_account'] = (int) $account['id'];
+    $profileToken = auth_ensure_profile_completion_token((int) $account['id'], true);
     $_SESSION['pending_profile_code'] = null;
 
     echo json_encode([
@@ -58,6 +58,7 @@ try {
             'id' => (int) $account['id'],
             'nickname' => $sessionAccount['nickname'],
         ],
+        'profileToken' => $profileToken,
         'csrf' => auth_generate_csrf(),
     ], JSON_THROW_ON_ERROR);
 } catch (Throwable $e) {

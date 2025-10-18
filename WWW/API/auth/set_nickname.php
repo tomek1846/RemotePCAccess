@@ -58,6 +58,20 @@ if (!preg_match('/^[\p{L}0-9 _.-]+$/u', $nickname)) {
 try {
     $pdo = systeminfo_pdo();
     $accountId = (int) ($currentUser['id'] ?? 0);
+    $token = (string) ($payload['token'] ?? '');
+
+    if ($accountId <= 0 || !auth_validate_profile_completion_token($token, $accountId)) {
+        http_response_code(403);
+        $freshToken = $accountId > 0 ? auth_ensure_profile_completion_token($accountId, true) : null;
+        echo json_encode([
+            'success' => false,
+            'error' => 'invalid_profile_token',
+            'message' => 'Sesja konfiguracji profilu wygasła. Odśwież stronę i spróbuj ponownie.',
+            'profileToken' => $freshToken,
+            'csrf' => auth_generate_csrf(),
+        ], JSON_THROW_ON_ERROR);
+        return;
+    }
 
     auth_update_nickname($pdo, $accountId, $nickname);
     $accessCode = auth_generate_access_code();
@@ -73,13 +87,14 @@ try {
         }
     }
 
-    $_SESSION['pending_profile_account'] = null;
+    auth_clear_profile_completion();
     $_SESSION['pending_profile_code'] = $accessCode;
 
     echo json_encode([
         'success' => true,
         'nickname' => $nickname,
         'accessCode' => $accessCode,
+        'profileToken' => null,
         'csrf' => auth_generate_csrf(),
     ], JSON_THROW_ON_ERROR);
 } catch (AuthException $e) {
@@ -88,6 +103,7 @@ try {
         'success' => false,
         'error' => 'nickname_taken',
         'message' => $e->getMessage(),
+        'profileToken' => auth_ensure_profile_completion_token($accountId, true),
         'csrf' => auth_generate_csrf(),
     ], JSON_THROW_ON_ERROR);
 } catch (Throwable $e) {
@@ -96,6 +112,7 @@ try {
         'success' => false,
         'error' => 'profile_update_failed',
         'message' => $e->getMessage(),
+        'profileToken' => auth_ensure_profile_completion_token($accountId, true),
         'csrf' => auth_generate_csrf(),
     ], JSON_THROW_ON_ERROR);
 }

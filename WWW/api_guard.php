@@ -6,12 +6,16 @@ require_once __DIR__ . '/lib/auth.php';
 
 auth_start_session();
 $currentUser = auth_require_user_for_api();
-
 $scriptName = basename((string) ($_SERVER['SCRIPT_NAME'] ?? ''));
+
+if ($scriptName === 'set_nickname.php' && empty($currentUser['nickname'])) {
+    auth_ensure_profile_completion_token((int) $currentUser['id']);
+}
 if (empty($currentUser['nickname']) && $scriptName !== 'set_nickname.php') {
-    $pendingAccount = $_SESSION['pending_profile_account'] ?? null;
-    if ((int) $pendingAccount !== (int) $currentUser['id']) {
-        $_SESSION['pending_profile_account'] = (int) $currentUser['id'];
+    $token = auth_ensure_profile_completion_token((int) $currentUser['id']);
+    $redirect = systeminfo_url('Account/nickname.php');
+    if ($token !== '') {
+        $redirect .= (str_contains($redirect, '?') ? '&' : '?') . 'token=' . urlencode($token);
     }
 
     http_response_code(409);
@@ -20,7 +24,8 @@ if (empty($currentUser['nickname']) && $scriptName !== 'set_nickname.php') {
         'success' => false,
         'error' => 'profile_incomplete',
         'message' => 'Aby kontynuować, ustaw nick.',
-        'redirect' => systeminfo_url('Account/nickname.php'),
+        'redirect' => $redirect,
+        'profileToken' => $token,
         'csrf' => auth_generate_csrf(),
     ], JSON_THROW_ON_ERROR);
     exit;

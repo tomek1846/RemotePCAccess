@@ -46,7 +46,13 @@ try {
     $account = auth_finish_webauthn_authentication($pdo, $credential);
 
     auth_start_session();
-    $pendingAccount = $_SESSION['pending_profile_account'] ?? null;
+    $needsNickname = empty($account['nickname']);
+    $profileToken = null;
+    if ($needsNickname) {
+        $profileToken = auth_ensure_profile_completion_token((int) $account['id'], true);
+    } else {
+        auth_clear_profile_completion();
+    }
 
     echo json_encode([
         'success' => true,
@@ -55,7 +61,8 @@ try {
             'nickname' => $account['nickname'],
             'is_admin' => (bool) $account['is_admin'],
         ],
-        'pendingProfile' => $pendingAccount && (int) $pendingAccount === (int) $account['id'],
+        'pendingProfile' => $needsNickname,
+        'profileToken' => $profileToken,
         'csrf' => auth_generate_csrf(),
     ], JSON_THROW_ON_ERROR);
 } catch (Throwable $e) {
