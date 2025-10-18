@@ -34,133 +34,6 @@
 
     updateProfileToken(profileToken);
 
-    const prefersReducedMotion = (() => {
-        if (typeof window.matchMedia !== 'function') {
-            return false;
-        }
-        try {
-            return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        } catch (error) {
-            return false;
-        }
-    })();
-
-    const animateVisibility = (element, visible) => {
-        if (!element) {
-            return;
-        }
-
-        const fallbackDelay = prefersReducedMotion ? 0 : 450;
-        const useAnimation = element.hasAttribute('data-animate-section');
-
-        const defaultToggle = () => {
-            element.classList.toggle('is-hidden', !visible);
-            element.classList.toggle('is-visible', visible);
-            if (visible) {
-                element.removeAttribute('hidden');
-            } else {
-                element.setAttribute('hidden', 'hidden');
-            }
-            element.classList.remove('is-transitioning');
-            element._accountAnimateHandler = null;
-        };
-
-        if (!useAnimation) {
-            defaultToggle();
-            return;
-        }
-
-        if (element._accountAnimateHandler) {
-            element.removeEventListener('transitionend', element._accountAnimateHandler);
-            element._accountAnimateHandler = null;
-        }
-
-        const finalizeShow = () => {
-            element.classList.add('is-visible');
-            element.classList.remove('is-transitioning');
-            element._accountAnimateHandler = null;
-        };
-
-        const finalizeHide = () => {
-            element.classList.remove('is-visible');
-            element.classList.remove('is-transitioning');
-            element.classList.add('is-hidden');
-            element.setAttribute('hidden', 'hidden');
-            element._accountAnimateHandler = null;
-        };
-
-        if (visible) {
-            if (element.classList.contains('is-visible')) {
-                element.classList.remove('is-hidden');
-                element.removeAttribute('hidden');
-                return;
-            }
-
-            element.classList.remove('is-hidden');
-            element.removeAttribute('hidden');
-            element.classList.add('is-transitioning');
-
-            const handler = (event) => {
-                if (event?.target !== element) {
-                    return;
-                }
-                element.removeEventListener('transitionend', handler);
-                finalizeShow();
-            };
-
-            element._accountAnimateHandler = handler;
-            element.addEventListener('transitionend', handler);
-
-            requestAnimationFrame(() => {
-                element.classList.add('is-visible');
-            });
-
-            if (fallbackDelay > 0) {
-                window.setTimeout(() => {
-                    if (element._accountAnimateHandler === handler) {
-                        handler({ target: element });
-                    }
-                }, fallbackDelay);
-            } else {
-                finalizeShow();
-            }
-
-            return;
-        }
-
-        if (!element.classList.contains('is-visible')) {
-            finalizeHide();
-            return;
-        }
-
-        element.classList.add('is-transitioning');
-
-        const handler = (event) => {
-            if (event?.target !== element) {
-                return;
-            }
-            element.removeEventListener('transitionend', handler);
-            finalizeHide();
-        };
-
-        element._accountAnimateHandler = handler;
-        element.addEventListener('transitionend', handler);
-
-        requestAnimationFrame(() => {
-            element.classList.remove('is-visible');
-        });
-
-        if (fallbackDelay > 0) {
-            window.setTimeout(() => {
-                if (element._accountAnimateHandler === handler) {
-                    handler({ target: element });
-                }
-            }, fallbackDelay);
-        } else {
-            finalizeHide();
-        }
-    };
-
     const registerBackControls = () => {
         const nodes = document.querySelectorAll('[data-account-back]');
         if (!nodes.length) {
@@ -422,7 +295,15 @@
         const classicSubmit = classicForm?.querySelector('[data-register-classic-submit]');
 
         const togglePanel = (panel, visible) => {
-            animateVisibility(panel, visible);
+            if (!panel) {
+                return;
+            }
+            panel.classList.toggle('is-hidden', !visible);
+            if (visible) {
+                panel.removeAttribute('hidden');
+            } else {
+                panel.setAttribute('hidden', 'hidden');
+            }
         };
 
         const setError = (message) => {
@@ -469,7 +350,12 @@
 
         const setChangeVisibility = (visible) => {
             changeContainers.forEach((node) => {
-                animateVisibility(node, visible);
+                node.classList.toggle('is-hidden', !visible);
+                if (visible) {
+                    node.removeAttribute('hidden');
+                } else {
+                    node.setAttribute('hidden', 'hidden');
+                }
             });
         };
 
@@ -611,11 +497,21 @@
             });
 
             if (placeholder) {
-                animateVisibility(placeholder, activeMethod === null);
+                placeholder.classList.toggle('is-hidden', activeMethod !== null);
+                if (activeMethod !== null) {
+                    placeholder.setAttribute('hidden', 'hidden');
+                } else {
+                    placeholder.removeAttribute('hidden');
+                }
             }
 
             if (methodsWrapper) {
-                animateVisibility(methodsWrapper, activeMethod === null);
+                methodsWrapper.classList.toggle('is-hidden', activeMethod !== null);
+                if (activeMethod !== null) {
+                    methodsWrapper.setAttribute('hidden', 'hidden');
+                } else {
+                    methodsWrapper.removeAttribute('hidden');
+                }
             }
 
             setChangeVisibility(activeMethod !== null);
@@ -726,7 +622,15 @@
         const changeButtons = document.querySelectorAll('[data-signin-change-method]');
 
         const togglePanel = (panel, visible) => {
-            animateVisibility(panel, visible);
+            if (!panel) {
+                return;
+            }
+            panel.classList.toggle('is-hidden', !visible);
+            if (visible) {
+                panel.removeAttribute('hidden');
+            } else {
+                panel.setAttribute('hidden', 'hidden');
+            }
         };
 
         const messageNode = document.querySelector('[data-signin-message]');
@@ -860,7 +764,12 @@
 
         const setChangeVisibility = (visible) => {
             changeContainers.forEach((node) => {
-                animateVisibility(node, visible);
+                node.classList.toggle('is-hidden', !visible);
+                if (visible) {
+                    node.removeAttribute('hidden');
+                } else {
+                    node.setAttribute('hidden', 'hidden');
+                }
             });
         };
 
@@ -878,11 +787,21 @@
             });
 
             if (placeholder) {
-                animateVisibility(placeholder, activeMethod === null);
+                placeholder.classList.toggle('is-hidden', activeMethod !== null);
+                if (activeMethod !== null) {
+                    placeholder.setAttribute('hidden', 'hidden');
+                } else {
+                    placeholder.removeAttribute('hidden');
+                }
             }
 
             if (methodsWrapper) {
-                animateVisibility(methodsWrapper, activeMethod === null);
+                methodsWrapper.classList.toggle('is-hidden', activeMethod !== null);
+                if (activeMethod !== null) {
+                    methodsWrapper.setAttribute('hidden', 'hidden');
+                } else {
+                    methodsWrapper.removeAttribute('hidden');
+                }
             }
 
             setChangeVisibility(activeMethod !== null);
