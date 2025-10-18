@@ -267,22 +267,36 @@
     const isSecure = window.isSecureContext || isLocalhost;
 
     const handleRegisterPage = () => {
+        const methodButtons = Array.from(document.querySelectorAll('[data-register-method]'));
+        if (!methodButtons.length) {
+            return;
+        }
+
+        const panels = new Map();
+        document.querySelectorAll('[data-register-panel]').forEach((panel) => {
+            const key = panel.dataset.registerPanel;
+            if (key) {
+                panels.set(key, panel);
+            }
+        });
+
         const statusNode = document.querySelector('[data-register-status]');
         const errorNode = document.querySelector('[data-register-error]');
         const retryButton = document.querySelector('[data-register-retry]');
         const spinner = statusNode?.querySelector('.account-progress__spinner');
+        const classicForm = document.querySelector('[data-register-classic-form]');
+        const classicError = document.querySelector('[data-register-classic-error]');
+        const classicSubmit = classicForm?.querySelector('[data-register-classic-submit]');
 
-        const setStatus = (title, description) => {
-            if (!statusNode) {
+        const togglePanel = (panel, visible) => {
+            if (!panel) {
                 return;
             }
-            const titleNode = statusNode.querySelector('strong');
-            const descriptionNode = statusNode.querySelector('p');
-            if (titleNode) {
-                titleNode.textContent = title;
-            }
-            if (descriptionNode) {
-                descriptionNode.textContent = description;
+            panel.classList.toggle('is-hidden', !visible);
+            if (visible) {
+                panel.removeAttribute('hidden');
+            } else {
+                panel.setAttribute('hidden', 'hidden');
             }
         };
 
@@ -299,6 +313,20 @@
             }
         };
 
+        const setStatus = (title, description) => {
+            if (!statusNode) {
+                return;
+            }
+            const titleNode = statusNode.querySelector('strong');
+            const descriptionNode = statusNode.querySelector('p');
+            if (titleNode) {
+                titleNode.textContent = title;
+            }
+            if (descriptionNode) {
+                descriptionNode.textContent = description;
+            }
+        };
+
         const startSpinner = () => {
             spinner?.classList.remove('is-hidden');
         };
@@ -307,29 +335,33 @@
             spinner?.classList.add('is-hidden');
         };
 
-        const disableRetry = (value) => {
+        const setRetryDisabled = (disabled) => {
             if (retryButton) {
-                retryButton.disabled = value;
+                retryButton.disabled = disabled;
             }
         };
 
-        if (!window.PublicKeyCredential) {
-            stopSpinner();
-            setStatus('Twoje urządzenie nie obsługuje Windows Hello', 'Upewnij się, że korzystasz z aktualnego systemu Windows lub urządzenia z obsługą WebAuthn.');
-            disableRetry(true);
-            return;
-        }
+        let registrationInProgress = false;
 
-        if (!isSecure) {
-            stopSpinner();
-            setStatus('Brak bezpiecznego połączenia', 'Windows Hello wymaga połączenia HTTPS lub korzystania z localhost. Otwórz stronę w bezpieczny sposób.');
-            disableRetry(true);
-            return;
-        }
+        const runWebauthnRegistration = async () => {
+            if (registrationInProgress) {
+                return;
+            }
 
-        const handleRegistration = async () => {
+            if (!window.PublicKeyCredential || !isSecure) {
+                if (!window.PublicKeyCredential) {
+                    setStatus('Twoje urządzenie nie obsługuje Windows Hello', 'Skorzystaj z klasycznej rejestracji lub użyj zgodnego urządzenia.');
+                } else if (!isSecure) {
+                    setStatus('Brak bezpiecznego połączenia', 'Windows Hello wymaga połączenia HTTPS lub uruchomienia na localhost.');
+                }
+                stopSpinner();
+                setRetryDisabled(true);
+                return;
+            }
+
+            registrationInProgress = true;
             try {
-                disableRetry(true);
+                setRetryDisabled(true);
                 startSpinner();
                 setError('');
                 setStatus('Trwa autoryzacja Windows Hello…', 'Potwierdź operację w wyświetlonym oknie systemowym.');
@@ -360,26 +392,109 @@
                 window.location.href = toAbsoluteUrl(target);
             } catch (error) {
                 console.error(error);
-                stopSpinner();
-                disableRetry(false);
                 const message = error?.message || 'Nie udało się ukończyć rejestracji.';
                 if (error?.payload?.csrf) {
                     updateCsrf(error.payload.csrf);
                 }
                 if (error?.name === 'NotAllowedError' || error?.name === 'AbortError') {
                     setError('Rejestracja została anulowana. Spróbuj ponownie.');
-                    return;
+                } else {
+                    setError(message);
                 }
-                setError(message);
+            } finally {
+                stopSpinner();
+                setRetryDisabled(false);
+                registrationInProgress = false;
             }
         };
 
         retryButton?.addEventListener('click', (event) => {
             event.preventDefault();
-            handleRegistration();
+            runWebauthnRegistration();
         });
 
-        handleRegistration();
+        const setClassicError = (message) => {
+            if (!classicError) {
+                return;
+            }
+            if (message) {
+                classicError.textContent = message;
+                classicError.classList.remove('is-hidden');
+            } else {
+                classicError.textContent = '';
+                classicError.classList.add('is-hidden');
+            }
+        };
+
+        if (classicForm && classicSubmit) {
+            classicForm.addEventListener('submit', async (event) => {
+                event.preventDefault();
+                const formData = new FormData(classicForm);
+                const email = (formData.get('email') ?? '').toString().trim();
+                const password = (formData.get('password') ?? '').toString();
+
+                if (!email || !password) {
+                    setClassicError('Uzupełnij adres e-mail oraz hasło.');
+                    return;
+                }
+
+                try {
+                    classicSubmit.disabled = true;
+                    setClassicError('');
+                    const result = await fetchJson('API/auth/register_classic.php', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ email, password, csrf: csrfToken }),
+                        skipRedirectOn401: true,
+                    });
+                    if (!result) {
+                        return;
+                    }
+                    updateCsrf(result.csrf || '');
+                    const target = buildNicknamePath(result.profileToken ?? profileToken);
+                    window.location.href = toAbsoluteUrl(target);
+                } catch (error) {
+                    console.error(error);
+                    if (error?.payload?.csrf) {
+                        updateCsrf(error.payload.csrf);
+                    }
+                    setClassicError(error?.message || 'Nie udało się utworzyć konta.');
+                } finally {
+                    classicSubmit.disabled = false;
+                }
+            });
+        }
+
+        const setActiveMethod = (method) => {
+            methodButtons.forEach((button) => {
+                const isActive = button.dataset.registerMethod === method;
+                button.classList.toggle('is-active', isActive);
+                button.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+            });
+
+            panels.forEach((panel, key) => {
+                togglePanel(panel, key === method);
+            });
+
+            if (method === 'webauthn') {
+                runWebauthnRegistration();
+            }
+        };
+
+        methodButtons.forEach((button) => {
+            if (button.disabled) {
+                return;
+            }
+            button.addEventListener('click', () => {
+                const method = button.dataset.registerMethod || '';
+                if (method) {
+                    setActiveMethod(method);
+                }
+            });
+        });
+
+        const defaultMethod = window.PublicKeyCredential && isSecure ? 'webauthn' : 'classic';
+        setActiveMethod(defaultMethod);
     };
 
     const performWebauthnSignin = async () => {
@@ -428,13 +543,33 @@
     };
 
     const handleSigninPage = () => {
-        const button = document.querySelector('[data-action="signin-webauthn"]');
+        const methodButtons = Array.from(document.querySelectorAll('[data-signin-method]'));
+        if (!methodButtons.length) {
+            return;
+        }
+
+        const panels = new Map();
+        document.querySelectorAll('[data-signin-panel]').forEach((panel) => {
+            const key = panel.dataset.signinPanel;
+            if (key) {
+                panels.set(key, panel);
+            }
+        });
+
+        const togglePanel = (panel, visible) => {
+            if (!panel) {
+                return;
+            }
+            panel.classList.toggle('is-hidden', !visible);
+            if (visible) {
+                panel.removeAttribute('hidden');
+            } else {
+                panel.setAttribute('hidden', 'hidden');
+            }
+        };
+
         const messageNode = document.querySelector('[data-signin-message]');
-        const originalHref = button?.getAttribute('href') || '';
-        const codeInput = document.querySelector('[data-access-code-input]');
-        const copyButton = document.querySelector('[data-action="copy-code"]');
-        const downloadButton = document.querySelector('[data-action="download-code"]');
-        const feedbackNode = document.querySelector('[data-code-feedback]');
+        const button = document.querySelector('[data-action="signin-webauthn"]');
 
         const showMessage = (message, type = 'info') => {
             if (!messageNode) {
@@ -454,8 +589,8 @@
                 return;
             }
             if (button.tagName === 'A') {
-                if (!button.dataset.href && originalHref) {
-                    button.dataset.href = originalHref;
+                if (!button.dataset.href) {
+                    button.dataset.href = button.getAttribute('href') || '';
                 }
                 button.setAttribute('href', '#');
                 button.setAttribute('aria-disabled', 'true');
@@ -475,133 +610,125 @@
             return button.hasAttribute('disabled');
         };
 
-        let feedbackTimer = null;
-        const showFeedback = (message, state = 'info') => {
-            if (feedbackNode) {
-                if (feedbackTimer) {
-                    window.clearTimeout(feedbackTimer);
-                    feedbackTimer = null;
-                }
-                feedbackNode.textContent = message || '';
-                if (state === 'success' || state === 'error') {
-                    feedbackNode.dataset.state = state;
-                } else {
-                    delete feedbackNode.dataset.state;
-                }
-                if (message) {
-                    feedbackTimer = window.setTimeout(() => {
-                        feedbackNode.textContent = '';
-                        delete feedbackNode.dataset.state;
-                        feedbackTimer = null;
-                    }, 4000);
-                }
-            } else if (message) {
-                console.info(message);
-            }
-        };
-
-        const getCodeValues = () => {
-            const raw = codeInput?.value ?? '';
-            return { raw, normalized: raw.trim() };
-        };
-
-        const handleCopyCode = async () => {
-            const { raw, normalized } = getCodeValues();
-            if (!normalized) {
-                showFeedback('Wpisz kod, aby skorzystać z przycisków.', 'error');
-                return;
-            }
-            try {
-                if (navigator.clipboard?.writeText) {
-                    await navigator.clipboard.writeText(raw);
-                } else if (codeInput) {
-                    const { selectionStart, selectionEnd } = codeInput;
-                    codeInput.focus();
-                    codeInput.select();
-                    const successful = document.execCommand('copy');
-                    if (!successful) {
-                        throw new Error('Kopiowanie nie jest dostępne.');
-                    }
-                    window.requestAnimationFrame(() => {
-                        const start = typeof selectionStart === 'number' ? selectionStart : raw.length;
-                        const end = typeof selectionEnd === 'number' ? selectionEnd : raw.length;
-                        codeInput.setSelectionRange(start, end);
-                    });
-                } else {
-                    throw new Error('Brak pola kodu.');
-                }
-                showFeedback('Kod skopiowany do schowka.', 'success');
-            } catch (error) {
-                console.error('Nie udało się skopiować kodu:', error);
-                showFeedback('Nie udało się skopiować kodu.', 'error');
-            }
-        };
-
-        const handleDownloadCode = () => {
-            const { raw, normalized } = getCodeValues();
-            if (!normalized) {
-                showFeedback('Wpisz kod, aby pobrać plik.', 'error');
-                return;
-            }
-            try {
-                const blob = new Blob([`${raw}\n`], { type: 'text/plain;charset=utf-8' });
-                const url = URL.createObjectURL(blob);
-                const anchor = document.createElement('a');
-                anchor.href = url;
-                anchor.download = 'remoteaccessor-kod.txt';
-                document.body.appendChild(anchor);
-                anchor.click();
-                document.body.removeChild(anchor);
-                window.setTimeout(() => {
-                    URL.revokeObjectURL(url);
-                }, 0);
-                showFeedback('Plik z kodem został pobrany.', 'success');
-            } catch (error) {
-                console.error('Nie udało się pobrać kodu:', error);
-                showFeedback('Nie udało się pobrać kodu.', 'error');
-            }
-        };
-
-        copyButton?.addEventListener('click', (event) => {
-            event.preventDefault();
-            handleCopyCode();
-        });
-
-        downloadButton?.addEventListener('click', (event) => {
-            event.preventDefault();
-            handleDownloadCode();
-        });
-
-        codeInput?.addEventListener('input', () => {
-            if (!feedbackNode) {
-                return;
-            }
-            if (!codeInput.value.trim()) {
-                feedbackNode.textContent = '';
-                delete feedbackNode.dataset.state;
-            }
-        });
-
         if (!window.PublicKeyCredential) {
             disableSigninControl();
-            showMessage('Twoje urządzenie nie obsługuje Windows Hello. Skorzystaj z kodu dostępu.', 'error');
-            return;
-        }
-
-        if (!isSecure) {
+            showMessage('Twoje urządzenie nie obsługuje Windows Hello. Skorzystaj z klasycznego logowania.', 'error');
+        } else if (!isSecure) {
             disableSigninControl();
             showMessage('Windows Hello wymaga bezpiecznego połączenia HTTPS lub localhost.', 'error');
-            return;
+        } else if (button) {
+            button.addEventListener('click', (event) => {
+                if (isSigninControlDisabled()) {
+                    event.preventDefault();
+                    return;
+                }
+                event.preventDefault();
+                window.location.href = toAbsoluteUrl('Account/signin_webauthn.php');
+            });
         }
 
-        button?.addEventListener('click', (event) => {
-            if (isSigninControlDisabled()) {
-                event.preventDefault();
+        const passwordForm = document.querySelector('[data-signin-password-form]');
+        const passwordError = document.querySelector('[data-signin-password-error]');
+        const passwordSubmit = passwordForm?.querySelector('[data-signin-password-submit]');
+        const identifierInput = passwordForm?.querySelector('input[name="identifier"]');
+
+        const setPasswordError = (message) => {
+            if (!passwordError) {
+                if (message) {
+                    alert(message);
+                }
                 return;
             }
-            event.preventDefault();
-            window.location.href = toAbsoluteUrl('Account/signin_webauthn.php');
+            if (message) {
+                passwordError.textContent = message;
+                passwordError.classList.remove('is-hidden');
+            } else {
+                passwordError.textContent = '';
+                passwordError.classList.add('is-hidden');
+            }
+        };
+
+        if (passwordForm && passwordSubmit) {
+            passwordForm.addEventListener('submit', async (event) => {
+                event.preventDefault();
+                const formData = new FormData(passwordForm);
+                const identifier = (formData.get('identifier') ?? '').toString().trim();
+                const password = (formData.get('password') ?? '').toString();
+
+                if (!identifier || !password) {
+                    setPasswordError('Podaj nick lub adres e-mail oraz hasło.');
+                    return;
+                }
+
+                try {
+                    passwordSubmit.disabled = true;
+                    setPasswordError('');
+                    const result = await fetchJson('API/auth/signin_password.php', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ identifier, password, csrf: csrfToken }),
+                        skipRedirectOn401: true,
+                    });
+                    if (!result) {
+                        return;
+                    }
+                    updateCsrf(result.csrf || '');
+                    completeSignin(result);
+                } catch (error) {
+                    console.error(error);
+                    if (error?.payload?.csrf) {
+                        updateCsrf(error.payload.csrf);
+                    }
+                    setPasswordError(error?.message || 'Nie udało się zalogować.');
+                } finally {
+                    passwordSubmit.disabled = false;
+                }
+            });
+        }
+
+        const codeInput = document.querySelector('[data-access-code-input]');
+        const feedbackNode = document.querySelector('[data-code-feedback]');
+        if (codeInput && feedbackNode) {
+            codeInput.addEventListener('input', () => {
+                if (!codeInput.value.trim()) {
+                    feedbackNode.textContent = '';
+                    delete feedbackNode.dataset.state;
+                }
+            });
+        }
+
+        const setActiveMethod = (method) => {
+            methodButtons.forEach((methodButton) => {
+                const isActive = methodButton.dataset.signinMethod === method;
+                methodButton.classList.toggle('is-active', isActive);
+                methodButton.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+            });
+
+            panels.forEach((panel, key) => {
+                togglePanel(panel, key === method);
+            });
+
+            if (method === 'classic') {
+                identifierInput?.focus();
+            } else if (method === 'webauthn' && button && !isSigninControlDisabled()) {
+                button.focus();
+            }
+        };
+
+        methodButtons.forEach((methodButton) => {
+            if (methodButton.disabled) {
+                return;
+            }
+            methodButton.addEventListener('click', () => {
+                const method = methodButton.dataset.signinMethod || '';
+                if (method) {
+                    setActiveMethod(method);
+                }
+            });
         });
+
+        const defaultMethod = !window.PublicKeyCredential || !isSecure ? 'classic' : 'webauthn';
+        setActiveMethod(defaultMethod);
     };
 
     const handleSigninProgressPage = () => {

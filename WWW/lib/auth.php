@@ -258,7 +258,7 @@ function auth_create_session(PDO $pdo, int $accountId): array
 
 function auth_fetch_account_by_id(PDO $pdo, int $accountId): ?array
 {
-    $stmt = $pdo->prepare('SELECT id, nickname, access_code_hash, is_admin, created_at, updated_at FROM accounts WHERE id = :id LIMIT 1');
+    $stmt = $pdo->prepare('SELECT id, nickname, email, password_hash, access_code_hash, is_admin, created_at, updated_at FROM accounts WHERE id = :id LIMIT 1');
     $stmt->execute([':id' => $accountId]);
     $account = $stmt->fetch(PDO::FETCH_ASSOC);
     if (!$account) {
@@ -266,6 +266,8 @@ function auth_fetch_account_by_id(PDO $pdo, int $accountId): ?array
     }
 
     $account['is_admin'] = (bool) $account['is_admin'];
+    $account['email'] = $account['email'] ?: null;
+    $account['password_hash'] = $account['password_hash'] ?: null;
     $account['access_code_hash'] = $account['access_code_hash'] ?: null;
     $account['agents'] = auth_fetch_accessible_agents($pdo, $accountId);
 
@@ -667,13 +669,112 @@ function auth_update_webauthn_transports(PDO $pdo, int $credentialId, string $tr
     ]);
 }
 
-function auth_create_account(PDO $pdo, ?string $nickname): array
+function auth_create_account(PDO $pdo, ?string $nickname, ?string $email = null, ?string $passwordHash = null): array
 {
-    $stmt = $pdo->prepare('INSERT INTO accounts (nickname) VALUES (:nickname)');
-    $stmt->execute([':nickname' => $nickname]);
+    $stmt = $pdo->prepare('INSERT INTO accounts (nickname, email, password_hash) VALUES (:nickname, :email, :password_hash)');
+    $stmt->execute([
+        ':nickname' => $nickname,
+        ':email' => $email,
+        ':password_hash' => $passwordHash,
+    ]);
     $accountId = (int) $pdo->lastInsertId();
 
     return auth_fetch_account_by_id($pdo, $accountId);
+}
+
+function auth_normalize_email(string $email): string
+{
+    $email = trim($email);
+    if ($email === '') {
+        return '';
+    }
+
+    return mb_strtolower($email, 'UTF-8');
+}
+
+function auth_email_exists(PDO $pdo, string $email, int $excludeAccountId = 0): bool
+{
+    if ($email === '') {
+        return false;
+    }
+
+    $stmt = $pdo->prepare('SELECT id FROM accounts WHERE LOWER(email) = :email AND id <> :id LIMIT 1');
+    $stmt->execute([
+        ':email' => mb_strtolower($email, 'UTF-8'),
+        ':id' => $excludeAccountId,
+    ]);
+
+    return (bool) $stmt->fetch(PDO::FETCH_ASSOC);
+}
+
+function auth_register_with_password(PDO $pdo, string $email, string $password): array
+{
+    $normalizedEmail = auth_normalize_email($email);
+    if ($normalizedEmail === '' || !filter_var($normalizedEmail, FILTER_VALIDATE_EMAIL)) {
+        throw new AuthException('Podaj prawidłowy adres e-mail.');
+    }
+
+    if (strlen($password) < 8) {
+        throw new AuthException('Hasło musi mieć co najmniej 8 znaków.');
+    }
+
+    if (auth_email_exists($pdo, $normalizedEmail)) {
+        throw new AuthException('Adres e-mail jest już zajęty.');
+    }
+
+    $passwordHash = password_hash($password, PASSWORD_ARGON2ID);
+    if ($passwordHash === false) {
+        throw new RuntimeException('Nie udało się zabezpieczyć hasła.');
+    }
+
+    $pdo->beginTransaction();
+    try {
+        $account = auth_create_account($pdo, null, $normalizedEmail, $passwordHash);
+        $pdo->commit();
+    } catch (Throwable $e) {
+        $pdo->rollBack();
+        throw $e;
+    }
+
+    return auth_create_session($pdo, (int) $account['id']);
+}
+
+function auth_login_with_password(PDO $pdo, string $identifier, string $password): array
+{
+    $identifier = trim($identifier);
+    if ($identifier === '') {
+        throw new AuthException('Wprowadź nick lub adres e-mail.');
+    }
+
+    if ($password === '') {
+        throw new AuthException('Podaj hasło.');
+    }
+
+    $normalized = mb_strtolower($identifier, 'UTF-8');
+    $stmt = $pdo->prepare('SELECT id, password_hash FROM accounts WHERE password_hash IS NOT NULL AND (LOWER(email) = :identifier OR LOWER(nickname) = :identifier) LIMIT 1');
+    $stmt->execute([':identifier' => $normalized]);
+    $row = $stmt->fetch(PDO::FETCH_ASSOC);
+    if (!$row) {
+        throw new AuthException('Nie znaleziono konta o podanych danych.');
+    }
+
+    $hash = (string) ($row['password_hash'] ?? '');
+    if ($hash === '' || !password_verify($password, $hash)) {
+        throw new AuthException('Nieprawidłowy login lub hasło.');
+    }
+
+    if (password_needs_rehash($hash, PASSWORD_ARGON2ID)) {
+        $newHash = password_hash($password, PASSWORD_ARGON2ID);
+        if ($newHash !== false) {
+            $update = $pdo->prepare('UPDATE accounts SET password_hash = :hash WHERE id = :id');
+            $update->execute([
+                ':hash' => $newHash,
+                ':id' => (int) $row['id'],
+            ]);
+        }
+    }
+
+    return auth_create_session($pdo, (int) $row['id']);
 }
 
 function auth_set_access_code(PDO $pdo, int $accountId, string $code): void
