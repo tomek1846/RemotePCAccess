@@ -273,6 +273,27 @@
             return;
         }
 
+        const card = document.querySelector('[data-register-shell]');
+        const normalizeCardState = (state) => {
+            if (state === 'error' || state === 'success') {
+                return state;
+            }
+            return 'neutral';
+        };
+        const setCardState = (state) => {
+            if (!card) {
+                return;
+            }
+            const normalized = normalizeCardState(state);
+            card.dataset.cardState = normalized;
+            card.classList.toggle('account-card--state-error', normalized === 'error');
+            card.classList.toggle('account-card--state-success', normalized === 'success');
+            card.classList.toggle('account-card--state-neutral', normalized === 'neutral');
+        };
+        if (card) {
+            setCardState(card.dataset.cardState || 'neutral');
+        }
+
         const methodsWrapper = document.querySelector('[data-register-methods-wrapper]');
         const panels = new Map();
         document.querySelectorAll('[data-register-panel]').forEach((panel) => {
@@ -313,9 +334,11 @@
             if (message) {
                 errorNode.textContent = message;
                 errorNode.classList.remove('is-hidden');
+                setCardState('error');
             } else {
                 errorNode.textContent = '';
                 errorNode.classList.add('is-hidden');
+                setCardState('neutral');
             }
         };
 
@@ -438,9 +461,11 @@
             if (message) {
                 classicError.textContent = message;
                 classicError.classList.remove('is-hidden');
+                setCardState('error');
             } else {
                 classicError.textContent = '';
                 classicError.classList.add('is-hidden');
+                setCardState('neutral');
             }
         };
 
@@ -608,6 +633,27 @@
             return;
         }
 
+        const card = document.querySelector('[data-signin-shell]');
+        const normalizeCardState = (state) => {
+            if (state === 'error' || state === 'success') {
+                return state;
+            }
+            return 'neutral';
+        };
+        const setCardState = (state) => {
+            if (!card) {
+                return;
+            }
+            const normalized = normalizeCardState(state);
+            card.dataset.cardState = normalized;
+            card.classList.toggle('account-card--state-error', normalized === 'error');
+            card.classList.toggle('account-card--state-success', normalized === 'success');
+            card.classList.toggle('account-card--state-neutral', normalized === 'neutral');
+        };
+        if (card) {
+            setCardState(card.dataset.cardState || 'neutral');
+        }
+
         const methodsWrapper = document.querySelector('[data-signin-methods-wrapper]');
         const panels = new Map();
         document.querySelectorAll('[data-signin-panel]').forEach((panel) => {
@@ -647,6 +693,11 @@
             messageNode.classList.remove('account-alert--info', 'account-alert--error');
             messageNode.classList.add(type === 'error' ? 'account-alert--error' : 'account-alert--info');
             messageNode.classList.toggle('is-hidden', !message);
+            if (message) {
+                setCardState(type === 'error' ? 'error' : 'neutral');
+            } else {
+                setCardState('neutral');
+            }
         };
 
         const disableSigninControl = () => {
@@ -707,9 +758,11 @@
             if (message) {
                 passwordError.textContent = message;
                 passwordError.classList.remove('is-hidden');
+                setCardState('error');
             } else {
                 passwordError.textContent = '';
                 passwordError.classList.add('is-hidden');
+                setCardState('neutral');
             }
         };
 
