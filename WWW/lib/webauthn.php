@@ -359,19 +359,7 @@ function systeminfo_webauthn_cose_key_info($publicKey): array
         }
 
         $uncompressed = "\x04" . $x . $y;
-
-        $algOid = "\x2A\x86\x48\xCE\x3D\x02\x01"; // id-ecPublicKey
-        $curveOid = "\x2A\x86\x48\xCE\x3D\x03\x01\x07"; // prime256v1
-
-        $algorithmIdentifier = "\x30" . systeminfo_webauthn_asn1_length(strlen($algOid) + strlen($curveOid)) .
-            "\x06" . systeminfo_webauthn_asn1_length(strlen($algOid)) . $algOid .
-            "\x06" . systeminfo_webauthn_asn1_length(strlen($curveOid)) . $curveOid;
-
-        $subjectPublicKey = "\x03" . systeminfo_webauthn_asn1_length(strlen($uncompressed) + 1) . "\x00" . $uncompressed;
-
-        $der = "\x30" . systeminfo_webauthn_asn1_length(strlen($algorithmIdentifier) + strlen($subjectPublicKey)) .
-            $algorithmIdentifier . $subjectPublicKey;
-
+        $der = systeminfo_webauthn_build_ec_subject_public_key_info($uncompressed);
         $pem = chunk_split(base64_encode($der), 64, "\n");
 
         return [
@@ -393,25 +381,7 @@ function systeminfo_webauthn_cose_key_info($publicKey): array
             throw new WebAuthnException('Niepoprawny klucz RSA.');
         }
 
-        $modulus = systeminfo_webauthn_asn1_prepare_integer($n);
-        $exponent = systeminfo_webauthn_asn1_prepare_integer($e);
-
-        $modulusInteger = "\x02" . systeminfo_webauthn_asn1_length(strlen($modulus)) . $modulus;
-        $exponentInteger = "\x02" . systeminfo_webauthn_asn1_length(strlen($exponent)) . $exponent;
-
-        $rsaPublicKey = "\x30" . systeminfo_webauthn_asn1_length(strlen($modulusInteger) + strlen($exponentInteger)) .
-            $modulusInteger . $exponentInteger;
-
-        $oid = "\x2A\x86\x48\x86\xF7\x0D\x01\x01\x01"; // rsaEncryption
-        $algIdentifier = "\x30" . systeminfo_webauthn_asn1_length(strlen($oid) + 2) .
-            "\x06" . systeminfo_webauthn_asn1_length(strlen($oid)) . $oid .
-            "\x05\x00";
-
-        $subjectPublicKey = "\x03" . systeminfo_webauthn_asn1_length(strlen($rsaPublicKey) + 1) . "\x00" . $rsaPublicKey;
-
-        $der = "\x30" . systeminfo_webauthn_asn1_length(strlen($algIdentifier) + strlen($subjectPublicKey)) .
-            $algIdentifier . $subjectPublicKey;
-
+        $der = systeminfo_webauthn_build_rsa_subject_public_key_info($n, $e);
         $pem = chunk_split(base64_encode($der), 64, "\n");
 
         return [
@@ -430,6 +400,76 @@ function systeminfo_webauthn_cose_key_to_pem($publicKey): string
     $info = systeminfo_webauthn_cose_key_info($publicKey);
 
     return $info['pem'];
+}
+
+function systeminfo_webauthn_build_ec_subject_public_key_info(
+    string $uncompressedKey,
+    string $curveOid = "\x2A\x86\x48\xCE\x3D\x03\x01\x07"
+): string {
+    if ($uncompressedKey === '' || $uncompressedKey[0] !== "\x04" || strlen($uncompressedKey) !== 65) {
+        throw new WebAuthnException('Niepoprawny klucz publiczny ECDSA.');
+    }
+
+    $algOid = "\x2A\x86\x48\xCE\x3D\x02\x01"; // id-ecPublicKey
+
+    $algorithmOid = "\x06" . systeminfo_webauthn_asn1_length(strlen($algOid)) . $algOid;
+    $curveParameters = "\x06" . systeminfo_webauthn_asn1_length(strlen($curveOid)) . $curveOid;
+    $algorithmIdentifier = "\x30" . systeminfo_webauthn_asn1_length(strlen($algorithmOid) + strlen($curveParameters))
+        . $algorithmOid . $curveParameters;
+
+    $subjectPublicKey = "\x03" . systeminfo_webauthn_asn1_length(strlen($uncompressedKey) + 1)
+        . "\x00" . $uncompressedKey;
+
+    return "\x30" . systeminfo_webauthn_asn1_length(strlen($algorithmIdentifier) + strlen($subjectPublicKey))
+        . $algorithmIdentifier . $subjectPublicKey;
+}
+
+function systeminfo_webauthn_build_rsa_subject_public_key_info(string $modulus, string $exponent): string
+{
+    $preparedModulus = systeminfo_webauthn_asn1_prepare_integer($modulus);
+    $preparedExponent = systeminfo_webauthn_asn1_prepare_integer($exponent);
+
+    $modulusInteger = "\x02" . systeminfo_webauthn_asn1_length(strlen($preparedModulus)) . $preparedModulus;
+    $exponentInteger = "\x02" . systeminfo_webauthn_asn1_length(strlen($preparedExponent)) . $preparedExponent;
+
+    $rsaPublicKey = "\x30" . systeminfo_webauthn_asn1_length(strlen($modulusInteger) + strlen($exponentInteger))
+        . $modulusInteger . $exponentInteger;
+
+    $oid = "\x2A\x86\x48\x86\xF7\x0D\x01\x01\x01"; // rsaEncryption
+    $algorithmOid = "\x06" . systeminfo_webauthn_asn1_length(strlen($oid)) . $oid;
+    $nullParameters = "\x05\x00";
+    $algorithmIdentifier = "\x30" . systeminfo_webauthn_asn1_length(strlen($algorithmOid) + strlen($nullParameters))
+        . $algorithmOid . $nullParameters;
+
+    $subjectPublicKey = "\x03" . systeminfo_webauthn_asn1_length(strlen($rsaPublicKey) + 1)
+        . "\x00" . $rsaPublicKey;
+
+    return "\x30" . systeminfo_webauthn_asn1_length(strlen($algorithmIdentifier) + strlen($subjectPublicKey))
+        . $algorithmIdentifier . $subjectPublicKey;
+}
+
+function systeminfo_webauthn_repair_public_key_der(string $der): ?string
+{
+    $bitStringOffset = strpos($der, "\x03\x42\x00");
+    if ($bitStringOffset === false) {
+        return null;
+    }
+
+    $start = $bitStringOffset + 3;
+    if (strlen($der) < $start + 65) {
+        return null;
+    }
+
+    $uncompressed = substr($der, $start, 65);
+    if (!is_string($uncompressed) || strlen($uncompressed) !== 65 || $uncompressed[0] !== "\x04") {
+        return null;
+    }
+
+    try {
+        return systeminfo_webauthn_build_ec_subject_public_key_info($uncompressed);
+    } catch (Throwable $exception) {
+        return null;
+    }
 }
 
 function systeminfo_webauthn_normalize_public_key(string $stored): string
@@ -570,25 +610,7 @@ function systeminfo_webauthn_convert_pkcs1_public_key_to_spki(string $der): ?str
         return null;
     }
 
-    $modulus = systeminfo_webauthn_asn1_prepare_integer($modulus);
-    $exponent = systeminfo_webauthn_asn1_prepare_integer($exponent);
-
-    $modulusInteger = "\x02" . systeminfo_webauthn_asn1_length(strlen($modulus)) . $modulus;
-    $exponentInteger = "\x02" . systeminfo_webauthn_asn1_length(strlen($exponent)) . $exponent;
-
-    $rsaPublicKey = "\x30" . systeminfo_webauthn_asn1_length(strlen($modulusInteger) + strlen($exponentInteger))
-        . $modulusInteger . $exponentInteger;
-
-    $oid = "\x2A\x86\x48\x86\xF7\x0D\x01\x01\x01"; // rsaEncryption
-    $algIdentifier = "\x30" . systeminfo_webauthn_asn1_length(strlen($oid) + 2)
-        . "\x06" . systeminfo_webauthn_asn1_length(strlen($oid)) . $oid
-        . "\x05\x00";
-
-    $subjectPublicKey = "\x03" . systeminfo_webauthn_asn1_length(strlen($rsaPublicKey) + 1)
-        . "\x00" . $rsaPublicKey;
-
-    $spki = "\x30" . systeminfo_webauthn_asn1_length(strlen($algIdentifier) + strlen($subjectPublicKey))
-        . $algIdentifier . $subjectPublicKey;
+    $spki = systeminfo_webauthn_build_rsa_subject_public_key_info($modulus, $exponent);
 
     return systeminfo_webauthn_format_public_key_pem($spki);
 }
@@ -610,17 +632,28 @@ function systeminfo_webauthn_normalize_public_key_from_pem(string $candidate): ?
         return null;
     }
 
+    $originalBody = $body;
     $der = base64_decode($body, true);
     if ($der === false || $der === '') {
-        return null;
+        $lengthMod = strlen($body) % 4;
+        if ($lengthMod !== 0) {
+            $body .= str_repeat('=', 4 - $lengthMod);
+            $der = base64_decode($body, true);
+        }
+        if ($der === false || $der === '') {
+            $der = base64_decode($originalBody, false);
+        }
+        if ($der === false || $der === '') {
+            return null;
+        }
     }
 
-    if ($label === 'PUBLIC KEY') {
-        return systeminfo_webauthn_format_public_key_pem($der);
-    }
-
-    if ($label === 'EC PUBLIC KEY') {
-        return systeminfo_webauthn_format_public_key_pem($der);
+    $pem = systeminfo_webauthn_format_public_key_pem($der);
+    try {
+        systeminfo_webauthn_parse_subject_public_key_info($pem);
+        return $pem;
+    } catch (Throwable $exception) {
+        // Spróbuj dodatkowych metod naprawy.
     }
 
     if ($label === 'RSA PUBLIC KEY') {
@@ -628,6 +661,11 @@ function systeminfo_webauthn_normalize_public_key_from_pem(string $candidate): ?
         if ($converted !== null) {
             return $converted;
         }
+    }
+
+    $repaired = systeminfo_webauthn_repair_public_key_der($der);
+    if ($repaired !== null) {
+        return systeminfo_webauthn_format_public_key_pem($repaired);
     }
 
     return null;
