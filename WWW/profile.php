@@ -594,9 +594,6 @@ $identityVerificationTimer = gmdate('i:s', $identityVerificationTimeout);
                     <p class="section-description">Zarządzaj hasłem, kluczami PassKey Login i weryfikacją dwuetapową.</p>
                 </div>
                 <div class="profile-security-status">
-                    <div class="profile-status <?= $totpEnabled ? 'profile-status--success' : '' ?>" data-security-state>
-                        <?= $totpEnabled ? '2FA aktywna' : ($totpPending ? 'Wymaga potwierdzenia' : '2FA wyłączona') ?>
-                    </div>
                     <div
                         class="profile-status profile-status--identity<?= $isVerified ? ' profile-status--success' : ' profile-status--danger' ?>"
                         data-verification-identity
@@ -623,6 +620,7 @@ $identityVerificationTimer = gmdate('i:s', $identityVerificationTimeout);
                 </div>
             </header>
             <div class="profile-verification" data-verification-area>
+                <div class="profile-alert profile-alert--info" data-security-feedback hidden></div>
                 <div class="profile-verification-card" data-verification-card <?= $isVerified ? 'hidden' : '' ?>>
                     <div class="profile-verification-card__header">
                         <div>
@@ -668,11 +666,9 @@ $identityVerificationTimer = gmdate('i:s', $identityVerificationTimeout);
                     >
                         <?= $isVerified ? 'Tożsamość została potwierdzona. Edycja zabezpieczeń jest odblokowana.' : 'Aby kontynuować, potwierdź swoją tożsamość hasłem lub PassKey Login.' ?>
                     </div>
-                    <div class="profile-alert" data-verification-feedback hidden></div>
                 </div>
                 <div class="profile-note profile-note--success" data-verification-success <?= $isVerified ? '' : 'hidden' ?>>Tożsamość została potwierdzona. Ustawienia zabezpieczeń są odblokowane.</div>
             </div>
-            <div class="profile-alert profile-alert--info" data-security-feedback hidden></div>
             <section class="profile-subsection">
                 <header>
                     <div>
