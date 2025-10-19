@@ -375,8 +375,33 @@
     const totpModal = document.querySelector('[data-totp-modal]');
     const totpOpenButtons = Array.from(document.querySelectorAll('[data-totp-open]'));
     const totpDismissNodes = totpModal ? Array.from(totpModal.querySelectorAll('[data-totp-dismiss]')) : [];
+    const totpFeedbackNode = totpModal ? totpModal.querySelector('[data-totp-feedback]') : null;
+    let pendingTotpFeedbackMessage = body?.dataset?.totpFeedback || '';
+    let pendingTotpFeedbackTone = body?.dataset?.totpFeedbackTone || 'info';
+    const shouldAutoOpenTotp = body?.dataset?.totpAutoOpen === '1';
     let totpSkipAutoCancel = false;
     let totpCancelling = false;
+
+    const showTotpFeedback = (message, tone = 'info') => {
+        if (!totpFeedbackNode) {
+            return;
+        }
+        if (!message) {
+            totpFeedbackNode.hidden = true;
+            totpFeedbackNode.textContent = '';
+            totpFeedbackNode.className = 'profile-alert';
+            return;
+        }
+        let classes = 'profile-alert';
+        if (tone === 'success') {
+            classes += ' profile-alert--success';
+        } else if (tone === 'info') {
+            classes += ' profile-alert--info';
+        }
+        totpFeedbackNode.className = classes;
+        totpFeedbackNode.textContent = message;
+        totpFeedbackNode.hidden = false;
+    };
 
     const cancelTotpSetup = async () => {
         if (totpCancelling) {
@@ -437,6 +462,18 @@
         totpSkipAutoCancel = false;
         totpModal.removeAttribute('hidden');
         document.addEventListener('keydown', handleTotpKeydown);
+        if (pendingTotpFeedbackMessage) {
+            showTotpFeedback(pendingTotpFeedbackMessage, pendingTotpFeedbackTone);
+        } else {
+            showTotpFeedback('');
+        }
+        if (body?.dataset) {
+            body.dataset.totpFeedback = '';
+            body.dataset.totpFeedbackTone = '';
+            body.dataset.totpAutoOpen = '0';
+        }
+        pendingTotpFeedbackMessage = '';
+        pendingTotpFeedbackTone = 'info';
         const focusTarget = totpModal.querySelector('input:not([type="hidden"])')
             || totpModal.querySelector('button:not([data-totp-dismiss])');
         if (focusTarget && typeof focusTarget.focus === 'function') {
@@ -469,7 +506,7 @@
         });
     });
 
-    if (body?.dataset?.totpPending === '1') {
+    if (shouldAutoOpenTotp && body?.dataset?.totpPending === '1') {
         openTotpModal();
     }
 
