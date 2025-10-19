@@ -128,12 +128,24 @@
     const bufferDecodeView = (value) => new Uint8Array(bufferDecode(value));
 
     const bufferEncode = (buffer) => {
-        const bytes = new Uint8Array(buffer);
+        if (!buffer) {
+            return '';
+        }
+
+        let bytes;
+        if (buffer instanceof ArrayBuffer) {
+            bytes = new Uint8Array(buffer);
+        } else if (ArrayBuffer.isView(buffer)) {
+            bytes = new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength);
+        } else {
+            throw new TypeError('Oczekiwano obiektu ArrayBuffer.');
+        }
+
         let binary = '';
         for (let i = 0; i < bytes.byteLength; i += 1) {
             binary += String.fromCharCode(bytes[i]);
         }
-        return btoa(binary);
+        return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     };
 
     const prepareCreateOptions = (options) => {
@@ -234,7 +246,7 @@
 
     const authenticationPayload = (assertion) => ({
         credential: {
-            id: bufferEncode(assertion.rawId),
+            id: assertion.id,
             rawId: bufferEncode(assertion.rawId),
             type: assertion.type,
             clientDataJSON: bufferEncode(assertion.response.clientDataJSON),
