@@ -599,6 +599,402 @@ function systeminfo_webauthn_normalize_public_key_from_json(string $candidate): 
     return null;
 }
 
+function systeminfo_webauthn_verify_assertion_without_openssl(string $verificationData, string $signature, string $pem): bool
+{
+    try {
+        $details = systeminfo_webauthn_parse_subject_public_key_info($pem);
+    } catch (WebAuthnException $exception) {
+        throw $exception;
+    } catch (Throwable $exception) {
+        throw new WebAuthnException('Nie udało się wczytać klucza publicznego użytkownika.', 0, $exception);
+    }
+
+    if ($details['type'] === 'ec') {
+        return systeminfo_webauthn_verify_ecdsa_p256($verificationData, $signature, $details);
+    }
+
+    throw new WebAuthnException('Nie udało się wczytać klucza publicznego użytkownika.');
+}
+
+function systeminfo_webauthn_parse_subject_public_key_info(string $pem): array
+{
+    if (!preg_match('/-----BEGIN [^-]+-----([^-]+)-----END [^-]+-----/s', $pem, $matches)) {
+        throw new WebAuthnException('Niepoprawny format klucza publicznego.');
+    }
+
+    $body = preg_replace('/[^A-Za-z0-9+\/=]/', '', (string) ($matches[1] ?? ''));
+    if ($body === '') {
+        throw new WebAuthnException('Niepoprawny format klucza publicznego.');
+    }
+
+    $der = base64_decode($body, true);
+    if ($der === false) {
+        throw new WebAuthnException('Niepoprawny format klucza publicznego.');
+    }
+
+    $offset = 0;
+    [$tag, $sequence] = systeminfo_webauthn_asn1_read_element($der, $offset);
+    if ($tag !== 0x30) {
+        throw new WebAuthnException('Niepoprawny format klucza publicznego.');
+    }
+
+    $seqOffset = 0;
+    [$algTag, $algSequence] = systeminfo_webauthn_asn1_read_element($sequence, $seqOffset);
+    if ($algTag !== 0x30) {
+        throw new WebAuthnException('Niepoprawny identyfikator algorytmu klucza publicznego.');
+    }
+
+    $algOffset = 0;
+    [$oidTag, $oidValue] = systeminfo_webauthn_asn1_read_element($algSequence, $algOffset);
+    if ($oidTag !== 0x06) {
+        throw new WebAuthnException('Niepoprawny identyfikator algorytmu klucza publicznego.');
+    }
+
+    $algorithmOid = systeminfo_webauthn_asn1_oid_to_string($oidValue);
+    $parametersOid = null;
+    if ($algOffset < strlen($algSequence)) {
+        [$paramTag, $paramValue] = systeminfo_webauthn_asn1_read_element($algSequence, $algOffset);
+        if ($paramTag === 0x06) {
+            $parametersOid = systeminfo_webauthn_asn1_oid_to_string($paramValue);
+        }
+    }
+
+    [$bitTag, $bitString] = systeminfo_webauthn_asn1_read_element($sequence, $seqOffset);
+    if ($bitTag !== 0x03 || $bitString === '') {
+        throw new WebAuthnException('Niepoprawny klucz publiczny.');
+    }
+
+    $unusedBits = ord($bitString[0]);
+    if ($unusedBits !== 0) {
+        throw new WebAuthnException('Nieobsługiwany format klucza publicznego.');
+    }
+
+    $publicKey = substr($bitString, 1);
+
+    if ($algorithmOid === '1.2.840.10045.2.1') {
+        if ($parametersOid !== '1.2.840.10045.3.1.7') {
+            throw new WebAuthnException('Obsługiwana jest wyłącznie krzywa P-256 dla kluczy ECDSA.');
+        }
+
+        if ($publicKey === '' || $publicKey[0] !== "\x04" || strlen($publicKey) !== 65) {
+            throw new WebAuthnException('Niepoprawny klucz publiczny ECDSA.');
+        }
+
+        $x = substr($publicKey, 1, 32);
+        $y = substr($publicKey, 33, 32);
+
+        return [
+            'type' => 'ec',
+            'curve' => $parametersOid,
+            'x' => systeminfo_webauthn_bin2bc($x),
+            'y' => systeminfo_webauthn_bin2bc($y),
+        ];
+    }
+
+    throw new WebAuthnException('Nieobsługiwany algorytm klucza publicznego.');
+}
+
+function systeminfo_webauthn_asn1_read_element(string $binary, int &$offset): array
+{
+    if ($offset >= strlen($binary)) {
+        throw new WebAuthnException('Niepoprawne dane ASN.1.');
+    }
+
+    $tag = ord($binary[$offset]);
+    $offset++;
+
+    if ($offset >= strlen($binary)) {
+        throw new WebAuthnException('Niepoprawne dane ASN.1.');
+    }
+
+    $lengthByte = ord($binary[$offset]);
+    $offset++;
+
+    if (($lengthByte & 0x80) === 0) {
+        $length = $lengthByte;
+    } else {
+        $numBytes = $lengthByte & 0x7F;
+        if ($numBytes === 0 || $offset + $numBytes > strlen($binary)) {
+            throw new WebAuthnException('Niepoprawne dane ASN.1.');
+        }
+
+        $length = 0;
+        for ($i = 0; $i < $numBytes; $i++) {
+            $length = ($length << 8) | ord($binary[$offset + $i]);
+        }
+        $offset += $numBytes;
+    }
+
+    if ($offset + $length > strlen($binary)) {
+        throw new WebAuthnException('Niepoprawne dane ASN.1.');
+    }
+
+    $value = substr($binary, $offset, $length);
+    $offset += $length;
+
+    return [$tag, $value];
+}
+
+function systeminfo_webauthn_asn1_oid_to_string(string $binary): string
+{
+    if ($binary === '') {
+        throw new WebAuthnException('Niepoprawny identyfikator OID.');
+    }
+
+    $first = ord($binary[0]);
+    $parts = [intdiv($first, 40), $first % 40];
+    $value = 0;
+    $length = strlen($binary);
+    for ($i = 1; $i < $length; $i++) {
+        $byte = ord($binary[$i]);
+        $value = ($value << 7) | ($byte & 0x7F);
+        if (($byte & 0x80) === 0) {
+            $parts[] = $value;
+            $value = 0;
+        }
+    }
+
+    if ($value !== 0) {
+        throw new WebAuthnException('Niepoprawny identyfikator OID.');
+    }
+
+    return implode('.', $parts);
+}
+
+function systeminfo_webauthn_verify_ecdsa_p256(string $verificationData, string $signature, array $details): bool
+{
+    if (!function_exists('bcadd')) {
+        throw new WebAuthnException('Weryfikacja klucza bezpieczeństwa wymaga rozszerzenia BCMath.');
+    }
+
+    $signatureComponents = systeminfo_webauthn_parse_ecdsa_der_signature($signature);
+    if ($signatureComponents === null) {
+        throw new WebAuthnException('Niepoprawny podpis logowania.');
+    }
+
+    [$r, $s] = $signatureComponents;
+
+    $n = '115792089210356248762697446949407573529996955224135760342422259061068512044369';
+    if (bccomp($r, '1') < 0 || bccomp($r, $n) >= 0 || bccomp($s, '1') < 0 || bccomp($s, $n) >= 0) {
+        return false;
+    }
+
+    $hash = hash('sha256', $verificationData, true);
+    $e = systeminfo_webauthn_bin2bc($hash);
+
+    $originalScale = bcscale(0);
+    try {
+        $w = systeminfo_webauthn_mod_inv($s, $n);
+        $u1 = systeminfo_webauthn_mod_mul($e, $w, $n);
+        $u2 = systeminfo_webauthn_mod_mul($r, $w, $n);
+
+        $gx = '48439561293906451759052585252797914202762949526041747995844080717082404635286';
+        $gy = '36134250956749795798585127919587881956611106672985015071877198253568414405109';
+
+        $g = ['x' => $gx, 'y' => $gy];
+        $q = ['x' => $details['x'], 'y' => $details['y']];
+
+        $point1 = systeminfo_webauthn_ec_scalar_mul($u1, $g);
+        $point2 = systeminfo_webauthn_ec_scalar_mul($u2, $q);
+
+        $sum = systeminfo_webauthn_ec_add($point1, $point2);
+    } finally {
+        bcscale($originalScale);
+    }
+
+    if ($sum === null) {
+        return false;
+    }
+
+    $x = systeminfo_webauthn_mod($sum['x'], $n);
+
+    return bccomp($x, $r) === 0;
+}
+
+function systeminfo_webauthn_parse_ecdsa_der_signature(string $signature): ?array
+{
+    $offset = 0;
+    try {
+        [$tag, $sequence] = systeminfo_webauthn_asn1_read_element($signature, $offset);
+        if ($tag !== 0x30) {
+            return null;
+        }
+
+        $seqOffset = 0;
+        [$rTag, $rValue] = systeminfo_webauthn_asn1_read_element($sequence, $seqOffset);
+        [$sTag, $sValue] = systeminfo_webauthn_asn1_read_element($sequence, $seqOffset);
+        if ($rTag !== 0x02 || $sTag !== 0x02) {
+            return null;
+        }
+
+        return [systeminfo_webauthn_bin2bc($rValue), systeminfo_webauthn_bin2bc($sValue)];
+    } catch (Throwable $exception) {
+        return null;
+    }
+}
+
+function systeminfo_webauthn_bin2bc(string $binary): string
+{
+    $previousScale = bcscale(0);
+    $value = '0';
+    $length = strlen($binary);
+    for ($i = 0; $i < $length; $i++) {
+        $value = bcmul($value, '256');
+        $value = bcadd($value, (string) ord($binary[$i]));
+    }
+
+    bcscale($previousScale);
+
+    return $value;
+}
+
+function systeminfo_webauthn_mod(string $value, string $mod): string
+{
+    $result = bcmod($value, $mod);
+    if ($result[0] === '-') {
+        $result = bcadd($result, $mod);
+    }
+
+    return $result;
+}
+
+function systeminfo_webauthn_mod_add(string $a, string $b, string $mod): string
+{
+    return systeminfo_webauthn_mod(bcadd($a, $b), $mod);
+}
+
+function systeminfo_webauthn_mod_sub(string $a, string $b, string $mod): string
+{
+    return systeminfo_webauthn_mod(bcsub($a, $b), $mod);
+}
+
+function systeminfo_webauthn_mod_mul(string $a, string $b, string $mod): string
+{
+    return systeminfo_webauthn_mod(bcmul($a, $b), $mod);
+}
+
+function systeminfo_webauthn_mod_inv(string $value, string $mod): string
+{
+    $value = systeminfo_webauthn_mod($value, $mod);
+    if ($value === '0') {
+        throw new WebAuthnException('Brak odwrotności modulo.');
+    }
+
+    $t = '0';
+    $newT = '1';
+    $r = $mod;
+    $newR = $value;
+
+    while ($newR !== '0') {
+        $quotient = bcdiv($r, $newR, 0);
+        $tempT = systeminfo_webauthn_mod_sub($t, bcmul($quotient, $newT), $mod);
+        $t = $newT;
+        $newT = $tempT;
+
+        $tempR = bcsub($r, bcmul($quotient, $newR));
+        $r = $newR;
+        $newR = $tempR;
+    }
+
+    if ($r !== '1') {
+        throw new WebAuthnException('Brak odwrotności modulo.');
+    }
+
+    return systeminfo_webauthn_mod($t, $mod);
+}
+
+function systeminfo_webauthn_ec_add(?array $p, ?array $q): ?array
+{
+    $pValue = '115792089210356248762697446949407573530086143415290314195533631308867097853951';
+
+    if ($p === null) {
+        return $q;
+    }
+
+    if ($q === null) {
+        return $p;
+    }
+
+    if (bccomp($p['x'], $q['x']) === 0) {
+        if (bccomp(systeminfo_webauthn_mod_add($p['y'], $q['y'], $pValue), '0') === 0) {
+            return null;
+        }
+
+        return systeminfo_webauthn_ec_double($p);
+    }
+
+    $lambda = systeminfo_webauthn_mod_mul(
+        systeminfo_webauthn_mod_sub($q['y'], $p['y'], $pValue),
+        systeminfo_webauthn_mod_inv(systeminfo_webauthn_mod_sub($q['x'], $p['x'], $pValue), $pValue),
+        $pValue
+    );
+
+    $x = systeminfo_webauthn_mod_sub(
+        systeminfo_webauthn_mod_sub(systeminfo_webauthn_mod_mul($lambda, $lambda, $pValue), $p['x'], $pValue),
+        $q['x'],
+        $pValue
+    );
+
+    $y = systeminfo_webauthn_mod_sub(
+        systeminfo_webauthn_mod_mul($lambda, systeminfo_webauthn_mod_sub($p['x'], $x, $pValue), $pValue),
+        $p['y'],
+        $pValue
+    );
+
+    return ['x' => $x, 'y' => $y];
+}
+
+function systeminfo_webauthn_ec_double(array $p): ?array
+{
+    $pValue = '115792089210356248762697446949407573530086143415290314195533631308867097853951';
+    if (bccomp($p['y'], '0') === 0) {
+        return null;
+    }
+
+    $a = '115792089210356248762697446949407573530086143415290314195533631308867097853948';
+
+    $lambda = systeminfo_webauthn_mod_mul(
+        systeminfo_webauthn_mod_add(
+            systeminfo_webauthn_mod_mul('3', systeminfo_webauthn_mod_mul($p['x'], $p['x'], $pValue), $pValue),
+            $a,
+            $pValue
+        ),
+        systeminfo_webauthn_mod_inv(systeminfo_webauthn_mod_mul('2', $p['y'], $pValue), $pValue),
+        $pValue
+    );
+
+    $x = systeminfo_webauthn_mod_sub(
+        systeminfo_webauthn_mod_mul($lambda, $lambda, $pValue),
+        systeminfo_webauthn_mod_mul('2', $p['x'], $pValue),
+        $pValue
+    );
+
+    $y = systeminfo_webauthn_mod_sub(
+        systeminfo_webauthn_mod_mul($lambda, systeminfo_webauthn_mod_sub($p['x'], $x, $pValue), $pValue),
+        $p['y'],
+        $pValue
+    );
+
+    return ['x' => $x, 'y' => $y];
+}
+
+function systeminfo_webauthn_ec_scalar_mul(string $k, array $point): ?array
+{
+    $result = null;
+    $addend = $point;
+
+    while (bccomp($k, '0') > 0) {
+        if (bccomp(bcmod($k, '2'), '0') !== 0) {
+            $result = systeminfo_webauthn_ec_add($result, $addend);
+        }
+
+        $addend = systeminfo_webauthn_ec_add($addend, $addend);
+        $k = bcdiv($k, '2', 0);
+    }
+
+    return $result;
+}
+
 function systeminfo_webauthn_is_list_array(array $array): bool
 {
     $expected = 0;
@@ -850,11 +1246,14 @@ function systeminfo_webauthn_verify_assertion(
     $verificationData = $authenticatorData . $clientHash;
     $normalizedKey = systeminfo_webauthn_normalize_public_key($publicKey);
     $key = openssl_pkey_get_public($normalizedKey);
-    if (!$key) {
-        throw new WebAuthnException('Nie udało się wczytać klucza publicznego użytkownika.');
+    if ($key) {
+        $verified = openssl_verify($verificationData, $signature, $key, OPENSSL_ALGO_SHA256);
+    } else {
+        $verified = systeminfo_webauthn_verify_assertion_without_openssl($verificationData, $signature, $normalizedKey)
+            ? 1
+            : 0;
     }
 
-    $verified = openssl_verify($verificationData, $signature, $key, OPENSSL_ALGO_SHA256);
     if ($verified !== 1) {
         throw new WebAuthnException('Podpis logowania jest nieprawidłowy.');
     }
