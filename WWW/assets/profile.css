@@ -898,19 +898,22 @@
     width: min(100%, 360px);
 }
 
-.profile-modal [data-key-name-form] label {
+.profile-modal [data-key-name-form] label,
+.profile-modal [data-key-rename-form] label {
     display: grid;
     gap: 0.75rem;
     text-align: left;
     width: 100%;
 }
 
-.profile-modal [data-key-name-form] .form-actions {
+.profile-modal [data-key-name-form] .form-actions,
+.profile-modal [data-key-rename-form] .form-actions {
     justify-content: center;
     width: 100%;
 }
 
-.profile-modal [data-key-name-form] .form-actions .profile-button {
+.profile-modal [data-key-name-form] .form-actions .profile-button,
+.profile-modal [data-key-rename-form] .form-actions .profile-button {
     min-width: 140px;
 }
 

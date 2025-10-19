@@ -689,6 +689,36 @@
     const recoveryGeneratedLabel = recoveryModal?.dataset?.generatedLabel || '';
     const recoveryGeneratedAt = recoveryModal?.dataset?.generatedAt || '';
     const recoveryFilename = recoveryModal?.dataset?.generatedFilename || 'kody-zapasowe';
+    const recoveryStorageKey = 'profileRecoveryHidden';
+    let recoveryUiRemoved = false;
+
+    const removeRecoveryUi = () => {
+        if (recoveryUiRemoved) {
+            return;
+        }
+        recoveryUiRemoved = true;
+        if (body?.dataset) {
+            delete body.dataset.recoveryOpen;
+        }
+        document.querySelectorAll('[data-recovery-note]').forEach((node) => node.remove());
+        document.querySelectorAll('[data-recovery-hint]').forEach((node) => node.remove());
+        document.querySelectorAll('[data-recovery-actions]').forEach((node) => node.remove());
+        if (recoveryModal) {
+            recoveryModal.remove();
+        }
+        recoveryCodes.splice(0, recoveryCodes.length);
+    };
+
+    try {
+        if (sessionStorage.getItem(recoveryStorageKey) === '1' && recoveryCodes.length) {
+            removeRecoveryUi();
+            sessionStorage.removeItem(recoveryStorageKey);
+        } else if (recoveryCodes.length) {
+            sessionStorage.removeItem(recoveryStorageKey);
+        }
+    } catch (error) {
+        // Ignore storage errors
+    }
 
     const handleRecoveryKeydown = (event) => {
         if (event.key === 'Escape') {
@@ -721,63 +751,76 @@
         }
     };
 
-    recoveryTriggers.forEach((button) => {
-        button.addEventListener('click', () => {
-            if (button.disabled) {
-                return;
-            }
+    if (!recoveryUiRemoved) {
+        recoveryTriggers.forEach((button) => {
+            button.addEventListener('click', () => {
+                if (button.disabled) {
+                    return;
+                }
+                openRecoveryModal();
+            });
+        });
+
+        recoveryDismissNodes.forEach((node) => {
+            node.addEventListener('click', (event) => {
+                event.preventDefault();
+                closeRecoveryModal();
+            });
+        });
+
+        if (recoveryDownloadButton) {
+            recoveryDownloadButton.addEventListener('click', () => {
+                if (!recoveryCodes.length) {
+                    return;
+                }
+                let generatedLabel = recoveryGeneratedLabel;
+                if (!generatedLabel) {
+                    try {
+                        generatedLabel = recoveryGeneratedAt ? new Date(recoveryGeneratedAt).toLocaleString('pl-PL') : '';
+                    } catch (error) {
+                        generatedLabel = '';
+                    }
+                }
+                const lines = [
+                    'Kody zapasowe 2FA - RemoteAccesor',
+                    generatedLabel ? `Wygenerowano: ${generatedLabel}` : 'Wygenerowano: --',
+                    '',
+                    ...recoveryCodes,
+                    '',
+                    'Każdy kod można wykorzystać tylko raz.',
+                ];
+                const blob = new Blob([lines.join('\r\n')], { type: 'text/plain;charset=utf-8' });
+                const downloadUrl = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                let safeName = `${recoveryFilename}`.replace(/\s+/g, '-').replace(/[^0-9A-Za-z._-]/g, '-');
+                if (!safeName) {
+                    safeName = 'kody-zapasowe';
+                }
+                link.href = downloadUrl;
+                link.download = safeName.endsWith('.txt') ? safeName : `${safeName}.txt`;
+                document.body.appendChild(link);
+                link.click();
+                setTimeout(() => {
+                    document.body.removeChild(link);
+                    URL.revokeObjectURL(downloadUrl);
+                }, 0);
+            });
+        }
+
+        if (recoveryAutoOpen && recoveryModal) {
             openRecoveryModal();
-        });
-    });
+        }
 
-    recoveryDismissNodes.forEach((node) => {
-        node.addEventListener('click', (event) => {
-            event.preventDefault();
-            closeRecoveryModal();
-        });
-    });
-
-    if (recoveryDownloadButton) {
-        recoveryDownloadButton.addEventListener('click', () => {
+        window.addEventListener('beforeunload', () => {
             if (!recoveryCodes.length) {
                 return;
             }
-            let generatedLabel = recoveryGeneratedLabel;
-            if (!generatedLabel) {
-                try {
-                    generatedLabel = recoveryGeneratedAt ? new Date(recoveryGeneratedAt).toLocaleString('pl-PL') : '';
-                } catch (error) {
-                    generatedLabel = '';
-                }
+            try {
+                sessionStorage.setItem(recoveryStorageKey, '1');
+            } catch (error) {
+                // Ignore storage errors
             }
-            const lines = [
-                'Kody zapasowe 2FA - RemoteAccesor',
-                generatedLabel ? `Wygenerowano: ${generatedLabel}` : 'Wygenerowano: --',
-                '',
-                ...recoveryCodes,
-                '',
-                'Każdy kod można wykorzystać tylko raz.',
-            ];
-            const blob = new Blob([lines.join('\r\n')], { type: 'text/plain;charset=utf-8' });
-            const downloadUrl = URL.createObjectURL(blob);
-            const link = document.createElement('a');
-            let safeName = `${recoveryFilename}`.replace(/\s+/g, '-').replace(/[^0-9A-Za-z._-]/g, '-');
-            if (!safeName) {
-                safeName = 'kody-zapasowe';
-            }
-            link.href = downloadUrl;
-            link.download = safeName.endsWith('.txt') ? safeName : `${safeName}.txt`;
-            document.body.appendChild(link);
-            link.click();
-            setTimeout(() => {
-                document.body.removeChild(link);
-                URL.revokeObjectURL(downloadUrl);
-            }, 0);
         });
-    }
-
-    if (recoveryAutoOpen && recoveryModal) {
-        openRecoveryModal();
     }
 
     const setActiveSection = (sectionName, updateHash = true) => {
@@ -1013,6 +1056,10 @@
     const keyNameForm = keyNameModal ? keyNameModal.querySelector('[data-key-name-form]') : null;
     const keyNameInput = keyNameForm ? keyNameForm.querySelector('input[name="key_name"]') : null;
     const keyNameDismissNodes = keyNameModal ? Array.from(keyNameModal.querySelectorAll('[data-key-name-dismiss]')) : [];
+    const keyRenameModal = document.querySelector('[data-key-rename-modal]');
+    const keyRenameForm = keyRenameModal ? keyRenameModal.querySelector('[data-key-rename-form]') : null;
+    const keyRenameInput = keyRenameForm ? keyRenameForm.querySelector('input[name="rename_name"]') : null;
+    const keyRenameDismissNodes = keyRenameModal ? Array.from(keyRenameModal.querySelectorAll('[data-key-rename-dismiss]')) : [];
 
     const requestKeyName = () => new Promise((resolve) => {
         if (!keyNameModal || !keyNameForm) {
@@ -1058,6 +1105,55 @@
         window.requestAnimationFrame(() => {
             if (keyNameInput) {
                 keyNameInput.focus();
+            }
+        });
+    });
+
+    const requestRenameName = (currentName) => new Promise((resolve) => {
+        if (!keyRenameModal || !keyRenameForm) {
+            resolve(currentName || '');
+            return;
+        }
+
+        const close = (value) => {
+            keyRenameModal.setAttribute('hidden', '');
+            keyRenameForm.removeEventListener('submit', handleSubmit);
+            keyRenameDismissNodes.forEach((node) => node.removeEventListener('click', handleCancel));
+            document.removeEventListener('keydown', handleKeydown);
+            resolve(value);
+        };
+
+        const handleCancel = (event) => {
+            event.preventDefault();
+            close(null);
+        };
+
+        const handleSubmit = (event) => {
+            event.preventDefault();
+            const value = keyRenameInput ? keyRenameInput.value.trim() : '';
+            close(value);
+        };
+
+        const handleKeydown = (event) => {
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                close(null);
+            }
+        };
+
+        if (keyRenameInput) {
+            keyRenameInput.value = currentName || '';
+            keyRenameInput.select();
+        }
+
+        keyRenameModal.removeAttribute('hidden');
+        document.addEventListener('keydown', handleKeydown);
+        keyRenameForm.addEventListener('submit', handleSubmit);
+        keyRenameDismissNodes.forEach((node) => node.addEventListener('click', handleCancel));
+
+        window.requestAnimationFrame(() => {
+            if (keyRenameInput) {
+                keyRenameInput.focus();
             }
         });
     });
@@ -1158,9 +1254,14 @@
                     actionButton.disabled = false;
                 }
             } else if (action === 'rename') {
-                const currentName = container.querySelector('h3')?.textContent || '';
-                const newName = window.prompt('Wprowadź nową nazwę klucza:', currentName) || '';
+                const currentName = container.querySelector('h3')?.textContent.trim() || '';
+                const newName = await requestRenameName(currentName);
+                if (newName === null) {
+                    return;
+                }
                 try {
+                    actionButton.disabled = true;
+                    showSecurityMessage('Aktualizowanie nazwy klucza…', 'info');
                     await fetchJson('API/account/rename_webauthn_credential.php', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
@@ -1177,6 +1278,8 @@
                     console.error(error);
                     const message = error?.payload?.message || error.message || 'Nie udało się zaktualizować nazwy klucza.';
                     showSecurityMessage(message);
+                } finally {
+                    actionButton.disabled = false;
                 }
             }
         });
