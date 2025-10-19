@@ -34,14 +34,25 @@ try {
     $pdo = systeminfo_pdo();
     $attestation = auth_finish_webauthn_registration($pdo, $credential);
 
+    auth_ensure_user_id_column($pdo);
+    $pendingUserId = null;
+    if (isset($attestation->userId) && is_string($attestation->userId) && $attestation->userId !== '') {
+        $pendingUserId = $attestation->userId;
+    } elseif (isset($_SESSION['webauthn_pending_user_id']) && is_string($_SESSION['webauthn_pending_user_id'])) {
+        $candidate = trim((string) $_SESSION['webauthn_pending_user_id']);
+        $pendingUserId = $candidate !== '' ? $candidate : null;
+    }
+
     $pdo->beginTransaction();
     try {
-        $account = auth_create_account($pdo, null);
+        $account = auth_create_account($pdo, null, null, null, $pendingUserId);
         $credentialName = (string) ($account['user_id'] ?? 'Windows Hello');
         auth_store_webauthn_credential($pdo, (int) $account['id'], $attestation, $credentialName);
         $pdo->commit();
     } catch (Throwable $e) {
-        $pdo->rollBack();
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
         throw $e;
     }
 
@@ -50,6 +61,7 @@ try {
     auth_start_session();
     $profileToken = auth_ensure_profile_completion_token((int) $account['id'], true);
     $_SESSION['pending_profile_code'] = null;
+    unset($_SESSION['webauthn_pending_user_id']);
 
     echo json_encode([
         'success' => true,

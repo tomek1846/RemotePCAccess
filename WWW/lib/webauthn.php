@@ -17,8 +17,30 @@ function systeminfo_webauthn_generate_challenge(int $length = 32): string
     return systeminfo_base64url_encode(random_bytes($length));
 }
 
-function systeminfo_webauthn_registration_options(string $rpId, string $rpName, string $challenge, string $userHandle, array $excludeCredentials = []): array
+function systeminfo_webauthn_registration_options(
+    string $rpId,
+    string $rpName,
+    string $challenge,
+    string $userHandle,
+    array $excludeCredentials = [],
+    ?array $user = null
+): array
 {
+    $userName = null;
+    $userDisplayName = null;
+    if (is_array($user)) {
+        $userName = isset($user['name']) ? trim((string) $user['name']) : null;
+        $userDisplayName = isset($user['displayName']) ? trim((string) $user['displayName']) : null;
+    }
+
+    if ($userName === null || $userName === '') {
+        $userName = 'systeminfo-user';
+    }
+
+    if ($userDisplayName === null || $userDisplayName === '') {
+        $userDisplayName = $userName !== '' ? $userName : 'Systeminfo User';
+    }
+
     $publicKey = [
         'challenge' => $challenge,
         'rp' => [
@@ -27,8 +49,8 @@ function systeminfo_webauthn_registration_options(string $rpId, string $rpName, 
         ],
         'user' => [
             'id' => $userHandle,
-            'name' => 'systeminfo-user',
-            'displayName' => 'Systeminfo User',
+            'name' => $userName,
+            'displayName' => $userDisplayName,
         ],
         'attestation' => 'none',
         'pubKeyCredParams' => [

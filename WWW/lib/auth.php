@@ -968,14 +968,32 @@ function auth_update_webauthn_transports(PDO $pdo, int $credentialId, string $tr
     ]);
 }
 
-function auth_create_account(PDO $pdo, ?string $nickname, ?string $email = null, ?string $passwordHash = null): array
+function auth_create_account(
+    PDO $pdo,
+    ?string $nickname,
+    ?string $email = null,
+    ?string $passwordHash = null,
+    ?string $userId = null
+): array
 {
     auth_ensure_user_id_column($pdo);
-    $userId = auth_generate_unique_user_id($pdo);
+
+    $normalizedUserId = is_string($userId) ? trim($userId) : '';
+    if ($normalizedUserId !== '') {
+        $stmt = $pdo->prepare('SELECT 1 FROM accounts WHERE user_id = :user_id LIMIT 1');
+        $stmt->execute([':user_id' => $normalizedUserId]);
+        if ($stmt->fetchColumn()) {
+            $normalizedUserId = '';
+        }
+    }
+
+    if ($normalizedUserId === '') {
+        $normalizedUserId = auth_generate_unique_user_id($pdo);
+    }
 
     $stmt = $pdo->prepare('INSERT INTO accounts (user_id, nickname, email, password_hash) VALUES (:user_id, :nickname, :email, :password_hash)');
     $stmt->execute([
-        ':user_id' => $userId,
+        ':user_id' => $normalizedUserId,
         ':nickname' => $nickname,
         ':email' => $email,
         ':password_hash' => $passwordHash,
@@ -1012,6 +1030,7 @@ function auth_email_exists(PDO $pdo, string $email, int $excludeAccountId = 0): 
 
 function auth_register_with_password(PDO $pdo, string $email, string $password): array
 {
+    auth_start_session();
     $normalizedEmail = auth_normalize_email($email);
     if ($normalizedEmail === '' || !filter_var($normalizedEmail, FILTER_VALIDATE_EMAIL)) {
         throw new AuthException('Podaj prawidłowy adres e-mail.');
@@ -1030,14 +1049,24 @@ function auth_register_with_password(PDO $pdo, string $email, string $password):
         throw new RuntimeException('Nie udało się zabezpieczyć hasła.');
     }
 
+    auth_ensure_user_id_column($pdo);
+    $pendingUserId = $_SESSION['webauthn_pending_user_id'] ?? null;
+    if (!is_string($pendingUserId) || trim($pendingUserId) === '') {
+        $pendingUserId = null;
+    }
+
     $pdo->beginTransaction();
     try {
-        $account = auth_create_account($pdo, null, $normalizedEmail, $passwordHash);
+        $account = auth_create_account($pdo, null, $normalizedEmail, $passwordHash, $pendingUserId);
         $pdo->commit();
     } catch (Throwable $e) {
-        $pdo->rollBack();
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
         throw $e;
     }
+
+    unset($_SESSION['webauthn_pending_user_id']);
 
     return auth_create_session($pdo, (int) $account['id']);
 }
@@ -1186,12 +1215,43 @@ function auth_start_webauthn_registration(PDO $pdo): array
     $challenge = systeminfo_webauthn_generate_challenge();
     $userHandle = systeminfo_webauthn_generate_challenge(32);
 
+    $currentUser = auth_current_user();
+    $userId = null;
+    $displayName = null;
+    $excludeCredentials = [];
+
+    if ($currentUser) {
+        $userId = auth_assign_user_id($pdo, (int) $currentUser['id'], $currentUser['user_id'] ?? null);
+        $displayName = $userId;
+        $excludeCredentials = auth_fetch_webauthn_credentials($pdo, (int) $currentUser['id']);
+    } else {
+        auth_ensure_user_id_column($pdo);
+        $pending = $_SESSION['webauthn_pending_user_id'] ?? null;
+        if (!is_string($pending) || trim($pending) === '') {
+            $pending = auth_generate_unique_user_id($pdo);
+            $_SESSION['webauthn_pending_user_id'] = $pending;
+        }
+        $userId = $pending;
+        $displayName = $userId;
+    }
+
     $_SESSION['webauthn_challenge'] = $challenge;
     $_SESSION['webauthn_user_handle'] = $userHandle;
     $_SESSION['webauthn_expected_origin'] = $origin;
     $_SESSION['webauthn_expected_rp'] = $rpId;
+    $_SESSION['webauthn_expected_user_id'] = $userId;
 
-    return systeminfo_webauthn_registration_options($rpId, $rpName, $challenge, $userHandle);
+    return systeminfo_webauthn_registration_options(
+        $rpId,
+        $rpName,
+        $challenge,
+        $userHandle,
+        $excludeCredentials,
+        [
+            'name' => $userId,
+            'displayName' => $displayName,
+        ]
+    );
 }
 
 function auth_finish_webauthn_registration(PDO $pdo, array $data): stdClass
@@ -1249,11 +1309,14 @@ function auth_finish_webauthn_registration(PDO $pdo, array $data): stdClass
         throw new AuthException('Nie udało się zweryfikować rejestracji: ' . $exception->getMessage());
     }
 
+    $expectedUserId = $_SESSION['webauthn_expected_user_id'] ?? null;
+
     unset(
         $_SESSION['webauthn_challenge'],
         $_SESSION['webauthn_user_handle'],
         $_SESSION['webauthn_expected_origin'],
-        $_SESSION['webauthn_expected_rp']
+        $_SESSION['webauthn_expected_rp'],
+        $_SESSION['webauthn_expected_user_id']
     );
 
     return (object) [
@@ -1261,6 +1324,7 @@ function auth_finish_webauthn_registration(PDO $pdo, array $data): stdClass
         'credentialPublicKey' => $attestation['publicKeyPem'],
         'signatureCounter' => $attestation['signCount'],
         'transports' => $data['transports'] ?? null,
+        'userId' => is_string($expectedUserId) && $expectedUserId !== '' ? $expectedUserId : null,
     ];
 }
 
