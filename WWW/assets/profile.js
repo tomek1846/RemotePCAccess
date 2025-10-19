@@ -99,6 +99,7 @@
     const verificationCard = document.querySelector('[data-verification-card]');
     const verificationStatusNode = document.querySelector('[data-verification-status]');
     const verificationMessageNode = document.querySelector('[data-verification-message]');
+    const verificationSuccessNode = document.querySelector('[data-verification-success]');
     const verificationFeedbackNode = document.querySelector('[data-verification-feedback]');
     const verificationTargets = Array.from(document.querySelectorAll('[data-verification-target]'));
     const verificationLockedMessages = Array.from(document.querySelectorAll('[data-verification-locked]'));
@@ -141,7 +142,11 @@
             body.dataset.verified = verifiedValue;
         }
         if (verificationCard) {
-            verificationCard.classList.toggle('profile-section--unlocked', isVerified);
+            if (isVerified) {
+                verificationCard.setAttribute('hidden', '');
+            } else {
+                verificationCard.removeAttribute('hidden');
+            }
         }
         verificationTargets.forEach((section) => {
             section.classList.toggle('is-locked', !isVerified);
@@ -174,12 +179,22 @@
         if (verificationMessageNode) {
             verificationMessageNode.textContent = isVerified ? unlockedMessageText : lockedMessageText;
         }
+        if (verificationSuccessNode) {
+            if (isVerified) {
+                verificationSuccessNode.removeAttribute('hidden');
+            } else {
+                verificationSuccessNode.setAttribute('hidden', '');
+            }
+        }
     };
 
     const focusVerification = () => {
         window.setTimeout(() => {
-            if (verificationCard && typeof verificationCard.scrollIntoView === 'function') {
-                verificationCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            const target = (!isVerified && verificationCard && !verificationCard.hasAttribute('hidden'))
+                ? verificationCard
+                : verificationSuccessNode;
+            if (target && typeof target.scrollIntoView === 'function') {
+                target.scrollIntoView({ behavior: 'smooth', block: 'start' });
             }
         }, 50);
     };
@@ -246,6 +261,58 @@
         });
     }
 
+    const qrModal = document.querySelector('[data-qr-modal]');
+    const qrModalCanvas = qrModal?.querySelector('[data-qr-modal-render]');
+    const qrModalDismissNodes = qrModal ? Array.from(qrModal.querySelectorAll('[data-qr-dismiss]')) : [];
+
+    const handleQrKeydown = (event) => {
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            closeQrModal();
+        }
+    };
+
+    const closeQrModal = () => {
+        if (!qrModal) {
+            return;
+        }
+        if (!qrModal.hasAttribute('hidden')) {
+            qrModal.setAttribute('hidden', '');
+            document.removeEventListener('keydown', handleQrKeydown);
+        }
+    };
+
+    const openQrModal = (value) => {
+        if (!qrModal || !qrModalCanvas || typeof window.QRCode === 'undefined' || !value) {
+            return;
+        }
+        qrModalCanvas.innerHTML = '';
+        // eslint-disable-next-line no-new
+        new window.QRCode(qrModalCanvas, {
+            text: value,
+            width: 280,
+            height: 280,
+            colorDark: '#0f172a',
+            colorLight: '#ffffff',
+            correctLevel: window.QRCode.CorrectLevel.M,
+        });
+        qrModal.removeAttribute('hidden');
+        document.addEventListener('keydown', handleQrKeydown);
+        const defaultFocus = qrModal.querySelector('[data-qr-dismiss-button]') || qrModal.querySelector('button');
+        if (defaultFocus && typeof defaultFocus.focus === 'function') {
+            defaultFocus.focus();
+        }
+    };
+
+    if (qrModalDismissNodes.length) {
+        qrModalDismissNodes.forEach((node) => {
+            node.addEventListener('click', (event) => {
+                event.preventDefault();
+                closeQrModal();
+            });
+        });
+    }
+
     const qrContainers = Array.from(document.querySelectorAll('[data-qr-code]'));
     if (qrContainers.length && typeof window.QRCode !== 'undefined') {
         qrContainers.forEach((container) => {
@@ -256,30 +323,25 @@
             }
             const toggleButton = container.querySelector('[data-qr-toggle]');
             const baseSize = 180;
-            const expandedSize = 260;
-            const expandLabel = toggleButton?.textContent || 'Powiększ kod QR';
-            const collapseLabel = toggleButton ? toggleButton.getAttribute('data-collapse-label') || 'Zmniejsz kod QR' : 'Zmniejsz kod QR';
 
-            const renderQr = (size) => {
+            const renderQr = () => {
                 canvasHost.innerHTML = '';
                 // eslint-disable-next-line no-new
                 new window.QRCode(canvasHost, {
                     text: value,
-                    width: size,
-                    height: size,
+                    width: baseSize,
+                    height: baseSize,
                     colorDark: '#0f172a',
                     colorLight: '#ffffff',
                     correctLevel: window.QRCode.CorrectLevel.M,
                 });
             };
 
-            renderQr(container.classList.contains('is-expanded') ? expandedSize : baseSize);
+            renderQr();
 
             if (toggleButton) {
                 toggleButton.addEventListener('click', () => {
-                    const expanded = container.classList.toggle('is-expanded');
-                    renderQr(expanded ? expandedSize : baseSize);
-                    toggleButton.textContent = expanded ? collapseLabel : expandLabel;
+                    openQrModal(value);
                 });
             }
         });
@@ -289,6 +351,11 @@
             if (canvasHost) {
                 canvasHost.textContent = 'Podgląd kodu QR jest niedostępny w tej przeglądarce.';
                 canvasHost.classList.add('profile-qr__fallback');
+            }
+            const toggleButton = container.querySelector('[data-qr-toggle]');
+            if (toggleButton) {
+                toggleButton.disabled = true;
+                toggleButton.setAttribute('aria-disabled', 'true');
             }
         });
     }
