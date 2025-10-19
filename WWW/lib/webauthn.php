@@ -483,6 +483,13 @@ function systeminfo_webauthn_normalize_public_key(string $stored): string
             return "-----BEGIN PUBLIC KEY-----\n" . chunk_split(base64_encode($candidate), 64, "\n") . "-----END PUBLIC KEY-----\n";
         }
 
+        if ($candidate !== '' && ($candidate[0] === '{' || $candidate[0] === '[')) {
+            $pem = systeminfo_webauthn_normalize_public_key_from_json($candidate);
+            if ($pem !== null) {
+                return $pem;
+            }
+        }
+
         try {
             [$decoded] = systeminfo_webauthn_cbor_decode($candidate, 0);
         } catch (Throwable $exception) {
@@ -499,6 +506,149 @@ function systeminfo_webauthn_normalize_public_key(string $stored): string
     }
 
     return $stored;
+}
+
+function systeminfo_webauthn_normalize_public_key_from_json(string $candidate): ?string
+{
+    try {
+        $decoded = json_decode($candidate, true, 512, JSON_THROW_ON_ERROR);
+    } catch (Throwable $exception) {
+        return null;
+    }
+
+    if (!is_array($decoded)) {
+        return null;
+    }
+
+    $tryConvert = static function ($value): ?string {
+        if (!is_array($value)) {
+            return null;
+        }
+
+        if (isset($value['kty'])) {
+            return systeminfo_webauthn_jwk_to_pem($value);
+        }
+
+        return null;
+    };
+
+    $pem = $tryConvert($decoded);
+    if ($pem !== null) {
+        return $pem;
+    }
+
+    if (isset($decoded['keys']) && is_array($decoded['keys'])) {
+        foreach ($decoded['keys'] as $entry) {
+            $pem = $tryConvert(is_array($entry) ? $entry : null);
+            if ($pem !== null) {
+                return $pem;
+            }
+        }
+    }
+
+    if (systeminfo_webauthn_is_list_array($decoded)) {
+        foreach ($decoded as $entry) {
+            $pem = $tryConvert(is_array($entry) ? $entry : null);
+            if ($pem !== null) {
+                return $pem;
+            }
+        }
+    }
+
+    return null;
+}
+
+function systeminfo_webauthn_is_list_array(array $array): bool
+{
+    $expected = 0;
+    foreach ($array as $key => $_) {
+        if ($key !== $expected) {
+            return false;
+        }
+        $expected++;
+    }
+
+    return true;
+}
+
+function systeminfo_webauthn_jwk_to_pem(array $jwk): ?string
+{
+    $kty = strtoupper(trim((string) ($jwk['kty'] ?? '')));
+    if ($kty === '') {
+        return null;
+    }
+
+    if ($kty === 'EC' || $kty === 'EC2') {
+        $curve = strtoupper(trim((string) ($jwk['crv'] ?? '')));
+        if ($curve === 'P-256' || $curve === 'SECP256R1' || $curve === 'PRIME256V1') {
+            $x = systeminfo_webauthn_decode_jwk_value($jwk['x'] ?? null);
+            $y = systeminfo_webauthn_decode_jwk_value($jwk['y'] ?? null);
+            if ($x !== null && $y !== null) {
+                $cose = [
+                    1 => 2,
+                    3 => -7,
+                    -1 => 1,
+                    -2 => $x,
+                    -3 => $y,
+                ];
+
+                try {
+                    return systeminfo_webauthn_cose_key_to_pem($cose);
+                } catch (Throwable $exception) {
+                    return null;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    if ($kty === 'RSA') {
+        $n = systeminfo_webauthn_decode_jwk_value($jwk['n'] ?? null);
+        $e = systeminfo_webauthn_decode_jwk_value($jwk['e'] ?? null);
+        if ($n === null || $e === null) {
+            return null;
+        }
+
+        $cose = [
+            1 => 3,
+            3 => -257,
+            -1 => $n,
+            -2 => $e,
+        ];
+
+        try {
+            return systeminfo_webauthn_cose_key_to_pem($cose);
+        } catch (Throwable $exception) {
+            return null;
+        }
+    }
+
+    return null;
+}
+
+function systeminfo_webauthn_decode_jwk_value($value): ?string
+{
+    if (!is_string($value)) {
+        return null;
+    }
+
+    $trimmed = trim($value);
+    if ($trimmed === '') {
+        return null;
+    }
+
+    $decoded = systeminfo_base64url_decode($trimmed);
+    if ($decoded !== false) {
+        return $decoded;
+    }
+
+    $decoded = base64_decode($trimmed, true);
+    if ($decoded !== false) {
+        return $decoded;
+    }
+
+    return null;
 }
 
 function systeminfo_webauthn_asn1_length(int $length): string
