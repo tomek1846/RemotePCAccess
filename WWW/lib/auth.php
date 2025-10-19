@@ -1369,9 +1369,11 @@ function auth_finish_webauthn_authentication(PDO $pdo, array $payload): array
         throw new AuthException('Poświadczenie nie jest powiązane z żadnym kontem.');
     }
 
-    $clientDataJSON = systeminfo_base64url_decode((string) ($payload['clientDataJSON'] ?? ''));
-    $authenticatorData = systeminfo_base64url_decode((string) ($payload['authenticatorData'] ?? ''));
-    $signature = systeminfo_base64url_decode((string) ($payload['signature'] ?? ''));
+    $components = auth_webauthn_extract_assertion_components($payload);
+
+    $clientDataJSON = systeminfo_base64url_decode((string) ($components['clientDataJSON'] ?? ''));
+    $authenticatorData = systeminfo_base64url_decode((string) ($components['authenticatorData'] ?? ''));
+    $signature = systeminfo_base64url_decode((string) ($components['signature'] ?? ''));
     if ($clientDataJSON === false || $authenticatorData === false || $signature === false) {
         throw new AuthException('Niepoprawne dane logowania.');
     }
@@ -1395,7 +1397,7 @@ function auth_finish_webauthn_authentication(PDO $pdo, array $payload): array
         $credentialId = (int) $account['credential']['id'];
         auth_update_webauthn_counter($pdo, $credentialId, $result['signCount']);
 
-        $transports = auth_encode_webauthn_transports($payload['transports'] ?? null);
+        $transports = auth_encode_webauthn_transports($components['transports'] ?? null);
         if ($transports !== null) {
             auth_update_webauthn_transports($pdo, $credentialId, $transports);
         }
@@ -1436,9 +1438,11 @@ function auth_finish_account_assertion(PDO $pdo, int $accountId, array $payload)
         throw new AuthException('Poświadczenie nie jest powiązane z bieżącym kontem.');
     }
 
-    $clientDataJSON = systeminfo_base64url_decode((string) ($payload['clientDataJSON'] ?? ''));
-    $authenticatorData = systeminfo_base64url_decode((string) ($payload['authenticatorData'] ?? ''));
-    $signature = systeminfo_base64url_decode((string) ($payload['signature'] ?? ''));
+    $components = auth_webauthn_extract_assertion_components($payload);
+
+    $clientDataJSON = systeminfo_base64url_decode((string) ($components['clientDataJSON'] ?? ''));
+    $authenticatorData = systeminfo_base64url_decode((string) ($components['authenticatorData'] ?? ''));
+    $signature = systeminfo_base64url_decode((string) ($components['signature'] ?? ''));
     if ($clientDataJSON === false || $authenticatorData === false || $signature === false) {
         throw new AuthException('Niepoprawne dane logowania.');
     }
@@ -1462,11 +1466,33 @@ function auth_finish_account_assertion(PDO $pdo, int $accountId, array $payload)
         $credentialIdInt = (int) $account['credential']['id'];
         auth_update_webauthn_counter($pdo, $credentialIdInt, $result['signCount']);
 
-        $transports = auth_encode_webauthn_transports($payload['transports'] ?? null);
+        $transports = auth_encode_webauthn_transports($components['transports'] ?? null);
         if ($transports !== null) {
             auth_update_webauthn_transports($pdo, $credentialIdInt, $transports);
         }
     }
 
     unset($_SESSION['webauthn_challenge'], $_SESSION['webauthn_expected_origin'], $_SESSION['webauthn_expected_rp']);
+}
+
+function auth_webauthn_extract_assertion_components(array $payload): array
+{
+    $response = [];
+    if (isset($payload['response']) && is_array($payload['response'])) {
+        $response = $payload['response'];
+    }
+
+    $clientDataJSON = $payload['clientDataJSON'] ?? ($response['clientDataJSON'] ?? null);
+    $authenticatorData = $payload['authenticatorData'] ?? ($response['authenticatorData'] ?? null);
+    $signature = $payload['signature'] ?? ($response['signature'] ?? null);
+    $userHandle = $payload['userHandle'] ?? ($response['userHandle'] ?? null);
+    $transports = $payload['transports'] ?? ($response['transports'] ?? null);
+
+    return [
+        'clientDataJSON' => $clientDataJSON,
+        'authenticatorData' => $authenticatorData,
+        'signature' => $signature,
+        'userHandle' => $userHandle,
+        'transports' => $transports,
+    ];
 }

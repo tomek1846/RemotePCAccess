@@ -432,6 +432,75 @@ function systeminfo_webauthn_cose_key_to_pem($publicKey): string
     return $info['pem'];
 }
 
+function systeminfo_webauthn_normalize_public_key(string $stored): string
+{
+    $candidates = [];
+    $pushCandidate = static function ($value) use (&$candidates): void {
+        if (!is_string($value)) {
+            return;
+        }
+
+        $normalized = trim($value);
+        if ($normalized === '') {
+            return;
+        }
+
+        if (!in_array($normalized, $candidates, true)) {
+            $candidates[] = $normalized;
+        }
+    };
+
+    $pushCandidate($stored);
+    if (strpbrk($stored, "\0") === false) {
+        $stripped = preg_replace('/\s+/', '', $stored);
+        if (is_string($stripped)) {
+            $pushCandidate($stripped);
+        }
+    }
+
+    $initial = $candidates;
+    foreach ($initial as $candidate) {
+        $base64 = base64_decode($candidate, true);
+        if ($base64 !== false && $base64 !== '') {
+            $pushCandidate($base64);
+        }
+
+        $normalized = strtr($candidate, '-_', '+/');
+        if ($normalized !== $candidate) {
+            $base64url = base64_decode($normalized, true);
+            if ($base64url !== false && $base64url !== '') {
+                $pushCandidate($base64url);
+            }
+        }
+    }
+
+    foreach ($candidates as $candidate) {
+        if (str_contains($candidate, 'BEGIN PUBLIC KEY')) {
+            return $candidate;
+        }
+
+        if ($candidate !== '' && $candidate[0] === "\x30") {
+            return "-----BEGIN PUBLIC KEY-----\n" . chunk_split(base64_encode($candidate), 64, "\n") . "-----END PUBLIC KEY-----\n";
+        }
+
+        try {
+            [$decoded] = systeminfo_webauthn_cbor_decode($candidate, 0);
+        } catch (Throwable $exception) {
+            $decoded = null;
+        }
+
+        if (is_array($decoded)) {
+            try {
+                return systeminfo_webauthn_cose_key_to_pem($decoded);
+            } catch (Throwable $exception) {
+                // Ignoruj i spróbuj z następnym wariantem.
+            }
+        }
+    }
+
+    return $stored;
+}
+
 function systeminfo_webauthn_asn1_length(int $length): string
 {
     if ($length < 0x80) {
@@ -588,7 +657,8 @@ function systeminfo_webauthn_verify_assertion(
 
     $clientHash = hash('sha256', $clientDataJSON, true);
     $verificationData = $authenticatorData . $clientHash;
-    $key = openssl_pkey_get_public($publicKey);
+    $normalizedKey = systeminfo_webauthn_normalize_public_key($publicKey);
+    $key = openssl_pkey_get_public($normalizedKey);
     if (!$key) {
         throw new WebAuthnException('Nie udało się wczytać klucza publicznego użytkownika.');
     }
