@@ -401,6 +401,8 @@ $profileScriptVersion = @filemtime(__DIR__ . '/assets/profile.js') ?: time();
 $qrScriptVersion = @filemtime(__DIR__ . '/assets/qrcode.js') ?: time();
 $csrfToken = auth_generate_csrf();
 $basePath = systeminfo_base_path();
+$identityVerificationTimeout = 300;
+$identityVerificationTimer = gmdate('i:s', $identityVerificationTimeout);
 ?>
 <!DOCTYPE html>
 <html lang="pl">
@@ -591,8 +593,33 @@ $basePath = systeminfo_base_path();
                     <h2>Zabezpieczenia</h2>
                     <p class="section-description">Zarządzaj hasłem, kluczami PassKey Login i weryfikacją dwuetapową.</p>
                 </div>
-                <div class="profile-status <?= $totpEnabled ? 'profile-status--success' : '' ?>" data-security-state>
-                    <?= $totpEnabled ? '2FA aktywna' : ($totpPending ? 'Wymaga potwierdzenia' : '2FA wyłączona') ?>
+                <div class="profile-security-status">
+                    <div class="profile-status <?= $totpEnabled ? 'profile-status--success' : '' ?>" data-security-state>
+                        <?= $totpEnabled ? '2FA aktywna' : ($totpPending ? 'Wymaga potwierdzenia' : '2FA wyłączona') ?>
+                    </div>
+                    <div
+                        class="profile-status profile-status--identity<?= $isVerified ? ' profile-status--success' : ' profile-status--danger' ?>"
+                        data-verification-identity
+                        data-identity-locked="Tożsamość niezweryfikowana"
+                        data-identity-unlocked="Tożsamość zweryfikowana"
+                        data-identity-timeout="<?= $identityVerificationTimeout ?>"
+                        data-lock-message="Tożsamość została zablokowana. Potwierdź ją ponownie, aby kontynuować."
+                        data-timeout-message="Sesja potwierdzenia wygasła. Potwierdź tożsamość ponownie, aby kontynuować."
+                        data-lock-aria-label="Zablokuj sekcję zabezpieczeń"
+                    >
+                        <span data-identity-label><?= $isVerified ? 'Tożsamość zweryfikowana' : 'Tożsamość niezweryfikowana' ?></span>
+                        <button
+                            type="button"
+                            class="profile-status__lock"
+                            data-verification-lock<?= $isVerified ? '' : ' disabled' ?>
+                            aria-label="Zablokuj sekcję zabezpieczeń"
+                            aria-disabled="<?= $isVerified ? 'false' : 'true' ?>"
+                            title="Zablokuj sekcję zabezpieczeń"
+                        >
+                            <span aria-hidden="true">🔒</span>
+                        </button>
+                        <span class="profile-status__timer" data-verification-timer<?= $isVerified ? '' : ' hidden' ?>><?= $identityVerificationTimer ?></span>
+                    </div>
                 </div>
             </header>
             <div class="profile-verification" data-verification-area>

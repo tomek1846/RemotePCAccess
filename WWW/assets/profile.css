@@ -435,6 +435,14 @@
     color: #bfdbfe;
 }
 
+.profile-security-status {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.6rem;
+    flex-wrap: wrap;
+}
+
 .profile-status--success {
     background: rgba(34, 197, 94, 0.22);
     color: #bbf7d0;
@@ -443,6 +451,41 @@
 .profile-status--danger {
     background: rgba(248, 113, 113, 0.22);
     color: #fecaca;
+}
+
+.profile-status--identity {
+    gap: 0.5rem;
+    font-weight: 600;
+}
+
+.profile-status__lock {
+    border: none;
+    background: transparent;
+    color: inherit;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1rem;
+    cursor: pointer;
+    padding: 0.1rem;
+    line-height: 1;
+}
+
+.profile-status__lock:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.profile-status__lock:focus-visible {
+    outline: 2px solid rgba(191, 219, 254, 0.8);
+    outline-offset: 2px;
+    border-radius: 6px;
+}
+
+.profile-status__timer {
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+    letter-spacing: 0.05em;
 }
 
 .profile-secret {
