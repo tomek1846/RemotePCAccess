@@ -421,6 +421,12 @@ function account_profile_disable_password(PDO $pdo, int $accountId): void
     $stmt->execute([':id' => $accountId]);
 }
 
+function account_profile_cancel_totp(PDO $pdo, int $accountId): void
+{
+    $stmt = $pdo->prepare('UPDATE accounts SET two_factor_secret = NULL, two_factor_enabled = 0, two_factor_confirmed_at = NULL, two_factor_recovery_json = NULL, two_factor_last_regenerated_at = NULL WHERE id = :id');
+    $stmt->execute([':id' => $accountId]);
+}
+
 function account_profile_store_recovery_session(array $codes): void
 {
     auth_start_session();
