@@ -841,10 +841,9 @@ $basePath = systeminfo_base_path();
                     Hasło
                     <input type="password" name="verification_password" placeholder="Twoje hasło" autocomplete="current-password" data-password-input />
                 </label>
-                <p class="profile-inline-hint" data-password-feedback hidden></p>
                 <div class="form-actions">
-                    <button type="submit" class="profile-button profile-button--primary">Potwierdź</button>
                     <button type="button" class="profile-button profile-button--ghost" data-password-dismiss>Anuluj</button>
+                    <button type="submit" class="profile-button profile-button--primary">Potwierdź</button>
                 </div>
             </form>
         </div>

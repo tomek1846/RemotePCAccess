@@ -74,6 +74,128 @@
     const securityFeedbackNode = document.querySelector('[data-security-feedback]');
     const flashContainer = document.querySelector('[data-flash-container]');
     const flashMessageKeys = new Set();
+    let activeFlash = null;
+    let flashTransitionUntil = 0;
+
+    const scrollFlashIntoView = () => {
+        if (typeof window.scrollTo === 'function') {
+            try {
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            } catch (error) {
+                window.scrollTo(0, 0);
+            }
+        } else if (typeof window.scroll === 'function') {
+            window.scroll(0, 0);
+        }
+    };
+
+    const dismissFlash = (flash, { immediate = false } = {}) => {
+        if (!flash?.node) {
+            return 0;
+        }
+        if (flash.hideTimeout) {
+            window.clearTimeout(flash.hideTimeout);
+        }
+        const { node, key } = flash;
+        if (key) {
+            flashMessageKeys.delete(key);
+        }
+        if (activeFlash && activeFlash.node === node) {
+            activeFlash = null;
+        }
+        const cleanup = () => {
+            if (node.parentElement) {
+                node.parentElement.removeChild(node);
+            }
+        };
+        if (immediate) {
+            cleanup();
+            flashTransitionUntil = 0;
+            return 0;
+        }
+        node.classList.remove('is-visible');
+        node.classList.add('is-hiding');
+        const duration = 320;
+        flashTransitionUntil = Date.now() + duration;
+        window.setTimeout(() => {
+            cleanup();
+            flashTransitionUntil = 0;
+        }, duration);
+        return duration;
+    };
+
+    const clearActiveFlash = () => {
+        if (activeFlash) {
+            dismissFlash(activeFlash);
+        }
+    };
+
+    const presentFlashNode = (node, tone, key, delay = 0) => {
+        if (!flashContainer || !node) {
+            return;
+        }
+        const append = () => {
+            let className = 'profile-alert profile-alert--floating is-animated';
+            if (tone === 'success') {
+                className += ' profile-alert--success';
+            } else if (tone === 'info') {
+                className += ' profile-alert--info';
+            }
+            node.className = className;
+            node.dataset.flashType = tone;
+            node.dataset.flashKey = key;
+            node.setAttribute('role', tone === 'error' ? 'alert' : 'status');
+            flashContainer.appendChild(node);
+            flashTransitionUntil = 0;
+            window.requestAnimationFrame(() => {
+                node.classList.add('is-visible');
+            });
+            const hideTimeout = window.setTimeout(() => {
+                if (activeFlash && activeFlash.node === node) {
+                    dismissFlash(activeFlash);
+                } else {
+                    dismissFlash({ node, key });
+                }
+            }, 4000);
+            activeFlash = { node, key, hideTimeout };
+            scrollFlashIntoView();
+        };
+        if (delay > 0) {
+            window.setTimeout(append, delay);
+        } else {
+            append();
+        }
+    };
+
+    const showFlashMessage = (message, tone = 'info') => {
+        if (!flashContainer) {
+            return;
+        }
+        if (!message) {
+            clearActiveFlash();
+            return;
+        }
+        const content = message.toString().trim();
+        if (!content) {
+            return;
+        }
+        const key = `${tone}|${content}`;
+        let delay = 0;
+        if (activeFlash) {
+            delay = dismissFlash(activeFlash);
+        }
+        const now = Date.now();
+        if (flashTransitionUntil > now) {
+            delay = Math.max(delay, flashTransitionUntil - now);
+        }
+        if (flashMessageKeys.has(key)) {
+            return;
+        }
+        flashMessageKeys.add(key);
+        const node = document.createElement('div');
+        node.textContent = content;
+        presentFlashNode(node, tone, key, delay);
+    };
 
     const registerFlashMessage = (node) => {
         if (!node) {
@@ -83,70 +205,25 @@
             ? 'success'
             : (node.classList.contains('profile-alert--info') ? 'info' : 'error'));
         const text = node.textContent?.trim() || '';
+        node.remove();
         if (!text) {
-            node.remove();
             return;
         }
-        const key = `${tone}|${text}`;
-        if (flashMessageKeys.has(key)) {
-            node.remove();
-            return;
-        }
-        flashMessageKeys.add(key);
-        node.dataset.flashType = tone;
-        node.classList.add('profile-alert--floating');
-        node.classList.add('is-animated');
-        window.requestAnimationFrame(() => {
-            node.classList.add('is-visible');
-        });
-        window.setTimeout(() => {
-            node.classList.add('is-hiding');
-            window.setTimeout(() => {
-                if (node.parentElement) {
-                    node.parentElement.removeChild(node);
-                }
-                flashMessageKeys.delete(key);
-            }, 220);
-        }, 4000);
-    };
-
-    const showFlashMessage = (message, tone = 'info') => {
-        if (!flashContainer || !message) {
-            return;
-        }
-        const content = message.toString().trim();
-        if (!content) {
-            return;
-        }
-        const node = document.createElement('div');
-        let className = 'profile-alert profile-alert--floating';
-        if (tone === 'success') {
-            className += ' profile-alert--success';
-        } else if (tone === 'info') {
-            className += ' profile-alert--info';
-        }
-        node.className = className;
-        node.dataset.flashType = tone;
-        node.setAttribute('role', tone === 'error' ? 'alert' : 'status');
-        node.textContent = content;
-        flashContainer.appendChild(node);
-        registerFlashMessage(node);
+        showFlashMessage(text, tone);
     };
 
     if (flashContainer) {
         Array.from(flashContainer.querySelectorAll('[data-flash-message]')).forEach(registerFlashMessage);
     }
 
-    const validSections = sections.map((section) => section.dataset.profileSection);
-    let activeSection = sections.find((section) => section.classList.contains('is-active'))?.dataset.profileSection || 'profile';
-
-    const showSecurityMessage = (message, tone = 'info') => {
+    const setSecurityFeedback = (message, tone = 'info') => {
         if (!securityFeedbackNode) {
             return;
         }
         if (!message) {
             securityFeedbackNode.textContent = '';
             securityFeedbackNode.hidden = true;
+            securityFeedbackNode.className = 'profile-alert';
             return;
         }
         let classes = 'profile-alert';
@@ -159,6 +236,17 @@
         securityFeedbackNode.textContent = message;
         securityFeedbackNode.hidden = false;
     };
+
+    const showSecurityMessage = (message, tone = 'info') => {
+        setSecurityFeedback(message, tone);
+        if (!message) {
+            return;
+        }
+        showFlashMessage(message, tone);
+    };
+
+    const validSections = sections.map((section) => section.dataset.profileSection);
+    let activeSection = sections.find((section) => section.classList.contains('is-active'))?.dataset.profileSection || 'profile';
 
     try {
         const storedMessage = window.sessionStorage.getItem('profileSecurityMessage');
@@ -186,32 +274,8 @@
     const passwordModal = document.querySelector('[data-password-modal]');
     const passwordModalForm = passwordModal ? passwordModal.querySelector('[data-password-form]') : null;
     const passwordModalInput = passwordModal ? passwordModal.querySelector('[data-password-input]') : null;
-    const passwordModalFeedback = passwordModal ? passwordModal.querySelector('[data-password-feedback]') : null;
     const passwordModalDismissNodes = passwordModal ? Array.from(passwordModal.querySelectorAll('[data-password-dismiss]')) : [];
-
-    const clearPasswordModalFeedback = () => {
-        if (!passwordModalFeedback) {
-            return;
-        }
-        passwordModalFeedback.textContent = '';
-        passwordModalFeedback.hidden = true;
-        passwordModalFeedback.classList.remove('is-error', 'is-info');
-    };
-
-    const showPasswordModalFeedback = (message, tone = 'info') => {
-        if (!passwordModalFeedback || !message) {
-            clearPasswordModalFeedback();
-            return;
-        }
-        passwordModalFeedback.textContent = message;
-        passwordModalFeedback.hidden = false;
-        passwordModalFeedback.classList.remove('is-error', 'is-info');
-        if (tone === 'error') {
-            passwordModalFeedback.classList.add('is-error');
-        } else {
-            passwordModalFeedback.classList.add('is-info');
-        }
-    };
+    let passwordVerificationMessageActive = false;
 
     const handlePasswordKeydown = (event) => {
         if (event.key === 'Escape') {
@@ -231,7 +295,6 @@
         if (passwordModalForm) {
             passwordModalForm.reset();
         }
-        clearPasswordModalFeedback();
     };
 
     const openPasswordModal = () => {
@@ -240,7 +303,6 @@
         }
         passwordModal.removeAttribute('hidden');
         document.addEventListener('keydown', handlePasswordKeydown);
-        clearPasswordModalFeedback();
         window.setTimeout(() => {
             if (passwordModalInput && typeof passwordModalInput.focus === 'function') {
                 passwordModalInput.focus();
@@ -405,7 +467,7 @@
             const formData = new FormData(passwordModalForm);
             const passwordValue = (formData.get('verification_password') || '').toString().trim();
             if (!passwordValue) {
-                showPasswordModalFeedback('Wprowadź hasło, aby kontynuować.', 'error');
+                showFlashMessage('Wprowadź hasło, aby kontynuować.', 'error');
                 if (passwordModalInput && typeof passwordModalInput.focus === 'function') {
                     passwordModalInput.focus();
                 }
@@ -415,7 +477,8 @@
                 if (submitButton) {
                     submitButton.disabled = true;
                 }
-                showPasswordModalFeedback('Sprawdzanie hasła…', 'info');
+                showSecurityMessage('Sprawdzanie hasła…', 'info');
+                passwordVerificationMessageActive = true;
                 const response = await fetchJson('API/account/verify_password.php', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
@@ -425,11 +488,19 @@
                     return;
                 }
                 closePasswordModal();
+                if (passwordVerificationMessageActive) {
+                    setSecurityFeedback('');
+                    passwordVerificationMessageActive = false;
+                }
                 handleVerificationSuccess('Tożsamość została potwierdzona. Edycja profilu została odblokowana.');
             } catch (error) {
                 console.error(error);
                 const message = error?.payload?.message || error.message || 'Nie udało się potwierdzić hasła.';
                 closePasswordModal();
+                if (passwordVerificationMessageActive) {
+                    setSecurityFeedback('');
+                    passwordVerificationMessageActive = false;
+                }
                 showVerificationFeedback(message);
                 showFlashMessage(message, 'error');
                 focusVerification();
@@ -437,6 +508,7 @@
                 if (submitButton) {
                     submitButton.disabled = false;
                 }
+                passwordVerificationMessageActive = false;
             }
         });
     }
