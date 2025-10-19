@@ -510,6 +510,108 @@
         openTotpModal();
     }
 
+    const recoveryModal = document.querySelector('[data-recovery-modal]');
+    const recoveryTriggers = Array.from(document.querySelectorAll('[data-recovery-trigger]'));
+    const recoveryDismissNodes = recoveryModal ? Array.from(recoveryModal.querySelectorAll('[data-recovery-dismiss]')) : [];
+    const recoveryDownloadButton = recoveryModal ? recoveryModal.querySelector('[data-recovery-download]') : null;
+    const recoveryAutoOpen = body?.dataset?.recoveryOpen === '1';
+    const recoveryCodes = recoveryModal
+        ? Array.from(recoveryModal.querySelectorAll('[data-recovery-code]')).map((node) => node.textContent.trim()).filter(Boolean)
+        : [];
+    const recoveryGeneratedLabel = recoveryModal?.dataset?.generatedLabel || '';
+    const recoveryGeneratedAt = recoveryModal?.dataset?.generatedAt || '';
+    const recoveryFilename = recoveryModal?.dataset?.generatedFilename || 'kody-zapasowe';
+
+    const handleRecoveryKeydown = (event) => {
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            closeRecoveryModal();
+        }
+    };
+
+    const closeRecoveryModal = () => {
+        if (!recoveryModal || recoveryModal.hasAttribute('hidden')) {
+            return;
+        }
+        recoveryModal.setAttribute('hidden', '');
+        document.removeEventListener('keydown', handleRecoveryKeydown);
+    };
+
+    const openRecoveryModal = () => {
+        if (!recoveryModal) {
+            return;
+        }
+        recoveryModal.removeAttribute('hidden');
+        document.addEventListener('keydown', handleRecoveryKeydown);
+        if (body?.dataset) {
+            body.dataset.recoveryOpen = '0';
+        }
+        const focusTarget = recoveryModal.querySelector('[data-recovery-download]')
+            || recoveryModal.querySelector('button:not([data-recovery-dismiss])');
+        if (focusTarget && typeof focusTarget.focus === 'function') {
+            focusTarget.focus();
+        }
+    };
+
+    recoveryTriggers.forEach((button) => {
+        button.addEventListener('click', () => {
+            if (button.disabled) {
+                return;
+            }
+            openRecoveryModal();
+        });
+    });
+
+    recoveryDismissNodes.forEach((node) => {
+        node.addEventListener('click', (event) => {
+            event.preventDefault();
+            closeRecoveryModal();
+        });
+    });
+
+    if (recoveryDownloadButton) {
+        recoveryDownloadButton.addEventListener('click', () => {
+            if (!recoveryCodes.length) {
+                return;
+            }
+            let generatedLabel = recoveryGeneratedLabel;
+            if (!generatedLabel) {
+                try {
+                    generatedLabel = recoveryGeneratedAt ? new Date(recoveryGeneratedAt).toLocaleString('pl-PL') : '';
+                } catch (error) {
+                    generatedLabel = '';
+                }
+            }
+            const lines = [
+                'Kody zapasowe 2FA - RemoteAccesor',
+                generatedLabel ? `Wygenerowano: ${generatedLabel}` : 'Wygenerowano: --',
+                '',
+                ...recoveryCodes,
+                '',
+                'Każdy kod można wykorzystać tylko raz.',
+            ];
+            const blob = new Blob([lines.join('\r\n')], { type: 'text/plain;charset=utf-8' });
+            const downloadUrl = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            let safeName = `${recoveryFilename}`.replace(/\s+/g, '-').replace(/[^0-9A-Za-z._-]/g, '-');
+            if (!safeName) {
+                safeName = 'kody-zapasowe';
+            }
+            link.href = downloadUrl;
+            link.download = safeName.endsWith('.txt') ? safeName : `${safeName}.txt`;
+            document.body.appendChild(link);
+            link.click();
+            setTimeout(() => {
+                document.body.removeChild(link);
+                URL.revokeObjectURL(downloadUrl);
+            }, 0);
+        });
+    }
+
+    if (recoveryAutoOpen && recoveryModal) {
+        openRecoveryModal();
+    }
+
     const setActiveSection = (sectionName, updateHash = true) => {
         if (!sectionName || !validSections.includes(sectionName)) {
             return;

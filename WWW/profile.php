@@ -216,7 +216,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     }
                     $codes = totp_generate_recovery_codes();
                     $storedCodes = account_profile_store_recovery_codes($codes);
-                    $timestamp = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d H:i:s');
+                    $generatedAt = new DateTimeImmutable('now', new DateTimeZone('UTC'));
+                    $timestamp = $generatedAt->format('Y-m-d H:i:s');
                     $stmt = $pdo->prepare('UPDATE accounts SET two_factor_enabled = 1, two_factor_confirmed_at = :confirmed, two_factor_recovery_json = :codes, two_factor_last_regenerated_at = :regenerated WHERE id = :id');
                     $stmt->execute([
                         ':confirmed' => $timestamp,
@@ -224,7 +225,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         ':regenerated' => $timestamp,
                         ':id' => $accountId,
                     ]);
-                    account_profile_store_recovery_session($codes);
+                    account_profile_store_recovery_session($codes, $generatedAt);
                     account_profile_log($pdo, $accountId, 'totp.enabled');
                     $alerts[] = ['type' => 'success', 'message' => 'Weryfikacja dwuetapowa została włączona. Zapisz kody zapasowe w bezpiecznym miejscu.'];
                     $totpFeedback = null;
@@ -239,14 +240,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     account_profile_require_verification($pdo, $account);
                     $codes = totp_generate_recovery_codes();
                     $storedCodes = account_profile_store_recovery_codes($codes);
-                    $timestamp = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d H:i:s');
+                    $generatedAt = new DateTimeImmutable('now', new DateTimeZone('UTC'));
+                    $timestamp = $generatedAt->format('Y-m-d H:i:s');
                     $stmt = $pdo->prepare('UPDATE accounts SET two_factor_recovery_json = :codes, two_factor_last_regenerated_at = :regenerated WHERE id = :id');
                     $stmt->execute([
                         ':codes' => $storedCodes,
                         ':regenerated' => $timestamp,
                         ':id' => $accountId,
                     ]);
-                    account_profile_store_recovery_session($codes);
+                    account_profile_store_recovery_session($codes, $generatedAt);
                     account_profile_log($pdo, $accountId, 'totp.recovery_regenerated');
                     $alerts[] = ['type' => 'success', 'message' => 'Wygenerowano nowe kody zapasowe.'];
                     break;
@@ -332,7 +334,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $computers = account_profile_fetch_computers($pdo, $accountId);
 $webauthnCredentials = account_profile_webauthn_credentials($pdo, $accountId);
-$recoveryCodes = account_profile_take_recovery_session();
+$recoverySession = account_profile_take_recovery_session();
+$recoveryCodes = $recoverySession['codes'];
+$recoveryGeneratedAt = $recoverySession['generated_at'] instanceof DateTimeImmutable ? $recoverySession['generated_at'] : null;
+$recoveryGeneratedIso = $recoveryGeneratedAt ? $recoveryGeneratedAt->format(DateTimeInterface::ATOM) : null;
+$localTimezone = new DateTimeZone(date_default_timezone_get());
+$recoveryGeneratedLabel = $recoveryGeneratedAt ? $recoveryGeneratedAt->setTimezone($localTimezone)->format('d.m.Y H:i') : null;
+$recoveryFilenameSlug = 'kody-zapasowe-' . ($recoveryGeneratedAt ? $recoveryGeneratedAt->format('Ymd_His') : date('Ymd_His'));
 $hasPassword = account_profile_has_password($account);
 $hasWebAuthn = !empty($webauthnCredentials);
 
@@ -392,6 +400,7 @@ $basePath = systeminfo_base_path();
     <?= $totpFeedback !== null ? 'data-totp-feedback="' . htmlspecialchars($totpFeedback, ENT_QUOTES) . '"' : '' ?>
     <?= $totpFeedback !== null ? 'data-totp-feedback-tone="' . htmlspecialchars($totpFeedbackTone, ENT_QUOTES) . '"' : '' ?>
     <?= $totpAutoOpen ? 'data-totp-auto-open="1"' : '' ?>
+    <?= $recoveryCodes ? 'data-recovery-open="1"' : '' ?>
 >
 <header class="topbar">
     <div class="topbar__brand">
@@ -672,12 +681,14 @@ $basePath = systeminfo_base_path();
                         <strong>Weryfikacja dwuetapowa jest aktywna.</strong>
                         <p class="profile-secondary">Użyj jednorazowych kodów w razie utraty dostępu do aplikacji.</p>
                         <?php if ($recoveryCodes): ?>
-                            <div class="profile-code-list">
-                                <?php foreach ($recoveryCodes as $code): ?>
-                                    <code><?= htmlspecialchars($code) ?></code>
-                                <?php endforeach; ?>
+                            <div class="profile-note profile-note--success profile-note--floating">
+                                <strong>Nowe kody zapasowe są gotowe.</strong>
+                                <span>Zapisz je w bezpiecznym miejscu, zanim zamkniesz to okno.</span>
                             </div>
-                            <div class="profile-feedback">Zapisz kody w bezpiecznym miejscu. Po odświeżeniu strony nie będzie można ich ponownie wyświetlić.</div>
+                            <div class="profile-actions-row profile-actions-row--center">
+                                <button type="button" class="profile-button profile-button--primary" data-recovery-trigger>Zobacz kody zapasowe</button>
+                            </div>
+                            <p class="profile-inline-hint">Po zamknięciu okna kody nie będą ponownie dostępne.</p>
                         <?php endif; ?>
                         <form method="post" class="profile-form profile-form--inline" style="margin-top:1rem;" data-requires-verification>
                             <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>" />
@@ -696,7 +707,6 @@ $basePath = systeminfo_base_path();
                         <button type="button" class="profile-button profile-button--primary" data-totp-open data-verification-toggle<?= $isVerified ? '' : ' disabled' ?>>Dokończ konfigurację</button>
                     </div>
                 <?php else: ?>
-                    <div class="profile-note">Dodaj dodatkową warstwę zabezpieczeń, konfigurując weryfikację dwuetapową.</div>
                     <div class="form-actions">
                         <button type="button" class="profile-button profile-button--primary" data-totp-open data-verification-toggle<?= $isVerified ? '' : ' disabled' ?>>Skonfiguruj 2FA</button>
                     </div>
@@ -856,5 +866,32 @@ $basePath = systeminfo_base_path();
             <?php endif; ?>
         </div>
     </div>
+
+    <?php if ($recoveryCodes): ?>
+        <div class="profile-modal" data-recovery-modal hidden role="dialog" aria-modal="true" aria-labelledby="recovery-modal-title"
+            data-generated-at="<?= htmlspecialchars($recoveryGeneratedIso ?? '', ENT_QUOTES) ?>"
+            data-generated-label="<?= htmlspecialchars($recoveryGeneratedLabel ?? '', ENT_QUOTES) ?>"
+            data-generated-filename="<?= htmlspecialchars($recoveryFilenameSlug ?? '', ENT_QUOTES) ?>"
+        >
+            <div class="profile-modal__backdrop" data-recovery-dismiss></div>
+            <div class="profile-modal__dialog profile-modal__dialog--recovery">
+                <button type="button" class="profile-modal__close" data-recovery-dismiss aria-label="Zamknij okno">&times;</button>
+                <h3 class="profile-modal__title" id="recovery-modal-title">Kody zapasowe 2FA</h3>
+                <p class="profile-secondary">Zachowaj te kody w bezpiecznym miejscu. Każdy można wykorzystać tylko raz.</p>
+                <?php if ($recoveryGeneratedLabel): ?>
+                    <p class="profile-recovery-meta">Wygenerowano: <time datetime="<?= htmlspecialchars($recoveryGeneratedIso ?? '', ENT_QUOTES) ?>"><?= htmlspecialchars($recoveryGeneratedLabel) ?></time></p>
+                <?php endif; ?>
+                <div class="profile-recovery-grid">
+                    <?php foreach ($recoveryCodes as $code): ?>
+                        <code data-recovery-code><?= htmlspecialchars($code) ?></code>
+                    <?php endforeach; ?>
+                </div>
+                <div class="profile-recovery-actions">
+                    <button type="button" class="profile-button profile-button--primary" data-recovery-download>Pobierz jako TXT</button>
+                    <button type="button" class="profile-button profile-button--ghost" data-recovery-dismiss>Zamknij</button>
+                </div>
+            </div>
+        </div>
+    <?php endif; ?>
 </body>
 </html>
