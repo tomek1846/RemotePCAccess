@@ -340,7 +340,7 @@ $stylesVersion = @filemtime(__DIR__ . '/assets/styles.css') ?: time();
 $profileStylesVersion = @filemtime(__DIR__ . '/assets/profile.css') ?: time();
 $appScriptsVersion = @filemtime(__DIR__ . '/assets/app.js') ?: time();
 $profileScriptVersion = @filemtime(__DIR__ . '/assets/profile.js') ?: time();
-$qrScriptVersion = @filemtime(__DIR__ . '/assets/vendor/qrcode.js') ?: time();
+$qrScriptVersion = @filemtime(__DIR__ . '/assets/qrcode.js') ?: time();
 $csrfToken = auth_generate_csrf();
 $basePath = systeminfo_base_path();
 ?>
@@ -353,7 +353,7 @@ $basePath = systeminfo_base_path();
     <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_asset('styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
     <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_asset('profile.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $profileStylesVersion) ?>">
     <script defer src="<?= htmlspecialchars(systeminfo_asset('app.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $appScriptsVersion) ?>"></script>
-    <script defer src="<?= htmlspecialchars(systeminfo_asset('vendor/qrcode.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $qrScriptVersion) ?>"></script>
+    <script defer src="<?= htmlspecialchars(systeminfo_asset('qrcode.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $qrScriptVersion) ?>"></script>
     <script defer src="<?= htmlspecialchars(systeminfo_asset('profile.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $profileScriptVersion) ?>"></script>
 </head>
 <body class="layout layout--profile" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>" data-csrf="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>" data-require-password="<?= $hasPassword ? '1' : '0' ?>" data-verified="<?= $isVerified ? '1' : '0' ?>">
