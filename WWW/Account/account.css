@@ -33,15 +33,27 @@
 
 @keyframes account-particles {
     0% {
-        transform: translate3d(-4%, -2%, 0) scale(1);
+        background-position:
+            18% 26%,
+            78% 20%,
+            66% 70%,
+            26% 74%;
     }
 
     50% {
-        transform: translate3d(6%, 4%, 0) scale(1.05);
+        background-position:
+            24% 34%,
+            72% 28%,
+            70% 64%,
+            32% 68%;
     }
 
     100% {
-        transform: translate3d(-5%, 3%, 0) scale(0.98);
+        background-position:
+            18% 26%,
+            78% 20%,
+            66% 70%,
+            26% 74%;
     }
 }
 
@@ -161,8 +173,12 @@ body::after {
         radial-gradient(circle at 80% 22%, rgba(59, 130, 246, 0.12) 0, transparent 66%),
         radial-gradient(circle at 68% 74%, rgba(45, 212, 191, 0.08) 0, transparent 64%),
         radial-gradient(circle at 24% 78%, rgba(59, 130, 246, 0.1) 0, transparent 62%);
+    background-position: 18% 26%, 78% 20%, 66% 70%, 26% 74%;
     mix-blend-mode: screen;
-    animation: account-particles 46s linear infinite;
+    background-repeat: no-repeat;
+    background-size: 360px 360px, 300px 300px, 340px 340px, 320px 320px;
+    animation: account-particles 46s ease-in-out infinite;
+    will-change: background-position;
 }
 
 body.account.account--has-error::before {
@@ -362,6 +378,7 @@ body.account.account--has-error .account-card--state-error:not(.account-card--lu
     filter: blur(40px);
     opacity: 0.7;
     pointer-events: none;
+    border-radius: inherit;
 }
 
 .account-panel > * {
@@ -376,14 +393,6 @@ body.account.account--has-error .account-card--state-error:not(.account-card--lu
     box-shadow: var(--account-shadow-lg);
 }
 
-.account-panel--details::after {
-    content: '';
-    position: absolute;
-    inset: 12% 10%;
-    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 180'%3E%3Cg fill='none' stroke='%23a5b4fc' stroke-width='2' opacity='0.9'%3E%3Ccircle cx='40' cy='40' r='18'/%3E%3Ccircle cx='200' cy='50' r='14'/%3E%3Ccircle cx='120' cy='120' r='20'/%3E%3Cpath d='M58 40 L180 50 L120 120 L40 40'/%3E%3Cpath d='M200 50 L200 130 L120 120'/%3E%3Ccircle cx='200' cy='130' r='12'/%3E%3C/g%3E%3C/svg%3E") center/contain no-repeat;
-    opacity: 0.12;
-    pointer-events: none;
-}
 
 .account-branding {
     display: flex;
