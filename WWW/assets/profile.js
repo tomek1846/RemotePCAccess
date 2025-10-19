@@ -143,16 +143,18 @@
             return;
         }
         const append = () => {
-            let className = 'profile-alert profile-alert--floating is-animated';
+            let className = 'alert alert--floating is-animated';
             if (tone === 'success') {
-                className += ' profile-alert--success';
+                className += ' alert--success';
             } else if (tone === 'info') {
-                className += ' profile-alert--info';
+                className += ' alert--info';
+            } else {
+                className += ' alert--error';
             }
             node.className = className;
             node.dataset.flashType = tone;
-            node.dataset.flashKey = key;
             node.setAttribute('role', tone === 'error' ? 'alert' : 'status');
+            node.dataset.flashKey = key;
             flashContainer.appendChild(node);
             flashTransitionUntil = 0;
             window.requestAnimationFrame(() => {
@@ -209,9 +211,17 @@
         if (!node) {
             return;
         }
-        const tone = node.dataset?.flashType || (node.classList.contains('profile-alert--success')
-            ? 'success'
-            : (node.classList.contains('profile-alert--info') ? 'info' : 'error'));
+        let tone = node.dataset?.flashType || '';
+        if (!tone) {
+            if (node.classList.contains('alert--success') || node.classList.contains('profile-alert--success')) {
+                tone = 'success';
+            } else if (node.classList.contains('alert--info') || node.classList.contains('profile-alert--info')) {
+                tone = 'info';
+            } else if (node.classList.contains('alert--error') || node.classList.contains('profile-alert--error')) {
+                tone = 'error';
+            }
+        }
+        tone = tone || 'error';
         const text = node.textContent?.trim() || '';
         node.remove();
         if (!text) {
