@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../bootstrap.php';
+require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/totp.php';
 
 const ACCOUNT_PROFILE_VERIFIED_AT = 'account_profile_verified_at';
@@ -69,12 +70,14 @@ function account_profile_fetch_account(PDO $pdo, int $accountId): ?array
 {
     account_profile_ensure_schema($pdo);
 
-    $stmt = $pdo->prepare('SELECT id, nickname, email, password_hash, access_code_hash, is_admin, created_at, updated_at, first_name, last_name, discord_handle, website_url, bio, avatar_path, two_factor_secret, two_factor_enabled, two_factor_confirmed_at, two_factor_recovery_json, two_factor_last_regenerated_at FROM accounts WHERE id = :id LIMIT 1');
+    $stmt = $pdo->prepare('SELECT id, user_id, nickname, email, password_hash, access_code_hash, is_admin, created_at, updated_at, first_name, last_name, discord_handle, website_url, bio, avatar_path, two_factor_secret, two_factor_enabled, two_factor_confirmed_at, two_factor_recovery_json, two_factor_last_regenerated_at FROM accounts WHERE id = :id LIMIT 1');
     $stmt->execute([':id' => $accountId]);
     $row = $stmt->fetch(PDO::FETCH_ASSOC);
     if (!$row) {
         return null;
     }
+
+    $row['user_id'] = auth_assign_user_id($pdo, $accountId, $row['user_id'] ?? null);
 
     $row['is_admin'] = !empty($row['is_admin']);
     $row['email'] = $row['email'] ?: null;

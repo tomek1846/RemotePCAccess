@@ -189,6 +189,11 @@
             verificationStatusNode.classList.toggle('profile-status--success', isVerified);
         }
         if (verificationMessageNode) {
+            if (isVerified) {
+                verificationMessageNode.setAttribute('hidden', '');
+            } else {
+                verificationMessageNode.removeAttribute('hidden');
+            }
             verificationMessageNode.textContent = isVerified ? unlockedMessageText : lockedMessageText;
         }
         if (verificationSuccessNode) {
@@ -828,7 +833,6 @@
             } catch (error) {
                 console.error(error);
                 if (error?.name === 'NotAllowedError' || error?.name === 'AbortError') {
-                    showVerificationFeedback('Weryfikacja PassKey Login została anulowana.', 'info');
                     showSecurityMessage('Weryfikacja PassKey Login została anulowana.', 'info');
                 } else {
                     const message = error?.payload?.message || error.message || 'Nie udało się potwierdzić tożsamości.';
@@ -842,6 +846,59 @@
         });
     }
 
+    const keyNameModal = document.querySelector('[data-key-name-modal]');
+    const keyNameForm = keyNameModal ? keyNameModal.querySelector('[data-key-name-form]') : null;
+    const keyNameInput = keyNameForm ? keyNameForm.querySelector('input[name="key_name"]') : null;
+    const keyNameDismissNodes = keyNameModal ? Array.from(keyNameModal.querySelectorAll('[data-key-name-dismiss]')) : [];
+
+    const requestKeyName = () => new Promise((resolve) => {
+        if (!keyNameModal || !keyNameForm) {
+            resolve('');
+            return;
+        }
+
+        const close = (value) => {
+            keyNameModal.setAttribute('hidden', '');
+            keyNameForm.removeEventListener('submit', handleSubmit);
+            keyNameDismissNodes.forEach((node) => node.removeEventListener('click', handleCancel));
+            document.removeEventListener('keydown', handleKeydown);
+            resolve(value);
+        };
+
+        const handleCancel = (event) => {
+            event.preventDefault();
+            close(null);
+        };
+
+        const handleSubmit = (event) => {
+            event.preventDefault();
+            const value = keyNameInput ? keyNameInput.value.trim() : '';
+            close(value);
+        };
+
+        const handleKeydown = (event) => {
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                close(null);
+            }
+        };
+
+        if (keyNameInput) {
+            keyNameInput.value = '';
+        }
+
+        keyNameModal.removeAttribute('hidden');
+        document.addEventListener('keydown', handleKeydown);
+        keyNameForm.addEventListener('submit', handleSubmit);
+        keyNameDismissNodes.forEach((node) => node.addEventListener('click', handleCancel));
+
+        window.requestAnimationFrame(() => {
+            if (keyNameInput) {
+                keyNameInput.focus();
+            }
+        });
+    });
+
     const addKeyButton = document.querySelector('[data-webauthn-add]');
     if (addKeyButton && !isWebAuthnSupported) {
         addKeyButton.disabled = true;
@@ -851,9 +908,18 @@
     if (addKeyButton && isWebAuthnSupported) {
         addKeyButton.addEventListener('click', async () => {
             try {
+                const desiredName = await requestKeyName();
+                if (desiredName === null) {
+                    return;
+                }
                 addKeyButton.disabled = true;
                 showSecurityMessage('Rozpoczynanie rejestracji nowego klucza…', 'info');
-                const start = await fetchJson('API/account/start_webauthn_registration.php', { method: 'POST' });
+                const startPayload = desiredName ? JSON.stringify({ displayName: desiredName }) : JSON.stringify({});
+                const start = await fetchJson('API/account/start_webauthn_registration.php', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: startPayload,
+                });
                 if (!start) {
                     return;
                 }
@@ -862,8 +928,7 @@
                 if (!credential) {
                     throw new Error('Rejestracja klucza została przerwana.');
                 }
-                const name = window.prompt('Nadaj nazwę kluczowi (opcjonalnie):', '') || '';
-                const payload = registrationPayload(credential, name ? { name } : {});
+                const payload = registrationPayload(credential, desiredName ? { name: desiredName } : {});
                 await fetchJson('API/account/finish_webauthn_registration.php', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
