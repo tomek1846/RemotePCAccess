@@ -72,6 +72,70 @@
     const sections = Array.from(document.querySelectorAll('[data-profile-section]'));
     const navButtons = Array.from(document.querySelectorAll('[data-profile-nav]'));
     const securityFeedbackNode = document.querySelector('[data-security-feedback]');
+    const flashContainer = document.querySelector('[data-flash-container]');
+    const flashMessageKeys = new Set();
+
+    const registerFlashMessage = (node) => {
+        if (!node) {
+            return;
+        }
+        const tone = node.dataset?.flashType || (node.classList.contains('profile-alert--success')
+            ? 'success'
+            : (node.classList.contains('profile-alert--info') ? 'info' : 'error'));
+        const text = node.textContent?.trim() || '';
+        if (!text) {
+            node.remove();
+            return;
+        }
+        const key = `${tone}|${text}`;
+        if (flashMessageKeys.has(key)) {
+            node.remove();
+            return;
+        }
+        flashMessageKeys.add(key);
+        node.dataset.flashType = tone;
+        node.classList.add('profile-alert--floating');
+        node.classList.add('is-animated');
+        window.requestAnimationFrame(() => {
+            node.classList.add('is-visible');
+        });
+        window.setTimeout(() => {
+            node.classList.add('is-hiding');
+            window.setTimeout(() => {
+                if (node.parentElement) {
+                    node.parentElement.removeChild(node);
+                }
+                flashMessageKeys.delete(key);
+            }, 220);
+        }, 4000);
+    };
+
+    const showFlashMessage = (message, tone = 'info') => {
+        if (!flashContainer || !message) {
+            return;
+        }
+        const content = message.toString().trim();
+        if (!content) {
+            return;
+        }
+        const node = document.createElement('div');
+        let className = 'profile-alert profile-alert--floating';
+        if (tone === 'success') {
+            className += ' profile-alert--success';
+        } else if (tone === 'info') {
+            className += ' profile-alert--info';
+        }
+        node.className = className;
+        node.dataset.flashType = tone;
+        node.setAttribute('role', tone === 'error' ? 'alert' : 'status');
+        node.textContent = content;
+        flashContainer.appendChild(node);
+        registerFlashMessage(node);
+    };
+
+    if (flashContainer) {
+        Array.from(flashContainer.querySelectorAll('[data-flash-message]')).forEach(registerFlashMessage);
+    }
 
     const validSections = sections.map((section) => section.dataset.profileSection);
     let activeSection = sections.find((section) => section.classList.contains('is-active'))?.dataset.profileSection || 'profile';
@@ -118,7 +182,71 @@
     const verificationFieldsets = Array.from(document.querySelectorAll('[data-verification-fields]'));
     const verificationToggleNodes = Array.from(document.querySelectorAll('[data-verification-toggle]'));
     const requireVerificationForms = Array.from(document.querySelectorAll('form[data-requires-verification]'));
-    const verificationForm = document.querySelector('[data-verify-password]');
+    const passwordOpenButtons = Array.from(document.querySelectorAll('[data-password-open]'));
+    const passwordModal = document.querySelector('[data-password-modal]');
+    const passwordModalForm = passwordModal ? passwordModal.querySelector('[data-password-form]') : null;
+    const passwordModalInput = passwordModal ? passwordModal.querySelector('[data-password-input]') : null;
+    const passwordModalFeedback = passwordModal ? passwordModal.querySelector('[data-password-feedback]') : null;
+    const passwordModalDismissNodes = passwordModal ? Array.from(passwordModal.querySelectorAll('[data-password-dismiss]')) : [];
+
+    const clearPasswordModalFeedback = () => {
+        if (!passwordModalFeedback) {
+            return;
+        }
+        passwordModalFeedback.textContent = '';
+        passwordModalFeedback.hidden = true;
+        passwordModalFeedback.classList.remove('is-error', 'is-info');
+    };
+
+    const showPasswordModalFeedback = (message, tone = 'info') => {
+        if (!passwordModalFeedback || !message) {
+            clearPasswordModalFeedback();
+            return;
+        }
+        passwordModalFeedback.textContent = message;
+        passwordModalFeedback.hidden = false;
+        passwordModalFeedback.classList.remove('is-error', 'is-info');
+        if (tone === 'error') {
+            passwordModalFeedback.classList.add('is-error');
+        } else {
+            passwordModalFeedback.classList.add('is-info');
+        }
+    };
+
+    const handlePasswordKeydown = (event) => {
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            closePasswordModal();
+        }
+    };
+
+    const closePasswordModal = () => {
+        if (!passwordModal) {
+            return;
+        }
+        if (!passwordModal.hasAttribute('hidden')) {
+            passwordModal.setAttribute('hidden', '');
+            document.removeEventListener('keydown', handlePasswordKeydown);
+        }
+        if (passwordModalForm) {
+            passwordModalForm.reset();
+        }
+        clearPasswordModalFeedback();
+    };
+
+    const openPasswordModal = () => {
+        if (!passwordModal) {
+            return;
+        }
+        passwordModal.removeAttribute('hidden');
+        document.addEventListener('keydown', handlePasswordKeydown);
+        clearPasswordModalFeedback();
+        window.setTimeout(() => {
+            if (passwordModalInput && typeof passwordModalInput.focus === 'function') {
+                passwordModalInput.focus();
+            }
+        }, 50);
+    };
 
     const defaultVerificationSuccessMessage = verificationSuccessNode?.textContent?.trim()
         || 'Tożsamość została potwierdzona. Ustawienia zabezpieczeń są odblokowane.';
@@ -236,6 +364,8 @@
         updateVerificationUi();
         showVerificationFeedback('');
         focusVerification();
+        const flashMessage = (message && message.trim()) || defaultVerificationSuccessMessage;
+        showFlashMessage(flashMessage, 'success');
     };
 
     updateVerificationUi();
@@ -250,22 +380,42 @@
         });
     });
 
-    if (verificationForm) {
-        verificationForm.addEventListener('submit', async (event) => {
+    if (passwordOpenButtons.length) {
+        passwordOpenButtons.forEach((button) => {
+            button.addEventListener('click', (event) => {
+                event.preventDefault();
+                openPasswordModal();
+            });
+        });
+    }
+
+    if (passwordModalDismissNodes.length) {
+        passwordModalDismissNodes.forEach((node) => {
+            node.addEventListener('click', (event) => {
+                event.preventDefault();
+                closePasswordModal();
+            });
+        });
+    }
+
+    if (passwordModalForm) {
+        passwordModalForm.addEventListener('submit', async (event) => {
             event.preventDefault();
-            const submitButton = verificationForm.querySelector('button[type="submit"]');
-            const formData = new FormData(verificationForm);
+            const submitButton = passwordModalForm.querySelector('button[type="submit"]');
+            const formData = new FormData(passwordModalForm);
             const passwordValue = (formData.get('verification_password') || '').toString().trim();
             if (!passwordValue) {
-                showVerificationFeedback('Wprowadź hasło, aby potwierdzić tożsamość.', 'info');
-                focusVerification();
+                showPasswordModalFeedback('Wprowadź hasło, aby kontynuować.', 'error');
+                if (passwordModalInput && typeof passwordModalInput.focus === 'function') {
+                    passwordModalInput.focus();
+                }
                 return;
             }
             try {
                 if (submitButton) {
                     submitButton.disabled = true;
                 }
-                showVerificationFeedback('Sprawdzanie hasła…', 'info');
+                showPasswordModalFeedback('Sprawdzanie hasła…', 'info');
                 const response = await fetchJson('API/account/verify_password.php', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
@@ -274,12 +424,14 @@
                 if (!response) {
                     return;
                 }
-                verificationForm.reset();
+                closePasswordModal();
                 handleVerificationSuccess('Tożsamość została potwierdzona. Edycja profilu została odblokowana.');
             } catch (error) {
                 console.error(error);
                 const message = error?.payload?.message || error.message || 'Nie udało się potwierdzić hasła.';
+                closePasswordModal();
                 showVerificationFeedback(message);
+                showFlashMessage(message, 'error');
                 focusVerification();
             } finally {
                 if (submitButton) {
