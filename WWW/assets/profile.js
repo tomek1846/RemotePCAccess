@@ -270,6 +270,29 @@
     const verificationFieldsets = Array.from(document.querySelectorAll('[data-verification-fields]'));
     const verificationToggleNodes = Array.from(document.querySelectorAll('[data-verification-toggle]'));
     const requireVerificationForms = Array.from(document.querySelectorAll('form[data-requires-verification]'));
+    const verificationIdentityNode = document.querySelector('[data-verification-identity]');
+    const verificationIdentityLabel = verificationIdentityNode?.querySelector('[data-identity-label]') || null;
+    const verificationLockButton = verificationIdentityNode?.querySelector('[data-verification-lock]') || null;
+    const verificationTimerNode = verificationIdentityNode?.querySelector('[data-verification-timer]') || null;
+    const identityLockedText = verificationIdentityNode?.dataset?.identityLocked || 'Tożsamość niezweryfikowana';
+    const identityUnlockedText = verificationIdentityNode?.dataset?.identityUnlocked || 'Tożsamość zweryfikowana';
+    const identityLockMessage = verificationIdentityNode?.dataset?.lockMessage
+        || 'Tożsamość została zablokowana. Potwierdź ją ponownie, aby kontynuować.';
+    const identityTimeoutMessage = verificationIdentityNode?.dataset?.timeoutMessage
+        || 'Sesja potwierdzenia wygasła. Potwierdź tożsamość ponownie, aby kontynuować.';
+    const identityLockAriaLabel = verificationIdentityNode?.dataset?.lockAriaLabel
+        || 'Zablokuj sekcję zabezpieczeń';
+    const identityTimeoutRaw = Number.parseInt(verificationIdentityNode?.dataset?.identityTimeout || '300', 10);
+    const verificationTimerDuration = Number.isFinite(identityTimeoutRaw) && identityTimeoutRaw > 0
+        ? identityTimeoutRaw
+        : 300;
+    const defaultVerificationTimerText = (() => {
+        const minutes = Math.floor(verificationTimerDuration / 60);
+        const seconds = verificationTimerDuration % 60;
+        return `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+    })();
+    let verificationTimerEndsAt = null;
+    let verificationTimerHandle = null;
     const passwordOpenButtons = Array.from(document.querySelectorAll('[data-password-open]'));
     const passwordModal = document.querySelector('[data-password-modal]');
     const passwordModalForm = passwordModal ? passwordModal.querySelector('[data-password-form]') : null;
@@ -321,6 +344,57 @@
             ? message.trim()
             : defaultVerificationSuccessMessage;
         verificationSuccessNode.textContent = content;
+    };
+
+    const formatVerificationTimerValue = (totalSeconds) => {
+        const safeSeconds = Number.isFinite(totalSeconds) ? Math.max(0, Math.floor(totalSeconds)) : 0;
+        const minutes = Math.floor(safeSeconds / 60);
+        const seconds = safeSeconds % 60;
+        return `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+    };
+
+    const stopVerificationTimer = ({ hide = true, resetText = true } = {}) => {
+        if (verificationTimerHandle) {
+            window.clearInterval(verificationTimerHandle);
+            verificationTimerHandle = null;
+        }
+        verificationTimerEndsAt = null;
+        if (verificationTimerNode) {
+            if (hide) {
+                verificationTimerNode.setAttribute('hidden', '');
+            }
+            if (resetText) {
+                verificationTimerNode.textContent = defaultVerificationTimerText;
+            }
+        }
+    };
+
+    const handleVerificationTimerTick = () => {
+        if (!verificationTimerNode || !verificationTimerEndsAt) {
+            return;
+        }
+        const remainingMs = verificationTimerEndsAt - Date.now();
+        if (remainingMs <= 0) {
+            verificationTimerNode.textContent = '00:00';
+            stopVerificationTimer({ hide: false, resetText: false });
+            if (isVerified) {
+                lockVerification(identityTimeoutMessage, { fromTimer: true });
+            }
+            return;
+        }
+        const remainingSeconds = Math.ceil(remainingMs / 1000);
+        verificationTimerNode.textContent = formatVerificationTimerValue(remainingSeconds);
+    };
+
+    const startVerificationTimer = () => {
+        if (!verificationTimerNode) {
+            return;
+        }
+        stopVerificationTimer({ hide: false, resetText: false });
+        verificationTimerEndsAt = Date.now() + (verificationTimerDuration * 1000);
+        verificationTimerNode.removeAttribute('hidden');
+        verificationTimerNode.textContent = formatVerificationTimerValue(verificationTimerDuration);
+        verificationTimerHandle = window.setInterval(handleVerificationTimerTick, 1000);
     };
 
     const statusLockedText = verificationStatusNode?.dataset?.statusLocked || 'Wymaga potwierdzenia';
@@ -387,6 +461,37 @@
                 node.setAttribute('disabled', '');
             }
         });
+        if (!isVerified) {
+            stopVerificationTimer();
+        }
+        if (verificationIdentityNode) {
+            verificationIdentityNode.classList.toggle('profile-status--success', isVerified);
+            verificationIdentityNode.classList.toggle('profile-status--danger', !isVerified);
+        }
+        if (verificationIdentityLabel) {
+            verificationIdentityLabel.textContent = isVerified ? identityUnlockedText : identityLockedText;
+        }
+        if (verificationLockButton) {
+            verificationLockButton.disabled = !isVerified;
+            if (identityLockAriaLabel) {
+                verificationLockButton.setAttribute('aria-label', identityLockAriaLabel);
+                verificationLockButton.setAttribute('title', identityLockAriaLabel);
+            }
+            verificationLockButton.setAttribute('aria-disabled', isVerified ? 'false' : 'true');
+        }
+        if (verificationTimerNode) {
+            if (isVerified) {
+                verificationTimerNode.removeAttribute('hidden');
+                if (verificationTimerEndsAt) {
+                    handleVerificationTimerTick();
+                } else {
+                    verificationTimerNode.textContent = formatVerificationTimerValue(verificationTimerDuration);
+                }
+            } else {
+                verificationTimerNode.setAttribute('hidden', '');
+                verificationTimerNode.textContent = defaultVerificationTimerText;
+            }
+        }
         if (verificationStatusNode) {
             verificationStatusNode.textContent = isVerified ? statusUnlockedText : statusLockedText;
             verificationStatusNode.classList.toggle('profile-status--success', isVerified);
@@ -420,17 +525,50 @@
         }, 50);
     };
 
+    const lockVerification = (message, { tone = 'info', focus = true, fromTimer = false } = {}) => {
+        const shouldFocus = typeof focus === 'boolean' ? focus : true;
+        const feedbackTone = tone || 'info';
+        if (!isVerified) {
+            stopVerificationTimer();
+            updateVerificationUi();
+            if (shouldFocus || fromTimer) {
+                focusVerification();
+            }
+            return;
+        }
+        isVerified = false;
+        stopVerificationTimer();
+        updateVerificationUi();
+        showVerificationFeedback('');
+        setVerificationSuccessMessage();
+        if (message) {
+            setSecurityFeedback(message, feedbackTone);
+            showFlashMessage(message, feedbackTone);
+        } else {
+            setSecurityFeedback('');
+        }
+        if (shouldFocus || fromTimer) {
+            focusVerification();
+        }
+    };
+
     const handleVerificationSuccess = (message) => {
         isVerified = true;
         setVerificationSuccessMessage(message);
         updateVerificationUi();
         showVerificationFeedback('');
+        setSecurityFeedback('');
+        startVerificationTimer();
         focusVerification();
         const flashMessage = (message && message.trim()) || defaultVerificationSuccessMessage;
         showFlashMessage(flashMessage, 'success');
     };
 
     updateVerificationUi();
+
+    if (isVerified) {
+        startVerificationTimer();
+    }
 
     requireVerificationForms.forEach((form) => {
         form.addEventListener('submit', (event) => {
@@ -441,6 +579,16 @@
             }
         });
     });
+
+    if (verificationLockButton) {
+        verificationLockButton.addEventListener('click', (event) => {
+            event.preventDefault();
+            if (verificationLockButton.disabled) {
+                return;
+            }
+            lockVerification(identityLockMessage, { tone: 'info', focus: true });
+        });
+    }
 
     if (passwordOpenButtons.length) {
         passwordOpenButtons.forEach((button) => {
