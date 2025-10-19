@@ -450,7 +450,20 @@ function systeminfo_webauthn_normalize_public_key(string $stored): string
         }
     };
 
+    $originalStored = $stored;
+    $stored = trim($stored);
+
+    if ($stored !== '' && strpos($stored, '-----BEGIN') !== 0 && isset($stored[0]) && $stored[0] === "\x30") {
+        $formatted = systeminfo_webauthn_format_public_key_pem($stored);
+        if (function_exists('openssl_pkey_get_public') && openssl_pkey_get_public($formatted) !== false) {
+            return $formatted;
+        }
+    }
+
     $pushCandidate($stored);
+    if ($originalStored !== $stored) {
+        $pushCandidate($originalStored);
+    }
     if (strpbrk($stored, "\0") === false) {
         $stripped = preg_replace('/\s+/', '', $stored);
         if (is_string($stripped)) {

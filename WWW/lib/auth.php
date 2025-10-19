@@ -924,12 +924,14 @@ function auth_lookup_webauthn_account(PDO $pdo, string $credentialId): ?array
 
 function auth_store_webauthn_credential(PDO $pdo, int $accountId, \stdClass $data, ?string $name = null): void
 {
+    $publicKeyPem = systeminfo_webauthn_normalize_public_key((string) $data->credentialPublicKey);
+
     $stmt = $pdo->prepare('INSERT INTO account_webauthn_credentials (account_id, credential_id, public_key, sign_count, transports, name)
         VALUES (:account_id, :credential_id, :public_key, :sign_count, :transports, :name)');
 
     $stmt->bindValue(':account_id', $accountId, PDO::PARAM_INT);
     auth_bind_binary_value($pdo, $stmt, ':credential_id', $data->credentialId);
-    auth_bind_binary_value($pdo, $stmt, ':public_key', $data->credentialPublicKey);
+    auth_bind_binary_value($pdo, $stmt, ':public_key', $publicKeyPem);
     $stmt->bindValue(':sign_count', $data->signatureCounter ?? 0, PDO::PARAM_INT);
     $transports = auth_encode_webauthn_transports($data->transports ?? null);
     if ($transports === null) {
@@ -1378,6 +1380,29 @@ function auth_finish_webauthn_authentication(PDO $pdo, array $payload): array
         throw new AuthException('Niepoprawne dane logowania.');
     }
 
+    $rawPublicKey = (string) $account['credential']['public_key'];
+    if (strpos($rawPublicKey, '-----BEGIN') !== 0 && $rawPublicKey !== '' && isset($rawPublicKey[0]) && $rawPublicKey[0] === "\x30") {
+        $rawPublicKey = systeminfo_webauthn_format_public_key_pem($rawPublicKey);
+    }
+
+    $normalizedKey = systeminfo_webauthn_normalize_public_key($rawPublicKey);
+    $keyResource = openssl_pkey_get_public($normalizedKey);
+    if ($keyResource === false) {
+        $errors = [];
+        while (($error = openssl_error_string()) !== false) {
+            $errors[] = $error;
+        }
+        $opensslMessage = $errors === [] ? 'unknown error' : implode('; ', $errors);
+        error_log('Błąd wczytania klucza publicznego: ' . $opensslMessage);
+        throw new AuthException('Weryfikacja logowania nie powiodła się: niepoprawny format klucza publicznego.');
+    }
+
+    if (function_exists('openssl_pkey_free')) {
+        openssl_pkey_free($keyResource);
+    } elseif (function_exists('openssl_free_key')) {
+        openssl_free_key($keyResource);
+    }
+
     try {
         $result = systeminfo_webauthn_verify_assertion(
             $rpId,
@@ -1386,10 +1411,15 @@ function auth_finish_webauthn_authentication(PDO $pdo, array $payload): array
             $clientDataJSON,
             $authenticatorData,
             $signature,
-            (string) $account['credential']['public_key'],
+            $normalizedKey,
             isset($account['credential']['sign_count']) ? (int) $account['credential']['sign_count'] : null
         );
     } catch (WebAuthnException $exception) {
+        error_log(
+            'WebAuthnException: ' . $exception->getMessage()
+            . ' | PublicKeyPEM: ' . substr($normalizedKey, 0, 50) . '...'
+            . ' | Signature (base64): ' . substr(base64_encode($signature), 0, 50) . '...'
+        );
         throw new AuthException('Weryfikacja logowania nie powiodła się: ' . $exception->getMessage());
     }
 
@@ -1447,6 +1477,29 @@ function auth_finish_account_assertion(PDO $pdo, int $accountId, array $payload)
         throw new AuthException('Niepoprawne dane logowania.');
     }
 
+    $rawPublicKey = (string) $account['credential']['public_key'];
+    if (strpos($rawPublicKey, '-----BEGIN') !== 0 && $rawPublicKey !== '' && isset($rawPublicKey[0]) && $rawPublicKey[0] === "\x30") {
+        $rawPublicKey = systeminfo_webauthn_format_public_key_pem($rawPublicKey);
+    }
+
+    $normalizedKey = systeminfo_webauthn_normalize_public_key($rawPublicKey);
+    $keyResource = openssl_pkey_get_public($normalizedKey);
+    if ($keyResource === false) {
+        $errors = [];
+        while (($error = openssl_error_string()) !== false) {
+            $errors[] = $error;
+        }
+        $opensslMessage = $errors === [] ? 'unknown error' : implode('; ', $errors);
+        error_log('Błąd wczytania klucza publicznego: ' . $opensslMessage);
+        throw new AuthException('Weryfikacja logowania nie powiodła się: niepoprawny format klucza publicznego.');
+    }
+
+    if (function_exists('openssl_pkey_free')) {
+        openssl_pkey_free($keyResource);
+    } elseif (function_exists('openssl_free_key')) {
+        openssl_free_key($keyResource);
+    }
+
     try {
         $result = systeminfo_webauthn_verify_assertion(
             $rpId,
@@ -1455,10 +1508,15 @@ function auth_finish_account_assertion(PDO $pdo, int $accountId, array $payload)
             $clientDataJSON,
             $authenticatorData,
             $signature,
-            (string) $account['credential']['public_key'],
+            $normalizedKey,
             isset($account['credential']['sign_count']) ? (int) $account['credential']['sign_count'] : null
         );
     } catch (WebAuthnException $exception) {
+        error_log(
+            'WebAuthnException: ' . $exception->getMessage()
+            . ' | PublicKeyPEM: ' . substr($normalizedKey, 0, 50) . '...'
+            . ' | Signature (base64): ' . substr(base64_encode($signature), 0, 50) . '...'
+        );
         throw new AuthException('Weryfikacja logowania nie powiodła się: ' . $exception->getMessage());
     }
 
