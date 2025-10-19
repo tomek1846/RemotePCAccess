@@ -24,23 +24,6 @@ try {
     exit;
 }
 
-$display = is_array($context['display'] ?? null) ? $context['display'] : [];
-$nickname = $display['nickname'] ?? null;
-$email = $display['email'] ?? null;
-$userId = $display['user_id'] ?? null;
-
-$identifierParts = [];
-if ($nickname) {
-    $identifierParts[] = '@' . $nickname;
-}
-if ($email) {
-    $identifierParts[] = $email;
-}
-if ($userId) {
-    $identifierParts[] = 'ID: ' . $userId;
-}
-$accountLabel = $identifierParts ? implode(' • ', $identifierParts) : 'Twoje konto';
-
 $method = (string) ($context['method'] ?? '');
 $methodLabel = match ($method) {
     'password' => 'hasłem',
@@ -79,10 +62,6 @@ $csrfToken = auth_generate_csrf();
                     <span class="account-progress__icon" aria-hidden="true">🔐</span>
                     <strong>Potwierdź logowanie</strong>
                     <p>Wprowadź kod z aplikacji 2FA lub kod zapasowy, aby potwierdzić dostęp.</p>
-                </div>
-                <div class="account-two-factor-summary">
-                    <p class="account-two-factor-summary__label">Logujesz się na:</p>
-                    <p class="account-two-factor-summary__value"><?= htmlspecialchars($accountLabel, ENT_QUOTES) ?></p>
                 </div>
                 <form class="account-form" data-two-factor-form novalidate>
                     <label for="two_factor_code">Kod weryfikacyjny</label>
