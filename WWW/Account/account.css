@@ -266,6 +266,9 @@ body.account.account--has-error .account-card--state-error:not(.account-card--lu
     z-index: 0;
     filter: blur(0.5px);
     mix-blend-mode: screen;
+    border-radius: 50%;
+    -webkit-mask-image: radial-gradient(circle, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.75) 64%, rgba(0, 0, 0, 0) 72%);
+    mask-image: radial-gradient(circle, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.75) 64%, rgba(0, 0, 0, 0) 72%);
 }
 
 .account--signin::before,
@@ -641,6 +644,9 @@ body.account.account--has-error .account-card--state-error:not(.account-card--lu
     pointer-events: none;
     opacity: 0;
     animation: account-error-glimmer 8s ease-out forwards;
+    border-radius: 50%;
+    -webkit-mask-image: radial-gradient(circle, rgba(0, 0, 0, 1) 60%, rgba(0, 0, 0, 0) 100%);
+    mask-image: radial-gradient(circle, rgba(0, 0, 0, 1) 60%, rgba(0, 0, 0, 0) 100%);
 }
 
 .account-card--state-neutral {
