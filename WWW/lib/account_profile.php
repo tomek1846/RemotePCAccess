@@ -23,6 +23,7 @@ function account_profile_ensure_schema(PDO $pdo): void
         'website_url' => "ALTER TABLE accounts ADD COLUMN website_url VARCHAR(255) NULL AFTER discord_handle",
         'bio' => "ALTER TABLE accounts ADD COLUMN bio TEXT NULL AFTER website_url",
         'avatar_path' => "ALTER TABLE accounts ADD COLUMN avatar_path VARCHAR(255) NULL AFTER bio",
+        'email_verified_at' => "ALTER TABLE accounts ADD COLUMN email_verified_at DATETIME NULL AFTER email",
         'two_factor_secret' => "ALTER TABLE accounts ADD COLUMN two_factor_secret VARCHAR(128) NULL AFTER avatar_path",
         'two_factor_enabled' => "ALTER TABLE accounts ADD COLUMN two_factor_enabled TINYINT(1) NOT NULL DEFAULT 0 AFTER two_factor_secret",
         'two_factor_confirmed_at' => "ALTER TABLE accounts ADD COLUMN two_factor_confirmed_at DATETIME NULL AFTER two_factor_enabled",
@@ -69,8 +70,14 @@ function account_profile_ensure_schema(PDO $pdo): void
 function account_profile_fetch_account(PDO $pdo, int $accountId): ?array
 {
     account_profile_ensure_schema($pdo);
+    auth_ensure_block_columns($pdo);
 
-    $stmt = $pdo->prepare('SELECT id, user_id, nickname, email, password_hash, access_code_hash, is_admin, created_at, updated_at, first_name, last_name, discord_handle, website_url, bio, avatar_path, two_factor_secret, two_factor_enabled, two_factor_confirmed_at, two_factor_recovery_json, two_factor_last_regenerated_at FROM accounts WHERE id = :id LIMIT 1');
+    $stmt = $pdo->prepare('SELECT id, user_id, nickname, email, email_verified_at, password_hash, access_code_hash, is_admin, created_at, updated_at,
+        first_name, last_name, discord_handle, website_url, bio, avatar_path,
+        two_factor_secret, two_factor_enabled, two_factor_confirmed_at, two_factor_recovery_json, two_factor_last_regenerated_at,
+        blocked_at, blocked_until, blocked_reason, blocked_by, blocked_type, is_blocked,
+        FristloginIP, LastloginIP
+        FROM accounts WHERE id = :id LIMIT 1');
     $stmt->execute([':id' => $accountId]);
     $row = $stmt->fetch(PDO::FETCH_ASSOC);
     if (!$row) {
@@ -81,6 +88,7 @@ function account_profile_fetch_account(PDO $pdo, int $accountId): ?array
 
     $row['is_admin'] = !empty($row['is_admin']);
     $row['email'] = $row['email'] ?: null;
+    $row['email_verified_at'] = $row['email_verified_at'] ?: null;
     $row['password_hash'] = $row['password_hash'] ?: null;
     $row['avatar_path'] = $row['avatar_path'] ?: null;
     $row['first_name'] = $row['first_name'] ?: null;
@@ -93,6 +101,14 @@ function account_profile_fetch_account(PDO $pdo, int $accountId): ?array
     $row['two_factor_confirmed_at'] = $row['two_factor_confirmed_at'] ?: null;
     $row['two_factor_recovery_json'] = $row['two_factor_recovery_json'] ?: null;
     $row['two_factor_last_regenerated_at'] = $row['two_factor_last_regenerated_at'] ?: null;
+    $row['blocked_at'] = $row['blocked_at'] ?: null;
+    $row['blocked_until'] = $row['blocked_until'] ?: null;
+    $row['blocked_reason'] = $row['blocked_reason'] ?: null;
+    $row['blocked_by'] = $row['blocked_by'] ?: null;
+    $row['blocked_type'] = $row['blocked_type'] ?: null;
+    $row['is_blocked'] = !empty($row['is_blocked']);
+    $row['FristloginIP'] = $row['FristloginIP'] ?: null;
+    $row['LastloginIP'] = $row['LastloginIP'] ?: null;
 
     if ($row['two_factor_recovery_json']) {
         try {

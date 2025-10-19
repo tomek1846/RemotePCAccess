@@ -9,6 +9,7 @@ require_once __DIR__ . '/totp.php';
 const AUTH_SESSION_COOKIE = 'systeminfo_auth';
 const AUTH_SESSION_STORAGE = 'secure_session';
 const AUTH_CSRF_KEY = 'auth_csrf';
+const AUTH_BLOCK_NOTICE = 'auth_block_notice';
 const AUTH_PENDING_PROFILE_ACCOUNT = 'pending_profile_account';
 const AUTH_PENDING_PROFILE_TOKEN = 'pending_profile_token';
 const AUTH_PENDING_PROFILE_TOKEN_HASH = 'pending_profile_token_hash';
@@ -212,6 +213,39 @@ function auth_ensure_user_id_column(PDO $pdo): void
     }
 }
 
+function auth_ensure_block_columns(PDO $pdo): void
+{
+    static $ensured = false;
+    if ($ensured) {
+        return;
+    }
+
+    $ensured = true;
+
+    $columns = [
+        'ALTER TABLE accounts ADD COLUMN is_blocked TINYINT(1) NOT NULL DEFAULT 0',
+        'ALTER TABLE accounts ADD COLUMN blocked_at DATETIME NULL',
+        'ALTER TABLE accounts ADD COLUMN blocked_until DATETIME NULL',
+        'ALTER TABLE accounts ADD COLUMN blocked_reason TEXT NULL',
+        'ALTER TABLE accounts ADD COLUMN blocked_by INT NULL',
+        'ALTER TABLE accounts ADD COLUMN blocked_type VARCHAR(32) NULL',
+    ];
+
+    foreach ($columns as $sql) {
+        try {
+            $pdo->exec($sql);
+        } catch (Throwable $exception) {
+            // Column probably exists already.
+        }
+    }
+
+    try {
+        $pdo->exec('ALTER TABLE accounts ADD INDEX idx_accounts_blocked (is_blocked, blocked_until)');
+    } catch (Throwable $exception) {
+        // Index likely exists.
+    }
+}
+
 function auth_generate_unique_user_id(PDO $pdo): string
 {
     auth_ensure_user_id_column($pdo);
@@ -367,8 +401,12 @@ function auth_create_session(PDO $pdo, int $accountId): array
 function auth_fetch_account_by_id(PDO $pdo, int $accountId): ?array
 {
     auth_ensure_user_id_column($pdo);
+    auth_ensure_block_columns($pdo);
 
-    $stmt = $pdo->prepare('SELECT id, user_id, nickname, email, password_hash, access_code_hash, is_admin, created_at, updated_at, two_factor_secret, two_factor_enabled, two_factor_recovery_json, FristloginIP, LastloginIP FROM accounts WHERE id = :id LIMIT 1');
+    $stmt = $pdo->prepare('SELECT id, user_id, nickname, email, password_hash, access_code_hash, is_admin, created_at, updated_at,
+        two_factor_secret, two_factor_enabled, two_factor_recovery_json, FristloginIP, LastloginIP,
+        blocked_at, blocked_until, blocked_reason, blocked_by, blocked_type, is_blocked
+        FROM accounts WHERE id = :id LIMIT 1');
     $stmt->execute([':id' => $accountId]);
     $account = $stmt->fetch(PDO::FETCH_ASSOC);
     if (!$account) {
@@ -385,6 +423,12 @@ function auth_fetch_account_by_id(PDO $pdo, int $accountId): ?array
     $account['two_factor_recovery_json'] = $account['two_factor_recovery_json'] ?: null;
     $account['FristloginIP'] = $account['FristloginIP'] ?: null;
     $account['LastloginIP'] = $account['LastloginIP'] ?: null;
+    $account['blocked_at'] = $account['blocked_at'] ?: null;
+    $account['blocked_until'] = $account['blocked_until'] ?: null;
+    $account['blocked_reason'] = $account['blocked_reason'] ?: null;
+    $account['blocked_by'] = $account['blocked_by'] ?: null;
+    $account['blocked_type'] = $account['blocked_type'] ?: null;
+    $account['is_blocked'] = !empty($account['is_blocked']);
     $account['agents'] = auth_fetch_accessible_agents($pdo, $accountId);
 
     return $account;
@@ -406,6 +450,76 @@ function auth_fetch_accessible_agents(PDO $pdo, int $accountId): array
     return $agents;
 }
 
+function auth_account_is_blocked(array $account): bool
+{
+    if (empty($account['is_blocked'])) {
+        return false;
+    }
+
+    $blockedUntilRaw = $account['blocked_until'] ?? null;
+    if (is_string($blockedUntilRaw) && trim($blockedUntilRaw) !== '') {
+        try {
+            $blockedUntil = new DateTimeImmutable($blockedUntilRaw, new DateTimeZone('UTC'));
+        } catch (Throwable $exception) {
+            $blockedUntil = null;
+        }
+
+        if ($blockedUntil instanceof DateTimeImmutable) {
+            $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
+            if ($blockedUntil <= $now) {
+                return false;
+            }
+        }
+    }
+
+    return true;
+}
+
+function auth_guard_not_blocked(array $account): void
+{
+    if (!auth_account_is_blocked($account)) {
+        return;
+    }
+
+    $reason = trim((string) ($account['blocked_reason'] ?? ''));
+    $message = 'Konto jest zablokowane przez administratora.';
+    if ($reason !== '') {
+        $message .= ' Powód: ' . $reason;
+    }
+
+    throw new AuthException($message);
+}
+
+function auth_block_notice_payload(array $account): array
+{
+    $blockedUntil = $account['blocked_until'] ?? null;
+    $reason = trim((string) ($account['blocked_reason'] ?? ''));
+
+    return [
+        'nickname' => $account['nickname'] ?? null,
+        'user_id' => $account['user_id'] ?? null,
+        'blocked_until' => $blockedUntil ?: null,
+        'blocked_reason' => $reason !== '' ? $reason : null,
+        'blocked_type' => $account['blocked_type'] ?? null,
+        'blocked_at' => $account['blocked_at'] ?? null,
+    ];
+}
+
+function auth_store_block_notice(array $account): void
+{
+    auth_start_session();
+    $_SESSION[AUTH_BLOCK_NOTICE] = auth_block_notice_payload($account);
+}
+
+function auth_take_block_notice(): ?array
+{
+    auth_start_session();
+    $notice = $_SESSION[AUTH_BLOCK_NOTICE] ?? null;
+    unset($_SESSION[AUTH_BLOCK_NOTICE]);
+
+    return is_array($notice) ? $notice : null;
+}
+
 function auth_account_requires_two_factor(array $account): bool
 {
     $secret = (string) ($account['two_factor_secret'] ?? '');
@@ -421,6 +535,7 @@ function auth_public_account_summary(array $account): array
         'email' => $account['email'] ?? null,
         'user_id' => $account['user_id'] ?? null,
         'is_admin' => (bool) ($account['is_admin'] ?? false),
+        'is_blocked' => auth_account_is_blocked($account),
     ];
 }
 
@@ -492,6 +607,8 @@ function auth_get_two_factor_context(string $token): array
 
 function auth_finalize_login_without_two_factor(PDO $pdo, array $account): array
 {
+    auth_guard_not_blocked($account);
+
     $sessionAccount = auth_create_session($pdo, (int) $account['id']);
     $needsNickname = empty($sessionAccount['nickname']);
     $profileToken = null;
@@ -515,6 +632,8 @@ function auth_finalize_login_without_two_factor(PDO $pdo, array $account): array
 
 function auth_prepare_login_payload(PDO $pdo, array $account, string $method): array
 {
+    auth_guard_not_blocked($account);
+
     if (auth_account_requires_two_factor($account)) {
         $token = auth_begin_two_factor_challenge($account, $method);
 
@@ -539,6 +658,8 @@ function auth_attempt_primary_login(PDO $pdo, int $accountId, string $method): a
     if (!$account) {
         throw new AuthException('Nie udało się odnaleźć konta użytkownika.');
     }
+
+    auth_guard_not_blocked($account);
 
     return auth_prepare_login_payload($pdo, $account, $method);
 }
@@ -660,6 +781,15 @@ function auth_resolve_session_account(): ?array
         return null;
     }
 
+    if (auth_account_is_blocked($account)) {
+        $notice = auth_block_notice_payload($account);
+        auth_logout($pdo);
+        auth_start_session();
+        $_SESSION[AUTH_BLOCK_NOTICE] = $notice;
+
+        return null;
+    }
+
     $touch = $pdo->prepare('UPDATE account_sessions SET last_seen_at = NOW() WHERE id = :id');
     $touch->execute([':id' => (int) $session['id']]);
 
@@ -674,8 +804,29 @@ function auth_current_user(): ?array
 function auth_require_user(): array
 {
     $user = auth_current_user();
+    auth_start_session();
+
     if ($user === null) {
+        if (!empty($_SESSION[AUTH_BLOCK_NOTICE])) {
+            header('Location: ' . systeminfo_url('blocked.php'));
+            exit;
+        }
+
         header('Location: ' . systeminfo_url('login.php'));
+        exit;
+    }
+
+    if (auth_account_is_blocked($user)) {
+        $notice = auth_block_notice_payload($user);
+        try {
+            $pdo = systeminfo_pdo();
+            auth_logout($pdo);
+        } catch (Throwable $exception) {
+            auth_clear_session();
+        }
+        auth_start_session();
+        $_SESSION[AUTH_BLOCK_NOTICE] = $notice;
+        header('Location: ' . systeminfo_url('blocked.php'));
         exit;
     }
 
