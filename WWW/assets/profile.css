@@ -718,35 +718,46 @@
 }
 
 .profile-flash {
-    grid-column: 1 / -1;
-    display: grid;
-    gap: 0.75rem;
-    margin-bottom: 1.25rem;
+    width: min(1180px, 100% - 3rem);
+    margin: 2.5rem auto 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
     pointer-events: none;
 }
 
-.profile-flash .profile-alert {
-    pointer-events: auto;
+.profile-flash:not(:empty) {
+    margin-bottom: 0.5rem;
 }
 
-.profile-alert--floating {
+.profile-flash:empty {
+    display: none;
+    margin: 0;
+}
+
+.profile-flash__alert {
+    pointer-events: auto;
     box-shadow: var(--shadow);
 }
 
-.profile-alert--floating.is-animated {
+.profile-flash__alert.is-animated {
     opacity: 0;
     transform: translateY(-6px);
     transition: opacity 0.32s ease, transform 0.32s ease;
 }
 
-.profile-alert--floating.is-animated.is-visible {
+.profile-flash__alert.is-animated.is-visible {
     opacity: 1;
     transform: translateY(0);
 }
 
-.profile-alert--floating.is-animated.is-hiding {
+.profile-flash__alert.is-animated.is-hiding {
     opacity: 0;
     transform: translateY(-10px);
+}
+
+.profile-flash:not(:empty) + .profile-shell {
+    margin-top: 1.5rem;
 }
 
 .profile-inline-hint {

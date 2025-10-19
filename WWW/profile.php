@@ -464,24 +464,29 @@ $identityVerificationTimer = gmdate('i:s', $identityVerificationTimeout);
         </div>
     </div>
 </header>
+<div class="profile-flash" data-flash-container>
+    <?php foreach ($alerts as $alert): ?>
+        <?php
+            $alertType = $alert['type'];
+            $alertToneClass = ' alert--error';
+            if ($alertType === 'success') {
+                $alertToneClass = ' alert--success';
+            } elseif ($alertType === 'info') {
+                $alertToneClass = ' alert--info';
+            }
+            $alertRole = $alertType === 'error' ? 'alert' : 'status';
+        ?>
+        <div
+            class="alert profile-flash__alert<?= $alertToneClass ?>"
+            role="<?= $alertRole ?>"
+            data-flash-message
+            data-flash-type="<?= htmlspecialchars($alertType, ENT_QUOTES) ?>"
+        >
+            <?= htmlspecialchars($alert['message']) ?>
+        </div>
+    <?php endforeach; ?>
+</div>
 <main class="profile-shell">
-    <div class="profile-flash" data-flash-container>
-        <?php foreach ($alerts as $alert): ?>
-            <?php
-                $alertType = $alert['type'];
-                $alertToneClass = $alertType === 'success' ? ' profile-alert--success' : ($alertType === 'info' ? ' profile-alert--info' : '');
-                $alertRole = $alertType === 'error' ? 'alert' : 'status';
-            ?>
-            <div
-                class="profile-alert profile-alert--floating<?= $alertToneClass ?>"
-                role="<?= $alertRole ?>"
-                data-flash-message
-                data-flash-type="<?= htmlspecialchars($alertType, ENT_QUOTES) ?>"
-            >
-                <?= htmlspecialchars($alert['message']) ?>
-            </div>
-        <?php endforeach; ?>
-    </div>
     <aside class="profile-sidebar">
         <div class="profile-hero">
             <div class="profile-avatar">

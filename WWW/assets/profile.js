@@ -143,11 +143,13 @@
             return;
         }
         const append = () => {
-            let className = 'profile-alert profile-alert--floating is-animated';
+            let className = 'alert profile-flash__alert is-animated';
             if (tone === 'success') {
-                className += ' profile-alert--success';
+                className += ' alert--success';
             } else if (tone === 'info') {
-                className += ' profile-alert--info';
+                className += ' alert--info';
+            } else {
+                className += ' alert--error';
             }
             node.className = className;
             node.dataset.flashType = tone;
@@ -209,9 +211,12 @@
         if (!node) {
             return;
         }
-        const tone = node.dataset?.flashType || (node.classList.contains('profile-alert--success')
-            ? 'success'
-            : (node.classList.contains('profile-alert--info') ? 'info' : 'error'));
+        const tone = node.dataset?.flashType
+            || (node.classList.contains('alert--success') || node.classList.contains('profile-alert--success')
+                ? 'success'
+                : ((node.classList.contains('alert--info') || node.classList.contains('profile-alert--info'))
+                    ? 'info'
+                    : 'error'));
         const text = node.textContent?.trim() || '';
         node.remove();
         if (!text) {
