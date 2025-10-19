@@ -63,6 +63,14 @@ a {
     gap: 1rem;
 }
 
+.topbar__brand-link {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    text-decoration: none;
+    color: inherit;
+}
+
 .topbar__logo {
     width: 3rem;
     height: 3rem;
@@ -90,12 +98,14 @@ a {
 .topbar__brand h1 {
     margin: 0;
     font-size: clamp(1.4rem, 2.5vw, 1.8rem);
+    line-height: 1.15;
 }
 
 .topbar__brand p {
     margin: 0;
     color: var(--text-muted);
     font-size: 0.9rem;
+    line-height: 1.2;
 }
 
 .topbar__alias {

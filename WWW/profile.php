@@ -43,7 +43,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             switch ($action) {
                 case 'update_profile':
                     $section = 'profile';
-                    account_profile_require_verification($pdo, $account);
                     $firstName = trim((string) ($_POST['first_name'] ?? ''));
                     $lastName = trim((string) ($_POST['last_name'] ?? ''));
                     $nickname = trim((string) ($_POST['nickname'] ?? ''));
@@ -104,7 +103,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     break;
 
                 case 'update_email':
-                    $section = 'profile';
+                    $section = 'security';
                     $emailInput = trim((string) ($_POST['email'] ?? ''));
                     $normalizedEmail = $emailInput !== '' ? auth_normalize_email($emailInput) : null;
                     if ($normalizedEmail !== null) {
@@ -163,7 +162,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 case 'upload_avatar':
                     $section = 'profile';
-                    account_profile_require_verification($pdo, $account);
                     if (!isset($_FILES['avatar'])) {
                         throw new AuthException('Nie przesłano pliku.');
                     }
@@ -173,7 +171,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 case 'remove_avatar':
                     $section = 'profile';
-                    account_profile_require_verification($pdo, $account);
                     account_profile_remove_avatar($pdo, $account);
                     $alerts[] = ['type' => 'success', 'message' => 'Avatar został usunięty.'];
                     break;
@@ -247,7 +244,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 case 'add_computer':
                     $section = 'computers';
-                    account_profile_require_verification($pdo, $account);
                     $token = trim((string) ($_POST['token'] ?? ''));
                     if ($token === '') {
                         throw new AuthException('Podaj token komputera.');
@@ -263,7 +259,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 case 'remove_computer':
                     $section = 'computers';
-                    account_profile_require_verification($pdo, $account);
                     $applicationId = trim((string) ($_POST['application_id'] ?? ''));
                     if ($applicationId === '') {
                         throw new AuthException('Brak identyfikatora komputera.');
@@ -384,7 +379,6 @@ $basePath = systeminfo_base_path();
                 <a href="<?= htmlspecialchars(systeminfo_url('profile.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Mój profil</a>
                 <a href="<?= htmlspecialchars(systeminfo_url('profile.php#security'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Zabezpieczenia</a>
                 <a href="<?= htmlspecialchars(systeminfo_url('profile.php#computers'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Dodawanie Komputera</a>
-                <a href="<?= htmlspecialchars(systeminfo_url('logout.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Wyloguj się</a>
             </div>
         </div>
     </div>
@@ -401,14 +395,12 @@ $basePath = systeminfo_base_path();
             </div>
             <div>
                 <h2><?= htmlspecialchars($account['first_name'] && $account['last_name'] ? $account['first_name'] . ' ' . $account['last_name'] : $account['nickname']) ?></h2>
-                <p>Nick <?= htmlspecialchars($account['nickname'] ?? '') ?></p>
             </div>
         </div>
         <nav class="profile-nav">
             <button type="button" data-profile-nav="profile" class="<?= $section === 'profile' ? 'is-active' : '' ?>">Mój profil</button>
             <button type="button" data-profile-nav="security" class="<?= $section === 'security' ? 'is-active' : '' ?>">Zabezpieczenia</button>
             <button type="button" data-profile-nav="computers" class="<?= $section === 'computers' ? 'is-active' : '' ?>">Dodawanie Komputera</button>
-            <a href="<?= htmlspecialchars(systeminfo_url('logout.php'), ENT_QUOTES) ?>">Wyloguj się</a>
         </nav>
         <div class="profile-summary">
             <div class="profile-chip">
@@ -437,66 +429,17 @@ $basePath = systeminfo_base_path();
             </div>
         <?php endforeach; ?>
 
-        <section class="profile-section profile-section--verification<?= $isVerified ? ' profile-section--unlocked' : '' ?>" data-verification-card>
-            <header>
-                <div>
-                    <h2>Potwierdź tożsamość</h2>
-                    <p class="section-description">Uwierzytelnij się, aby odblokować edycję profilu i ustawień zabezpieczeń.</p>
-                </div>
-                <div
-                    class="profile-status<?= $isVerified ? ' profile-status--success' : '' ?>"
-                    data-verification-status
-                    data-status-locked="Wymaga potwierdzenia"
-                    data-status-unlocked="Odblokowano"
-                >
-                    <?= $isVerified ? 'Odblokowano' : 'Wymaga potwierdzenia' ?>
-                </div>
-            </header>
-            <div class="profile-grid profile-grid--two profile-grid--stack">
-                <form method="post" class="profile-form profile-form--compact" data-verify-password>
-                    <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>" />
-                    <input type="hidden" name="section" value="<?= htmlspecialchars($section, ENT_QUOTES) ?>" />
-                    <input type="hidden" name="form_action" value="verify_password" />
-                    <label>
-                        Hasło
-                        <input type="password" name="verification_password" placeholder="Twoje hasło" autocomplete="current-password" />
-                    </label>
-                    <div class="form-actions">
-                        <button type="submit" class="profile-button profile-button--primary">Potwierdź hasłem</button>
-                    </div>
-                    <p class="profile-inline-hint">Po udanej weryfikacji możesz przez kilka minut wykonywać zmiany bez ponownego podawania hasła.</p>
-                </form>
-                <div class="profile-verify-alt">
-                    <p class="profile-secondary">Możesz również użyć Windows Hello lub innego klucza bezpieczeństwa skonfigurowanego na tym urządzeniu.</p>
-                    <button type="button" class="profile-button profile-button--ghost profile-button--wide" data-webauthn-verify>Potwierdź Windows Hello</button>
-                    <?php if (!$hasPassword): ?>
-                        <p class="profile-inline-hint">Konto nie ma ustawionego hasła – skorzystaj z Windows Hello, aby potwierdzić tożsamość.</p>
-                    <?php endif; ?>
-                </div>
-            </div>
-            <div
-                class="profile-note profile-note--inline"
-                data-verification-message
-                data-locked-text="Aby kontynuować, potwierdź swoją tożsamość hasłem lub Windows Hello."
-                data-unlocked-text="Tożsamość została potwierdzona. Edycja profilu i zabezpieczeń jest odblokowana."
-            >
-                <?= $isVerified ? 'Tożsamość została potwierdzona. Edycja profilu i zabezpieczeń jest odblokowana.' : 'Aby kontynuować, potwierdź swoją tożsamość hasłem lub Windows Hello.' ?>
-            </div>
-            <div class="profile-alert" data-verification-feedback hidden></div>
-        </section>
-
-        <section id="profile" data-profile-section="profile" data-verification-target class="profile-section<?= $section === 'profile' ? ' is-active' : '' ?><?= $isVerified ? '' : ' is-locked' ?>">
+        <section id="profile" data-profile-section="profile" class="profile-section<?= $section === 'profile' ? ' is-active' : '' ?>">
             <header>
                 <div>
                     <h2>Informacje o koncie</h2>
                     <p class="section-description">Zaktualizuj dane widoczne dla administratorów oraz swoje dane kontaktowe.</p>
                 </div>
             </header>
-            <div class="profile-locked-message" data-verification-locked <?= $isVerified ? 'hidden' : '' ?>>Potwierdź tożsamość, aby wprowadzać zmiany w danych profilu.</div>
-            <form method="post" class="profile-form" enctype="multipart/form-data" data-requires-verification>
+            <form method="post" class="profile-form" enctype="multipart/form-data">
                 <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>" />
                 <input type="hidden" name="section" value="profile" />
-                <fieldset data-verification-fields <?= $isVerified ? '' : 'disabled' ?>>
+                <fieldset>
                     <div class="profile-grid profile-grid--two">
                         <label>
                             Imię
@@ -549,26 +492,6 @@ $basePath = systeminfo_base_path();
                 </fieldset>
             </form>
             <div class="profile-divider"></div>
-            <form method="post" class="profile-form" data-requires-verification>
-                <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>" />
-                <input type="hidden" name="section" value="profile" />
-                <header>
-                    <div>
-                        <h2>Adres e-mail</h2>
-                        <p class="section-description">Adres e-mail służy do odzyskiwania dostępu i kontaktu.</p>
-                    </div>
-                </header>
-                <fieldset data-verification-fields <?= $isVerified ? '' : 'disabled' ?>>
-                    <label>
-                        Adres e-mail
-                        <input type="email" name="email" value="<?= htmlspecialchars((string) ($account['email'] ?? ''), ENT_QUOTES) ?>" placeholder="twoj.email@domena.pl" />
-                    </label>
-                    <p class="profile-inline-hint">Zmiana adresu wymaga uprzedniego potwierdzenia tożsamości w sekcji powyżej.</p>
-                    <div class="form-actions">
-                        <button type="submit" name="form_action" value="update_email" class="profile-button profile-button--primary">Zapisz adres</button>
-                    </div>
-                </fieldset>
-            </form>
         </section>
 
         <section id="security" data-profile-section="security" data-verification-target class="profile-section<?= $section === 'security' ? ' is-active' : '' ?><?= $isVerified ? '' : ' is-locked' ?>">
@@ -581,38 +504,123 @@ $basePath = systeminfo_base_path();
                     <?= $totpEnabled ? '2FA aktywna' : ($totpPending ? 'Wymaga potwierdzenia' : '2FA wyłączona') ?>
                 </div>
             </header>
-            <div class="profile-alert profile-alert--info" data-security-feedback hidden></div>
-            <div class="profile-locked-message" data-verification-locked <?= $isVerified ? 'hidden' : '' ?>>Potwierdź tożsamość, aby zarządzać hasłem i dodatkowymi zabezpieczeniami.</div>
-            <form method="post" class="profile-form" data-requires-verification>
-                <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>" />
-                <input type="hidden" name="form_action" value="update_password" />
-                <input type="hidden" name="section" value="security" />
-                <fieldset data-verification-fields <?= $isVerified ? '' : 'disabled' ?>>
-                    <h3>Zmień hasło</h3>
-                    <label>
-                        Obecne hasło
-                        <input type="password" name="current_password" autocomplete="current-password" <?= $hasPassword ? '' : 'placeholder="Brak hasła – użyj Windows Hello"' ?> />
-                        <span class="profile-inline-hint">Po potwierdzeniu tożsamości to pole jest opcjonalne.</span>
-                    </label>
-                    <label>
-                        Nowe hasło
-                        <input type="password" name="new_password" autocomplete="new-password" required minlength="8" />
-                    </label>
-                    <label>
-                        Powtórz hasło
-                        <input type="password" name="confirm_password" autocomplete="new-password" required minlength="8" />
-                    </label>
-                    <div class="form-actions">
-                        <button type="submit" class="profile-button profile-button--primary">Zaktualizuj hasło</button>
-                        <?php if ($hasPassword && $hasWebAuthn): ?>
-                            <button type="submit" name="form_action" value="remove_password" class="profile-button profile-button--ghost">Usuń hasło</button>
+            <div class="profile-verification" data-verification-area>
+                <div class="profile-verification-card" data-verification-card <?= $isVerified ? 'hidden' : '' ?>>
+                    <div class="profile-verification-card__header">
+                        <div>
+                            <h3>Potwierdź tożsamość</h3>
+                            <p class="section-description">Uwierzytelnij się, aby zarządzać zabezpieczeniami konta.</p>
+                        </div>
+                        <div
+                            class="profile-status<?= $isVerified ? ' profile-status--success' : '' ?>"
+                            data-verification-status
+                            data-status-locked="Wymaga potwierdzenia"
+                            data-status-unlocked="Odblokowano"
+                        >
+                            <?= $isVerified ? 'Odblokowano' : 'Wymaga potwierdzenia' ?>
+                        </div>
+                    </div>
+                    <div class="profile-verification-card__grid">
+                        <?php if ($hasPassword): ?>
+                            <form method="post" class="profile-form profile-form--compact profile-form--verification" data-verify-password>
+                                <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>" />
+                                <input type="hidden" name="section" value="<?= htmlspecialchars($section, ENT_QUOTES) ?>" />
+                                <input type="hidden" name="form_action" value="verify_password" />
+                                <label>
+                                    Hasło
+                                    <input type="password" name="verification_password" placeholder="Twoje hasło" autocomplete="current-password" />
+                                </label>
+                                <div class="form-actions">
+                                    <button type="submit" class="profile-button profile-button--primary">Potwierdź hasłem</button>
+                                </div>
+                                <p class="profile-inline-hint">Po udanej weryfikacji masz kilka minut na wprowadzanie zmian.</p>
+                            </form>
+                        <?php endif; ?>
+                        <?php if ($hasWebAuthn): ?>
+                            <div class="profile-verification-card__option">
+                                <h4>Windows Hello</h4>
+                                <p class="profile-secondary">Użyj skonfigurowanego klucza bezpieczeństwa na tym urządzeniu.</p>
+                                <button type="button" class="profile-button profile-button--ghost profile-button--wide" data-webauthn-verify>Potwierdź Windows Hello</button>
+                                <?php if (!$hasPassword): ?>
+                                    <p class="profile-inline-hint">Konto nie ma ustawionego hasła – skorzystaj z Windows Hello.</p>
+                                <?php endif; ?>
+                            </div>
+                        <?php endif; ?>
+                        <?php if (!$hasPassword && !$hasWebAuthn): ?>
+                            <p class="profile-inline-hint">Brak skonfigurowanych metod weryfikacji. Dodaj hasło lub klucz bezpieczeństwa.</p>
                         <?php endif; ?>
                     </div>
-                </fieldset>
-            </form>
-
+                    <div
+                        class="profile-note profile-note--inline"
+                        data-verification-message
+                        data-locked-text="Aby kontynuować, potwierdź swoją tożsamość hasłem lub Windows Hello."
+                        data-unlocked-text="Tożsamość została potwierdzona. Edycja zabezpieczeń jest odblokowana."
+                    >
+                        <?= $isVerified ? 'Tożsamość została potwierdzona. Edycja zabezpieczeń jest odblokowana.' : 'Aby kontynuować, potwierdź swoją tożsamość hasłem lub Windows Hello.' ?>
+                    </div>
+                    <div class="profile-alert" data-verification-feedback hidden></div>
+                </div>
+                <div class="profile-note profile-note--success" data-verification-success <?= $isVerified ? '' : 'hidden' ?>>Tożsamość została potwierdzona. Ustawienia zabezpieczeń są odblokowane.</div>
+            </div>
+            <div class="profile-alert profile-alert--info" data-security-feedback hidden></div>
+            <section class="profile-subsection">
+                <header>
+                    <div>
+                        <h3>Adres e-mail</h3>
+                        <p class="section-description">Adres e-mail służy do odzyskiwania dostępu i kontaktu.</p>
+                    </div>
+                </header>
+                <form method="post" class="profile-form" data-requires-verification>
+                    <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>" />
+                    <input type="hidden" name="section" value="security" />
+                    <input type="hidden" name="form_action" value="update_email" />
+                    <fieldset data-verification-fields <?= $isVerified ? '' : 'disabled' ?>>
+                        <label>
+                            Adres e-mail
+                            <input type="email" name="email" value="<?= htmlspecialchars((string) ($account['email'] ?? ''), ENT_QUOTES) ?>" placeholder="twoj.email@domena.pl" />
+                        </label>
+                        <div class="form-actions">
+                            <button type="submit" class="profile-button profile-button--primary">Zapisz adres</button>
+                        </div>
+                    </fieldset>
+                </form>
+            </section>
             <div class="profile-divider"></div>
-
+            <section class="profile-subsection">
+                <header>
+                    <div>
+                        <h3>Zmień hasło</h3>
+                        <p class="section-description">Zaktualizuj hasło konta lub usuń je, jeśli korzystasz z Windows Hello.</p>
+                    </div>
+                </header>
+                <form method="post" class="profile-form" data-requires-verification>
+                    <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>" />
+                    <input type="hidden" name="form_action" value="update_password" />
+                    <input type="hidden" name="section" value="security" />
+                    <fieldset data-verification-fields <?= $isVerified ? '' : 'disabled' ?>>
+                        <label>
+                            Obecne hasło
+                            <input type="password" name="current_password" autocomplete="current-password" <?= $hasPassword ? '' : 'placeholder="Brak hasła – użyj Windows Hello"' ?> />
+                            <span class="profile-inline-hint">Po potwierdzeniu tożsamości to pole jest opcjonalne.</span>
+                        </label>
+                        <label>
+                            Nowe hasło
+                            <input type="password" name="new_password" autocomplete="new-password" required minlength="8" />
+                        </label>
+                        <label>
+                            Powtórz hasło
+                            <input type="password" name="confirm_password" autocomplete="new-password" required minlength="8" />
+                        </label>
+                        <div class="form-actions">
+                            <button type="submit" class="profile-button profile-button--primary">Zaktualizuj hasło</button>
+                            <?php if ($hasPassword && $hasWebAuthn): ?>
+                                <button type="submit" name="form_action" value="remove_password" class="profile-button profile-button--ghost">Usuń hasło</button>
+                            <?php endif; ?>
+                        </div>
+                    </fieldset>
+                </form>
+            </section>
+            <div class="profile-divider"></div>
             <section>
                 <header>
                     <div>
@@ -629,7 +637,7 @@ $basePath = systeminfo_base_path();
                     <?php if ($otpauthUri): ?>
                         <div class="profile-qr" data-qr-code="<?= htmlspecialchars($otpauthUri, ENT_QUOTES) ?>">
                             <div class="profile-qr__canvas" data-qr-render aria-hidden="true"></div>
-                            <button type="button" class="profile-button profile-button--ghost" data-qr-toggle data-collapse-label="Zmniejsz kod QR">Powiększ kod QR</button>
+                            <button type="button" class="profile-button profile-button--ghost" data-qr-toggle>Pokaż duży kod QR</button>
                         </div>
                         <div class="profile-cta">
                             <a class="profile-button profile-button--ghost" href="<?= htmlspecialchars($otpauthUri, ENT_QUOTES) ?>">Otwórz w aplikacji</a>
@@ -687,9 +695,7 @@ $basePath = systeminfo_base_path();
                     </form>
                 <?php endif; ?>
             </section>
-
             <div class="profile-divider"></div>
-
             <section>
                 <header>
                     <div>
@@ -727,14 +733,13 @@ $basePath = systeminfo_base_path();
             </section>
         </section>
 
-        <section id="computers" data-profile-section="computers" data-verification-target class="profile-section<?= $section === 'computers' ? ' is-active' : '' ?><?= $isVerified ? '' : ' is-locked' ?>">
+        <section id="computers" data-profile-section="computers" class="profile-section<?= $section === 'computers' ? ' is-active' : '' ?>">
             <header>
                 <div>
                     <h2>Przypisane komputery</h2>
                     <p class="section-description">Zarządzaj komputerami połączonymi z Twoim kontem.</p>
                 </div>
             </header>
-            <div class="profile-locked-message" data-verification-locked <?= $isVerified ? 'hidden' : '' ?>>Potwierdź tożsamość, aby dodawać lub usuwać komputery.</div>
             <?php if ($computers): ?>
                 <table class="profile-table">
                     <thead>
@@ -752,13 +757,11 @@ $basePath = systeminfo_base_path();
                                 <td><?= htmlspecialchars($computer['application_id']) ?></td>
                                 <td><?= htmlspecialchars($computer['hostname'] ?: '—') ?></td>
                                 <td>
-                                    <form method="post" class="profile-list-actions" data-requires-verification>
+                                    <form method="post" class="profile-list-actions">
                                         <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>" />
                                         <input type="hidden" name="section" value="computers" />
                                         <input type="hidden" name="application_id" value="<?= htmlspecialchars($computer['application_id'], ENT_QUOTES) ?>" />
-                                        <fieldset data-verification-fields <?= $isVerified ? '' : 'disabled' ?>>
-                                            <button type="submit" name="form_action" value="remove_computer" class="profile-button profile-button--ghost">Usuń</button>
-                                        </fieldset>
+                                        <button type="submit" name="form_action" value="remove_computer" class="profile-button profile-button--ghost">Usuń</button>
                                     </form>
                                 </td>
                             </tr>
@@ -768,17 +771,27 @@ $basePath = systeminfo_base_path();
             <?php else: ?>
                 <p class="profile-empty">Brak przypisanych komputerów. Dodaj pierwszy token, aby rozpocząć.</p>
             <?php endif; ?>
-            <form method="post" class="profile-token-form" data-requires-verification>
+            <form method="post" class="profile-token-form">
                 <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>" />
                 <input type="hidden" name="section" value="computers" />
-                <fieldset data-verification-fields <?= $isVerified ? '' : 'disabled' ?>>
-                    <input type="text" name="token" placeholder="Token komputera" autocomplete="off" />
-                    <button type="submit" name="form_action" value="add_computer" class="profile-button profile-button--primary">Dodaj komputer</button>
-                </fieldset>
+                <input type="text" name="token" placeholder="Token komputera" autocomplete="off" />
+                <button type="submit" name="form_action" value="add_computer" class="profile-button profile-button--primary">Dodaj komputer</button>
                 <p class="profile-inline-hint">Token znajdziesz w aplikacji agenta RemoteAccesor.</p>
             </form>
         </section>
 
 </main>
+
+    <div class="profile-modal" data-qr-modal hidden role="dialog" aria-modal="true" aria-labelledby="qr-modal-title">
+        <div class="profile-modal__backdrop" data-qr-dismiss></div>
+        <div class="profile-modal__dialog">
+            <button type="button" class="profile-modal__close" data-qr-dismiss data-qr-dismiss-button aria-label="Zamknij okno">&times;</button>
+            <h3 class="profile-modal__title" id="qr-modal-title">Kod QR</h3>
+            <p class="profile-secondary">Zeskanuj kod w aplikacji uwierzytelniającej.</p>
+            <div class="profile-modal__qr">
+                <div class="profile-qr__canvas" data-qr-modal-render aria-hidden="true"></div>
+            </div>
+        </div>
+    </div>
 </body>
 </html>
