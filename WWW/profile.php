@@ -592,7 +592,6 @@ $basePath = systeminfo_base_path();
                                     <div class="form-actions">
                                         <button type="submit" class="profile-button profile-button--primary profile-button--wide">Potwierdź hasłem</button>
                                     </div>
-                                    <p class="profile-inline-hint">Po udanej weryfikacji masz kilka minut na wprowadzanie zmian.</p>
                                 </form>
                             </div>
                         <?php endif; ?>

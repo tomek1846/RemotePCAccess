@@ -120,6 +120,19 @@
     const requireVerificationForms = Array.from(document.querySelectorAll('form[data-requires-verification]'));
     const verificationForm = document.querySelector('[data-verify-password]');
 
+    const defaultVerificationSuccessMessage = verificationSuccessNode?.textContent?.trim()
+        || 'Tożsamość została potwierdzona. Ustawienia zabezpieczeń są odblokowane.';
+
+    const setVerificationSuccessMessage = (message) => {
+        if (!verificationSuccessNode) {
+            return;
+        }
+        const content = typeof message === 'string' && message.trim() !== ''
+            ? message.trim()
+            : defaultVerificationSuccessMessage;
+        verificationSuccessNode.textContent = content;
+    };
+
     const statusLockedText = verificationStatusNode?.dataset?.statusLocked || 'Wymaga potwierdzenia';
     const statusUnlockedText = verificationStatusNode?.dataset?.statusUnlocked || 'Odblokowano';
     const lockedMessageText = verificationMessageNode?.dataset?.lockedText || 'Aby kontynuować, potwierdź swoją tożsamość hasłem lub PassKey Login.';
@@ -201,6 +214,7 @@
                 verificationSuccessNode.removeAttribute('hidden');
             } else {
                 verificationSuccessNode.setAttribute('hidden', '');
+                setVerificationSuccessMessage();
             }
         }
     };
@@ -218,12 +232,9 @@
 
     const handleVerificationSuccess = (message) => {
         isVerified = true;
+        setVerificationSuccessMessage(message);
         updateVerificationUi();
-        if (message) {
-            showVerificationFeedback(message, 'success');
-        } else {
-            showVerificationFeedback('Tożsamość została potwierdzona. Możesz kontynuować edycję profilu.', 'success');
-        }
+        showVerificationFeedback('');
         focusVerification();
     };
 
@@ -829,7 +840,7 @@
                     return;
                 }
                 handleVerificationSuccess('Tożsamość została potwierdzona. Możesz bezpiecznie kontynuować zmiany.');
-                showSecurityMessage('Tożsamość potwierdzona. Możesz bezpiecznie kontynuować zmiany.', 'success');
+                showSecurityMessage('');
             } catch (error) {
                 console.error(error);
                 if (error?.name === 'NotAllowedError' || error?.name === 'AbortError') {
@@ -970,18 +981,18 @@
             }
 
             if (action === 'remove') {
-                if (!window.confirm('Czy na pewno chcesz usunąć ten klucz bezpieczeństwa?')) {
+                if (!isVerified) {
+                    showVerificationFeedback('Najpierw potwierdź swoją tożsamość w sekcji powyżej.', 'info');
+                    focusVerification();
                     return;
                 }
-                let password = '';
-                if (body?.dataset?.requirePassword === '1') {
-                    password = window.prompt('Podaj hasło (lub pozostaw puste, jeśli potwierdziłeś PassKey Login):', '') || '';
-                }
                 try {
+                    actionButton.disabled = true;
+                    showSecurityMessage('Usuwanie klucza…', 'info');
                     await fetchJson('API/account/remove_webauthn_credential.php', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ credential_id: credentialId, password, csrf: currentCsrf }),
+                        body: JSON.stringify({ credential_id: credentialId, csrf: currentCsrf }),
                     });
                     showSecurityMessage('Klucz został usunięty. Odświeżanie…', 'success');
                     window.setTimeout(() => {
@@ -991,6 +1002,8 @@
                     console.error(error);
                     const message = error?.payload?.message || error.message || 'Nie udało się usunąć klucza.';
                     showSecurityMessage(message);
+                } finally {
+                    actionButton.disabled = false;
                 }
             } else if (action === 'rename') {
                 const currentName = container.querySelector('h3')?.textContent || '';

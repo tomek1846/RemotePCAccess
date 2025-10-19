@@ -1237,6 +1237,27 @@ function auth_start_webauthn_registration(PDO $pdo, ?string $requestedDisplayNam
         $displayName = $requestedDisplayName !== null && $requestedDisplayName !== '' ? $requestedDisplayName : $userId;
     }
 
+    $usernameForRegistration = $userId;
+    if ($requestedDisplayName !== null && $requestedDisplayName !== '') {
+        $candidate = preg_replace('/\s+/u', ' ', trim($requestedDisplayName));
+        if ($candidate !== '') {
+            if (function_exists('iconv')) {
+                $converted = @iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $candidate);
+                if ($converted !== false) {
+                    $candidate = $converted;
+                }
+            }
+            $candidate = preg_replace('/[^A-Za-z0-9 ._-]/', '', $candidate);
+            $candidate = trim($candidate);
+            if ($candidate !== '') {
+                if (strlen($candidate) > 64) {
+                    $candidate = substr($candidate, 0, 64);
+                }
+                $usernameForRegistration = $candidate;
+            }
+        }
+    }
+
     $_SESSION['webauthn_challenge'] = $challenge;
     $_SESSION['webauthn_user_handle'] = $userHandle;
     $_SESSION['webauthn_expected_origin'] = $origin;
@@ -1250,7 +1271,7 @@ function auth_start_webauthn_registration(PDO $pdo, ?string $requestedDisplayNam
         $userHandle,
         $excludeCredentials,
         [
-            'name' => $userId,
+            'name' => $usernameForRegistration,
             'displayName' => $displayName,
         ]
     );
