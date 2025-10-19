@@ -696,6 +696,10 @@
     margin-top: 1rem;
 }
 
+.profile-actions-row--center {
+    justify-content: center;
+}
+
 .profile-section small {
     color: var(--profile-muted);
 }
@@ -777,6 +781,13 @@
     padding: 0.85rem 1rem;
     font-size: 0.9rem;
     color: var(--profile-muted);
+}
+
+.profile-note--floating {
+    display: grid;
+    gap: 0.25rem;
+    margin-top: 1rem;
+    font-size: 0.95rem;
 }
 
 .profile-note--success {
@@ -877,6 +888,59 @@
     max-width: 420px;
 }
 
+.profile-modal__dialog--recovery {
+    width: min(520px, 100%);
+    gap: 1.25rem;
+    justify-items: stretch;
+}
+
+.profile-modal__dialog--recovery .profile-secondary {
+    max-width: 420px;
+    margin: 0 auto;
+}
+
+.profile-recovery-meta {
+    font-size: 0.9rem;
+    color: var(--profile-muted);
+}
+
+.profile-recovery-meta time {
+    font-weight: 600;
+    color: #f8fafc;
+}
+
+.profile-recovery-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 0.75rem;
+    width: 100%;
+}
+
+.profile-recovery-grid code {
+    display: block;
+    padding: 0.75rem 0.5rem;
+    background: rgba(15, 23, 42, 0.75);
+    border: 1px solid rgba(96, 165, 250, 0.3);
+    border-radius: 10px;
+    font-size: 1.1rem;
+    letter-spacing: 0.1em;
+    color: #e2e8f0;
+    text-align: center;
+}
+
+.profile-recovery-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    justify-content: center;
+    width: 100%;
+}
+
+.profile-recovery-actions .profile-button {
+    flex: 1 1 200px;
+    max-width: 240px;
+}
+
 .profile-modal__title {
     margin: 0;
     font-size: 1.2rem;
@@ -921,5 +985,9 @@
     .profile-modal__qr .profile-qr__canvas {
         width: min(240px, 70vw);
         height: min(240px, 70vw);
+    }
+
+    .profile-recovery-actions .profile-button {
+        max-width: none;
     }
 }

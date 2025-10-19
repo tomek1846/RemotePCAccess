@@ -427,17 +427,48 @@ function account_profile_cancel_totp(PDO $pdo, int $accountId): void
     $stmt->execute([':id' => $accountId]);
 }
 
-function account_profile_store_recovery_session(array $codes): void
+function account_profile_store_recovery_session(array $codes, ?DateTimeInterface $generatedAt = null): void
 {
     auth_start_session();
-    $_SESSION[ACCOUNT_PROFILE_RECOVERY_SESSION] = $codes;
+
+    $normalizedCodes = array_values(array_filter($codes, static fn ($code) => is_string($code) && $code !== ''));
+
+    $_SESSION[ACCOUNT_PROFILE_RECOVERY_SESSION] = [
+        'codes' => $normalizedCodes,
+        'generated_at' => $generatedAt ? $generatedAt->format(DateTimeInterface::ATOM) : null,
+    ];
 }
 
 function account_profile_take_recovery_session(): array
 {
     auth_start_session();
-    $codes = $_SESSION[ACCOUNT_PROFILE_RECOVERY_SESSION] ?? [];
+    $sessionValue = $_SESSION[ACCOUNT_PROFILE_RECOVERY_SESSION] ?? null;
     unset($_SESSION[ACCOUNT_PROFILE_RECOVERY_SESSION]);
 
-    return is_array($codes) ? $codes : [];
+    $payload = [
+        'codes' => [],
+        'generated_at' => null,
+    ];
+
+    if (is_array($sessionValue)) {
+        if (array_key_exists('codes', $sessionValue)) {
+            $payload['codes'] = is_array($sessionValue['codes']) ? $sessionValue['codes'] : [];
+            $timestamp = $sessionValue['generated_at'] ?? null;
+        } else {
+            $payload['codes'] = $sessionValue;
+            $timestamp = null;
+        }
+
+        $payload['codes'] = array_values(array_filter($payload['codes'], static fn ($code) => is_string($code) && $code !== ''));
+
+        if (is_string($timestamp) && $timestamp !== '') {
+            try {
+                $payload['generated_at'] = new DateTimeImmutable($timestamp);
+            } catch (Throwable $exception) {
+                $payload['generated_at'] = null;
+            }
+        }
+    }
+
+    return $payload;
 }
