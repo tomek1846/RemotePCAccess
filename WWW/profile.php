@@ -845,6 +845,10 @@ $basePath = systeminfo_base_path();
             <div class="profile-alert" data-totp-feedback hidden></div>
             <?php if ($totpPending): ?>
                 <p class="profile-secondary">Zeskanuj kod QR lub wpisz klucz ręcznie, a następnie potwierdź kodem z aplikacji.</p>
+                <div class="profile-note profile-note--floating">
+                    <span><strong>Nazwa konta:</strong> <?= htmlspecialchars($identityLabel, ENT_QUOTES) ?></span>
+                    <span><strong>Usługa:</strong> <?= htmlspecialchars($totpIssuer, ENT_QUOTES) ?></span>
+                </div>
                 <div class="profile-secret">
                     <span id="totp-secret" data-copy-source="totp-secret"><?= htmlspecialchars($totpSecret) ?></span>
                     <button type="button" data-copy-target="totp-secret">Skopiuj</button>

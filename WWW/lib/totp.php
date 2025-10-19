@@ -143,7 +143,12 @@ function totp_verify_code(string $secret, string $code, int $window = 1, int $pe
 
 function totp_build_otpauth_uri(string $secret, string $accountName, string $issuer, array $parameters = []): string
 {
-    $label = rawurlencode($issuer . ':' . $accountName);
+    $encodedIssuer = rawurlencode($issuer);
+    $encodedAccount = rawurlencode($accountName);
+    $label = $encodedAccount;
+    if ($encodedIssuer !== '') {
+        $label = $encodedIssuer . ':' . $encodedAccount;
+    }
     $query = array_merge([
         'secret' => $secret,
         'issuer' => $issuer,
