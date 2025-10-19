@@ -497,6 +497,9 @@ $identityVerificationTimer = gmdate('i:s', $identityVerificationTimeout);
             </div>
         </div>
         <nav class="profile-nav">
+            <?php if (!empty($currentUser['is_admin'])): ?>
+                <a href="<?= htmlspecialchars(systeminfo_url('Admin/index.php'), ENT_QUOTES) ?>">Panel admina</a>
+            <?php endif; ?>
             <button type="button" data-profile-nav="profile" class="<?= $section === 'profile' ? 'is-active' : '' ?>">Mój profil</button>
             <button type="button" data-profile-nav="security" class="<?= $section === 'security' ? 'is-active' : '' ?>">Zabezpieczenia</button>
             <button type="button" data-profile-nav="computers" class="<?= $section === 'computers' ? 'is-active' : '' ?>">Dodawanie Komputera</button>
@@ -560,6 +563,15 @@ $identityVerificationTimer = gmdate('i:s', $identityVerificationTimeout);
                         BIO
                         <textarea name="bio" maxlength="800" placeholder="Krótki opis widoczny w panelu administratora."><?= htmlspecialchars((string) ($account['bio'] ?? '')) ?></textarea>
                     </label>
+                    <div class="form-actions">
+                        <button type="submit" name="form_action" value="update_profile" class="profile-button profile-button--primary">Zapisz zmiany</button>
+                    </div>
+                </fieldset>
+                <div class="profile-avatar-card">
+                    <div>
+                        <h3>Avatar</h3>
+                        <p class="profile-inline-hint">Zmień zdjęcie profilowe widoczne w panelu. Obsługujemy PNG, JPG oraz WebP do 2&nbsp;MB.</p>
+                    </div>
                     <div class="profile-avatar-upload">
                         <div class="profile-avatar-preview">
                             <?php if ($avatarUrl): ?>
@@ -570,7 +582,7 @@ $identityVerificationTimer = gmdate('i:s', $identityVerificationTimeout);
                         </div>
                         <div class="profile-avatar-actions">
                             <label class="profile-button profile-button--ghost profile-button--outline profile-button--upload">
-                                <input type="file" name="avatar" accept="image/png,image/jpeg,image/webp" hidden />
+                                <input type="file" name="avatar" accept="image/png,image/jpeg,image/webp" />
                                 <span>Wybierz avatar</span>
                             </label>
                             <button type="submit" name="form_action" value="upload_avatar" class="profile-button profile-button--primary">Zapisz avatar</button>
@@ -579,10 +591,7 @@ $identityVerificationTimer = gmdate('i:s', $identityVerificationTimeout);
                             <?php endif; ?>
                         </div>
                     </div>
-                    <div class="form-actions">
-                        <button type="submit" name="form_action" value="update_profile" class="profile-button profile-button--primary">Zapisz zmiany</button>
-                    </div>
-                </fieldset>
+                </div>
             </form>
             <div class="profile-divider"></div>
         </section>
