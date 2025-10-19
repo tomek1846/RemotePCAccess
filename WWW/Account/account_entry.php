@@ -89,7 +89,22 @@ if ($view === 'signin') {
             } else {
                 try {
                     $pdo = systeminfo_pdo();
-                    auth_login_with_code($pdo, $code);
+                    $result = auth_login_with_code($pdo, $code);
+                    if (!empty($result['twoFactorRequired'])) {
+                        $token = (string) ($result['twoFactorToken'] ?? '');
+                        if ($token === '') {
+                            throw new AuthException('Nie udało się zainicjować weryfikacji dwuetapowej. Spróbuj ponownie.');
+                        }
+                        header('Location: ' . systeminfo_url('Account/two_factor.php?token=' . urlencode($token)));
+                        exit;
+                    }
+
+                    if (!empty($result['pendingProfile']) && !empty($result['profileToken'])) {
+                        $target = systeminfo_url('Account/account_profile.php?view=nickname&token=' . urlencode((string) $result['profileToken']));
+                        header('Location: ' . $target);
+                        exit;
+                    }
+
                     header('Location: ' . systeminfo_url('index.php'));
                     exit;
                 } catch (AuthException $e) {
@@ -262,10 +277,18 @@ if ($view === 'signin') {
                             <strong>Windows Hello</strong>
                             <p>Za chwilę otworzy się systemowe okno Windows Hello, aby potwierdzić Twoją tożsamość.</p>
                         </div>
+                        <div class="account-progress account-progress--inline is-hidden" data-register-status>
+                            <span class="account-progress__spinner is-hidden" aria-hidden="true"></span>
+                            <strong>Gotowy do rejestracji Windows Hello</strong>
+                            <p>Kliknij „Rozpocznij autoryzację”, aby otworzyć systemowe okno Windows Hello. Po zakończeniu przejdziesz do konfiguracji profilu.</p>
+                        </div>
+                        <button type="button" class="account-button account-button--primary account-button--block" data-register-start data-start-label="Rozpocznij autoryzację" data-retry-label="Spróbuj ponownie">
+                            <span class="account-button__icon" aria-hidden="true">🔐</span>
+                            <span>Rozpocznij autoryzację</span>
+                        </button>
                         <div class="account-alert account-alert--info" data-register-webauthn-info>
                             <span>Preferujesz klasykę? Wybierz „Klasyczna rejestracja” i załóż konto z hasłem.</span>
                         </div>
-                        <a class="account-link account-link--fallback" data-register-webauthn href="<?= htmlspecialchars(systeminfo_url('Account/register_webauthn.php'), ENT_QUOTES) ?>">Uruchom rejestrację Windows Hello</a>
                         <div class="account-alert account-alert--error is-hidden" data-register-error></div>
                     </div>
                     <div class="account-card__section is-hidden" data-register-panel="classic">

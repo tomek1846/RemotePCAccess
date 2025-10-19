@@ -37,7 +37,8 @@ try {
     $pdo->beginTransaction();
     try {
         $account = auth_create_account($pdo, null);
-        auth_store_webauthn_credential($pdo, (int) $account['id'], $attestation, 'Windows Hello');
+        $credentialName = (string) ($account['user_id'] ?? 'Windows Hello');
+        auth_store_webauthn_credential($pdo, (int) $account['id'], $attestation, $credentialName);
         $pdo->commit();
     } catch (Throwable $e) {
         $pdo->rollBack();

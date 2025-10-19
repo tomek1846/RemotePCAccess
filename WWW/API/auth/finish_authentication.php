@@ -43,26 +43,16 @@ if (!is_array($credential)) {
 
 try {
     $pdo = systeminfo_pdo();
-    $account = auth_finish_webauthn_authentication($pdo, $credential);
-
-    auth_start_session();
-    $needsNickname = empty($account['nickname']);
-    $profileToken = null;
-    if ($needsNickname) {
-        $profileToken = auth_ensure_profile_completion_token((int) $account['id'], true);
-    } else {
-        auth_clear_profile_completion();
-    }
+    $result = auth_finish_webauthn_authentication($pdo, $credential);
 
     echo json_encode([
         'success' => true,
-        'account' => [
-            'id' => (int) $account['id'],
-            'nickname' => $account['nickname'],
-            'is_admin' => (bool) $account['is_admin'],
-        ],
-        'pendingProfile' => $needsNickname,
-        'profileToken' => $profileToken,
+        'account' => $result['account'] ?? null,
+        'pendingProfile' => (bool) ($result['pendingProfile'] ?? false),
+        'profileToken' => $result['profileToken'] ?? null,
+        'twoFactorRequired' => !empty($result['twoFactorRequired']),
+        'twoFactorToken' => $result['twoFactorToken'] ?? null,
+        'twoFactorMethods' => $result['twoFactorMethods'] ?? null,
         'csrf' => auth_generate_csrf(),
     ], JSON_THROW_ON_ERROR);
 } catch (Throwable $e) {

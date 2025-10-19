@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../bootstrap.php';
 require_once __DIR__ . '/utils.php';
+require_once __DIR__ . '/totp.php';
 
 const AUTH_SESSION_COOKIE = 'systeminfo_auth';
 const AUTH_SESSION_STORAGE = 'secure_session';
@@ -12,6 +13,12 @@ const AUTH_PENDING_PROFILE_ACCOUNT = 'pending_profile_account';
 const AUTH_PENDING_PROFILE_TOKEN = 'pending_profile_token';
 const AUTH_PENDING_PROFILE_TOKEN_HASH = 'pending_profile_token_hash';
 const AUTH_PENDING_PROFILE_ISSUED_AT = 'pending_profile_issued_at';
+const AUTH_PENDING_TWO_FACTOR_ACCOUNT = 'pending_two_factor_account';
+const AUTH_PENDING_TWO_FACTOR_TOKEN_HASH = 'pending_two_factor_token_hash';
+const AUTH_PENDING_TWO_FACTOR_METHOD = 'pending_two_factor_method';
+const AUTH_PENDING_TWO_FACTOR_DISPLAY = 'pending_two_factor_display';
+const AUTH_PENDING_TWO_FACTOR_ISSUED_AT = 'pending_two_factor_issued_at';
+const AUTH_TWO_FACTOR_MAX_AGE = 600;
 
 class AuthException extends RuntimeException
 {
@@ -183,6 +190,60 @@ function auth_generate_access_code(int $length = 16): string
     return $result;
 }
 
+function auth_ensure_user_id_column(PDO $pdo): void
+{
+    static $ensured = false;
+    if ($ensured) {
+        return;
+    }
+
+    $ensured = true;
+
+    try {
+        $pdo->exec("ALTER TABLE accounts ADD COLUMN user_id CHAR(11) NULL AFTER id");
+    } catch (Throwable $exception) {
+        // Column probably exists.
+    }
+
+    try {
+        $pdo->exec("ALTER TABLE accounts ADD UNIQUE KEY idx_accounts_user_id (user_id)");
+    } catch (Throwable $exception) {
+        // Index likely exists.
+    }
+}
+
+function auth_generate_unique_user_id(PDO $pdo): string
+{
+    auth_ensure_user_id_column($pdo);
+
+    do {
+        $candidate = str_pad((string) random_int(0, 99999999999), 11, '0', STR_PAD_LEFT);
+        $stmt = $pdo->prepare('SELECT 1 FROM accounts WHERE user_id = :user_id LIMIT 1');
+        $stmt->execute([':user_id' => $candidate]);
+        $exists = (bool) $stmt->fetchColumn();
+    } while ($exists);
+
+    return $candidate;
+}
+
+function auth_assign_user_id(PDO $pdo, int $accountId, ?string $current = null): string
+{
+    auth_ensure_user_id_column($pdo);
+    $existing = $current !== null ? trim($current) : '';
+    if ($existing !== '') {
+        return $existing;
+    }
+
+    $userId = auth_generate_unique_user_id($pdo);
+    $stmt = $pdo->prepare('UPDATE accounts SET user_id = :user_id WHERE id = :id');
+    $stmt->execute([
+        ':user_id' => $userId,
+        ':id' => $accountId,
+    ]);
+
+    return $userId;
+}
+
 function auth_session_token_hash(string $token): string
 {
     return hash_hmac('sha3-512', $token, auth_secret_key());
@@ -280,17 +341,23 @@ function auth_create_session(PDO $pdo, int $accountId): array
 
 function auth_fetch_account_by_id(PDO $pdo, int $accountId): ?array
 {
-    $stmt = $pdo->prepare('SELECT id, nickname, email, password_hash, access_code_hash, is_admin, created_at, updated_at FROM accounts WHERE id = :id LIMIT 1');
+    auth_ensure_user_id_column($pdo);
+
+    $stmt = $pdo->prepare('SELECT id, user_id, nickname, email, password_hash, access_code_hash, is_admin, created_at, updated_at, two_factor_secret, two_factor_enabled, two_factor_recovery_json FROM accounts WHERE id = :id LIMIT 1');
     $stmt->execute([':id' => $accountId]);
     $account = $stmt->fetch(PDO::FETCH_ASSOC);
     if (!$account) {
         return null;
     }
 
+    $account['user_id'] = auth_assign_user_id($pdo, $accountId, $account['user_id'] ?? null);
     $account['is_admin'] = (bool) $account['is_admin'];
     $account['email'] = $account['email'] ?: null;
     $account['password_hash'] = $account['password_hash'] ?: null;
     $account['access_code_hash'] = $account['access_code_hash'] ?: null;
+    $account['two_factor_secret'] = $account['two_factor_secret'] ?: null;
+    $account['two_factor_enabled'] = !empty($account['two_factor_enabled']);
+    $account['two_factor_recovery_json'] = $account['two_factor_recovery_json'] ?: null;
     $account['agents'] = auth_fetch_accessible_agents($pdo, $accountId);
 
     return $account;
@@ -310,6 +377,213 @@ function auth_fetch_accessible_agents(PDO $pdo, int $accountId): array
     sort($agents);
 
     return $agents;
+}
+
+function auth_account_requires_two_factor(array $account): bool
+{
+    $secret = (string) ($account['two_factor_secret'] ?? '');
+
+    return !empty($account['two_factor_enabled']) && $secret !== '';
+}
+
+function auth_public_account_summary(array $account): array
+{
+    return [
+        'id' => (int) ($account['id'] ?? 0),
+        'nickname' => $account['nickname'] ?? null,
+        'email' => $account['email'] ?? null,
+        'user_id' => $account['user_id'] ?? null,
+        'is_admin' => (bool) ($account['is_admin'] ?? false),
+    ];
+}
+
+function auth_clear_two_factor_challenge(): void
+{
+    auth_start_session();
+    unset(
+        $_SESSION[AUTH_PENDING_TWO_FACTOR_ACCOUNT],
+        $_SESSION[AUTH_PENDING_TWO_FACTOR_TOKEN_HASH],
+        $_SESSION[AUTH_PENDING_TWO_FACTOR_METHOD],
+        $_SESSION[AUTH_PENDING_TWO_FACTOR_DISPLAY],
+        $_SESSION[AUTH_PENDING_TWO_FACTOR_ISSUED_AT]
+    );
+}
+
+function auth_begin_two_factor_challenge(array $account, string $method): string
+{
+    auth_start_session();
+    auth_clear_two_factor_challenge();
+
+    $token = systeminfo_base64url_encode(random_bytes(32));
+    $_SESSION[AUTH_PENDING_TWO_FACTOR_ACCOUNT] = (int) ($account['id'] ?? 0);
+    $_SESSION[AUTH_PENDING_TWO_FACTOR_TOKEN_HASH] = hash('sha3-512', $token);
+    $_SESSION[AUTH_PENDING_TWO_FACTOR_METHOD] = $method;
+    $_SESSION[AUTH_PENDING_TWO_FACTOR_ISSUED_AT] = time();
+    $_SESSION[AUTH_PENDING_TWO_FACTOR_DISPLAY] = [
+        'nickname' => $account['nickname'] ?? null,
+        'email' => $account['email'] ?? null,
+        'user_id' => $account['user_id'] ?? null,
+    ];
+
+    return $token;
+}
+
+function auth_get_two_factor_context(string $token): array
+{
+    auth_start_session();
+
+    $accountId = (int) ($_SESSION[AUTH_PENDING_TWO_FACTOR_ACCOUNT] ?? 0);
+    $storedHash = $_SESSION[AUTH_PENDING_TWO_FACTOR_TOKEN_HASH] ?? '';
+    $method = (string) ($_SESSION[AUTH_PENDING_TWO_FACTOR_METHOD] ?? '');
+    $issuedAt = (int) ($_SESSION[AUTH_PENDING_TWO_FACTOR_ISSUED_AT] ?? 0);
+    $display = $_SESSION[AUTH_PENDING_TWO_FACTOR_DISPLAY] ?? [];
+
+    if ($accountId <= 0 || !is_string($storedHash) || $storedHash === '') {
+        throw new AuthException('Brak aktywnej weryfikacji dwuetapowej.');
+    }
+
+    if (!is_string($token) || $token === '') {
+        throw new AuthException('Nieprawidłowy token weryfikacyjny.');
+    }
+
+    $calculated = hash('sha3-512', $token);
+    if (!hash_equals($storedHash, $calculated)) {
+        throw new AuthException('Token weryfikacyjny jest niepoprawny.');
+    }
+
+    if ($issuedAt && (time() - $issuedAt) > AUTH_TWO_FACTOR_MAX_AGE) {
+        auth_clear_two_factor_challenge();
+        throw new AuthException('Weryfikacja dwuetapowa wygasła. Zaloguj się ponownie.');
+    }
+
+    return [
+        'account_id' => $accountId,
+        'method' => $method,
+        'display' => is_array($display) ? $display : [],
+    ];
+}
+
+function auth_finalize_login_without_two_factor(PDO $pdo, array $account): array
+{
+    $sessionAccount = auth_create_session($pdo, (int) $account['id']);
+    $needsNickname = empty($sessionAccount['nickname']);
+    $profileToken = null;
+    if ($needsNickname) {
+        $profileToken = auth_ensure_profile_completion_token((int) $sessionAccount['id'], true);
+    } else {
+        auth_clear_profile_completion();
+    }
+
+    return [
+        'account' => [
+            'id' => (int) $sessionAccount['id'],
+            'nickname' => $sessionAccount['nickname'],
+            'is_admin' => (bool) ($sessionAccount['is_admin'] ?? false),
+        ],
+        'pendingProfile' => $needsNickname,
+        'profileToken' => $profileToken,
+        'twoFactorRequired' => false,
+    ];
+}
+
+function auth_prepare_login_payload(PDO $pdo, array $account, string $method): array
+{
+    if (auth_account_requires_two_factor($account)) {
+        $token = auth_begin_two_factor_challenge($account, $method);
+
+        return [
+            'account' => auth_public_account_summary($account),
+            'pendingProfile' => false,
+            'profileToken' => null,
+            'twoFactorRequired' => true,
+            'twoFactorToken' => $token,
+            'twoFactorMethods' => ['totp', 'recovery'],
+        ];
+    }
+
+    auth_clear_two_factor_challenge();
+
+    return auth_finalize_login_without_two_factor($pdo, $account);
+}
+
+function auth_attempt_primary_login(PDO $pdo, int $accountId, string $method): array
+{
+    $account = auth_fetch_account_by_id($pdo, $accountId);
+    if (!$account) {
+        throw new AuthException('Nie udało się odnaleźć konta użytkownika.');
+    }
+
+    return auth_prepare_login_payload($pdo, $account, $method);
+}
+
+function auth_verify_two_factor_code(PDO $pdo, array &$account, string $code): ?string
+{
+    $normalizedDigits = preg_replace('/\D+/', '', $code);
+    $secret = (string) ($account['two_factor_secret'] ?? '');
+    if ($secret !== '' && $normalizedDigits !== '' && totp_verify_code($secret, $normalizedDigits)) {
+        return 'totp';
+    }
+
+    $recoveryJson = (string) ($account['two_factor_recovery_json'] ?? '');
+    if ($recoveryJson !== '') {
+        try {
+            $hashes = json_decode($recoveryJson, true, 512, JSON_THROW_ON_ERROR);
+        } catch (Throwable) {
+            $hashes = [];
+        }
+
+        if (is_array($hashes) && $hashes) {
+            $normalized = strtoupper(preg_replace('/[^A-Z0-9]/i', '', $code));
+            foreach ($hashes as $index => $hash) {
+                if (!is_string($hash)) {
+                    continue;
+                }
+                if (password_verify($normalized, $hash)) {
+                    unset($hashes[$index]);
+                    $hashes = array_values($hashes);
+                    try {
+                        $stored = $hashes ? json_encode($hashes, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) : null;
+                    } catch (Throwable) {
+                        $stored = $hashes ? json_encode($hashes) : null;
+                    }
+                    $stmt = $pdo->prepare('UPDATE accounts SET two_factor_recovery_json = :codes WHERE id = :id');
+                    $stmt->execute([
+                        ':codes' => $stored,
+                        ':id' => (int) $account['id'],
+                    ]);
+                    $account['two_factor_recovery_json'] = $stored;
+
+                    return 'recovery';
+                }
+            }
+        }
+    }
+
+    return null;
+}
+
+function auth_complete_two_factor(PDO $pdo, string $token, string $code): array
+{
+    $context = auth_get_two_factor_context($token);
+    $account = auth_fetch_account_by_id($pdo, (int) $context['account_id']);
+    if (!$account) {
+        auth_clear_two_factor_challenge();
+        throw new AuthException('Konto nie istnieje. Spróbuj zalogować się ponownie.');
+    }
+
+    if (!auth_account_requires_two_factor($account)) {
+        auth_clear_two_factor_challenge();
+        return auth_finalize_login_without_two_factor($pdo, $account);
+    }
+
+    $result = auth_verify_two_factor_code($pdo, $account, $code);
+    if ($result === null) {
+        throw new AuthException('Nieprawidłowy kod weryfikacyjny.');
+    }
+
+    auth_clear_two_factor_challenge();
+
+    return auth_finalize_login_without_two_factor($pdo, $account);
 }
 
 function auth_resolve_session_account(): ?array
@@ -414,14 +688,14 @@ function auth_logout(PDO $pdo): void
 
 function auth_login_with_code(PDO $pdo, string $code): array
 {
-    $stmt = $pdo->query('SELECT id, nickname, access_code_hash, is_admin FROM accounts WHERE access_code_hash IS NOT NULL');
+    $stmt = $pdo->query('SELECT id, access_code_hash FROM accounts WHERE access_code_hash IS NOT NULL');
     while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
         $hash = $row['access_code_hash'];
         if (!$hash) {
             continue;
         }
         if (auth_verify_code($code, (string) $hash)) {
-            return auth_create_session($pdo, (int) $row['id']);
+            return auth_attempt_primary_login($pdo, (int) $row['id'], 'access_code');
         }
     }
 
@@ -696,8 +970,12 @@ function auth_update_webauthn_transports(PDO $pdo, int $credentialId, string $tr
 
 function auth_create_account(PDO $pdo, ?string $nickname, ?string $email = null, ?string $passwordHash = null): array
 {
-    $stmt = $pdo->prepare('INSERT INTO accounts (nickname, email, password_hash) VALUES (:nickname, :email, :password_hash)');
+    auth_ensure_user_id_column($pdo);
+    $userId = auth_generate_unique_user_id($pdo);
+
+    $stmt = $pdo->prepare('INSERT INTO accounts (user_id, nickname, email, password_hash) VALUES (:user_id, :nickname, :email, :password_hash)');
     $stmt->execute([
+        ':user_id' => $userId,
         ':nickname' => $nickname,
         ':email' => $email,
         ':password_hash' => $passwordHash,
@@ -802,7 +1080,7 @@ function auth_login_with_password(PDO $pdo, string $identifier, string $password
         }
     }
 
-    return auth_create_session($pdo, (int) $row['id']);
+    return auth_attempt_primary_login($pdo, (int) $row['id'], 'password');
 }
 
 function auth_set_access_code(PDO $pdo, int $accountId, string $code): void
@@ -1061,7 +1339,12 @@ function auth_finish_webauthn_authentication(PDO $pdo, array $payload): array
 
     unset($_SESSION['webauthn_challenge'], $_SESSION['webauthn_expected_origin'], $_SESSION['webauthn_expected_rp']);
 
-    return auth_create_session($pdo, (int) $account['id']);
+    $fullAccount = auth_fetch_account_by_id($pdo, (int) $account['id']);
+    if (!$fullAccount) {
+        throw new AuthException('Nie udało się ukończyć logowania. Spróbuj ponownie.');
+    }
+
+    return auth_prepare_login_payload($pdo, $fullAccount, 'webauthn');
 }
 
 function auth_start_account_assertion(PDO $pdo, int $accountId): array

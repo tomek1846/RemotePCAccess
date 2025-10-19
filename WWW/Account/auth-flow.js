@@ -104,6 +104,13 @@
         return 'Account/account_profile.php?view=nickname';
     };
 
+    const buildTwoFactorPath = (tokenValue) => {
+        if (typeof tokenValue === 'string' && tokenValue) {
+            return `Account/two_factor.php?token=${encodeURIComponent(tokenValue)}`;
+        }
+        return 'Account/account_entry.php?view=signin';
+    };
+
     const bufferDecode = (value) => {
         if (!value) {
             return new ArrayBuffer(0);
@@ -370,8 +377,14 @@
         const changeButtons = document.querySelectorAll('[data-register-change-method]');
 
         const errorNode = document.querySelector('[data-register-error]');
-        const webauthnButton = document.querySelector('[data-register-webauthn]');
         const webauthnInfo = document.querySelector('[data-register-webauthn-info]');
+        const webauthnIntro = document.querySelector('[data-register-intro]');
+        const webauthnStatus = document.querySelector('[data-register-status]');
+        const statusSpinner = webauthnStatus?.querySelector('.account-progress__spinner');
+        const startButton = document.querySelector('[data-register-start]');
+        const startButtonLabel = startButton?.querySelector('span:last-child');
+        const startButtonInitialLabel = (startButton?.dataset.startLabel || startButtonLabel?.textContent || 'Rozpocznij autoryzację').trim();
+        const startButtonRetryLabel = (startButton?.dataset.retryLabel || 'Spróbuj ponownie').trim();
         const classicForm = document.querySelector('[data-register-classic-form]');
         const classicError = document.querySelector('[data-register-classic-error]');
         const classicSubmit = classicForm?.querySelector('[data-register-classic-submit]');
@@ -415,44 +428,147 @@
             });
         };
 
-        const setWebauthnButtonDisabled = (disabled) => {
-            if (!webauthnButton) {
+        const setStartButtonDisabled = (disabled) => {
+            if (!startButton) {
                 return;
             }
-            if (!Object.prototype.hasOwnProperty.call(webauthnButton.dataset, 'hrefOriginal')) {
-                webauthnButton.dataset.hrefOriginal = webauthnButton.getAttribute('href') || '';
-            }
             if (disabled) {
-                webauthnButton.setAttribute('href', '#');
-                webauthnButton.setAttribute('aria-disabled', 'true');
-                webauthnButton.setAttribute('tabindex', '-1');
-                webauthnButton.classList.add('is-disabled');
+                startButton.setAttribute('disabled', 'disabled');
+                startButton.setAttribute('aria-disabled', 'true');
+                startButton.classList.add('is-disabled');
             } else {
-                const original = webauthnButton.dataset.hrefOriginal || '';
-                if (original) {
-                    webauthnButton.setAttribute('href', original);
-                } else {
-                    webauthnButton.removeAttribute('href');
-                }
-                webauthnButton.removeAttribute('aria-disabled');
-                webauthnButton.removeAttribute('tabindex');
-                webauthnButton.classList.remove('is-disabled');
+                startButton.removeAttribute('disabled');
+                startButton.removeAttribute('aria-disabled');
+                startButton.classList.remove('is-disabled');
             }
         };
 
-        webauthnButton?.addEventListener('click', (event) => {
-            if (webauthnButton.getAttribute('aria-disabled') === 'true') {
-                event.preventDefault();
+        const showStartButton = (label = startButtonInitialLabel) => {
+            if (!startButton) {
+                return;
             }
+            if (startButtonLabel && typeof label === 'string') {
+                startButtonLabel.textContent = label;
+            }
+            startButton.classList.remove('is-hidden');
+            startButton.removeAttribute('hidden');
+        };
+
+        const hideStartButton = () => {
+            if (!startButton) {
+                return;
+            }
+            startButton.classList.add('is-hidden');
+            startButton.setAttribute('hidden', 'hidden');
+        };
+
+        const toggleIntro = (visible) => {
+            if (!webauthnIntro) {
+                return;
+            }
+            webauthnIntro.classList.toggle('is-hidden', !visible);
+            if (visible) {
+                webauthnIntro.removeAttribute('hidden');
+            } else {
+                webauthnIntro.setAttribute('hidden', 'hidden');
+            }
+        };
+
+        const toggleStatus = (visible) => {
+            if (!webauthnStatus) {
+                return;
+            }
+            webauthnStatus.classList.toggle('is-hidden', !visible);
+            if (visible) {
+                webauthnStatus.removeAttribute('hidden');
+            } else {
+                webauthnStatus.setAttribute('hidden', 'hidden');
+            }
+        };
+
+        const setStatus = (title, description) => {
+            if (!webauthnStatus) {
+                return;
+            }
+            const titleNode = webauthnStatus.querySelector('strong');
+            const descriptionNode = webauthnStatus.querySelector('p');
+            if (titleNode) {
+                titleNode.textContent = title;
+            }
+            if (descriptionNode) {
+                descriptionNode.textContent = description;
+            }
+        };
+
+        const startSpinner = () => {
+            statusSpinner?.classList.remove('is-hidden');
+        };
+
+        const stopSpinner = () => {
+            statusSpinner?.classList.add('is-hidden');
+        };
+
+        let registrationInProgress = false;
+
+        const handleRegistration = async () => {
+            if (!startButton || registrationInProgress) {
+                return;
+            }
+            registrationInProgress = true;
+            setError('');
+            toggleIntro(false);
+            toggleStatus(true);
+            hideStartButton();
+            setStartButtonDisabled(true);
+            startSpinner();
+            setStatus('Trwa rejestracja Windows Hello…', 'Potwierdź rejestrację w oknie systemowym. Po zakończeniu przejdziesz do konfiguracji profilu.');
+            let success = false;
+            try {
+                const finish = await performWebauthnRegistration();
+                if (!finish) {
+                    setError('Nie udało się ukończyć rejestracji przy pomocy Windows Hello.');
+                    setStatus('Rejestracja nie powiodła się', 'Spróbuj ponownie lub wybierz inną metodę.');
+                    return;
+                }
+                success = true;
+                completeRegistration(finish, (message) => setStatus('Rejestracja zakończona', message || 'Przenosimy Cię do konfiguracji profilu.'));
+            } catch (error) {
+                console.error(error);
+                if (error?.payload?.csrf) {
+                    updateCsrf(error.payload.csrf);
+                }
+                if (error?.name === 'NotAllowedError' || error?.name === 'AbortError') {
+                    setError('Rejestracja Windows Hello została anulowana.');
+                } else {
+                    setError(error?.message || 'Nie udało się ukończyć rejestracji przy pomocy Windows Hello.');
+                }
+                setStatus('Rejestracja nie powiodła się', 'Spróbuj ponownie lub wybierz inną metodę.');
+            } finally {
+                stopSpinner();
+                registrationInProgress = false;
+                if (!success) {
+                    toggleStatus(true);
+                    setStartButtonDisabled(false);
+                    showStartButton(startButtonRetryLabel);
+                }
+            }
+        };
+
+        startButton?.addEventListener('click', (event) => {
+            event.preventDefault();
+            if (startButton.getAttribute('aria-disabled') === 'true' || startButton.disabled) {
+                return;
+            }
+            handleRegistration();
         });
 
-        if (webauthnButton && webauthnInfo) {
+        if (webauthnInfo) {
             if (!window.PublicKeyCredential) {
                 webauthnInfo.textContent = 'Twoje urządzenie nie obsługuje Windows Hello. Skorzystaj z klasycznej rejestracji.';
-                setWebauthnButtonDisabled(true);
+                setStartButtonDisabled(true);
             } else if (!isSecure) {
                 webauthnInfo.textContent = 'Windows Hello wymaga bezpiecznego połączenia HTTPS lub uruchomienia na localhost.';
-                setWebauthnButtonDisabled(true);
+                setStartButtonDisabled(true);
             }
         }
 
@@ -545,29 +661,38 @@
 
             if (activeMethod === 'webauthn') {
                 if (!window.PublicKeyCredential) {
-                    setWebauthnButtonDisabled(true);
+                    setStartButtonDisabled(true);
                     setError('Twoje urządzenie nie obsługuje Windows Hello. Skorzystaj z klasycznej rejestracji.');
                 } else if (!isSecure) {
-                    setWebauthnButtonDisabled(true);
+                    setStartButtonDisabled(true);
                     setError('Windows Hello wymaga bezpiecznego połączenia HTTPS lub uruchomienia na localhost.');
                 } else {
-                    setWebauthnButtonDisabled(false);
+                    setStartButtonDisabled(false);
                     setError('');
-                    const target = webauthnButton?.getAttribute('href') || webauthnButton?.dataset.hrefOriginal || '';
-                    if (target) {
-                        window.location.href = toAbsoluteUrl(target);
-                        return;
-                    }
                 }
+                if (typeof startButtonInitialLabel === 'string') {
+                    showStartButton(startButtonInitialLabel);
+                } else {
+                    showStartButton();
+                }
+                toggleIntro(true);
+                toggleStatus(false);
             } else {
                 if (activeMethod === 'classic') {
                     classicForm?.querySelector('input[name="email"]')?.focus();
                 }
                 if (!window.PublicKeyCredential || !isSecure) {
-                    setWebauthnButtonDisabled(true);
+                    setStartButtonDisabled(true);
                 } else {
-                    setWebauthnButtonDisabled(false);
+                    setStartButtonDisabled(false);
                 }
+                if (typeof startButtonInitialLabel === 'string') {
+                    showStartButton(startButtonInitialLabel);
+                } else {
+                    showStartButton();
+                }
+                toggleIntro(true);
+                toggleStatus(false);
                 setError('');
             }
         };
@@ -596,174 +721,6 @@
         });
 
         setActiveMethod(null);
-    };
-
-    const handleRegisterProgressPage = () => {
-        const card = document.querySelector('[data-register-progress]');
-        const statusNode = document.querySelector('[data-register-status]');
-        const errorNode = document.querySelector('[data-register-error]');
-        const spinner = statusNode?.querySelector('.account-progress__spinner');
-
-        const setCardState = (state) => {
-            if (!card) {
-                updateErrorHighlight();
-                return;
-            }
-            const normalized = state === 'error' ? 'error' : 'neutral';
-            card.dataset.cardState = normalized;
-            card.classList.toggle('account-card--state-error', normalized === 'error');
-            card.classList.toggle('account-card--state-neutral', normalized === 'neutral');
-            updateErrorHighlight();
-        };
-
-        setCardState('neutral');
-
-        const setStatus = (title, description) => {
-            if (!statusNode) {
-                return;
-            }
-            const titleNode = statusNode.querySelector('strong');
-            const descriptionNode = statusNode.querySelector('p');
-            if (titleNode) {
-                titleNode.textContent = title;
-            }
-            if (descriptionNode) {
-                descriptionNode.textContent = description;
-            }
-        };
-
-        const setError = (message) => {
-            if (!errorNode) {
-                if (message) {
-                    alert(message);
-                }
-                return;
-            }
-            if (message) {
-                errorNode.textContent = message;
-                errorNode.classList.remove('is-hidden');
-                setCardState('error');
-            } else {
-                errorNode.textContent = '';
-                errorNode.classList.add('is-hidden');
-                setCardState('neutral');
-            }
-            updateErrorHighlight();
-        };
-
-        const startButton = document.querySelector('[data-register-start]');
-        const startButtonInitialLabel = startButton?.dataset.startLabel || (startButton?.textContent || '').trim() || 'Rozpocznij autoryzację';
-        const startButtonRetryLabel = startButton?.dataset.retryLabel || 'Spróbuj ponownie';
-
-        const setStartButtonDisabled = (disabled) => {
-            if (!startButton) {
-                return;
-            }
-            if (disabled) {
-                startButton.setAttribute('disabled', 'disabled');
-                startButton.setAttribute('aria-disabled', 'true');
-                startButton.classList.add('is-disabled');
-            } else {
-                startButton.removeAttribute('disabled');
-                startButton.removeAttribute('aria-disabled');
-                startButton.classList.remove('is-disabled');
-            }
-        };
-
-        const showStartButton = (label = startButtonInitialLabel) => {
-            if (!startButton) {
-                return;
-            }
-            if (label) {
-                startButton.textContent = label;
-            }
-            startButton.classList.remove('is-hidden');
-            startButton.removeAttribute('hidden');
-        };
-
-        const hideStartButton = () => {
-            if (!startButton) {
-                return;
-            }
-            startButton.classList.add('is-hidden');
-            startButton.setAttribute('hidden', 'hidden');
-        };
-
-        const startSpinner = () => {
-            spinner?.classList.remove('is-hidden');
-        };
-
-        const stopSpinner = () => {
-            spinner?.classList.add('is-hidden');
-        };
-
-        if (!window.PublicKeyCredential) {
-            setStatus('Twoje urządzenie nie obsługuje Windows Hello', 'Wróć i wybierz klasyczną rejestrację.');
-            setError('Twoje urządzenie nie obsługuje Windows Hello.');
-            setStartButtonDisabled(true);
-            showStartButton(startButtonInitialLabel);
-            stopSpinner();
-            return;
-        }
-
-        if (!isSecure) {
-            setStatus('Wymagane bezpieczne połączenie', 'Windows Hello wymaga HTTPS lub połączenia lokalnego.');
-            setError('Połącz się przez HTTPS lub użyj klasycznej rejestracji.');
-            setStartButtonDisabled(true);
-            showStartButton(startButtonInitialLabel);
-            stopSpinner();
-            return;
-        }
-
-        const handleRegistration = async () => {
-            let success = false;
-            setError('');
-            hideStartButton();
-            setStartButtonDisabled(true);
-            startSpinner();
-            setStatus('Trwa rejestracja Windows Hello…', 'Potwierdź rejestrację w oknie systemowym. Po zakończeniu przejdziesz do konfiguracji profilu.');
-            try {
-                const finish = await performWebauthnRegistration();
-                if (!finish) {
-                    setError('Nie udało się ukończyć rejestracji przy pomocy Windows Hello.');
-                    setStatus('Rejestracja nie powiodła się', 'Spróbuj ponownie lub wróć do wyboru metody.');
-                    return;
-                }
-                success = true;
-                completeRegistration(finish, (message) => setStatus('Rejestracja zakończona', message || 'Przenosimy Cię do konfiguracji profilu.'));
-            } catch (error) {
-                console.error(error);
-                if (error?.payload?.csrf) {
-                    updateCsrf(error.payload.csrf);
-                }
-                if (error?.name === 'NotAllowedError' || error?.name === 'AbortError') {
-                    setError('Rejestracja Windows Hello została anulowana.');
-                } else {
-                    setError(error?.message || 'Nie udało się ukończyć rejestracji przy pomocy Windows Hello.');
-                }
-                setStatus('Rejestracja nie powiodła się', 'Spróbuj ponownie lub wróć do wyboru metody.');
-            } finally {
-                stopSpinner();
-                if (!success) {
-                    setStartButtonDisabled(false);
-                    showStartButton(startButtonRetryLabel);
-                }
-            }
-        };
-
-        startButton?.addEventListener('click', (event) => {
-            event.preventDefault();
-            if (startButton.disabled || startButton.getAttribute('aria-disabled') === 'true') {
-                return;
-            }
-            handleRegistration();
-        });
-
-        setError('');
-        stopSpinner();
-        setStartButtonDisabled(false);
-        showStartButton(startButtonInitialLabel);
-        setStatus('Gotowy do rejestracji Windows Hello', 'Kliknij „Rozpocznij autoryzację”, aby otworzyć systemowe okno Windows Hello. Po zakończeniu przejdziesz do konfiguracji profilu.');
     };
 
     const performWebauthnSignin = async () => {
@@ -797,6 +754,19 @@
 
     const completeSignin = (payload, notify) => {
         if (!payload) {
+            return;
+        }
+
+        if (payload.twoFactorRequired) {
+            const token = payload.twoFactorToken ?? '';
+            if (token) {
+                notify?.('Wymagana dodatkowa weryfikacja kodem 2FA…');
+                const target = buildTwoFactorPath(token);
+                window.location.href = toAbsoluteUrl(target);
+            } else {
+                notify?.('Nie udało się przygotować weryfikacji dwuetapowej. Spróbuj ponownie.');
+                window.location.href = toAbsoluteUrl('Account/account_entry.php?view=signin');
+            }
             return;
         }
 
@@ -1208,6 +1178,118 @@
         handleAuthentication();
     };
 
+    const handleTwoFactorPage = () => {
+        const card = document.querySelector('[data-two-factor-card]');
+        const form = document.querySelector('[data-two-factor-form]');
+        const input = form?.querySelector('[data-two-factor-input]');
+        const submitButton = form?.querySelector('[data-two-factor-submit]');
+        const errorNode = document.querySelector('[data-two-factor-error]');
+        const infoNode = document.querySelector('[data-two-factor-info]');
+        const token = document.body?.dataset?.twoFactorToken || '';
+        const submitLabelNode = submitButton?.querySelector('span:last-child');
+        const submitInitialLabel = submitLabelNode?.textContent?.trim() || 'Potwierdź i kontynuuj';
+
+        const setCardState = (state) => {
+            if (!card) {
+                updateErrorHighlight();
+                return;
+            }
+            const normalized = state === 'error' ? 'error' : 'neutral';
+            card.dataset.cardState = normalized;
+            card.classList.toggle('account-card--state-error', normalized === 'error');
+            card.classList.toggle('account-card--state-neutral', normalized === 'neutral');
+            updateErrorHighlight();
+        };
+
+        const setError = (message) => {
+            if (!errorNode) {
+                if (message) {
+                    alert(message);
+                }
+                return;
+            }
+            errorNode.textContent = message;
+            errorNode.classList.toggle('is-hidden', !message);
+            setCardState(message ? 'error' : 'neutral');
+            if (message) {
+                infoNode?.classList.add('is-hidden');
+            }
+        };
+
+        const setInfo = (message) => {
+            if (!infoNode) {
+                return;
+            }
+            infoNode.textContent = message;
+            infoNode.classList.toggle('is-hidden', !message);
+            if (message) {
+                setCardState('neutral');
+            }
+        };
+
+        if (!form || !input || !submitButton) {
+            return;
+        }
+
+        if (!token) {
+            setError('Sesja weryfikacji wygasła. Zaloguj się ponownie.');
+            submitButton.setAttribute('disabled', 'disabled');
+            submitButton.setAttribute('aria-disabled', 'true');
+            return;
+        }
+
+        input.focus();
+
+        form.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            const code = input.value.trim();
+            if (!code) {
+                setError('Wprowadź kod z aplikacji lub kod zapasowy.');
+                input.focus();
+                return;
+            }
+
+            try {
+                setError('');
+                setInfo('Sprawdzamy podany kod…');
+                submitButton.disabled = true;
+                submitButton.setAttribute('aria-disabled', 'true');
+                if (submitLabelNode) {
+                    submitLabelNode.textContent = 'Weryfikuję…';
+                }
+                const response = await fetchJson('API/auth/verify_two_factor.php', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ token, code, csrf: csrfToken }),
+                    skipRedirectOn401: true,
+                });
+                if (!response) {
+                    submitButton.disabled = false;
+                    submitButton.removeAttribute('aria-disabled');
+                    if (submitLabelNode) {
+                        submitLabelNode.textContent = submitInitialLabel;
+                    }
+                    return;
+                }
+                updateCsrf(response.csrf || '');
+                completeSignin(response, (message) => setInfo(message || 'Kod zweryfikowany. Przekierowujemy…'));
+            } catch (error) {
+                console.error(error);
+                if (error?.payload?.csrf) {
+                    updateCsrf(error.payload.csrf);
+                }
+                setError(error?.message || 'Nie udało się zweryfikować kodu. Spróbuj ponownie.');
+                setInfo('');
+                submitButton.disabled = false;
+                submitButton.removeAttribute('aria-disabled');
+                if (submitLabelNode) {
+                    submitLabelNode.textContent = submitInitialLabel;
+                }
+                input.focus();
+            }
+        });
+    };
+
     const handleNicknamePage = () => {
         const form = document.querySelector('[data-nickname-form]');
         const errorNode = document.querySelector('[data-nickname-error]');
@@ -1370,14 +1452,14 @@
         case 'register':
             handleRegisterPage();
             break;
-        case 'register-webauthn':
-            handleRegisterProgressPage();
-            break;
         case 'signin':
             handleSigninPage();
             break;
         case 'signin-webauthn':
             handleSigninProgressPage();
+            break;
+        case 'two-factor':
+            handleTwoFactorPage();
             break;
         case 'nickname':
             handleNicknamePage();
