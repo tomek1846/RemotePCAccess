@@ -481,7 +481,17 @@ function systeminfo_webauthn_normalize_public_key(string $stored): string
         }
 
         if ($candidate !== '' && $candidate[0] === "\x30") {
-            return systeminfo_webauthn_format_public_key_pem($candidate);
+            $pem = systeminfo_webauthn_format_public_key_pem($candidate);
+            if (function_exists('openssl_pkey_get_public') && openssl_pkey_get_public($pem) !== false) {
+                return $pem;
+            }
+
+            $converted = systeminfo_webauthn_convert_pkcs1_public_key_to_spki($candidate);
+            if ($converted !== null) {
+                return $converted;
+            }
+
+            return $pem;
         }
 
         if ($candidate !== '' && ($candidate[0] === '{' || $candidate[0] === '[')) {
@@ -516,6 +526,60 @@ function systeminfo_webauthn_format_public_key_pem(string $der): string
     return "-----BEGIN PUBLIC KEY-----\n{$base64}-----END PUBLIC KEY-----\n";
 }
 
+function systeminfo_webauthn_convert_pkcs1_public_key_to_spki(string $der): ?string
+{
+    $offset = 0;
+
+    try {
+        [$seqTag, $sequence] = systeminfo_webauthn_asn1_read_element($der, $offset);
+    } catch (Throwable $exception) {
+        return null;
+    }
+
+    if ($seqTag !== 0x30 || $offset !== strlen($der)) {
+        return null;
+    }
+
+    $seqOffset = 0;
+
+    try {
+        [$modulusTag, $modulus] = systeminfo_webauthn_asn1_read_element($sequence, $seqOffset);
+        [$exponentTag, $exponent] = systeminfo_webauthn_asn1_read_element($sequence, $seqOffset);
+    } catch (Throwable $exception) {
+        return null;
+    }
+
+    if ($modulusTag !== 0x02 || $exponentTag !== 0x02) {
+        return null;
+    }
+
+    if ($seqOffset !== strlen($sequence)) {
+        return null;
+    }
+
+    $modulus = systeminfo_webauthn_asn1_prepare_integer($modulus);
+    $exponent = systeminfo_webauthn_asn1_prepare_integer($exponent);
+
+    $modulusInteger = "\x02" . systeminfo_webauthn_asn1_length(strlen($modulus)) . $modulus;
+    $exponentInteger = "\x02" . systeminfo_webauthn_asn1_length(strlen($exponent)) . $exponent;
+
+    $rsaPublicKey = "\x30" . systeminfo_webauthn_asn1_length(strlen($modulusInteger) + strlen($exponentInteger))
+        . $modulusInteger . $exponentInteger;
+
+    $oid = "\x2A\x86\x48\x86\xF7\x0D\x01\x01\x01"; // rsaEncryption
+    $algIdentifier = "\x30" . systeminfo_webauthn_asn1_length(strlen($oid) + 2)
+        . "\x06" . systeminfo_webauthn_asn1_length(strlen($oid)) . $oid
+        . "\x05\x00";
+
+    $subjectPublicKey = "\x03" . systeminfo_webauthn_asn1_length(strlen($rsaPublicKey) + 1)
+        . "\x00" . $rsaPublicKey;
+
+    $spki = "\x30" . systeminfo_webauthn_asn1_length(strlen($algIdentifier) + strlen($subjectPublicKey))
+        . $algIdentifier . $subjectPublicKey;
+
+    return systeminfo_webauthn_format_public_key_pem($spki);
+}
+
 function systeminfo_webauthn_normalize_public_key_from_pem(string $candidate): ?string
 {
     if (!preg_match('/-----BEGIN ([^-]+)-----/i', $candidate, $match)) {
@@ -544,6 +608,13 @@ function systeminfo_webauthn_normalize_public_key_from_pem(string $candidate): ?
 
     if ($label === 'EC PUBLIC KEY') {
         return systeminfo_webauthn_format_public_key_pem($der);
+    }
+
+    if ($label === 'RSA PUBLIC KEY') {
+        $converted = systeminfo_webauthn_convert_pkcs1_public_key_to_spki($der);
+        if ($converted !== null) {
+            return $converted;
+        }
     }
 
     return null;
