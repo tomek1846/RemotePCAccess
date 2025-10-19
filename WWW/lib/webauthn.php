@@ -516,6 +516,25 @@ function systeminfo_webauthn_format_public_key_pem(string $der): string
     return "-----BEGIN PUBLIC KEY-----\n{$base64}-----END PUBLIC KEY-----\n";
 }
 
+function systeminfo_webauthn_public_key_pem_to_der(string $pem): string
+{
+    if (!preg_match('/-----BEGIN ([^-]+)-----([^-]+)-----END \1-----/s', $pem, $matches)) {
+        throw new WebAuthnException('Niepoprawny format klucza publicznego.');
+    }
+
+    $body = preg_replace('/[^A-Za-z0-9+\/=]/', '', (string) ($matches[2] ?? ''));
+    if ($body === '') {
+        throw new WebAuthnException('Niepoprawny format klucza publicznego.');
+    }
+
+    $der = base64_decode($body, true);
+    if ($der === false || $der === '') {
+        throw new WebAuthnException('Niepoprawny format klucza publicznego.');
+    }
+
+    return $der;
+}
+
 function systeminfo_webauthn_normalize_public_key_from_pem(string $candidate): ?string
 {
     if (!preg_match('/-----BEGIN ([^-]+)-----/i', $candidate, $match)) {

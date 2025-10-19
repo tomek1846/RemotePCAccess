@@ -924,12 +924,25 @@ function auth_lookup_webauthn_account(PDO $pdo, string $credentialId): ?array
 
 function auth_store_webauthn_credential(PDO $pdo, int $accountId, \stdClass $data, ?string $name = null): void
 {
+    $publicKey = $data->credentialPublicKey;
+    if (!is_string($publicKey)) {
+        throw new AuthException('Nie udało się zapisać klucza bezpieczeństwa.');
+    }
+
+    if (str_contains($publicKey, '-----BEGIN')) {
+        try {
+            $publicKey = systeminfo_webauthn_public_key_pem_to_der($publicKey);
+        } catch (WebAuthnException $exception) {
+            throw new AuthException('Nie udało się przetworzyć klucza publicznego Windows Hello.', 0, $exception);
+        }
+    }
+
     $stmt = $pdo->prepare('INSERT INTO account_webauthn_credentials (account_id, credential_id, public_key, sign_count, transports, name)
         VALUES (:account_id, :credential_id, :public_key, :sign_count, :transports, :name)');
 
     $stmt->bindValue(':account_id', $accountId, PDO::PARAM_INT);
     auth_bind_binary_value($pdo, $stmt, ':credential_id', $data->credentialId);
-    auth_bind_binary_value($pdo, $stmt, ':public_key', $data->credentialPublicKey);
+    auth_bind_binary_value($pdo, $stmt, ':public_key', $publicKey);
     $stmt->bindValue(':sign_count', $data->signatureCounter ?? 0, PDO::PARAM_INT);
     $transports = auth_encode_webauthn_transports($data->transports ?? null);
     if ($transports === null) {
@@ -943,7 +956,7 @@ function auth_store_webauthn_credential(PDO $pdo, int $accountId, \stdClass $dat
         $stmt->execute();
     } catch (PDOException $exception) {
         if ($exception->getCode() === '22001') {
-            throw new AuthException('Identyfikator klucza bezpieczeństwa jest zbyt długi dla aktualnej konfiguracji bazy danych. Zaktualizuj schemat tabeli account_webauthn_credentials.', 0, $exception);
+            throw new AuthException('Dane klucza bezpieczeństwa są zbyt długie dla aktualnej konfiguracji bazy danych. Zaktualizuj schemat tabeli account_webauthn_credentials.', 0, $exception);
         }
 
         throw $exception;
@@ -1319,9 +1332,15 @@ function auth_finish_webauthn_registration(PDO $pdo, array $data): stdClass
         $_SESSION['webauthn_expected_user_id']
     );
 
+    try {
+        $credentialPublicKey = systeminfo_webauthn_public_key_pem_to_der($attestation['publicKeyPem']);
+    } catch (WebAuthnException $exception) {
+        throw new AuthException('Nie udało się przetworzyć klucza publicznego Windows Hello.', 0, $exception);
+    }
+
     return (object) [
         'credentialId' => $attestation['credentialId'],
-        'credentialPublicKey' => $attestation['publicKeyPem'],
+        'credentialPublicKey' => $credentialPublicKey,
         'signatureCounter' => $attestation['signCount'],
         'transports' => $data['transports'] ?? null,
         'userId' => is_string($expectedUserId) && $expectedUserId !== '' ? $expectedUserId : null,
