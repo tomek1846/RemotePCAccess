@@ -71,18 +71,18 @@
 
     const sections = Array.from(document.querySelectorAll('[data-profile-section]'));
     const navButtons = Array.from(document.querySelectorAll('[data-profile-nav]'));
-    const feedbackNode = document.querySelector('[data-security-feedback]');
+    const securityFeedbackNode = document.querySelector('[data-security-feedback]');
 
     const validSections = sections.map((section) => section.dataset.profileSection);
     let activeSection = sections.find((section) => section.classList.contains('is-active'))?.dataset.profileSection || 'profile';
 
     const showSecurityMessage = (message, tone = 'info') => {
-        if (!feedbackNode) {
+        if (!securityFeedbackNode) {
             return;
         }
         if (!message) {
-            feedbackNode.textContent = '';
-            feedbackNode.hidden = true;
+            securityFeedbackNode.textContent = '';
+            securityFeedbackNode.hidden = true;
             return;
         }
         let classes = 'profile-alert';
@@ -91,10 +91,207 @@
         } else if (tone === 'info') {
             classes += ' profile-alert--info';
         }
-        feedbackNode.className = classes;
-        feedbackNode.textContent = message;
-        feedbackNode.hidden = false;
+        securityFeedbackNode.className = classes;
+        securityFeedbackNode.textContent = message;
+        securityFeedbackNode.hidden = false;
     };
+
+    const verificationCard = document.querySelector('[data-verification-card]');
+    const verificationStatusNode = document.querySelector('[data-verification-status]');
+    const verificationMessageNode = document.querySelector('[data-verification-message]');
+    const verificationFeedbackNode = document.querySelector('[data-verification-feedback]');
+    const verificationTargets = Array.from(document.querySelectorAll('[data-verification-target]'));
+    const verificationLockedMessages = Array.from(document.querySelectorAll('[data-verification-locked]'));
+    const verificationFieldsets = Array.from(document.querySelectorAll('[data-verification-fields]'));
+    const verificationToggleNodes = Array.from(document.querySelectorAll('[data-verification-toggle]'));
+    const requireVerificationForms = Array.from(document.querySelectorAll('form[data-requires-verification]'));
+    const verificationForm = document.querySelector('[data-verify-password]');
+
+    const statusLockedText = verificationStatusNode?.dataset?.statusLocked || 'Wymaga potwierdzenia';
+    const statusUnlockedText = verificationStatusNode?.dataset?.statusUnlocked || 'Odblokowano';
+    const lockedMessageText = verificationMessageNode?.dataset?.lockedText || 'Aby kontynuować, potwierdź swoją tożsamość hasłem lub Windows Hello.';
+    const unlockedMessageText = verificationMessageNode?.dataset?.unlockedText || 'Tożsamość została potwierdzona. Edycja profilu i zabezpieczeń jest odblokowana.';
+
+    let isVerified = body?.dataset?.verified === '1';
+
+    const showVerificationFeedback = (message, tone = 'info') => {
+        if (!verificationFeedbackNode) {
+            return;
+        }
+        if (!message) {
+            verificationFeedbackNode.hidden = true;
+            verificationFeedbackNode.textContent = '';
+            verificationFeedbackNode.className = 'profile-alert';
+            return;
+        }
+        let classes = 'profile-alert';
+        if (tone === 'success') {
+            classes += ' profile-alert--success';
+        } else if (tone === 'info') {
+            classes += ' profile-alert--info';
+        }
+        verificationFeedbackNode.className = classes;
+        verificationFeedbackNode.textContent = message;
+        verificationFeedbackNode.hidden = false;
+    };
+
+    const updateVerificationUi = () => {
+        const verifiedValue = isVerified ? '1' : '0';
+        if (body?.dataset) {
+            body.dataset.verified = verifiedValue;
+        }
+        if (verificationCard) {
+            verificationCard.classList.toggle('profile-section--unlocked', isVerified);
+        }
+        verificationTargets.forEach((section) => {
+            section.classList.toggle('is-locked', !isVerified);
+        });
+        verificationLockedMessages.forEach((node) => {
+            if (isVerified) {
+                node.setAttribute('hidden', '');
+            } else {
+                node.removeAttribute('hidden');
+            }
+        });
+        verificationFieldsets.forEach((fieldset) => {
+            if (isVerified) {
+                fieldset.removeAttribute('disabled');
+            } else {
+                fieldset.setAttribute('disabled', '');
+            }
+        });
+        verificationToggleNodes.forEach((node) => {
+            if (isVerified) {
+                node.removeAttribute('disabled');
+            } else {
+                node.setAttribute('disabled', '');
+            }
+        });
+        if (verificationStatusNode) {
+            verificationStatusNode.textContent = isVerified ? statusUnlockedText : statusLockedText;
+            verificationStatusNode.classList.toggle('profile-status--success', isVerified);
+        }
+        if (verificationMessageNode) {
+            verificationMessageNode.textContent = isVerified ? unlockedMessageText : lockedMessageText;
+        }
+    };
+
+    const focusVerification = () => {
+        window.setTimeout(() => {
+            if (verificationCard && typeof verificationCard.scrollIntoView === 'function') {
+                verificationCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+        }, 50);
+    };
+
+    const handleVerificationSuccess = (message) => {
+        isVerified = true;
+        updateVerificationUi();
+        if (message) {
+            showVerificationFeedback(message, 'success');
+        } else {
+            showVerificationFeedback('Tożsamość została potwierdzona. Możesz kontynuować edycję profilu.', 'success');
+        }
+        focusVerification();
+    };
+
+    updateVerificationUi();
+
+    requireVerificationForms.forEach((form) => {
+        form.addEventListener('submit', (event) => {
+            if (!isVerified) {
+                event.preventDefault();
+                showVerificationFeedback('Najpierw potwierdź swoją tożsamość w sekcji powyżej.', 'info');
+                focusVerification();
+            }
+        });
+    });
+
+    if (verificationForm) {
+        verificationForm.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            const submitButton = verificationForm.querySelector('button[type="submit"]');
+            const formData = new FormData(verificationForm);
+            const passwordValue = (formData.get('verification_password') || '').toString().trim();
+            if (!passwordValue) {
+                showVerificationFeedback('Wprowadź hasło, aby potwierdzić tożsamość.', 'info');
+                focusVerification();
+                return;
+            }
+            try {
+                if (submitButton) {
+                    submitButton.disabled = true;
+                }
+                showVerificationFeedback('Sprawdzanie hasła…', 'info');
+                const response = await fetchJson('API/account/verify_password.php', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ password: passwordValue, csrf: currentCsrf }),
+                });
+                if (!response) {
+                    return;
+                }
+                verificationForm.reset();
+                handleVerificationSuccess('Tożsamość została potwierdzona. Edycja profilu została odblokowana.');
+            } catch (error) {
+                console.error(error);
+                const message = error?.payload?.message || error.message || 'Nie udało się potwierdzić hasła.';
+                showVerificationFeedback(message);
+                focusVerification();
+            } finally {
+                if (submitButton) {
+                    submitButton.disabled = false;
+                }
+            }
+        });
+    }
+
+    const qrContainers = Array.from(document.querySelectorAll('[data-qr-code]'));
+    if (qrContainers.length && typeof window.QRCode !== 'undefined') {
+        qrContainers.forEach((container) => {
+            const value = container.dataset.qrCode || '';
+            const canvasHost = container.querySelector('[data-qr-render]');
+            if (!value || !canvasHost) {
+                return;
+            }
+            const toggleButton = container.querySelector('[data-qr-toggle]');
+            const baseSize = 180;
+            const expandedSize = 260;
+            const expandLabel = toggleButton?.textContent || 'Powiększ kod QR';
+            const collapseLabel = toggleButton ? toggleButton.getAttribute('data-collapse-label') || 'Zmniejsz kod QR' : 'Zmniejsz kod QR';
+
+            const renderQr = (size) => {
+                canvasHost.innerHTML = '';
+                // eslint-disable-next-line no-new
+                new window.QRCode(canvasHost, {
+                    text: value,
+                    width: size,
+                    height: size,
+                    colorDark: '#0f172a',
+                    colorLight: '#ffffff',
+                    correctLevel: window.QRCode.CorrectLevel.M,
+                });
+            };
+
+            renderQr(container.classList.contains('is-expanded') ? expandedSize : baseSize);
+
+            if (toggleButton) {
+                toggleButton.addEventListener('click', () => {
+                    const expanded = container.classList.toggle('is-expanded');
+                    renderQr(expanded ? expandedSize : baseSize);
+                    toggleButton.textContent = expanded ? collapseLabel : expandLabel;
+                });
+            }
+        });
+    } else if (qrContainers.length) {
+        qrContainers.forEach((container) => {
+            const canvasHost = container.querySelector('[data-qr-render]');
+            if (canvasHost) {
+                canvasHost.textContent = 'Podgląd kodu QR jest niedostępny w tej przeglądarce.';
+                canvasHost.classList.add('profile-qr__fallback');
+            }
+        });
+    }
 
     const setActiveSection = (sectionName, updateHash = true) => {
         if (!sectionName || !validSections.includes(sectionName)) {
@@ -287,6 +484,7 @@
         verifyButton.addEventListener('click', async () => {
             try {
                 verifyButton.disabled = true;
+                showVerificationFeedback('Uruchamianie Windows Hello…', 'info');
                 showSecurityMessage('Uruchamianie Windows Hello…', 'info');
                 const start = await fetchJson('API/account/start_assertion.php', { method: 'POST' });
                 if (!start) {
@@ -306,15 +504,19 @@
                 if (!finish) {
                     return;
                 }
+                handleVerificationSuccess('Tożsamość została potwierdzona. Możesz bezpiecznie kontynuować zmiany.');
                 showSecurityMessage('Tożsamość potwierdzona. Możesz bezpiecznie kontynuować zmiany.', 'success');
             } catch (error) {
                 console.error(error);
                 if (error?.name === 'NotAllowedError' || error?.name === 'AbortError') {
+                    showVerificationFeedback('Weryfikacja Windows Hello została anulowana.', 'info');
                     showSecurityMessage('Weryfikacja Windows Hello została anulowana.', 'info');
                 } else {
                     const message = error?.payload?.message || error.message || 'Nie udało się potwierdzić tożsamości.';
+                    showVerificationFeedback(message);
                     showSecurityMessage(message);
                 }
+                focusVerification();
             } finally {
                 verifyButton.disabled = false;
             }
