@@ -1264,8 +1264,16 @@ function auth_finish_webauthn_registration(PDO $pdo, array $data): stdClass
         throw new AuthException('Brak aktywnego wyzwania rejestracyjnego.');
     }
 
-    $clientDataJSON = systeminfo_base64url_decode((string) ($data['clientDataJSON'] ?? ''));
-    $attestationObject = systeminfo_base64url_decode((string) ($data['attestationObject'] ?? ''));
+    $response = [];
+    if (isset($data['response']) && is_array($data['response'])) {
+        $response = $data['response'];
+    }
+
+    $clientDataBase64 = $data['clientDataJSON'] ?? ($response['clientDataJSON'] ?? '');
+    $attestationBase64 = $data['attestationObject'] ?? ($response['attestationObject'] ?? '');
+
+    $clientDataJSON = systeminfo_base64url_decode((string) $clientDataBase64);
+    $attestationObject = systeminfo_base64url_decode((string) $attestationBase64);
     if ($clientDataJSON === false || $attestationObject === false) {
         throw new AuthException('Niepoprawne dane zakodowane w base64.');
     }
@@ -1323,7 +1331,7 @@ function auth_finish_webauthn_registration(PDO $pdo, array $data): stdClass
         'credentialId' => $attestation['credentialId'],
         'credentialPublicKey' => $attestation['publicKeyPem'],
         'signatureCounter' => $attestation['signCount'],
-        'transports' => $data['transports'] ?? null,
+        'transports' => $data['transports'] ?? ($response['transports'] ?? null),
         'userId' => is_string($expectedUserId) && $expectedUserId !== '' ? $expectedUserId : null,
     ];
 }
