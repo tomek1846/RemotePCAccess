@@ -96,6 +96,18 @@
         securityFeedbackNode.hidden = false;
     };
 
+    try {
+        const storedMessage = window.sessionStorage.getItem('profileSecurityMessage');
+        if (storedMessage) {
+            const storedTone = window.sessionStorage.getItem('profileSecurityTone') || 'info';
+            showSecurityMessage(storedMessage, storedTone);
+            window.sessionStorage.removeItem('profileSecurityMessage');
+            window.sessionStorage.removeItem('profileSecurityTone');
+        }
+    } catch (error) {
+        // ignore storage issues
+    }
+
     const verificationCard = document.querySelector('[data-verification-card]');
     const verificationStatusNode = document.querySelector('[data-verification-status]');
     const verificationMessageNode = document.querySelector('[data-verification-message]');
@@ -358,6 +370,107 @@
                 toggleButton.setAttribute('aria-disabled', 'true');
             }
         });
+    }
+
+    const totpModal = document.querySelector('[data-totp-modal]');
+    const totpOpenButtons = Array.from(document.querySelectorAll('[data-totp-open]'));
+    const totpDismissNodes = totpModal ? Array.from(totpModal.querySelectorAll('[data-totp-dismiss]')) : [];
+    let totpSkipAutoCancel = false;
+    let totpCancelling = false;
+
+    const cancelTotpSetup = async () => {
+        if (totpCancelling) {
+            return;
+        }
+        totpCancelling = true;
+        let cancelFailed = false;
+        try {
+            await fetchJson('API/account/cancel_totp.php', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ csrf: currentCsrf }),
+            });
+        } catch (error) {
+            console.error(error);
+            cancelFailed = true;
+        } finally {
+            try {
+                if (cancelFailed) {
+                    window.sessionStorage.setItem('profileSecurityMessage', 'Nie udało się anulować konfiguracji 2FA. Spróbuj ponownie.');
+                    window.sessionStorage.setItem('profileSecurityTone', 'error');
+                } else {
+                    window.sessionStorage.setItem('profileSecurityMessage', 'Konfiguracja 2FA została anulowana.');
+                    window.sessionStorage.setItem('profileSecurityTone', 'info');
+                }
+            } catch (storageError) {
+                // ignore storage issues
+            }
+            window.location.href = `${toUrl('profile.php')}#security`;
+        }
+    };
+
+    const handleTotpKeydown = (event) => {
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            closeTotpModal();
+        }
+    };
+
+    const closeTotpModal = (options = {}) => {
+        if (!totpModal || totpModal.hasAttribute('hidden')) {
+            return;
+        }
+        const { skipCancel = false } = options;
+        totpModal.setAttribute('hidden', '');
+        document.removeEventListener('keydown', handleTotpKeydown);
+        const shouldCancel = !skipCancel && !totpSkipAutoCancel && body?.dataset?.totpPending === '1';
+        totpSkipAutoCancel = false;
+        if (shouldCancel) {
+            cancelTotpSetup();
+        }
+    };
+
+    const openTotpModal = () => {
+        if (!totpModal) {
+            return;
+        }
+        totpSkipAutoCancel = false;
+        totpModal.removeAttribute('hidden');
+        document.addEventListener('keydown', handleTotpKeydown);
+        const focusTarget = totpModal.querySelector('input:not([type="hidden"])')
+            || totpModal.querySelector('button:not([data-totp-dismiss])');
+        if (focusTarget && typeof focusTarget.focus === 'function') {
+            focusTarget.focus();
+        }
+    };
+
+    if (totpModal) {
+        const totpForms = Array.from(totpModal.querySelectorAll('form'));
+        totpForms.forEach((form) => {
+            form.addEventListener('submit', () => {
+                totpSkipAutoCancel = true;
+            });
+        });
+    }
+
+    totpOpenButtons.forEach((button) => {
+        button.addEventListener('click', () => {
+            if (button.disabled) {
+                return;
+            }
+            openTotpModal();
+        });
+    });
+
+    totpDismissNodes.forEach((node) => {
+        node.addEventListener('click', (event) => {
+            event.preventDefault();
+            closeTotpModal();
+        });
+    });
+
+    if (body?.dataset?.totpPending === '1') {
+        openTotpModal();
     }
 
     const setActiveSection = (sectionName, updateHash = true) => {

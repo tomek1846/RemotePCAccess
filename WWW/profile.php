@@ -132,7 +132,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 case 'update_password':
                     $section = 'security';
-                    $currentPassword = (string) ($_POST['current_password'] ?? '');
                     $newPassword = (string) ($_POST['new_password'] ?? '');
                     $confirmPassword = (string) ($_POST['confirm_password'] ?? '');
                     if ($newPassword === '') {
@@ -141,7 +140,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     if ($newPassword !== $confirmPassword) {
                         throw new AuthException('Podane hasła nie są takie same.');
                     }
-                    account_profile_require_verification($pdo, $account, $currentPassword);
+                    account_profile_require_verification($pdo, $account);
                     account_profile_set_password($pdo, $accountId, $newPassword);
 
                     account_profile_log($pdo, $accountId, 'password.updated');
@@ -150,11 +149,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 case 'remove_password':
                     $section = 'security';
-                    $verification = (string) ($_POST['current_password'] ?? '');
                     if (!account_profile_has_webauthn($pdo, $accountId)) {
                         throw new AuthException('Najpierw dodaj klucz bezpieczeństwa, aby móc usunąć hasło.');
                     }
-                    account_profile_require_verification($pdo, $account, $verification);
+                    account_profile_require_verification($pdo, $account);
                     account_profile_disable_password($pdo, $accountId);
                     account_profile_log($pdo, $accountId, 'password.removed');
                     $alerts[] = ['type' => 'success', 'message' => 'Hasło zostało usunięte.'];
@@ -186,6 +184,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     ]);
                     account_profile_log($pdo, $accountId, 'totp.started');
                     $alerts[] = ['type' => 'info', 'message' => 'Nowy klucz TOTP został wygenerowany. Zeskanuj go w aplikacji i potwierdź kodem.'];
+                    break;
+
+                case 'cancel_totp':
+                    $section = 'security';
+                    account_profile_require_verification($pdo, $account);
+                    if ($account['two_factor_secret'] && empty($account['two_factor_enabled'])) {
+                        account_profile_cancel_totp($pdo, $accountId);
+                        account_profile_log($pdo, $accountId, 'totp.cancelled');
+                    }
+                    $alerts[] = ['type' => 'info', 'message' => 'Konfiguracja weryfikacji dwuetapowej została anulowana.'];
                     break;
 
                 case 'confirm_totp':
@@ -351,7 +359,7 @@ $basePath = systeminfo_base_path();
     <script defer src="<?= htmlspecialchars(systeminfo_asset('qrcode.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $qrScriptVersion) ?>"></script>
     <script defer src="<?= htmlspecialchars(systeminfo_asset('profile.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $profileScriptVersion) ?>"></script>
 </head>
-<body class="layout layout--profile" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>" data-csrf="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>" data-require-password="<?= $hasPassword ? '1' : '0' ?>" data-verified="<?= $isVerified ? '1' : '0' ?>">
+<body class="layout layout--profile" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>" data-csrf="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>" data-require-password="<?= $hasPassword ? '1' : '0' ?>" data-verified="<?= $isVerified ? '1' : '0' ?>" data-totp-pending="<?= $totpPending ? '1' : '0' ?>" data-totp-enabled="<?= $totpEnabled ? '1' : '0' ?>">
 <header class="topbar">
     <div class="topbar__brand">
         <a class="topbar__brand-link" href="<?= htmlspecialchars(systeminfo_url('index.php'), ENT_QUOTES) ?>">
@@ -375,10 +383,13 @@ $basePath = systeminfo_base_path();
                 <span class="topbar__caret" aria-hidden="true"></span>
             </button>
             <div class="topbar__dropdown" data-account-menu>
-                <a href="<?= htmlspecialchars(systeminfo_url('index.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Strona Główna</a>
+                <?php if (!empty($currentUser['is_admin'])): ?>
+                    <a href="<?= htmlspecialchars(systeminfo_url('Admin/index.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Panel admina</a>
+                <?php endif; ?>
                 <a href="<?= htmlspecialchars(systeminfo_url('profile.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Mój profil</a>
                 <a href="<?= htmlspecialchars(systeminfo_url('profile.php#security'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Zabezpieczenia</a>
                 <a href="<?= htmlspecialchars(systeminfo_url('profile.php#computers'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Dodawanie Komputera</a>
+                <a href="<?= htmlspecialchars(systeminfo_url('logout.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Wyloguj się</a>
             </div>
         </div>
     </div>
@@ -476,7 +487,7 @@ $basePath = systeminfo_base_path();
                             <?php endif; ?>
                         </div>
                         <div class="profile-avatar-actions">
-                            <label class="profile-button profile-button--ghost profile-button--outline">
+                            <label class="profile-button profile-button--ghost profile-button--outline profile-button--upload">
                                 <input type="file" name="avatar" accept="image/png,image/jpeg,image/webp" hidden />
                                 <span>Wybierz avatar</span>
                             </label>
@@ -599,11 +610,6 @@ $basePath = systeminfo_base_path();
                     <input type="hidden" name="section" value="security" />
                     <fieldset data-verification-fields <?= $isVerified ? '' : 'disabled' ?>>
                         <label>
-                            Obecne hasło
-                            <input type="password" name="current_password" autocomplete="current-password" <?= $hasPassword ? '' : 'placeholder="Brak hasła – użyj Windows Hello"' ?> />
-                            <span class="profile-inline-hint">Po potwierdzeniu tożsamości to pole jest opcjonalne.</span>
-                        </label>
-                        <label>
                             Nowe hasło
                             <input type="password" name="new_password" autocomplete="new-password" required minlength="8" />
                         </label>
@@ -628,37 +634,7 @@ $basePath = systeminfo_base_path();
                         <p class="section-description">Skonfiguruj aplikację uwierzytelniającą, aby zabezpieczyć konto.</p>
                     </div>
                 </header>
-                <?php if ($totpSecret && !$totpEnabled): ?>
-                    <div class="profile-note">Zeskanuj klucz w aplikacji uwierzytelniającej, a następnie wprowadź kod, aby zakończyć konfigurację.</div>
-                    <div class="profile-secret">
-                        <span id="totp-secret" data-copy-source="totp-secret"><?= htmlspecialchars($totpSecret) ?></span>
-                        <button type="button" data-copy-target="totp-secret">Skopiuj</button>
-                    </div>
-                    <?php if ($otpauthUri): ?>
-                        <div class="profile-qr" data-qr-code="<?= htmlspecialchars($otpauthUri, ENT_QUOTES) ?>">
-                            <div class="profile-qr__canvas" data-qr-render aria-hidden="true"></div>
-                            <button type="button" class="profile-button profile-button--ghost" data-qr-toggle>Pokaż duży kod QR</button>
-                        </div>
-                        <div class="profile-cta">
-                            <a class="profile-button profile-button--ghost" href="<?= htmlspecialchars($otpauthUri, ENT_QUOTES) ?>">Otwórz w aplikacji</a>
-                            <button type="button" class="profile-button profile-button--ghost" data-copy-target="otpauth-uri" data-copy-value="<?= htmlspecialchars($otpauthUri, ENT_QUOTES) ?>">Skopiuj link otpauth</button>
-                        </div>
-                    <?php endif; ?>
-                    <form method="post" class="profile-form profile-form--compact" style="margin-top:1.5rem;" data-requires-verification>
-                        <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>" />
-                        <input type="hidden" name="section" value="security" />
-                        <fieldset data-verification-fields <?= $isVerified ? '' : 'disabled' ?>>
-                            <label>
-                                Kod z aplikacji
-                                <input type="text" name="totp_code" inputmode="numeric" pattern="[0-9]{6}" placeholder="123456" required />
-                            </label>
-                            <div class="form-actions">
-                                <button type="submit" name="form_action" value="confirm_totp" class="profile-button profile-button--primary">Potwierdź kod</button>
-                                <button type="submit" name="form_action" value="start_totp" class="profile-button profile-button--ghost">Wygeneruj ponownie</button>
-                            </div>
-                        </fieldset>
-                    </form>
-                <?php elseif ($totpEnabled): ?>
+                <?php if ($totpEnabled): ?>
                     <div class="profile-highlight">
                         <strong>Weryfikacja dwuetapowa jest aktywna.</strong>
                         <p class="profile-secondary">Użyj jednorazowych kodów w razie utraty dostępu do aplikacji.</p>
@@ -681,18 +657,17 @@ $basePath = systeminfo_base_path();
                             </fieldset>
                         </form>
                     </div>
+                <?php elseif ($totpPending): ?>
+                    <div class="profile-note">Konfiguracja jest w toku. Dokończ ją w oknie konfiguracji 2FA.</div>
+                    <div class="form-actions">
+                        <button type="button" class="profile-button profile-button--primary" data-totp-open data-verification-toggle<?= $isVerified ? '' : ' disabled' ?>>Dokończ konfigurację</button>
+                    </div>
                 <?php else: ?>
                     <div class="profile-note">Dodaj dodatkową warstwę zabezpieczeń, konfigurując weryfikację dwuetapową.</div>
-                    <form method="post" class="profile-form" style="margin-top:1rem;" data-requires-verification>
-                        <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>" />
-                        <input type="hidden" name="section" value="security" />
-                        <fieldset data-verification-fields <?= $isVerified ? '' : 'disabled' ?>>
-                            <p class="profile-inline-hint">Po potwierdzeniu tożsamości kliknij przycisk, aby wygenerować klucz TOTP.</p>
-                            <div class="form-actions">
-                                <button type="submit" name="form_action" value="start_totp" class="profile-button profile-button--primary">Rozpocznij konfigurację</button>
-                            </div>
-                        </fieldset>
-                    </form>
+                    <div class="form-actions">
+                        <button type="button" class="profile-button profile-button--primary" data-totp-open data-verification-toggle<?= $isVerified ? '' : ' disabled' ?>>Skonfiguruj 2FA</button>
+                    </div>
+                    <p class="profile-inline-hint">Po potwierdzeniu tożsamości rozpocznij konfigurację w wyskakującym oknie.</p>
                 <?php endif; ?>
             </section>
             <div class="profile-divider"></div>
@@ -791,6 +766,64 @@ $basePath = systeminfo_base_path();
             <div class="profile-modal__qr">
                 <div class="profile-qr__canvas" data-qr-modal-render aria-hidden="true"></div>
             </div>
+        </div>
+    </div>
+
+    <div class="profile-modal" data-totp-modal hidden role="dialog" aria-modal="true" aria-labelledby="totp-modal-title">
+        <div class="profile-modal__backdrop" data-totp-dismiss></div>
+        <div class="profile-modal__dialog profile-modal__dialog--wide">
+            <button type="button" class="profile-modal__close" data-totp-dismiss aria-label="Zamknij okno">&times;</button>
+            <h3 class="profile-modal__title" id="totp-modal-title">Konfiguracja weryfikacji dwuetapowej</h3>
+            <?php if ($totpPending): ?>
+                <p class="profile-secondary">Zeskanuj kod QR lub wpisz klucz ręcznie, a następnie potwierdź kodem z aplikacji.</p>
+                <div class="profile-secret">
+                    <span id="totp-secret" data-copy-source="totp-secret"><?= htmlspecialchars($totpSecret) ?></span>
+                    <button type="button" data-copy-target="totp-secret">Skopiuj</button>
+                </div>
+                <?php if ($otpauthUri): ?>
+                    <div class="profile-qr" data-qr-code="<?= htmlspecialchars($otpauthUri, ENT_QUOTES) ?>">
+                        <div class="profile-qr__canvas" data-qr-render aria-hidden="true"></div>
+                        <button type="button" class="profile-button profile-button--ghost" data-qr-toggle>Powiększ kod QR</button>
+                    </div>
+                    <div class="profile-cta">
+                        <a class="profile-button profile-button--ghost" href="<?= htmlspecialchars($otpauthUri, ENT_QUOTES) ?>">Otwórz w aplikacji</a>
+                        <button type="button" class="profile-button profile-button--ghost" data-copy-target="otpauth-uri" data-copy-value="<?= htmlspecialchars($otpauthUri, ENT_QUOTES) ?>">Skopiuj link otpauth</button>
+                    </div>
+                <?php endif; ?>
+                <form method="post" class="profile-form profile-form--compact" data-requires-verification>
+                    <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>" />
+                    <input type="hidden" name="section" value="security" />
+                    <fieldset data-verification-fields <?= $isVerified ? '' : 'disabled' ?>>
+                        <label>
+                            Kod z aplikacji
+                            <input type="text" name="totp_code" inputmode="numeric" pattern="[0-9]{6}" placeholder="123456" required />
+                        </label>
+                        <div class="form-actions">
+                            <button type="submit" name="form_action" value="confirm_totp" class="profile-button profile-button--primary">Potwierdź kod</button>
+                            <button type="submit" name="form_action" value="start_totp" class="profile-button profile-button--ghost">Wygeneruj ponownie</button>
+                        </div>
+                    </fieldset>
+                </form>
+                <form method="post" class="profile-form profile-form--compact profile-form--inline" data-requires-verification>
+                    <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>" />
+                    <input type="hidden" name="section" value="security" />
+                    <fieldset data-verification-fields <?= $isVerified ? '' : 'disabled' ?>>
+                        <button type="submit" name="form_action" value="cancel_totp" class="profile-button profile-button--ghost">Anuluj konfigurację</button>
+                    </fieldset>
+                </form>
+            <?php else: ?>
+                <p class="profile-secondary">Po wygenerowaniu klucza zeskanujesz go w aplikacji i potwierdzisz kodem jednorazowym.</p>
+                <form method="post" class="profile-form profile-form--compact" data-requires-verification>
+                    <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>" />
+                    <input type="hidden" name="section" value="security" />
+                    <fieldset data-verification-fields <?= $isVerified ? '' : 'disabled' ?>>
+                        <p class="profile-inline-hint">Przycisk wygeneruje nowy klucz TOTP przypisany do Twojego konta.</p>
+                        <div class="form-actions">
+                            <button type="submit" name="form_action" value="start_totp" class="profile-button profile-button--primary">Wygeneruj klucz</button>
+                        </div>
+                    </fieldset>
+                </form>
+            <?php endif; ?>
         </div>
     </div>
 </body>
