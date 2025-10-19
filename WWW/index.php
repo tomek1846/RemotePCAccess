@@ -63,8 +63,10 @@ $basePath = systeminfo_base_path();
             <p>Centrum dowodzenia flotą komputerów</p>
         </div>
     </div>
-    <div class="topbar__meta">
+    <div class="topbar__meta topbar__meta--center">
         <span>Godzina i Data: <strong data-live-clock><?= $now->format('d.m.Y H:i:s') ?></strong></span>
+    </div>
+    <div class="topbar__actions">
         <div class="topbar__account" data-account>
             <button type="button" class="topbar__user" data-account-toggle aria-haspopup="true" aria-expanded="false">
                 <span><?= htmlspecialchars($currentUser['nickname'] ?? 'Użytkownik') ?></span>

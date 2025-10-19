@@ -45,9 +45,10 @@ a {
 }
 
 .topbar {
-    display: flex;
-    justify-content: space-between;
+    display: grid;
+    grid-template-columns: auto 1fr auto;
     align-items: center;
+    gap: 1.5rem;
     padding: 1.5rem clamp(1.5rem, 5vw, 3.5rem) 1.25rem;
     backdrop-filter: blur(18px);
     background: linear-gradient(90deg, rgba(15, 23, 42, 0.9), rgba(15, 23, 42, 0.6));
@@ -121,6 +122,12 @@ a {
     gap: 1.25rem;
     color: var(--text-muted);
     font-size: 0.9rem;
+}
+
+.topbar__meta--center {
+    justify-content: center;
+    justify-self: center;
+    text-align: center;
 }
 
 .topbar__account {
@@ -208,6 +215,7 @@ a {
     display: flex;
     align-items: center;
     gap: 0.5rem;
+    justify-self: end;
 }
 
 .badge {
@@ -2708,13 +2716,24 @@ body.admin-layout {
     }
 
     .topbar {
-        flex-direction: column;
-        align-items: flex-start;
+        grid-template-columns: 1fr;
+        justify-items: stretch;
         gap: 1rem;
     }
 
+    .topbar__meta {
+        justify-self: start;
+        text-align: left;
+        justify-content: flex-start;
+    }
+
+    .topbar__meta--center {
+        justify-self: start;
+        text-align: left;
+    }
+
     .topbar__actions {
-        align-self: stretch;
+        justify-self: stretch;
     }
 }
 
