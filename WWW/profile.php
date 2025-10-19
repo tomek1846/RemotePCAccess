@@ -27,6 +27,9 @@ if (!in_array($section, $validSections, true)) {
 
 $alerts = [];
 $nicknameChanged = false;
+$totpFeedback = null;
+$totpFeedbackTone = 'info';
+$shouldAutoOpenTotp = false;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $section = isset($_POST['section']) ? strtolower(trim((string) $_POST['section'])) : $section;
@@ -184,6 +187,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     ]);
                     account_profile_log($pdo, $accountId, 'totp.started');
                     $alerts[] = ['type' => 'info', 'message' => 'Nowy klucz TOTP został wygenerowany. Zeskanuj go w aplikacji i potwierdź kodem.'];
+                    $totpFeedback = 'Nowy klucz TOTP został wygenerowany. Zeskanuj go w aplikacji i potwierdź kodem.';
+                    $totpFeedbackTone = 'info';
+                    $shouldAutoOpenTotp = true;
                     break;
 
                 case 'cancel_totp':
@@ -194,6 +200,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         account_profile_log($pdo, $accountId, 'totp.cancelled');
                     }
                     $alerts[] = ['type' => 'info', 'message' => 'Konfiguracja weryfikacji dwuetapowej została anulowana.'];
+                    $totpFeedback = 'Konfiguracja weryfikacji dwuetapowej została anulowana.';
+                    $totpFeedbackTone = 'info';
                     break;
 
                 case 'confirm_totp':
@@ -219,6 +227,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     account_profile_store_recovery_session($codes);
                     account_profile_log($pdo, $accountId, 'totp.enabled');
                     $alerts[] = ['type' => 'success', 'message' => 'Weryfikacja dwuetapowa została włączona. Zapisz kody zapasowe w bezpiecznym miejscu.'];
+                    $totpFeedback = null;
+                    $shouldAutoOpenTotp = false;
                     break;
 
                 case 'regenerate_recovery':
@@ -299,8 +309,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         } catch (AuthException $exception) {
             $alerts[] = ['type' => 'error', 'message' => $exception->getMessage()];
+            if (in_array($action, ['start_totp', 'confirm_totp', 'cancel_totp'], true)) {
+                $totpFeedback = $exception->getMessage();
+                $totpFeedbackTone = 'error';
+                $shouldAutoOpenTotp = $action !== 'cancel_totp';
+            }
         } catch (Throwable $exception) {
             $alerts[] = ['type' => 'error', 'message' => 'Wystąpił nieoczekiwany błąd: ' . $exception->getMessage()];
+            if (in_array($action, ['start_totp', 'confirm_totp', 'cancel_totp'], true)) {
+                $totpFeedback = 'Wystąpił nieoczekiwany błąd: ' . $exception->getMessage();
+                $totpFeedbackTone = 'error';
+                $shouldAutoOpenTotp = $action !== 'cancel_totp';
+            }
         }
     }
 
@@ -319,6 +339,9 @@ $hasWebAuthn = !empty($webauthnCredentials);
 $totpSecret = (string) ($account['two_factor_secret'] ?? '');
 $totpEnabled = !empty($account['two_factor_enabled']);
 $totpPending = $totpSecret !== '' && !$totpEnabled;
+$totpAutoOpen = $totpPending && $shouldAutoOpenTotp;
+$totpFeedback = $totpPending ? $totpFeedback : null;
+$totpFeedbackTone = $totpFeedback !== null ? $totpFeedbackTone : 'info';
 $totpIssuer = 'RemoteAccesor';
 $identityLabel = $account['email'] ?: ($account['nickname'] ?: ('user-' . $accountId));
 $otpauthUri = $totpSecret !== '' ? totp_build_otpauth_uri($totpSecret, $identityLabel, $totpIssuer) : null;
@@ -359,7 +382,17 @@ $basePath = systeminfo_base_path();
     <script defer src="<?= htmlspecialchars(systeminfo_asset('qrcode.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $qrScriptVersion) ?>"></script>
     <script defer src="<?= htmlspecialchars(systeminfo_asset('profile.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $profileScriptVersion) ?>"></script>
 </head>
-<body class="layout layout--profile" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>" data-csrf="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>" data-require-password="<?= $hasPassword ? '1' : '0' ?>" data-verified="<?= $isVerified ? '1' : '0' ?>" data-totp-pending="<?= $totpPending ? '1' : '0' ?>" data-totp-enabled="<?= $totpEnabled ? '1' : '0' ?>">
+<body class="layout layout--profile"
+    data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>"
+    data-csrf="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>"
+    data-require-password="<?= $hasPassword ? '1' : '0' ?>"
+    data-verified="<?= $isVerified ? '1' : '0' ?>"
+    data-totp-pending="<?= $totpPending ? '1' : '0' ?>"
+    data-totp-enabled="<?= $totpEnabled ? '1' : '0' ?>"
+    <?= $totpFeedback !== null ? 'data-totp-feedback="' . htmlspecialchars($totpFeedback, ENT_QUOTES) . '"' : '' ?>
+    <?= $totpFeedback !== null ? 'data-totp-feedback-tone="' . htmlspecialchars($totpFeedbackTone, ENT_QUOTES) . '"' : '' ?>
+    <?= $totpAutoOpen ? 'data-totp-auto-open="1"' : '' ?>
+>
 <header class="topbar">
     <div class="topbar__brand">
         <a class="topbar__brand-link" href="<?= htmlspecialchars(systeminfo_url('index.php'), ENT_QUOTES) ?>">
@@ -774,6 +807,7 @@ $basePath = systeminfo_base_path();
         <div class="profile-modal__dialog profile-modal__dialog--wide">
             <button type="button" class="profile-modal__close" data-totp-dismiss aria-label="Zamknij okno">&times;</button>
             <h3 class="profile-modal__title" id="totp-modal-title">Konfiguracja weryfikacji dwuetapowej</h3>
+            <div class="profile-alert" data-totp-feedback hidden></div>
             <?php if ($totpPending): ?>
                 <p class="profile-secondary">Zeskanuj kod QR lub wpisz klucz ręcznie, a następnie potwierdź kodem z aplikacji.</p>
                 <div class="profile-secret">
@@ -784,10 +818,6 @@ $basePath = systeminfo_base_path();
                     <div class="profile-qr" data-qr-code="<?= htmlspecialchars($otpauthUri, ENT_QUOTES) ?>">
                         <div class="profile-qr__canvas" data-qr-render aria-hidden="true"></div>
                         <button type="button" class="profile-button profile-button--ghost" data-qr-toggle>Powiększ kod QR</button>
-                    </div>
-                    <div class="profile-cta">
-                        <a class="profile-button profile-button--ghost" href="<?= htmlspecialchars($otpauthUri, ENT_QUOTES) ?>">Otwórz w aplikacji</a>
-                        <button type="button" class="profile-button profile-button--ghost" data-copy-target="otpauth-uri" data-copy-value="<?= htmlspecialchars($otpauthUri, ENT_QUOTES) ?>">Skopiuj link otpauth</button>
                     </div>
                 <?php endif; ?>
                 <form method="post" class="profile-form profile-form--compact" data-requires-verification>
@@ -800,7 +830,7 @@ $basePath = systeminfo_base_path();
                         </label>
                         <div class="form-actions">
                             <button type="submit" name="form_action" value="confirm_totp" class="profile-button profile-button--primary">Potwierdź kod</button>
-                            <button type="submit" name="form_action" value="start_totp" class="profile-button profile-button--ghost">Wygeneruj ponownie</button>
+                            <button type="submit" name="form_action" value="start_totp" class="profile-button profile-button--ghost" formnovalidate>Wygeneruj ponownie</button>
                         </div>
                     </fieldset>
                 </form>
