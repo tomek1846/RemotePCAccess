@@ -249,6 +249,20 @@ function auth_session_token_hash(string $token): string
     return hash_hmac('sha3-512', $token, auth_secret_key());
 }
 
+function auth_normalize_ip(?string $ip): ?string
+{
+    if ($ip === null) {
+        return null;
+    }
+
+    $trimmed = trim($ip);
+    if ($trimmed === '') {
+        return null;
+    }
+
+    return substr($trimmed, 0, 45);
+}
+
 function auth_profile_token_digest(string $token): string
 {
     return hash_hmac('sha3-512', $token, auth_secret_key());
@@ -314,15 +328,26 @@ function auth_create_session(PDO $pdo, int $accountId): array
 {
     $token = bin2hex(random_bytes(32));
     $hash = auth_session_token_hash($token);
+    $userAgent = substr((string) ($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 512);
+    $ipAddress = auth_normalize_ip($_SERVER['REMOTE_ADDR'] ?? null);
     $stmt = $pdo->prepare('INSERT INTO account_sessions (account_id, session_token_hash, user_agent, ip_address)
         VALUES (:account_id, :hash, :user_agent, :ip)');
     $stmt->execute([
         ':account_id' => $accountId,
         ':hash' => $hash,
-        ':user_agent' => substr($_SERVER['HTTP_USER_AGENT'] ?? '', 0, 512),
-        ':ip' => substr($_SERVER['REMOTE_ADDR'] ?? '', 0, 45),
+        ':user_agent' => $userAgent,
+        ':ip' => $ipAddress ?? '',
     ]);
     $sessionId = (int) $pdo->lastInsertId();
+
+    if ($ipAddress !== null) {
+        $update = $pdo->prepare('UPDATE accounts SET LastloginIP = :last_ip, FristloginIP = COALESCE(FristloginIP, :first_ip) WHERE id = :id');
+        $update->execute([
+            ':last_ip' => $ipAddress,
+            ':first_ip' => $ipAddress,
+            ':id' => $accountId,
+        ]);
+    }
 
     $account = auth_fetch_account_by_id($pdo, $accountId);
     if ($account === null) {
@@ -343,7 +368,7 @@ function auth_fetch_account_by_id(PDO $pdo, int $accountId): ?array
 {
     auth_ensure_user_id_column($pdo);
 
-    $stmt = $pdo->prepare('SELECT id, user_id, nickname, email, password_hash, access_code_hash, is_admin, created_at, updated_at, two_factor_secret, two_factor_enabled, two_factor_recovery_json FROM accounts WHERE id = :id LIMIT 1');
+    $stmt = $pdo->prepare('SELECT id, user_id, nickname, email, password_hash, access_code_hash, is_admin, created_at, updated_at, two_factor_secret, two_factor_enabled, two_factor_recovery_json, FristloginIP, LastloginIP FROM accounts WHERE id = :id LIMIT 1');
     $stmt->execute([':id' => $accountId]);
     $account = $stmt->fetch(PDO::FETCH_ASSOC);
     if (!$account) {
@@ -358,6 +383,8 @@ function auth_fetch_account_by_id(PDO $pdo, int $accountId): ?array
     $account['two_factor_secret'] = $account['two_factor_secret'] ?: null;
     $account['two_factor_enabled'] = !empty($account['two_factor_enabled']);
     $account['two_factor_recovery_json'] = $account['two_factor_recovery_json'] ?: null;
+    $account['FristloginIP'] = $account['FristloginIP'] ?: null;
+    $account['LastloginIP'] = $account['LastloginIP'] ?: null;
     $account['agents'] = auth_fetch_accessible_agents($pdo, $accountId);
 
     return $account;
@@ -975,7 +1002,9 @@ function auth_create_account(
     ?string $nickname,
     ?string $email = null,
     ?string $passwordHash = null,
-    ?string $userId = null
+    ?string $userId = null,
+    ?string $firstLoginIp = null,
+    ?string $lastLoginIp = null
 ): array
 {
     auth_ensure_user_id_column($pdo);
@@ -993,12 +1022,20 @@ function auth_create_account(
         $normalizedUserId = auth_generate_unique_user_id($pdo);
     }
 
-    $stmt = $pdo->prepare('INSERT INTO accounts (user_id, nickname, email, password_hash) VALUES (:user_id, :nickname, :email, :password_hash)');
+    $firstLoginIp = auth_normalize_ip($firstLoginIp);
+    if ($lastLoginIp === null) {
+        $lastLoginIp = $firstLoginIp;
+    }
+    $lastLoginIp = auth_normalize_ip($lastLoginIp);
+
+    $stmt = $pdo->prepare('INSERT INTO accounts (user_id, nickname, email, password_hash, FristloginIP, LastloginIP) VALUES (:user_id, :nickname, :email, :password_hash, :first_login_ip, :last_login_ip)');
     $stmt->execute([
         ':user_id' => $normalizedUserId,
         ':nickname' => $nickname,
         ':email' => $email,
         ':password_hash' => $passwordHash,
+        ':first_login_ip' => $firstLoginIp,
+        ':last_login_ip' => $lastLoginIp,
     ]);
     $accountId = (int) $pdo->lastInsertId();
 
@@ -1057,9 +1094,11 @@ function auth_register_with_password(PDO $pdo, string $email, string $password):
         $pendingUserId = null;
     }
 
+    $registrationIp = isset($_SERVER['REMOTE_ADDR']) ? (string) $_SERVER['REMOTE_ADDR'] : null;
+
     $pdo->beginTransaction();
     try {
-        $account = auth_create_account($pdo, null, $normalizedEmail, $passwordHash, $pendingUserId);
+        $account = auth_create_account($pdo, null, $normalizedEmail, $passwordHash, $pendingUserId, $registrationIp);
         $pdo->commit();
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) {
