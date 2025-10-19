@@ -6,7 +6,7 @@ import pl.tomekf1846.Agent.Logging.LogCategory;
 import java.util.Locale;
 
 /**
- * Performs Windows Hello authentication by relying on native system APIs
+ * Performs PassKey Login authentication by relying on native system APIs
  * exposed through JNA. The authenticator verifies platform availability using
  * the WebAuthn subsystem and prompts the operator with the secure Windows
  * credential UI, validating the response against the local security provider.
@@ -21,18 +21,18 @@ final class WindowsHelloAuthenticator {
 
     Result authenticate() {
         if (!isSupported()) {
-            return new Result(Status.UNAVAILABLE, "System operacyjny nie wspiera Windows Hello");
+            return new Result(Status.UNAVAILABLE, "System operacyjny nie wspiera PassKey Login");
         }
 
         WindowsHelloNative.Availability availability = WindowsHelloNative.queryAvailability();
         if (availability == WindowsHelloNative.Availability.ERROR) {
-            AgentLogger.log(LogCategory.WARNING, "Nie udało się ustalić dostępności Windows Hello przez WebAuthn");
+            AgentLogger.log(LogCategory.WARNING, "Nie udało się ustalić dostępności PassKey Login przez WebAuthn");
         } else if (availability == WindowsHelloNative.Availability.NOT_CONFIGURED) {
-            return new Result(Status.UNAVAILABLE, "Windows Hello nie jest skonfigurowane na tym urządzeniu");
+            return new Result(Status.UNAVAILABLE, "PassKey Login nie jest skonfigurowane na tym urządzeniu");
         }
 
         WindowsHelloNative.CredentialResult credentialResult =
-                WindowsHelloNative.promptForCredential("Panel agenta - Windows Hello", AUTH_PROMPT);
+                WindowsHelloNative.promptForCredential("Panel agenta - PassKey Login", AUTH_PROMPT);
 
         return switch (credentialResult.status()) {
             case SUCCESS -> new Result(Status.SUCCESS, "");

@@ -231,7 +231,7 @@ function account_profile_require_verification(PDO $pdo, array $account, ?string 
         return;
     }
 
-    throw new AuthException('Potwierdź swoją tożsamość hasłem lub Windows Hello.');
+    throw new AuthException('Potwierdź swoją tożsamość hasłem lub PassKey Login.');
 }
 
 function account_profile_store_recovery_codes(array $codes): string

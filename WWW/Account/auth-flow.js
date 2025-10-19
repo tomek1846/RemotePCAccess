@@ -533,12 +533,12 @@
             hideStartButton();
             setStartButtonDisabled(true);
             startSpinner();
-            setStatus('Trwa rejestracja Windows Hello…', 'Potwierdź rejestrację w oknie systemowym. Po zakończeniu przejdziesz do konfiguracji profilu.');
+            setStatus('Trwa rejestracja PassKey Login…', 'Potwierdź rejestrację w oknie systemowym. Po zakończeniu przejdziesz do konfiguracji profilu.');
             let success = false;
             try {
                 const finish = await performWebauthnRegistration();
                 if (!finish) {
-                    setError('Nie udało się ukończyć rejestracji przy pomocy Windows Hello.');
+                    setError('Nie udało się ukończyć rejestracji przy pomocy PassKey Login.');
                     setStatus('Rejestracja nie powiodła się', 'Spróbuj ponownie lub wybierz inną metodę.');
                     return;
                 }
@@ -550,9 +550,9 @@
                     updateCsrf(error.payload.csrf);
                 }
                 if (error?.name === 'NotAllowedError' || error?.name === 'AbortError') {
-                    setError('Rejestracja Windows Hello została anulowana.');
+                    setError('Rejestracja PassKey Login została anulowana.');
                 } else {
-                    setError(error?.message || 'Nie udało się ukończyć rejestracji przy pomocy Windows Hello.');
+                    setError(error?.message || 'Nie udało się ukończyć rejestracji przy pomocy PassKey Login.');
                 }
                 setStatus('Rejestracja nie powiodła się', 'Spróbuj ponownie lub wybierz inną metodę.');
             } finally {
@@ -576,10 +576,10 @@
 
         if (webauthnInfo) {
             if (!window.PublicKeyCredential) {
-                webauthnInfo.textContent = 'Twoje urządzenie nie obsługuje Windows Hello. Skorzystaj z klasycznej rejestracji.';
+                webauthnInfo.textContent = 'Twoje urządzenie nie obsługuje PassKey Login. Skorzystaj z klasycznej rejestracji.';
                 setStartButtonDisabled(true);
             } else if (!isSecure) {
-                webauthnInfo.textContent = 'Windows Hello wymaga bezpiecznego połączenia HTTPS lub uruchomienia na localhost.';
+                webauthnInfo.textContent = 'PassKey Login wymaga bezpiecznego połączenia HTTPS lub uruchomienia na localhost.';
                 setStartButtonDisabled(true);
             }
         }
@@ -674,10 +674,10 @@
             if (activeMethod === 'webauthn') {
                 if (!window.PublicKeyCredential) {
                     setStartButtonDisabled(true);
-                    setError('Twoje urządzenie nie obsługuje Windows Hello. Skorzystaj z klasycznej rejestracji.');
+                    setError('Twoje urządzenie nie obsługuje PassKey Login. Skorzystaj z klasycznej rejestracji.');
                 } else if (!isSecure) {
                     setStartButtonDisabled(true);
-                    setError('Windows Hello wymaga bezpiecznego połączenia HTTPS lub uruchomienia na localhost.');
+                    setError('PassKey Login wymaga bezpiecznego połączenia HTTPS lub uruchomienia na localhost.');
                 } else {
                     setStartButtonDisabled(false);
                     setError('');
@@ -872,34 +872,75 @@
             if (!button) {
                 return;
             }
-            if (button.tagName === 'A') {
-                if (!button.dataset.href) {
-                    button.dataset.href = button.getAttribute('href') || '';
-                }
-                button.setAttribute('href', '#');
-                button.setAttribute('aria-disabled', 'true');
-                button.classList.add('is-disabled');
-            } else {
-                button.setAttribute('disabled', 'disabled');
-            }
+            button.dataset.signinDisabled = 'true';
+            button.setAttribute('disabled', 'disabled');
+            button.setAttribute('aria-disabled', 'true');
         };
 
         const isSigninControlDisabled = () => {
             if (!button) {
                 return true;
             }
-            if (button.tagName === 'A') {
-                return button.getAttribute('aria-disabled') === 'true';
+            if (button.dataset.signinDisabled === 'true') {
+                return true;
             }
             return button.hasAttribute('disabled');
         };
 
+        const setSigninInProgress = (inProgress) => {
+            if (!button) {
+                return;
+            }
+            if (inProgress) {
+                button.setAttribute('disabled', 'disabled');
+                button.setAttribute('aria-busy', 'true');
+                button.classList.add('is-loading');
+            } else if (button.dataset.signinDisabled === 'true') {
+                button.setAttribute('disabled', 'disabled');
+                button.setAttribute('aria-disabled', 'true');
+                button.removeAttribute('aria-busy');
+                button.classList.remove('is-loading');
+            } else {
+                button.removeAttribute('disabled');
+                button.removeAttribute('aria-disabled');
+                button.removeAttribute('aria-busy');
+                button.classList.remove('is-loading');
+            }
+        };
+
+        const startWebauthnSignin = async () => {
+            if (!button || button.dataset.signinDisabled === 'true') {
+                return;
+            }
+            setSigninInProgress(true);
+            showMessage('Uruchamianie PassKey Login…', 'info');
+            try {
+                const result = await performWebauthnSignin();
+                if (!result) {
+                    setSigninInProgress(false);
+                    return;
+                }
+                completeSignin(result, (message) => showMessage(message || 'Wymagana dodatkowa weryfikacja kodem 2FA…', 'info'));
+            } catch (error) {
+                console.error(error);
+                if (error?.payload?.csrf) {
+                    updateCsrf(error.payload.csrf);
+                }
+                if (error?.name === 'NotAllowedError' || error?.name === 'AbortError') {
+                    showMessage('Logowanie PassKey Login zostało anulowane.', 'error');
+                } else {
+                    showMessage(error?.message || 'Nie udało się zalogować przy pomocy PassKey Login.', 'error');
+                }
+                setSigninInProgress(false);
+            }
+        };
+
         if (!window.PublicKeyCredential) {
             disableSigninControl();
-            showMessage('Twoje urządzenie nie obsługuje Windows Hello. Skorzystaj z klasycznego logowania.', 'error');
+            showMessage('Twoje urządzenie nie obsługuje PassKey Login. Skorzystaj z klasycznego logowania.', 'error');
         } else if (!isSecure) {
             disableSigninControl();
-            showMessage('Windows Hello wymaga bezpiecznego połączenia HTTPS lub localhost.', 'error');
+            showMessage('PassKey Login wymaga bezpiecznego połączenia HTTPS lub localhost.', 'error');
         } else if (button) {
             button.addEventListener('click', (event) => {
                 if (isSigninControlDisabled()) {
@@ -907,7 +948,7 @@
                     return;
                 }
                 event.preventDefault();
-                window.location.href = toAbsoluteUrl('Account/signin_webauthn.php');
+                startWebauthnSignin();
             });
         }
 
@@ -1140,15 +1181,15 @@
         };
 
         if (!window.PublicKeyCredential) {
-            setStatus('Twoje urządzenie nie obsługuje Windows Hello', 'Zaloguj się przy użyciu kodu dostępu.');
-            setError('Twoje urządzenie nie obsługuje Windows Hello.');
+            setStatus('Twoje urządzenie nie obsługuje PassKey Login', 'Zaloguj się przy użyciu kodu dostępu.');
+            setError('Twoje urządzenie nie obsługuje PassKey Login.');
             setRetryDisabled(true);
             stopSpinner();
             return;
         }
 
         if (!isSecure) {
-            setStatus('Wymagane bezpieczne połączenie', 'Windows Hello wymaga HTTPS lub połączenia lokalnego.');
+            setStatus('Wymagane bezpieczne połączenie', 'PassKey Login wymaga HTTPS lub połączenia lokalnego.');
             setError('Połącz się przez HTTPS lub użyj kodu dostępu.');
             setRetryDisabled(true);
             stopSpinner();
@@ -1171,9 +1212,9 @@
                     updateCsrf(error.payload.csrf);
                 }
                 if (error?.name === 'NotAllowedError' || error?.name === 'AbortError') {
-                    setError('Logowanie Windows Hello zostało anulowane.');
+                    setError('Logowanie PassKey Login zostało anulowane.');
                 } else {
-                    setError(error?.message || 'Nie udało się zalogować przy pomocy Windows Hello.');
+                    setError(error?.message || 'Nie udało się zalogować przy pomocy PassKey Login.');
                 }
                 setStatus('Logowanie nie powiodło się', 'Spróbuj ponownie lub wróć do ekranu logowania.');
             } finally {

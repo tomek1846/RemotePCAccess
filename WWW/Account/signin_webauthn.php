@@ -21,7 +21,7 @@ $scriptVersion = @filemtime(__DIR__ . '/auth-flow.js') ?: time();
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>RemoteAccesor – logowanie Windows Hello</title>
+    <title>RemoteAccesor – logowanie PassKey Login</title>
     <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_url('Account/account.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $accountStylesVersion) ?>">
 </head>
 <body class="account account--signin" data-page="signin-webauthn" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>">
@@ -33,13 +33,13 @@ $scriptVersion = @filemtime(__DIR__ . '/auth-flow.js') ?: time();
                 </div>
                 <div>
                     <h1>RemoteAccesor</h1>
-                    <p>Trwa logowanie przez Windows Hello</p>
+                    <p>Trwa logowanie przez PassKey Login</p>
                 </div>
             </header>
             <div class="account-card__body">
                 <div class="account-progress" data-signin-status>
                     <span class="account-progress__spinner" aria-hidden="true"></span>
-                    <strong>Trwa logowanie Windows Hello…</strong>
+                    <strong>Trwa logowanie PassKey Login…</strong>
                     <p>Potwierdź logowanie w oknie systemowym. Za chwilę zostaniesz przekierowany do panelu.</p>
                 </div>
                 <div class="account-alert account-alert--error is-hidden" data-signin-error></div>

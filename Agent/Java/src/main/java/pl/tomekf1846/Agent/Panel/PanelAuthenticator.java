@@ -10,20 +10,20 @@ import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Coordinates authentication for the standalone admin panel. The current
- * implementation requires the operator to verify their identity using Windows
- * Hello before the panel window is displayed.
+ * implementation requires the operator to verify their identity using PassKey
+ * Login before the panel window is displayed.
  */
 public final class PanelAuthenticator {
-    private static final String TITLE = "Panel agenta - Windows Hello";
+    private static final String TITLE = "Panel agenta - PassKey Login";
     private final WindowsHelloAuthenticator windowsHelloAuthenticator = new WindowsHelloAuthenticator();
 
     public boolean authenticateWithWindowsHello() {
         if (!windowsHelloAuthenticator.isSupported()) {
-            AgentLogger.log(LogCategory.ERROR, "Windows Hello nie jest wspierane na tym systemie. Panel nie zostanie uruchomiony.");
+            AgentLogger.log(LogCategory.ERROR, "PassKey Login nie jest wspierane na tym systemie. Panel nie zostanie uruchomiony.");
             if (allowWithoutWindowsHello(
-                    "Windows Hello jest dostępne wyłącznie w systemie Windows. Czy chcesz kontynuować bez dodatkowej weryfikacji?"
+                    "PassKey Login jest dostępne wyłącznie w systemie Windows. Czy chcesz kontynuować bez dodatkowej weryfikacji?"
             )) {
-                AgentLogger.log(LogCategory.INFO, "Kontynuowanie bez uwierzytelnienia Windows Hello na niewspieranym systemie");
+                AgentLogger.log(LogCategory.INFO, "Kontynuowanie bez uwierzytelnienia PassKey Login na niewspieranym systemie");
                 return true;
             }
             return false;
@@ -36,33 +36,33 @@ public final class PanelAuthenticator {
 
             switch (status) {
                 case SUCCESS -> {
-                    AgentLogger.log(LogCategory.INFO, "Pomyślne uwierzytelnienie Windows Hello");
+                    AgentLogger.log(LogCategory.INFO, "Pomyślne uwierzytelnienie PassKey Login");
                     return true;
                 }
                 case USER_CANCELLED -> {
-                    AgentLogger.log(LogCategory.WARNING, "Użytkownik anulował logowanie Windows Hello" + suffix(diagnostic));
-                    showMessage("Proces logowania Windows Hello został anulowany. Panel zostanie zamknięty.", JOptionPane.WARNING_MESSAGE);
+                    AgentLogger.log(LogCategory.WARNING, "Użytkownik anulował logowanie PassKey Login" + suffix(diagnostic));
+                    showMessage("Proces logowania PassKey Login został anulowany. Panel zostanie zamknięty.", JOptionPane.WARNING_MESSAGE);
                     return false;
                 }
                 case UNAVAILABLE -> {
-                    AgentLogger.log(LogCategory.ERROR, "Windows Hello jest niedostępne" + suffix(diagnostic));
+                    AgentLogger.log(LogCategory.ERROR, "PassKey Login jest niedostępne" + suffix(diagnostic));
                     if (allowWithoutWindowsHello(
-                            "System Windows Hello nie jest skonfigurowany na tym urządzeniu. Czy chcesz kontynuować bez dodatkowej weryfikacji?"
+                            "System PassKey Login nie jest skonfigurowany na tym urządzeniu. Czy chcesz kontynuować bez dodatkowej weryfikacji?"
                     )) {
-                        AgentLogger.log(LogCategory.INFO, "Kontynuowanie bez uwierzytelnienia Windows Hello na żądanie użytkownika");
+                        AgentLogger.log(LogCategory.INFO, "Kontynuowanie bez uwierzytelnienia PassKey Login na żądanie użytkownika");
                         return true;
                     }
                     return false;
                 }
                 case FAILED -> {
-                    AgentLogger.log(LogCategory.WARNING, "Nie udało się potwierdzić tożsamości Windows Hello" + suffix(diagnostic));
-                    if (!showRetryDialog("Nie udało się potwierdzić tożsamości przy użyciu Windows Hello. Czy chcesz spróbować ponownie?")) {
+                    AgentLogger.log(LogCategory.WARNING, "Nie udało się potwierdzić tożsamości PassKey Login" + suffix(diagnostic));
+                    if (!showRetryDialog("Nie udało się potwierdzić tożsamości przy użyciu PassKey Login. Czy chcesz spróbować ponownie?")) {
                         return false;
                     }
                 }
                 case ERROR -> {
-                    AgentLogger.log(LogCategory.ERROR, "Wystąpił błąd podczas logowania Windows Hello" + suffix(diagnostic));
-                    showMessage("Wystąpił nieoczekiwany błąd podczas logowania Windows Hello. Panel zostanie zamknięty." +
+                    AgentLogger.log(LogCategory.ERROR, "Wystąpił błąd podczas logowania PassKey Login" + suffix(diagnostic));
+                    showMessage("Wystąpił nieoczekiwany błąd podczas logowania PassKey Login. Panel zostanie zamknięty." +
                             detailsSuffix(diagnostic), JOptionPane.ERROR_MESSAGE);
                     return false;
                 }
@@ -118,7 +118,7 @@ public final class PanelAuthenticator {
         try {
             SwingUtilities.invokeAndWait(runnable);
         } catch (Exception e) {
-            AgentLogger.log(LogCategory.ERROR, "Nie udało się wyświetlić okna dialogowego Windows Hello", e);
+            AgentLogger.log(LogCategory.ERROR, "Nie udało się wyświetlić okna dialogowego PassKey Login", e);
         }
     }
 }

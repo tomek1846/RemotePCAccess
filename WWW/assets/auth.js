@@ -223,7 +223,7 @@
     };
 
     if (!isSecure) {
-        setWebAuthnMessage('Windows Hello jest niedostępne, ponieważ połączenie nie jest zabezpieczone. Otwórz stronę przez HTTPS lub skorzystaj z localhost.', 'error');
+        setWebAuthnMessage('PassKey Login jest niedostępne, ponieważ połączenie nie jest zabezpieczone. Otwórz stronę przez HTTPS lub skorzystaj z localhost.', 'error');
         disableWebAuthnButtons();
         return;
     }
@@ -280,7 +280,7 @@
                 updateCsrf(error.payload.csrf);
             }
             if (error?.name === 'NotAllowedError' || error?.name === 'AbortError') {
-                alert('Rejestracja Windows Hello została anulowana.');
+                alert('Rejestracja PassKey Login została anulowana.');
                 return;
             }
             alert(error.message || 'Nie udało się ukończyć rejestracji.');
@@ -324,10 +324,10 @@
                 updateCsrf(error.payload.csrf);
             }
             if (error?.name === 'NotAllowedError' || error?.name === 'AbortError') {
-                alert('Logowanie Windows Hello zostało anulowane.');
+                alert('Logowanie PassKey Login zostało anulowane.');
                 return;
             }
-            alert(error.message || 'Nie udało się zalogować przy pomocy Windows Hello.');
+            alert(error.message || 'Nie udało się zalogować przy pomocy PassKey Login.');
         }
     };
 

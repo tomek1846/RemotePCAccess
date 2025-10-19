@@ -60,11 +60,11 @@ if ($view === 'landing') {
                 <h2>Dlaczego warto?</h2>
                 <ul class="account-benefits">
                     <li data-icon="🔍">Spektakularne wizualizacje stanu floty i inteligentne alerty w czasie rzeczywistym.</li>
-                    <li data-icon="🔐">Natychmiastowe logowanie z Windows Hello, kodem dostępu i kluczami bezpieczeństwa.</li>
+                    <li data-icon="🔐">Natychmiastowe logowanie z PassKey Login, kodem dostępu i kluczami bezpieczeństwa.</li>
                     <li data-icon="⚙️">Zwinne zarządzanie agentami i automatyczne wdrożenia na nowych urządzeniach.</li>
                     <li data-icon="💡">Analityka i rekomendacje wspierane sztuczną inteligencją w jednym miejscu.</li>
                 </ul>
-                <p class="account-disclaimer">Zaufaj architekturze zero-trust i najnowszym metodom uwierzytelniania Windows Hello.</p>
+                <p class="account-disclaimer">Zaufaj architekturze zero-trust i najnowszym metodom uwierzytelniania PassKey Login.</p>
             </aside>
         </main>
     </body>
@@ -142,7 +142,7 @@ if ($view === 'signin') {
                         <p class="account-methods__title">Wybierz metodę logowania</p>
                         <div class="account-methods" data-signin-methods>
                         <button type="button" class="account-method" data-signin-method="webauthn" aria-pressed="false">
-                            <span class="account-method__title">Windows Hello</span>
+                            <span class="account-method__title">PassKey Login</span>
                             <span class="account-method__badge">Zalecane</span>
                             <span class="account-method__description">Natychmiastowe logowanie z biometrią i kluczami bezpieczeństwa.</span>
                         </button>
@@ -164,11 +164,11 @@ if ($view === 'signin') {
                         <p>Skorzystaj z jednej z metod powyżej, aby kontynuować.</p>
                     </div>
                     <div class="account-card__section is-hidden" data-signin-panel="webauthn">
-                        <p>Uwierzytelnij się przy pomocy Windows Hello lub kompatybilnego klucza bezpieczeństwa.</p>
-                        <a class="account-button account-button--primary account-button--block" data-action="signin-webauthn" href="<?= htmlspecialchars(systeminfo_url('Account/signin_webauthn.php'), ENT_QUOTES) ?>">
+                        <p>Uwierzytelnij się przy pomocy PassKey Login lub kompatybilnego klucza bezpieczeństwa.</p>
+                        <button type="button" class="account-button account-button--primary account-button--block" data-action="signin-webauthn">
                             <span class="account-button__icon" aria-hidden="true">🔐</span>
-                            <span>Zaloguj się przez Windows Hello</span>
-                        </a>
+                            <span>Zaloguj się przez PassKey Login</span>
+                        </button>
                         <div class="account-alert account-alert--info is-hidden" data-signin-message></div>
                     </div>
                     <div class="account-card__section is-hidden" data-signin-panel="classic">
@@ -253,8 +253,8 @@ if ($view === 'signin') {
                     <div class="account-methods-block" data-register-methods-wrapper>
                         <p class="account-methods__title">Wybierz metodę logowania</p>
                         <div class="account-methods" data-register-methods>
-                            <button type="button" class="account-method" data-register-method="webauthn" aria-pressed="false">
-                                <span class="account-method__title">Windows Hello</span>
+                        <button type="button" class="account-method" data-register-method="webauthn" aria-pressed="false">
+                            <span class="account-method__title">PassKey Login</span>
                                 <span class="account-method__badge">Zalecane</span>
                                 <span class="account-method__description">Najszybsza droga bez hasła i z pełnym wsparciem biometrii.</span>
                             </button>
@@ -274,13 +274,13 @@ if ($view === 'signin') {
                     <div class="account-card__section is-hidden" data-register-panel="webauthn">
                         <div class="account-progress account-progress--intro" data-register-intro>
                             <span class="account-progress__icon" aria-hidden="true">🪟</span>
-                            <strong>Windows Hello</strong>
-                            <p>Za chwilę otworzy się systemowe okno Windows Hello, aby potwierdzić Twoją tożsamość.</p>
+                            <strong>PassKey Login</strong>
+                            <p>Za chwilę otworzy się systemowe okno PassKey Login, aby potwierdzić Twoją tożsamość.</p>
                         </div>
                         <div class="account-progress account-progress--inline is-hidden" data-register-status>
                             <span class="account-progress__spinner is-hidden" aria-hidden="true"></span>
-                            <strong>Gotowy do rejestracji Windows Hello</strong>
-                            <p>Kliknij „Rozpocznij autoryzację”, aby otworzyć systemowe okno Windows Hello. Po zakończeniu przejdziesz do konfiguracji profilu.</p>
+                            <strong>Gotowy do rejestracji PassKey Login</strong>
+                            <p>Kliknij „Rozpocznij autoryzację”, aby otworzyć systemowe okno PassKey Login. Po zakończeniu przejdziesz do konfiguracji profilu.</p>
                         </div>
                         <button type="button" class="account-button account-button--primary account-button--block" data-register-start data-start-label="Rozpocznij autoryzację" data-retry-label="Spróbuj ponownie">
                             <span class="account-button__icon" aria-hidden="true">🔐</span>

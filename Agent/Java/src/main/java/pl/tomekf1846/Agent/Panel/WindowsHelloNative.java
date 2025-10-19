@@ -65,11 +65,11 @@ final class WindowsHelloNative {
             );
 
             if (result == WinError.ERROR_CANCELLED) {
-                return new CredentialResult(CredentialStatus.USER_CANCELLED, "Użytkownik anulował logowanie Windows Hello");
+                return new CredentialResult(CredentialStatus.USER_CANCELLED, "Użytkownik anulował logowanie PassKey Login");
             }
             if (result != WinError.NO_ERROR) {
                 return new CredentialResult(CredentialStatus.ERROR,
-                        "Kod błędu Windows Hello: 0x" + Integer.toHexString(result));
+                        "Kod błędu PassKey Login: 0x" + Integer.toHexString(result));
             }
 
             Pointer buffer = credentialBuffer.getValue();
@@ -83,10 +83,10 @@ final class WindowsHelloNative {
                 Credui.INSTANCE.CredFree(buffer);
             }
         } catch (UnsatisfiedLinkError error) {
-            return new CredentialResult(CredentialStatus.ERROR, "Środowisko Windows Hello jest niedostępne: " + error.getMessage());
+            return new CredentialResult(CredentialStatus.ERROR, "Środowisko PassKey Login jest niedostępne: " + error.getMessage());
         } catch (Throwable throwable) {
             return new CredentialResult(CredentialStatus.ERROR,
-                    "Napotkano wyjątek podczas uwierzytelniania Windows Hello: " + throwable.getMessage());
+                    "Napotkano wyjątek podczas uwierzytelniania PassKey Login: " + throwable.getMessage());
         }
     }
 
