@@ -475,12 +475,13 @@ function systeminfo_webauthn_normalize_public_key(string $stored): string
     }
 
     foreach ($candidates as $candidate) {
-        if (str_contains($candidate, 'BEGIN PUBLIC KEY')) {
-            return $candidate;
+        $pem = systeminfo_webauthn_normalize_public_key_from_pem($candidate);
+        if ($pem !== null) {
+            return $pem;
         }
 
         if ($candidate !== '' && $candidate[0] === "\x30") {
-            return "-----BEGIN PUBLIC KEY-----\n" . chunk_split(base64_encode($candidate), 64, "\n") . "-----END PUBLIC KEY-----\n";
+            return systeminfo_webauthn_format_public_key_pem($candidate);
         }
 
         if ($candidate !== '' && ($candidate[0] === '{' || $candidate[0] === '[')) {
@@ -506,6 +507,46 @@ function systeminfo_webauthn_normalize_public_key(string $stored): string
     }
 
     return $stored;
+}
+
+function systeminfo_webauthn_format_public_key_pem(string $der): string
+{
+    $base64 = chunk_split(base64_encode($der), 64, "\n");
+
+    return "-----BEGIN PUBLIC KEY-----\n{$base64}-----END PUBLIC KEY-----\n";
+}
+
+function systeminfo_webauthn_normalize_public_key_from_pem(string $candidate): ?string
+{
+    if (!preg_match('/-----BEGIN ([^-]+)-----/i', $candidate, $match)) {
+        return null;
+    }
+
+    $label = strtoupper(trim((string) ($match[1] ?? '')));
+    $body = preg_replace('/-----BEGIN [^-]+-----|-----END [^-]+-----/i', '', $candidate);
+    if (!is_string($body)) {
+        return null;
+    }
+
+    $body = preg_replace('/\s+/', '', $body);
+    if (!is_string($body) || $body === '') {
+        return null;
+    }
+
+    $der = base64_decode($body, true);
+    if ($der === false || $der === '') {
+        return null;
+    }
+
+    if ($label === 'PUBLIC KEY') {
+        return systeminfo_webauthn_format_public_key_pem($der);
+    }
+
+    if ($label === 'EC PUBLIC KEY') {
+        return systeminfo_webauthn_format_public_key_pem($der);
+    }
+
+    return null;
 }
 
 function systeminfo_webauthn_normalize_public_key_from_json(string $candidate): ?string
