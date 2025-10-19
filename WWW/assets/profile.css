@@ -254,6 +254,10 @@
     width: 100%;
 }
 
+.profile-verification-card__option .profile-button--wide {
+    padding: 0.8rem 1.2rem;
+}
+
 .profile-verification-card__option .profile-inline-hint {
     margin: 0;
 }
@@ -862,6 +866,26 @@
     justify-items: center;
     max-height: calc(100vh - 3rem);
     overflow-y: auto;
+}
+
+.profile-modal [data-key-name-form] {
+    width: min(100%, 360px);
+}
+
+.profile-modal [data-key-name-form] label {
+    display: grid;
+    gap: 0.75rem;
+    text-align: left;
+    width: 100%;
+}
+
+.profile-modal [data-key-name-form] .form-actions {
+    justify-content: center;
+    width: 100%;
+}
+
+.profile-modal [data-key-name-form] .form-actions .profile-button {
+    min-width: 140px;
 }
 
 .profile-modal__dialog--wide {
