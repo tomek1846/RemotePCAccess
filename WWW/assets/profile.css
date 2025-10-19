@@ -262,17 +262,9 @@
     margin: 0;
 }
 
-.profile-verification-card__option--password form {
+.profile-verification-card__option--password {
     display: grid;
     gap: 0.75rem;
-}
-
-.profile-verification-card__option--password .form-actions {
-    justify-content: flex-start;
-}
-
-.profile-verification-card__option--password .profile-inline-hint {
-    margin: 0;
 }
 
 .profile-verification [data-verification-success] {
@@ -671,6 +663,40 @@
     color: #dbeafe;
 }
 
+.profile-flash {
+    grid-column: 1 / -1;
+    position: sticky;
+    top: 1.5rem;
+    z-index: 60;
+    display: grid;
+    gap: 0.75rem;
+    pointer-events: none;
+}
+
+.profile-flash .profile-alert {
+    pointer-events: auto;
+}
+
+.profile-alert--floating {
+    box-shadow: var(--shadow);
+}
+
+.profile-alert--floating.is-animated {
+    opacity: 0;
+    transform: translateY(-6px);
+    transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.profile-alert--floating.is-animated.is-visible {
+    opacity: 1;
+    transform: translateY(0);
+}
+
+.profile-alert--floating.is-animated.is-hiding {
+    opacity: 0;
+    transform: translateY(-6px);
+}
+
 .profile-inline-hint {
     color: var(--profile-muted);
     font-size: 0.85rem;
@@ -886,6 +912,30 @@
 
 .profile-modal [data-key-name-form] .form-actions .profile-button {
     min-width: 140px;
+}
+
+.profile-modal [data-password-form] {
+    width: min(100%, 360px);
+    text-align: left;
+}
+
+.profile-modal [data-password-form] .form-actions {
+    justify-content: flex-end;
+    width: 100%;
+}
+
+.profile-modal [data-password-feedback] {
+    margin: 0;
+    font-size: 0.85rem;
+    color: var(--profile-muted);
+}
+
+.profile-modal [data-password-feedback].is-error {
+    color: #fecaca;
+}
+
+.profile-modal [data-password-feedback].is-info {
+    color: var(--profile-muted);
 }
 
 .profile-modal__dialog--wide {

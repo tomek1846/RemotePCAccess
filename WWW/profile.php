@@ -344,6 +344,31 @@ $recoveryFilenameSlug = 'kody-zapasowe-' . ($recoveryGeneratedAt ? $recoveryGene
 $hasPassword = account_profile_has_password($account);
 $hasWebAuthn = !empty($webauthnCredentials);
 
+if (!empty($alerts)) {
+    $seenAlerts = [];
+    $uniqueAlerts = [];
+    foreach ($alerts as $alert) {
+        $message = isset($alert['message']) ? (string) $alert['message'] : '';
+        if ($message === '') {
+            continue;
+        }
+        $type = isset($alert['type']) ? (string) $alert['type'] : 'info';
+        if (!in_array($type, ['success', 'info', 'error'], true)) {
+            $type = 'info';
+        }
+        $key = $type . '|' . $message;
+        if (isset($seenAlerts[$key])) {
+            continue;
+        }
+        $seenAlerts[$key] = true;
+        $uniqueAlerts[] = [
+            'type' => $type,
+            'message' => $message,
+        ];
+    }
+    $alerts = $uniqueAlerts;
+}
+
 $totpSecret = (string) ($account['two_factor_secret'] ?? '');
 $totpEnabled = !empty($account['two_factor_enabled']);
 $totpPending = $totpSecret !== '' && !$totpEnabled;
@@ -439,6 +464,23 @@ $basePath = systeminfo_base_path();
     </div>
 </header>
 <main class="profile-shell">
+    <div class="profile-flash" data-flash-container>
+        <?php foreach ($alerts as $alert): ?>
+            <?php
+                $alertType = $alert['type'];
+                $alertToneClass = $alertType === 'success' ? ' profile-alert--success' : ($alertType === 'info' ? ' profile-alert--info' : '');
+                $alertRole = $alertType === 'error' ? 'alert' : 'status';
+            ?>
+            <div
+                class="profile-alert profile-alert--floating<?= $alertToneClass ?>"
+                role="<?= $alertRole ?>"
+                data-flash-message
+                data-flash-type="<?= htmlspecialchars($alertType, ENT_QUOTES) ?>"
+            >
+                <?= htmlspecialchars($alert['message']) ?>
+            </div>
+        <?php endforeach; ?>
+    </div>
     <aside class="profile-sidebar">
         <div class="profile-hero">
             <div class="profile-avatar">
@@ -478,12 +520,6 @@ $basePath = systeminfo_base_path();
         </div>
     </aside>
     <div class="profile-content">
-
-        <?php foreach ($alerts as $alert): ?>
-            <div class="profile-alert<?= $alert['type'] === 'success' ? ' profile-alert--success' : ($alert['type'] === 'info' ? ' profile-alert--info' : '') ?>" role="alert">
-                <?= htmlspecialchars($alert['message']) ?>
-            </div>
-        <?php endforeach; ?>
 
         <section id="profile" data-profile-section="profile" class="profile-section<?= $section === 'profile' ? ' is-active' : '' ?>">
             <header>
@@ -581,18 +617,7 @@ $basePath = systeminfo_base_path();
                             <div class="profile-verification-card__option profile-verification-card__option--password">
                                 <h4>Potwierdź hasłem</h4>
                                 <p class="profile-secondary">Wpisz hasło, aby odblokować ustawienia zabezpieczeń.</p>
-                                <form method="post" class="profile-form profile-form--compact" data-verify-password>
-                                    <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>" />
-                                    <input type="hidden" name="section" value="<?= htmlspecialchars($section, ENT_QUOTES) ?>" />
-                                    <input type="hidden" name="form_action" value="verify_password" />
-                                    <label>
-                                        Hasło
-                                        <input type="password" name="verification_password" placeholder="Twoje hasło" autocomplete="current-password" />
-                                    </label>
-                                    <div class="form-actions">
-                                        <button type="submit" class="profile-button profile-button--primary profile-button--wide">Potwierdź hasłem</button>
-                                    </div>
-                                </form>
+                                <button type="button" class="profile-button profile-button--primary profile-button--wide" data-password-open>Potwierdź hasłem</button>
                             </div>
                         <?php endif; ?>
                         <?php if ($hasWebAuthn): ?>
@@ -805,6 +830,26 @@ $basePath = systeminfo_base_path();
         </section>
 
 </main>
+
+    <div class="profile-modal" data-password-modal hidden role="dialog" aria-modal="true" aria-labelledby="password-modal-title">
+        <div class="profile-modal__backdrop" data-password-dismiss></div>
+        <div class="profile-modal__dialog">
+            <button type="button" class="profile-modal__close" data-password-dismiss aria-label="Zamknij okno">&times;</button>
+            <h3 class="profile-modal__title" id="password-modal-title">Potwierdź hasłem</h3>
+            <p class="profile-secondary">Wpisz hasło, aby potwierdzić tożsamość i odblokować ustawienia zabezpieczeń.</p>
+            <form class="profile-form profile-form--compact" data-password-form>
+                <label>
+                    Hasło
+                    <input type="password" name="verification_password" placeholder="Twoje hasło" autocomplete="current-password" data-password-input />
+                </label>
+                <p class="profile-inline-hint" data-password-feedback hidden></p>
+                <div class="form-actions">
+                    <button type="submit" class="profile-button profile-button--primary">Potwierdź</button>
+                    <button type="button" class="profile-button profile-button--ghost" data-password-dismiss>Anuluj</button>
+                </div>
+            </form>
+        </div>
+    </div>
 
     <div class="profile-modal" data-key-name-modal hidden role="dialog" aria-modal="true" aria-labelledby="key-name-modal-title">
         <div class="profile-modal__backdrop" data-key-name-dismiss></div>
