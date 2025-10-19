@@ -297,7 +297,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         throw new AuthException('Wprowadź hasło, aby potwierdzić tożsamość.');
                     }
                     if (!account_profile_has_password($account)) {
-                        throw new AuthException('To konto nie ma skonfigurowanego hasła. Użyj Windows Hello.');
+                        throw new AuthException('To konto nie ma skonfigurowanego hasła. Użyj PassKey Login.');
                     }
                     if (!account_profile_verify_password($pdo, $account, $passwordInput)) {
                         throw new AuthException('Nieprawidłowe hasło. Spróbuj ponownie.');
@@ -404,18 +404,18 @@ $basePath = systeminfo_base_path();
 >
 <header class="topbar">
     <div class="topbar__brand">
-        <a class="topbar__brand-link" href="<?= htmlspecialchars(systeminfo_url('index.php'), ENT_QUOTES) ?>">
-            <div class="topbar__logo topbar__logo--image">
-                <img src="<?= htmlspecialchars(systeminfo_asset('img/logo.png'), ENT_QUOTES) ?>" alt="RemoteAccesor" loading="lazy" />
-            </div>
-            <div>
-                <h1>RemoteAccesor</h1>
-                <p>Panel użytkownika</p>
-            </div>
-        </a>
+        <div class="topbar__logo topbar__logo--image">
+            <img src="<?= htmlspecialchars(systeminfo_asset('img/logo.png'), ENT_QUOTES) ?>" alt="RemoteAccesor" loading="lazy" />
+        </div>
+        <div>
+            <h1>RemoteAccesor</h1>
+            <p>Panel użytkownika</p>
+        </div>
     </div>
-    <div class="topbar__meta">
+    <div class="topbar__meta topbar__meta--center">
         <span>Godzina i Data: <strong data-live-clock><?= $now->format('d.m.Y H:i:s') ?></strong></span>
+    </div>
+    <div class="topbar__actions">
         <div class="topbar__account" data-account>
             <button type="button" class="topbar__user" data-account-toggle aria-haspopup="true" aria-expanded="false">
                 <span><?= htmlspecialchars($account['nickname'] ?? $currentUser['nickname'] ?? 'Użytkownik') ?></span>
@@ -466,7 +466,7 @@ $basePath = systeminfo_base_path();
                 <strong><?= $hasPassword ? 'Skonfigurowane' : 'Brak' ?></strong>
             </div>
             <div class="profile-chip">
-                <span>Klucze Windows Hello</span>
+                <span>Klucze PassKey Login</span>
                 <strong><?= count($webauthnCredentials) ?></strong>
             </div>
             <div class="profile-chip">
@@ -552,7 +552,7 @@ $basePath = systeminfo_base_path();
             <header>
                 <div>
                     <h2>Zabezpieczenia</h2>
-                    <p class="section-description">Zarządzaj hasłem, kluczami Windows Hello i weryfikacją dwuetapową.</p>
+                    <p class="section-description">Zarządzaj hasłem, kluczami PassKey Login i weryfikacją dwuetapową.</p>
                 </div>
                 <div class="profile-status <?= $totpEnabled ? 'profile-status--success' : '' ?>" data-security-state>
                     <?= $totpEnabled ? '2FA aktywna' : ($totpPending ? 'Wymaga potwierdzenia' : '2FA wyłączona') ?>
@@ -592,11 +592,11 @@ $basePath = systeminfo_base_path();
                         <?php endif; ?>
                         <?php if ($hasWebAuthn): ?>
                             <div class="profile-verification-card__option">
-                                <h4>Windows Hello</h4>
+                                <h4>PassKey Login</h4>
                                 <p class="profile-secondary">Użyj skonfigurowanego klucza bezpieczeństwa na tym urządzeniu.</p>
-                                <button type="button" class="profile-button profile-button--ghost profile-button--wide" data-webauthn-verify>Potwierdź Windows Hello</button>
+                                <button type="button" class="profile-button profile-button--ghost profile-button--wide" data-webauthn-verify>Potwierdź PassKey Login</button>
                                 <?php if (!$hasPassword): ?>
-                                    <p class="profile-inline-hint">Konto nie ma ustawionego hasła – skorzystaj z Windows Hello.</p>
+                                    <p class="profile-inline-hint">Konto nie ma ustawionego hasła – skorzystaj z PassKey Login.</p>
                                 <?php endif; ?>
                             </div>
                         <?php endif; ?>
@@ -607,10 +607,10 @@ $basePath = systeminfo_base_path();
                     <div
                         class="profile-note profile-note--inline"
                         data-verification-message
-                        data-locked-text="Aby kontynuować, potwierdź swoją tożsamość hasłem lub Windows Hello."
+                        data-locked-text="Aby kontynuować, potwierdź swoją tożsamość hasłem lub PassKey Login."
                         data-unlocked-text="Tożsamość została potwierdzona. Edycja zabezpieczeń jest odblokowana."
                     >
-                        <?= $isVerified ? 'Tożsamość została potwierdzona. Edycja zabezpieczeń jest odblokowana.' : 'Aby kontynuować, potwierdź swoją tożsamość hasłem lub Windows Hello.' ?>
+                        <?= $isVerified ? 'Tożsamość została potwierdzona. Edycja zabezpieczeń jest odblokowana.' : 'Aby kontynuować, potwierdź swoją tożsamość hasłem lub PassKey Login.' ?>
                     </div>
                     <div class="profile-alert" data-verification-feedback hidden></div>
                 </div>
@@ -644,7 +644,7 @@ $basePath = systeminfo_base_path();
                 <header>
                     <div>
                         <h3>Zmień hasło</h3>
-                        <p class="section-description">Zaktualizuj hasło konta lub usuń je, jeśli korzystasz z Windows Hello.</p>
+                        <p class="section-description">Zaktualizuj hasło konta lub usuń je, jeśli korzystasz z PassKey Login.</p>
                     </div>
                 </header>
                 <form method="post" class="profile-form" data-requires-verification>
@@ -718,7 +718,7 @@ $basePath = systeminfo_base_path();
             <section>
                 <header>
                     <div>
-                        <h3>Klucze bezpieczeństwa Windows Hello</h3>
+                        <h3>Klucze bezpieczeństwa PassKey Login</h3>
                         <p class="section-description">Dodawaj nowe klucze, nadawaj im nazwy i usuwaj nieużywane urządzenia.</p>
                     </div>
                     <button type="button" class="profile-button profile-button--primary" data-webauthn-add data-verification-toggle<?= $isVerified ? '' : ' disabled' ?>>Dodaj klucz</button>
@@ -747,7 +747,7 @@ $basePath = systeminfo_base_path();
                         <?php endforeach; ?>
                     </div>
                 <?php else: ?>
-                    <p class="profile-empty">Nie dodano jeszcze żadnych kluczy Windows Hello.</p>
+                    <p class="profile-empty">Nie dodano jeszcze żadnych kluczy PassKey Login.</p>
                 <?php endif; ?>
             </section>
         </section>

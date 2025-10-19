@@ -122,7 +122,7 @@
 
     const statusLockedText = verificationStatusNode?.dataset?.statusLocked || 'Wymaga potwierdzenia';
     const statusUnlockedText = verificationStatusNode?.dataset?.statusUnlocked || 'Odblokowano';
-    const lockedMessageText = verificationMessageNode?.dataset?.lockedText || 'Aby kontynuować, potwierdź swoją tożsamość hasłem lub Windows Hello.';
+    const lockedMessageText = verificationMessageNode?.dataset?.lockedText || 'Aby kontynuować, potwierdź swoją tożsamość hasłem lub PassKey Login.';
     const unlockedMessageText = verificationMessageNode?.dataset?.unlockedText || 'Tożsamość została potwierdzona. Edycja profilu i zabezpieczeń jest odblokowana.';
 
     let isVerified = body?.dataset?.verified === '1';
@@ -796,15 +796,15 @@
     const verifyButton = document.querySelector('[data-webauthn-verify]');
     if (verifyButton && !isWebAuthnSupported) {
         verifyButton.disabled = true;
-        verifyButton.title = 'Windows Hello jest niedostępne w tej przeglądarce.';
+        verifyButton.title = 'PassKey Login jest niedostępne w tej przeglądarce.';
     }
 
     if (verifyButton && isWebAuthnSupported) {
         verifyButton.addEventListener('click', async () => {
             try {
                 verifyButton.disabled = true;
-                showVerificationFeedback('Uruchamianie Windows Hello…', 'info');
-                showSecurityMessage('Uruchamianie Windows Hello…', 'info');
+                showVerificationFeedback('Uruchamianie PassKey Login…', 'info');
+                showSecurityMessage('Uruchamianie PassKey Login…', 'info');
                 const start = await fetchJson('API/account/start_assertion.php', { method: 'POST' });
                 if (!start) {
                     return;
@@ -828,8 +828,8 @@
             } catch (error) {
                 console.error(error);
                 if (error?.name === 'NotAllowedError' || error?.name === 'AbortError') {
-                    showVerificationFeedback('Weryfikacja Windows Hello została anulowana.', 'info');
-                    showSecurityMessage('Weryfikacja Windows Hello została anulowana.', 'info');
+                    showVerificationFeedback('Weryfikacja PassKey Login została anulowana.', 'info');
+                    showSecurityMessage('Weryfikacja PassKey Login została anulowana.', 'info');
                 } else {
                     const message = error?.payload?.message || error.message || 'Nie udało się potwierdzić tożsamości.';
                     showVerificationFeedback(message);
@@ -845,7 +845,7 @@
     const addKeyButton = document.querySelector('[data-webauthn-add]');
     if (addKeyButton && !isWebAuthnSupported) {
         addKeyButton.disabled = true;
-        addKeyButton.title = 'Dodawanie kluczy Windows Hello nie jest obsługiwane w tej przeglądarce.';
+        addKeyButton.title = 'Dodawanie kluczy PassKey Login nie jest obsługiwane w tej przeglądarce.';
     }
 
     if (addKeyButton && isWebAuthnSupported) {
@@ -876,7 +876,7 @@
             } catch (error) {
                 console.error(error);
                 if (error?.name === 'NotAllowedError' || error?.name === 'AbortError') {
-                    showSecurityMessage('Rejestracja Windows Hello została anulowana.', 'info');
+                    showSecurityMessage('Rejestracja PassKey Login została anulowana.', 'info');
                 } else {
                     const message = error?.payload?.message || error.message || 'Nie udało się dodać klucza bezpieczeństwa.';
                     showSecurityMessage(message);
@@ -910,7 +910,7 @@
                 }
                 let password = '';
                 if (body?.dataset?.requirePassword === '1') {
-                    password = window.prompt('Podaj hasło (lub pozostaw puste, jeśli potwierdziłeś Windows Hello):', '') || '';
+                    password = window.prompt('Podaj hasło (lub pozostaw puste, jeśli potwierdziłeś PassKey Login):', '') || '';
                 }
                 try {
                     await fetchJson('API/account/remove_webauthn_credential.php', {

@@ -27,7 +27,7 @@ try {
 $method = (string) ($context['method'] ?? '');
 $methodLabel = match ($method) {
     'password' => 'hasłem',
-    'webauthn' => 'Windows Hello',
+    'webauthn' => 'PassKey Login',
     'access_code' => 'kodem dostępu',
     default => 'wybraną metodą',
 };

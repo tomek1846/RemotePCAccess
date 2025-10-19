@@ -46,7 +46,7 @@ try {
     $pdo->beginTransaction();
     try {
         $account = auth_create_account($pdo, null, null, null, $pendingUserId);
-        $credentialName = (string) ($account['user_id'] ?? 'Windows Hello');
+        $credentialName = (string) ($account['user_id'] ?? 'PassKey Login');
         auth_store_webauthn_credential($pdo, (int) $account['id'], $attestation, $credentialName);
         $pdo->commit();
     } catch (Throwable $e) {
