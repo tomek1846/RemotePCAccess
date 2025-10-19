@@ -186,8 +186,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         ':id' => $accountId,
                     ]);
                     account_profile_log($pdo, $accountId, 'totp.started');
-                    $alerts[] = ['type' => 'info', 'message' => 'Nowy klucz TOTP został wygenerowany. Zeskanuj go w aplikacji i potwierdź kodem.'];
-                    $totpFeedback = 'Nowy klucz TOTP został wygenerowany. Zeskanuj go w aplikacji i potwierdź kodem.';
+                    $totpFeedback = null;
                     $totpFeedbackTone = 'info';
                     $shouldAutoOpenTotp = true;
                     break;
@@ -712,14 +711,14 @@ $basePath = systeminfo_base_path();
                         <strong>Weryfikacja dwuetapowa jest aktywna.</strong>
                         <p class="profile-secondary">Użyj jednorazowych kodów w razie utraty dostępu do aplikacji.</p>
                         <?php if ($recoveryCodes): ?>
-                            <div class="profile-note profile-note--success profile-note--floating">
+                            <div class="profile-note profile-note--success profile-note--floating" data-recovery-note>
                                 <strong>Nowe kody zapasowe są gotowe.</strong>
                                 <span>Zapisz je w bezpiecznym miejscu, zanim zamkniesz to okno.</span>
                             </div>
-                            <div class="profile-actions-row profile-actions-row--center">
+                            <div class="profile-actions-row profile-actions-row--center" data-recovery-actions>
                                 <button type="button" class="profile-button profile-button--primary" data-recovery-trigger>Zobacz kody zapasowe</button>
                             </div>
-                            <p class="profile-inline-hint">Po zamknięciu okna kody nie będą ponownie dostępne.</p>
+                            <p class="profile-inline-hint" data-recovery-hint>Po zamknięciu okna kody nie będą ponownie dostępne.</p>
                         <?php endif; ?>
                         <form method="post" class="profile-form profile-form--inline" style="margin-top:1rem;" data-requires-verification>
                             <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>" />
@@ -870,6 +869,25 @@ $basePath = systeminfo_base_path();
         </div>
     </div>
 
+    <div class="profile-modal" data-key-rename-modal hidden role="dialog" aria-modal="true" aria-labelledby="key-rename-modal-title">
+        <div class="profile-modal__backdrop" data-key-rename-dismiss></div>
+        <div class="profile-modal__dialog">
+            <button type="button" class="profile-modal__close" data-key-rename-dismiss aria-label="Zamknij okno">&times;</button>
+            <h3 class="profile-modal__title" id="key-rename-modal-title">Zmień nazwę klucza</h3>
+            <p class="profile-secondary">Wpisz nową nazwę klucza PassKey Login, aby łatwiej go rozpoznać.</p>
+            <form class="profile-form profile-form--compact" data-key-rename-form>
+                <label>
+                    Nowa nazwa klucza
+                    <input type="text" name="rename_name" maxlength="120" autocomplete="off" placeholder="np. Laptop służbowy" />
+                </label>
+                <div class="form-actions">
+                    <button type="button" class="profile-button profile-button--ghost" data-key-rename-dismiss>Anuluj</button>
+                    <button type="submit" class="profile-button profile-button--primary">Kontynuuj</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <div class="profile-modal" data-qr-modal hidden role="dialog" aria-modal="true" aria-labelledby="qr-modal-title">
         <div class="profile-modal__backdrop" data-qr-dismiss></div>
         <div class="profile-modal__dialog">
@@ -890,10 +908,6 @@ $basePath = systeminfo_base_path();
             <div class="profile-alert" data-totp-feedback hidden></div>
             <?php if ($totpPending): ?>
                 <p class="profile-secondary">Zeskanuj kod QR lub wpisz klucz ręcznie, a następnie potwierdź kodem z aplikacji.</p>
-                <div class="profile-note profile-note--floating">
-                    <span><strong>Nazwa konta:</strong> <?= htmlspecialchars($identityLabel, ENT_QUOTES) ?></span>
-                    <span><strong>Usługa:</strong> <?= htmlspecialchars($totpIssuer, ENT_QUOTES) ?></span>
-                </div>
                 <div class="profile-secret">
                     <span id="totp-secret" data-copy-source="totp-secret"><?= htmlspecialchars($totpSecret) ?></span>
                     <button type="button" data-copy-target="totp-secret">Skopiuj</button>
