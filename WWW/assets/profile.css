@@ -258,6 +258,19 @@
     margin: 0;
 }
 
+.profile-verification-card__option--password form {
+    display: grid;
+    gap: 0.75rem;
+}
+
+.profile-verification-card__option--password .form-actions {
+    justify-content: flex-start;
+}
+
+.profile-verification-card__option--password .profile-inline-hint {
+    margin: 0;
+}
+
 .profile-verification [data-verification-success] {
     border-radius: 12px;
 }

@@ -404,13 +404,15 @@ $basePath = systeminfo_base_path();
 >
 <header class="topbar">
     <div class="topbar__brand">
-        <div class="topbar__logo topbar__logo--image">
-            <img src="<?= htmlspecialchars(systeminfo_asset('img/logo.png'), ENT_QUOTES) ?>" alt="RemoteAccesor" loading="lazy" />
-        </div>
-        <div>
-            <h1>RemoteAccesor</h1>
-            <p>Panel użytkownika</p>
-        </div>
+        <a href="<?= htmlspecialchars(systeminfo_url('index.php'), ENT_QUOTES) ?>" class="topbar__brand-link">
+            <div class="topbar__logo topbar__logo--image">
+                <img src="<?= htmlspecialchars(systeminfo_asset('img/logo.png'), ENT_QUOTES) ?>" alt="RemoteAccesor" loading="lazy" />
+            </div>
+            <div>
+                <h1>RemoteAccesor</h1>
+                <p>Panel profilu użytkownika</p>
+            </div>
+        </a>
     </div>
     <div class="topbar__meta topbar__meta--center">
         <span>Godzina i Data: <strong data-live-clock><?= $now->format('d.m.Y H:i:s') ?></strong></span>
@@ -448,7 +450,7 @@ $basePath = systeminfo_base_path();
             </div>
             <div>
                 <h2><?= htmlspecialchars($account['first_name'] && $account['last_name'] ? $account['first_name'] . ' ' . $account['last_name'] : $account['nickname']) ?></h2>
-                <p class="profile-userid">UserID: <?= htmlspecialchars((string) ($account['id'] ?? $accountId)) ?></p>
+                <p class="profile-userid">UserID: <?= htmlspecialchars((string) ($account['user_id'] ?? $accountId)) ?></p>
             </div>
         </div>
         <nav class="profile-nav">
@@ -576,25 +578,29 @@ $basePath = systeminfo_base_path();
                     </div>
                     <div class="profile-verification-card__grid">
                         <?php if ($hasPassword): ?>
-                            <form method="post" class="profile-form profile-form--compact profile-form--verification" data-verify-password>
-                                <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>" />
-                                <input type="hidden" name="section" value="<?= htmlspecialchars($section, ENT_QUOTES) ?>" />
-                                <input type="hidden" name="form_action" value="verify_password" />
-                                <label>
-                                    Hasło
-                                    <input type="password" name="verification_password" placeholder="Twoje hasło" autocomplete="current-password" />
-                                </label>
-                                <div class="form-actions">
-                                    <button type="submit" class="profile-button profile-button--primary">Potwierdź hasłem</button>
-                                </div>
-                                <p class="profile-inline-hint">Po udanej weryfikacji masz kilka minut na wprowadzanie zmian.</p>
-                            </form>
+                            <div class="profile-verification-card__option profile-verification-card__option--password">
+                                <h4>Potwierdź hasłem</h4>
+                                <p class="profile-secondary">Wpisz hasło, aby odblokować ustawienia zabezpieczeń.</p>
+                                <form method="post" class="profile-form profile-form--compact" data-verify-password>
+                                    <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>" />
+                                    <input type="hidden" name="section" value="<?= htmlspecialchars($section, ENT_QUOTES) ?>" />
+                                    <input type="hidden" name="form_action" value="verify_password" />
+                                    <label>
+                                        Hasło
+                                        <input type="password" name="verification_password" placeholder="Twoje hasło" autocomplete="current-password" />
+                                    </label>
+                                    <div class="form-actions">
+                                        <button type="submit" class="profile-button profile-button--primary profile-button--wide">Potwierdź hasłem</button>
+                                    </div>
+                                    <p class="profile-inline-hint">Po udanej weryfikacji masz kilka minut na wprowadzanie zmian.</p>
+                                </form>
+                            </div>
                         <?php endif; ?>
                         <?php if ($hasWebAuthn): ?>
                             <div class="profile-verification-card__option">
-                                <h4>PassKey Login</h4>
+                                <h4>Potwierdź PassKey Login</h4>
                                 <p class="profile-secondary">Użyj skonfigurowanego klucza bezpieczeństwa na tym urządzeniu.</p>
-                                <button type="button" class="profile-button profile-button--ghost profile-button--wide" data-webauthn-verify>Potwierdź PassKey Login</button>
+                                <button type="button" class="profile-button profile-button--primary profile-button--wide" data-webauthn-verify>Potwierdź PassKey Login</button>
                                 <?php if (!$hasPassword): ?>
                                     <p class="profile-inline-hint">Konto nie ma ustawionego hasła – skorzystaj z PassKey Login.</p>
                                 <?php endif; ?>
@@ -800,6 +806,25 @@ $basePath = systeminfo_base_path();
         </section>
 
 </main>
+
+    <div class="profile-modal" data-key-name-modal hidden role="dialog" aria-modal="true" aria-labelledby="key-name-modal-title">
+        <div class="profile-modal__backdrop" data-key-name-dismiss></div>
+        <div class="profile-modal__dialog">
+            <button type="button" class="profile-modal__close" data-key-name-dismiss aria-label="Zamknij okno">&times;</button>
+            <h3 class="profile-modal__title" id="key-name-modal-title">Nazwa klucza PassKey Login</h3>
+            <p class="profile-secondary">Nazwij nowy klucz, aby łatwiej go rozpoznać w przyszłości.</p>
+            <form class="profile-form profile-form--compact" data-key-name-form>
+                <label>
+                    Nazwa klucza
+                    <input type="text" name="key_name" maxlength="120" autocomplete="off" placeholder="np. Laptop służbowy" />
+                </label>
+                <div class="form-actions">
+                    <button type="button" class="profile-button profile-button--ghost" data-key-name-dismiss>Anuluj</button>
+                    <button type="submit" class="profile-button profile-button--primary">Kontynuuj</button>
+                </div>
+            </form>
+        </div>
+    </div>
 
     <div class="profile-modal" data-qr-modal hidden role="dialog" aria-modal="true" aria-labelledby="qr-modal-title">
         <div class="profile-modal__backdrop" data-qr-dismiss></div>

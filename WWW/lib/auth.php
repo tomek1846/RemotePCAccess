@@ -1210,7 +1210,7 @@ function auth_webauthn_context(): array
     return [$rpId, $rpName, $origin];
 }
 
-function auth_start_webauthn_registration(PDO $pdo): array
+function auth_start_webauthn_registration(PDO $pdo, ?string $requestedDisplayName = null): array
 {
     auth_start_session();
     [$rpId, $rpName, $origin] = auth_webauthn_context();
@@ -1224,7 +1224,7 @@ function auth_start_webauthn_registration(PDO $pdo): array
 
     if ($currentUser) {
         $userId = auth_assign_user_id($pdo, (int) $currentUser['id'], $currentUser['user_id'] ?? null);
-        $displayName = $userId;
+        $displayName = $requestedDisplayName !== null && $requestedDisplayName !== '' ? $requestedDisplayName : $userId;
         $excludeCredentials = auth_fetch_webauthn_credentials($pdo, (int) $currentUser['id']);
     } else {
         auth_ensure_user_id_column($pdo);
@@ -1234,7 +1234,7 @@ function auth_start_webauthn_registration(PDO $pdo): array
             $_SESSION['webauthn_pending_user_id'] = $pending;
         }
         $userId = $pending;
-        $displayName = $userId;
+        $displayName = $requestedDisplayName !== null && $requestedDisplayName !== '' ? $requestedDisplayName : $userId;
     }
 
     $_SESSION['webauthn_challenge'] = $challenge;
