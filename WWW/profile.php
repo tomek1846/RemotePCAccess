@@ -448,6 +448,7 @@ $basePath = systeminfo_base_path();
             </div>
             <div>
                 <h2><?= htmlspecialchars($account['first_name'] && $account['last_name'] ? $account['first_name'] . ' ' . $account['last_name'] : $account['nickname']) ?></h2>
+                <p class="profile-userid">UserID: <?= htmlspecialchars((string) ($account['id'] ?? $accountId)) ?></p>
             </div>
         </div>
         <nav class="profile-nav">
