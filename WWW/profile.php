@@ -667,7 +667,6 @@ $identityVerificationTimer = gmdate('i:s', $identityVerificationTimeout);
                         <?= $isVerified ? 'Tożsamość została potwierdzona. Edycja zabezpieczeń jest odblokowana.' : 'Aby kontynuować, potwierdź swoją tożsamość hasłem lub PassKey Login.' ?>
                     </div>
                 </div>
-                <div class="profile-note profile-note--success" data-verification-success <?= $isVerified ? '' : 'hidden' ?>>Tożsamość została potwierdzona. Ustawienia zabezpieczeń są odblokowane.</div>
             </div>
             <section class="profile-subsection">
                 <header>

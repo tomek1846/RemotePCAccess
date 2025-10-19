@@ -89,6 +89,14 @@
         }
     };
 
+    const scrollSecurityIntoView = () => {
+        if (securityFeedbackNode && typeof securityFeedbackNode.scrollIntoView === 'function') {
+            securityFeedbackNode.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        } else {
+            scrollFlashIntoView();
+        }
+    };
+
     const dismissFlash = (flash, { immediate = false } = {}) => {
         if (!flash?.node) {
             return 0;
@@ -242,7 +250,7 @@
         if (!message) {
             return;
         }
-        showFlashMessage(message, tone);
+        scrollSecurityIntoView();
     };
 
     const validSections = sections.map((section) => section.dataset.profileSection);
@@ -263,7 +271,6 @@
     const verificationCard = document.querySelector('[data-verification-card]');
     const verificationStatusNode = document.querySelector('[data-verification-status]');
     const verificationMessageNode = document.querySelector('[data-verification-message]');
-    const verificationSuccessNode = document.querySelector('[data-verification-success]');
     const verificationTargets = Array.from(document.querySelectorAll('[data-verification-target]'));
     const verificationLockedMessages = Array.from(document.querySelectorAll('[data-verification-locked]'));
     const verificationFieldsets = Array.from(document.querySelectorAll('[data-verification-fields]'));
@@ -332,19 +339,6 @@
         }, 50);
     };
 
-    const defaultVerificationSuccessMessage = verificationSuccessNode?.textContent?.trim()
-        || 'Tożsamość została potwierdzona. Ustawienia zabezpieczeń są odblokowane.';
-
-    const setVerificationSuccessMessage = (message) => {
-        if (!verificationSuccessNode) {
-            return;
-        }
-        const content = typeof message === 'string' && message.trim() !== ''
-            ? message.trim()
-            : defaultVerificationSuccessMessage;
-        verificationSuccessNode.textContent = content;
-    };
-
     const formatVerificationTimerValue = (totalSeconds) => {
         const safeSeconds = Number.isFinite(totalSeconds) ? Math.max(0, Math.floor(totalSeconds)) : 0;
         const minutes = Math.floor(safeSeconds / 60);
@@ -405,7 +399,7 @@
     let isVerified = body?.dataset?.verified === '1';
 
     const showVerificationFeedback = (message, tone = 'info') => {
-        setSecurityFeedback(message, tone);
+        showSecurityMessage(message, tone);
     };
 
     const requestVerificationLock = async ({ silent = false } = {}) => {
@@ -505,23 +499,24 @@
             }
             verificationMessageNode.textContent = isVerified ? unlockedMessageText : lockedMessageText;
         }
-        if (verificationSuccessNode) {
-            if (isVerified) {
-                verificationSuccessNode.removeAttribute('hidden');
-            } else {
-                verificationSuccessNode.setAttribute('hidden', '');
-                setVerificationSuccessMessage();
-            }
-        }
     };
 
     const focusVerification = () => {
         window.setTimeout(() => {
-            const target = (!isVerified && verificationCard && !verificationCard.hasAttribute('hidden'))
-                ? verificationCard
-                : verificationSuccessNode;
+            let target = null;
+            if (!isVerified && verificationCard && !verificationCard.hasAttribute('hidden')) {
+                target = verificationCard;
+            } else if (securityFeedbackNode && !securityFeedbackNode.hidden) {
+                target = securityFeedbackNode;
+            } else if (verificationIdentityNode) {
+                target = verificationIdentityNode;
+            } else if (verificationCard) {
+                target = verificationCard;
+            }
             if (target && typeof target.scrollIntoView === 'function') {
                 target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            } else {
+                scrollSecurityIntoView();
             }
         }, 50);
     };
@@ -540,24 +535,17 @@
         isVerified = false;
         stopVerificationTimer();
         updateVerificationUi();
-        showVerificationFeedback('');
-        setVerificationSuccessMessage();
-        if (message) {
-            setSecurityFeedback(message, feedbackTone);
-        } else {
-            setSecurityFeedback('');
-        }
+        const feedbackMessage = typeof message === 'string' ? message : '';
+        showSecurityMessage(feedbackMessage, feedbackTone);
         if (shouldFocus || fromTimer) {
             focusVerification();
         }
     };
 
-    const handleVerificationSuccess = (message) => {
+    const handleVerificationSuccess = () => {
         isVerified = true;
-        setVerificationSuccessMessage(message);
         updateVerificationUi();
-        showVerificationFeedback('');
-        setSecurityFeedback('');
+        showSecurityMessage('Tożsamość została potwierdzona. Ustawienia zabezpieczeń są odblokowane.', 'success');
         startVerificationTimer();
         focusVerification();
     };
@@ -644,7 +632,7 @@
                 }
                 closePasswordModal();
                 if (passwordVerificationMessageActive) {
-                    setSecurityFeedback('');
+                    showSecurityMessage('');
                     passwordVerificationMessageActive = false;
                 }
                 handleVerificationSuccess();
@@ -653,7 +641,7 @@
                 const message = error?.payload?.message || error.message || 'Nie udało się potwierdzić hasła.';
                 closePasswordModal();
                 if (passwordVerificationMessageActive) {
-                    setSecurityFeedback('');
+                    showSecurityMessage('');
                     passwordVerificationMessageActive = false;
                 }
                 showVerificationFeedback(message);
@@ -1240,7 +1228,6 @@
         verifyButton.addEventListener('click', async () => {
             try {
                 verifyButton.disabled = true;
-                showVerificationFeedback('Uruchamianie PassKey Login…', 'info');
                 showSecurityMessage('Uruchamianie PassKey Login…', 'info');
                 const start = await fetchJson('API/account/start_assertion.php', { method: 'POST' });
                 if (!start) {
@@ -1268,7 +1255,6 @@
                     showSecurityMessage('Weryfikacja PassKey Login została anulowana.', 'info');
                 } else {
                     const message = error?.payload?.message || error.message || 'Nie udało się potwierdzić tożsamości.';
-                    showVerificationFeedback(message);
                     showSecurityMessage(message);
                 }
                 focusVerification();
