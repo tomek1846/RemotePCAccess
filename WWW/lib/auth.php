@@ -1247,12 +1247,23 @@ function auth_register_with_password(PDO $pdo, string $email, string $password):
 
     $registrationIp = isset($_SERVER['REMOTE_ADDR']) ? (string) $_SERVER['REMOTE_ADDR'] : null;
 
-    $pdo->beginTransaction();
+    $startedTransaction = false;
+    if (!$pdo->inTransaction()) {
+        try {
+            $startedTransaction = $pdo->beginTransaction();
+        } catch (Throwable $e) {
+            $startedTransaction = false;
+            // If the driver does not support transactions, fall back to autocommit mode.
+        }
+    }
+
     try {
         $account = auth_create_account($pdo, null, $normalizedEmail, $passwordHash, $pendingUserId, $registrationIp);
-        $pdo->commit();
+        if ($startedTransaction && $pdo->inTransaction()) {
+            $pdo->commit();
+        }
     } catch (Throwable $e) {
-        if ($pdo->inTransaction()) {
+        if ($startedTransaction && $pdo->inTransaction()) {
             $pdo->rollBack();
         }
         throw $e;
