@@ -509,7 +509,7 @@ $identityVerificationTimer = gmdate('i:s', $identityVerificationTimeout);
             </div>
         </div>
     </aside>
-    <div class="profile-content">
+    <div class="profile-main">
         <div class="profile-flash" data-flash-container>
             <?php foreach ($alerts as $alert): ?>
                 <?php
@@ -530,7 +530,8 @@ $identityVerificationTimer = gmdate('i:s', $identityVerificationTimeout);
             <?php endforeach; ?>
         </div>
 
-        <section id="profile" data-profile-section="profile" class="profile-section<?= $section === 'profile' ? ' is-active' : '' ?>">
+        <div class="profile-content">
+            <section id="profile" data-profile-section="profile" class="profile-section<?= $section === 'profile' ? ' is-active' : '' ?>">
             <header>
                 <div>
                     <h2>Informacje o koncie</h2>
@@ -601,7 +602,7 @@ $identityVerificationTimer = gmdate('i:s', $identityVerificationTimeout);
             <div class="profile-divider"></div>
         </section>
 
-        <section id="security" data-profile-section="security" data-verification-target class="profile-section<?= $section === 'security' ? ' is-active' : '' ?><?= $isVerified ? '' : ' is-locked' ?>">
+            <section id="security" data-profile-section="security" data-verification-target class="profile-section<?= $section === 'security' ? ' is-active' : '' ?><?= $isVerified ? '' : ' is-locked' ?>">
             <header>
                 <div>
                     <h2>Zabezpieczenia</h2>
@@ -817,52 +818,54 @@ $identityVerificationTimer = gmdate('i:s', $identityVerificationTimeout);
             </section>
         </section>
 
-        <section id="computers" data-profile-section="computers" class="profile-section<?= $section === 'computers' ? ' is-active' : '' ?>">
-            <header>
-                <div>
-                    <h2>Przypisane komputery</h2>
-                    <p class="section-description">Zarządzaj komputerami połączonymi z Twoim kontem.</p>
-                </div>
-            </header>
-            <?php if ($computers): ?>
-                <table class="profile-table">
-                    <thead>
-                        <tr>
-                            <th>Nazwa</th>
-                            <th>ID aplikacji</th>
-                            <th>Host</th>
-                            <th></th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <?php foreach ($computers as $computer): ?>
+            <section id="computers" data-profile-section="computers" class="profile-section<?= $section === 'computers' ? ' is-active' : '' ?>">
+                <header>
+                    <div>
+                        <h2>Przypisane komputery</h2>
+                        <p class="section-description">Zarządzaj komputerami połączonymi z Twoim kontem.</p>
+                    </div>
+                </header>
+                <?php if ($computers): ?>
+                    <table class="profile-table">
+                        <thead>
                             <tr>
-                                <td><?= htmlspecialchars($computer['computer_name'] ?: 'Nieznany komputer') ?></td>
-                                <td><?= htmlspecialchars($computer['application_id']) ?></td>
-                                <td><?= htmlspecialchars($computer['hostname'] ?: '—') ?></td>
-                                <td>
-                                    <form method="post" class="profile-list-actions">
-                                        <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>" />
-                                        <input type="hidden" name="section" value="computers" />
-                                        <input type="hidden" name="application_id" value="<?= htmlspecialchars($computer['application_id'], ENT_QUOTES) ?>" />
-                                        <button type="submit" name="form_action" value="remove_computer" class="profile-button profile-button--ghost">Usuń</button>
-                                    </form>
-                                </td>
+                                <th>Nazwa</th>
+                                <th>ID aplikacji</th>
+                                <th>Host</th>
+                                <th></th>
                             </tr>
-                        <?php endforeach; ?>
-                    </tbody>
-                </table>
-            <?php else: ?>
-                <p class="profile-empty">Brak przypisanych komputerów. Dodaj pierwszy token, aby rozpocząć.</p>
-            <?php endif; ?>
-            <form method="post" class="profile-token-form">
-                <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>" />
-                <input type="hidden" name="section" value="computers" />
-                <input type="text" name="token" placeholder="Token komputera" autocomplete="off" />
-                <button type="submit" name="form_action" value="add_computer" class="profile-button profile-button--primary">Dodaj komputer</button>
-                <p class="profile-inline-hint">Token znajdziesz w aplikacji agenta RemoteAccesor.</p>
-            </form>
-        </section>
+                        </thead>
+                        <tbody>
+                            <?php foreach ($computers as $computer): ?>
+                                <tr>
+                                    <td><?= htmlspecialchars($computer['computer_name'] ?: 'Nieznany komputer') ?></td>
+                                    <td><?= htmlspecialchars($computer['application_id']) ?></td>
+                                    <td><?= htmlspecialchars($computer['hostname'] ?: '—') ?></td>
+                                    <td>
+                                        <form method="post" class="profile-list-actions">
+                                            <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>" />
+                                            <input type="hidden" name="section" value="computers" />
+                                            <input type="hidden" name="application_id" value="<?= htmlspecialchars($computer['application_id'], ENT_QUOTES) ?>" />
+                                            <button type="submit" name="form_action" value="remove_computer" class="profile-button profile-button--ghost">Usuń</button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                <?php else: ?>
+                    <p class="profile-empty">Brak przypisanych komputerów. Dodaj pierwszy token, aby rozpocząć.</p>
+                <?php endif; ?>
+                <form method="post" class="profile-token-form">
+                    <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>" />
+                    <input type="hidden" name="section" value="computers" />
+                    <input type="text" name="token" placeholder="Token komputera" autocomplete="off" />
+                    <button type="submit" name="form_action" value="add_computer" class="profile-button profile-button--primary">Dodaj komputer</button>
+                    <p class="profile-inline-hint">Token znajdziesz w aplikacji agenta RemoteAccesor.</p>
+                </form>
+            </section>
+        </div>
+    </div>
 
 </main>
 

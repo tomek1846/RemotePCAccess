@@ -153,6 +153,12 @@
     color: var(--text);
 }
 
+.profile-main {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+}
+
 .profile-content {
     display: flex;
     flex-direction: column;
@@ -735,16 +741,8 @@
     gap: 1rem;
 }
 
-.profile-content > .profile-flash {
-    margin-bottom: 1.5rem;
-}
-
 .profile-flash:empty {
     display: none;
-}
-
-.profile-flash .alert {
-    box-shadow: var(--shadow);
 }
 
 .profile-flash .alert.is-animated {
