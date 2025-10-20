@@ -7,7 +7,7 @@ require_once __DIR__ . '/../../lib/auth.php';
 header('Content-Type: application/json; charset=utf-8');
 
 try {
-    $pdo = systeminfo_pdo();
+    $pdo = remoteaccesor_pdo();
     $options = auth_start_webauthn_authentication($pdo, null);
     $csrf = auth_generate_csrf();
 

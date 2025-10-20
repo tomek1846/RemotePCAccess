@@ -23,7 +23,7 @@ import java.awt.HeadlessException;
 import java.util.Locale;
 import java.util.Map;
 
-public class SystemInfo {
+public class RemoteAccesorInfo {
     private static final String UNKNOWN_LABEL = "Nieokreślono";
 
     public static Map<String, Object> collect() {
@@ -204,18 +204,18 @@ public class SystemInfo {
     private static String determineAgentVersion() {
         String configured = System.getProperty("remoteaccesor.agent.version");
         if ((configured == null || configured.isBlank())) {
-            configured = System.getProperty("systeminfo.agent.version");
+            configured = System.getProperty("remoteaccesor.agent.version");
         }
         if (configured != null && !configured.isBlank()) {
             return configured.trim();
         }
-        Package pkg = SystemInfo.class.getPackage();
+        Package pkg = RemoteAccesorInfo.class.getPackage();
         if (pkg != null && pkg.getImplementationVersion() != null) {
             return pkg.getImplementationVersion();
         }
         String envVersion = System.getenv("REMOTEACCESOR_AGENT_VERSION");
         if (envVersion == null || envVersion.isBlank()) {
-            envVersion = System.getenv("SYSTEMINFO_AGENT_VERSION");
+            envVersion = System.getenv("REMOTEACCESOR_AGENT_VERSION");
         }
         if (envVersion != null && !envVersion.isBlank()) {
             return envVersion.trim();

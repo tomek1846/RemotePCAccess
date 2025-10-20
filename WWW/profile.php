@@ -8,7 +8,7 @@ require_once __DIR__ . '/lib/account_profile.php';
 require_once __DIR__ . '/lib/auth.php';
 require_once __DIR__ . '/lib/totp.php';
 
-$pdo = systeminfo_pdo();
+$pdo = remoteaccesor_pdo();
 account_profile_ensure_schema($pdo);
 
 $accountId = (int) $currentUser['id'];
@@ -382,7 +382,7 @@ $avatarUrl = null;
 if (!empty($account['avatar_path'])) {
     $avatarFile = __DIR__ . '/storage/' . $account['avatar_path'];
     if (is_file($avatarFile)) {
-        $avatarUrl = systeminfo_url('avatar.php') . '?v=' . urlencode((string) filemtime($avatarFile));
+        $avatarUrl = remoteaccesor_url('avatar.php') . '?v=' . urlencode((string) filemtime($avatarFile));
     }
 }
 $initialSource = $account['nickname'] ?: ($account['email'] ?: 'R');
@@ -400,7 +400,7 @@ $appScriptsVersion = @filemtime(__DIR__ . '/assets/app.js') ?: time();
 $profileScriptVersion = @filemtime(__DIR__ . '/assets/profile.js') ?: time();
 $qrScriptVersion = @filemtime(__DIR__ . '/assets/qrcode.js') ?: time();
 $csrfToken = auth_generate_csrf();
-$basePath = systeminfo_base_path();
+$basePath = remoteaccesor_base_path();
 $identityVerificationTimeout = 300;
 $identityVerificationTimer = gmdate('i:s', $identityVerificationTimeout);
 ?>
@@ -410,14 +410,14 @@ $identityVerificationTimer = gmdate('i:s', $identityVerificationTimeout);
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="author" content="tomekf1846" />
-    <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(systeminfo_asset('img/logo.ico'), ENT_QUOTES) ?>">
-    <link rel="icon" type="image/png" href="<?= htmlspecialchars(systeminfo_asset('img/logo.png'), ENT_QUOTES) ?>">
+    <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.ico'), ENT_QUOTES) ?>">
+    <link rel="icon" type="image/png" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.png'), ENT_QUOTES) ?>">
     <title>RemoteAccesor – mój profil</title>
-    <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_asset('styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
-    <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_asset('profile.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $profileStylesVersion) ?>">
-    <script defer src="<?= htmlspecialchars(systeminfo_asset('app.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $appScriptsVersion) ?>"></script>
-    <script defer src="<?= htmlspecialchars(systeminfo_asset('qrcode.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $qrScriptVersion) ?>"></script>
-    <script defer src="<?= htmlspecialchars(systeminfo_asset('profile.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $profileScriptVersion) ?>"></script>
+    <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_asset('styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
+    <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_asset('profile.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $profileStylesVersion) ?>">
+    <script defer src="<?= htmlspecialchars(remoteaccesor_asset('app.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $appScriptsVersion) ?>"></script>
+    <script defer src="<?= htmlspecialchars(remoteaccesor_asset('qrcode.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $qrScriptVersion) ?>"></script>
+    <script defer src="<?= htmlspecialchars(remoteaccesor_asset('profile.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $profileScriptVersion) ?>"></script>
 </head>
 <body class="layout layout--profile"
     data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>"
@@ -433,9 +433,9 @@ $identityVerificationTimer = gmdate('i:s', $identityVerificationTimeout);
 >
 <header class="topbar">
     <div class="topbar__brand">
-        <a href="<?= htmlspecialchars(systeminfo_url('index.php'), ENT_QUOTES) ?>" class="topbar__brand-link">
+        <a href="<?= htmlspecialchars(remoteaccesor_url('index.php'), ENT_QUOTES) ?>" class="topbar__brand-link">
             <div class="topbar__logo topbar__logo--image">
-                <img src="<?= htmlspecialchars(systeminfo_asset('img/logo.png'), ENT_QUOTES) ?>" alt="RemoteAccesor" loading="lazy" />
+                <img src="<?= htmlspecialchars(remoteaccesor_asset('img/logo.png'), ENT_QUOTES) ?>" alt="RemoteAccesor" loading="lazy" />
             </div>
             <div>
                 <h1>RemoteAccesor</h1>
@@ -457,12 +457,12 @@ $identityVerificationTimer = gmdate('i:s', $identityVerificationTimeout);
             </button>
             <div class="topbar__dropdown" data-account-menu>
                 <?php if (!empty($currentUser['is_admin'])): ?>
-                    <a href="<?= htmlspecialchars(systeminfo_url('Admin/index.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Panel admina</a>
+                    <a href="<?= htmlspecialchars(remoteaccesor_url('Admin/index.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Panel admina</a>
                 <?php endif; ?>
-                <a href="<?= htmlspecialchars(systeminfo_url('profile.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Mój profil</a>
-                <a href="<?= htmlspecialchars(systeminfo_url('profile.php#security'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Zabezpieczenia</a>
-                <a href="<?= htmlspecialchars(systeminfo_url('profile.php#computers'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Dodawanie Komputera</a>
-                <a href="<?= htmlspecialchars(systeminfo_url('logout.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Wyloguj się</a>
+                <a href="<?= htmlspecialchars(remoteaccesor_url('profile.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Mój profil</a>
+                <a href="<?= htmlspecialchars(remoteaccesor_url('profile.php#security'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Zabezpieczenia</a>
+                <a href="<?= htmlspecialchars(remoteaccesor_url('profile.php#computers'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Dodawanie Komputera</a>
+                <a href="<?= htmlspecialchars(remoteaccesor_url('logout.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Wyloguj się</a>
             </div>
         </div>
     </div>
@@ -484,7 +484,7 @@ $identityVerificationTimer = gmdate('i:s', $identityVerificationTimeout);
         </div>
         <nav class="profile-nav">
             <?php if (!empty($currentUser['is_admin'])): ?>
-                <a href="<?= htmlspecialchars(systeminfo_url('Admin/index.php'), ENT_QUOTES) ?>">Panel admina</a>
+                <a href="<?= htmlspecialchars(remoteaccesor_url('Admin/index.php'), ENT_QUOTES) ?>">Panel admina</a>
             <?php endif; ?>
             <button type="button" data-profile-nav="profile" class="<?= $section === 'profile' ? 'is-active' : '' ?>">Mój profil</button>
             <button type="button" data-profile-nav="security" class="<?= $section === 'security' ? 'is-active' : '' ?>">Zabezpieczenia</button>

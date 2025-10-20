@@ -5,8 +5,8 @@ require_once __DIR__ . '/../bootstrap.php';
 require_once __DIR__ . '/../lib/computers.php';
 require_once __DIR__ . '/../lib/utils.php';
 
-const FILE_DOWNLOAD_WAIT_TIMEOUT = 180; // seconds
-const FILE_DOWNLOAD_POLL_INTERVAL = 0.5; // seconds
+const FILE_DOWNLOAD_WAIT_TIMEOUT = 180; /* seconds */
+const FILE_DOWNLOAD_POLL_INTERVAL = 0.5; /* seconds */
 
 function respond_with_json(int $status, array $payload): void
 {
@@ -28,7 +28,7 @@ if ($applicationId === '' || $actionId <= 0) {
 }
 
 try {
-    $pdo = systeminfo_pdo();
+    $pdo = remoteaccesor_pdo();
 } catch (Throwable $exception) {
     respond_with_json(503, [
         'success' => false,

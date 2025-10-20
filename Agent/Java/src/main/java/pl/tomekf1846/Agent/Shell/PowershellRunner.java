@@ -42,7 +42,7 @@ public final class PowershellRunner {
             try (InputStream stream = process.getInputStream()) {
                 stream.transferTo(buffer);
             } catch (IOException ignored) {
-                // Ignored on purpose – process output is best-effort only.
+                /* Ignored on purpose – process output is best-effort only. */
             }
         }, "powershell-runner-reader");
         reader.setDaemon(true);

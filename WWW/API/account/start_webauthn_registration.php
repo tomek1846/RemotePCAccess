@@ -25,7 +25,7 @@ try {
         }
     }
 
-    $pdo = systeminfo_pdo();
+    $pdo = remoteaccesor_pdo();
     account_profile_ensure_schema($pdo);
     $options = auth_start_webauthn_registration($pdo, $displayName);
 

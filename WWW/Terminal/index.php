@@ -29,7 +29,7 @@ $pdoError = null;
 $computer = null;
 
 try {
-    $pdo = systeminfo_pdo();
+    $pdo = remoteaccesor_pdo();
     $computer = fetch_computer($pdo, $applicationId);
 } catch (Throwable $exception) {
     $pdoError = $exception;
@@ -103,11 +103,11 @@ if ($agentIsAdmin === true) {
 $stylesVersion = @filemtime(__DIR__ . '/styles.css') ?: time();
 $scriptsVersion = @filemtime(__DIR__ . '/terminal.js') ?: time();
 $appScriptsVersion = @filemtime(__DIR__ . '/../assets/app.js') ?: time();
-$basePath = systeminfo_base_path();
+$basePath = remoteaccesor_base_path();
 $pollInterval = 2000;
 $applicationIdQuery = urlencode($applicationId);
-$backUrl = systeminfo_url('computer.php') . '?application_id=' . $applicationIdQuery;
-$apiUrl = systeminfo_url('API/powershell.php');
+$backUrl = remoteaccesor_url('computer.php') . '?application_id=' . $applicationIdQuery;
+$apiUrl = remoteaccesor_url('API/powershell.php');
 $initialAdminState = $agentIsAdmin === null ? 'unknown' : ($agentIsAdmin ? 'true' : 'false');
 $defaultPrompt = 'PS C:\>';
 $now = new DateTimeImmutable('now');
@@ -131,12 +131,12 @@ if ($terminalBlockedReason === 'lockdown') {
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="author" content="tomekf1846" />
-    <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(systeminfo_asset('img/logo.ico'), ENT_QUOTES) ?>">
-    <link rel="icon" type="image/png" href="<?= htmlspecialchars(systeminfo_asset('img/logo.png'), ENT_QUOTES) ?>">
+    <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.ico'), ENT_QUOTES) ?>">
+    <link rel="icon" type="image/png" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.png'), ENT_QUOTES) ?>">
     <title><?= htmlspecialchars($displayName) ?> – Terminal – RemoteAccesor</title>
-    <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_url('Terminal/styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
-    <script defer src="<?= htmlspecialchars(systeminfo_asset('app.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $appScriptsVersion) ?>"></script>
-    <script defer src="<?= htmlspecialchars(systeminfo_url('Terminal/terminal.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $scriptsVersion) ?>" data-poll-interval="<?= (int) $pollInterval ?>"></script>
+    <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_url('Terminal/styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
+    <script defer src="<?= htmlspecialchars(remoteaccesor_asset('app.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $appScriptsVersion) ?>"></script>
+    <script defer src="<?= htmlspecialchars(remoteaccesor_url('Terminal/terminal.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $scriptsVersion) ?>" data-poll-interval="<?= (int) $pollInterval ?>"></script>
 </head>
 <body
     class="layout layout--terminal"
@@ -147,7 +147,7 @@ if ($terminalBlockedReason === 'lockdown') {
     data-status-state="<?= htmlspecialchars($statusState, ENT_QUOTES) ?>"
     data-lockdown="<?= $isLockdown ? 'true' : 'false' ?>"
     data-initial-admin="<?= htmlspecialchars($initialAdminState, ENT_QUOTES) ?>"
-    data-admin-request-url="<?= htmlspecialchars(systeminfo_url('API/request_admin_privileges.php'), ENT_QUOTES) ?>"
+    data-admin-request-url="<?= htmlspecialchars(remoteaccesor_url('API/request_admin_privileges.php'), ENT_QUOTES) ?>"
     data-can-request-admin="<?= ($canManage && $canRequestAdmin) ? 'true' : 'false' ?>"
     data-can-manage="<?= $canManage ? 'true' : 'false' ?>"
     data-can-access-home="<?= $canAccessHome ? 'true' : 'false' ?>"

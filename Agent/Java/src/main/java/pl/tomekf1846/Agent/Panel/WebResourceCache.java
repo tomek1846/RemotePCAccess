@@ -186,7 +186,7 @@ final class WebResourceCache extends ResponseCache {
                 }
                 return CachePolicy.cacheUntil(instant.toEpochMilli());
             } catch (DateTimeParseException ignored) {
-                // Ignore malformed header and fall back to default policy.
+                /* Ignore malformed header and fall back to default policy. */
             }
         }
 
@@ -292,7 +292,7 @@ final class WebResourceCache extends ResponseCache {
             Files.deleteIfExists(directory.resolve("meta"));
             Files.deleteIfExists(directory);
         } catch (IOException ignored) {
-            // Ignore cleanup failures.
+            /* Ignore cleanup failures. */
         }
     }
 
@@ -315,7 +315,7 @@ final class WebResourceCache extends ResponseCache {
                 totalSize -= info.size();
             }
         } catch (IOException ignored) {
-            // Best-effort cleanup only.
+            /* Best-effort cleanup only. */
         }
     }
 

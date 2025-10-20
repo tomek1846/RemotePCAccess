@@ -46,7 +46,7 @@ $success = !empty($result['success']);
 $message = isset($result['message']) ? (string) $result['message'] : null;
 
 try {
-    $pdo = systeminfo_pdo();
+    $pdo = remoteaccesor_pdo();
 } catch (Throwable $exception) {
     http_response_code(500);
     echo json_encode([

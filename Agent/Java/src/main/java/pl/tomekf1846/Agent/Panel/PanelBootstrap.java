@@ -54,8 +54,7 @@ public final class PanelBootstrap {
         boolean exploded = isRunningFromExplodedClasses();
         boolean hasJavaFx = hasJavaFxOnClasspath();
         if (exploded && hasJavaFx) {
-            // Running from IDE or exploded build where dependencies are already
-            // provided by the build tool. No bootstrapping required.
+            /* Running from IDE or exploded build where dependencies are already provided by the build tool. */
             AdminPanelLauncher.launchStandalone();
             return;
         }
@@ -230,7 +229,7 @@ public final class PanelBootstrap {
     private static List<String> collectForwardedProperties() {
         List<String> forwarded = new ArrayList<>();
         forwardIfPresent(forwarded, "remoteaccesor.panel.url");
-        forwardIfPresent(forwarded, "systeminfo.panel.url");
+        forwardIfPresent(forwarded, "remoteaccesor.panel.url");
         forwardIfPresent(forwarded, "javafx.verbose");
         return forwarded;
     }
@@ -269,7 +268,7 @@ public final class PanelBootstrap {
             return override;
         }
 
-        return System.getProperty("systeminfo.panel.javafx.version", "17.0.10");
+        return System.getProperty("remoteaccesor.panel.javafx.version", "17.0.10");
     }
 
     private enum Platform {

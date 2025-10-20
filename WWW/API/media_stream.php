@@ -6,7 +6,7 @@ require_once __DIR__ . '/../lib/computers.php';
 require_once __DIR__ . '/../lib/utils.php';
 
 const STREAM_STORAGE_BASE = __DIR__ . '/../storage/media-streams';
-const MAX_FRAME_BYTES = 15728640; // 15 MiB
+const MAX_FRAME_BYTES = 15728640; /* 15 MiB */
 const LIVE_THRESHOLD_SECONDS = 8;
 
 function respond_json(array $payload, int $status = 200): void
@@ -636,7 +636,7 @@ if ($applicationId === '') {
 }
 
 try {
-    $pdo = systeminfo_pdo();
+    $pdo = remoteaccesor_pdo();
 } catch (Throwable $e) {
     respond_json([
         'success' => false,

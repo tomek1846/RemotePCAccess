@@ -44,7 +44,7 @@ if ($token === '') {
 }
 
 try {
-    $pdo = systeminfo_pdo();
+    $pdo = remoteaccesor_pdo();
     $result = auth_grant_agent_access($pdo, (int) $currentUser['id'], $token);
     $updatedAccount = auth_fetch_account_by_id($pdo, (int) $currentUser['id']);
 

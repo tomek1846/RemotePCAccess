@@ -7,20 +7,20 @@ require_once __DIR__ . '/../lib/auth.php';
 auth_start_session();
 $currentAccount = auth_current_user();
 if ($currentAccount !== null) {
-    header('Location: ' . systeminfo_url('index.php'));
+    header('Location: ' . remoteaccesor_url('index.php'));
     exit;
 }
 
 $token = (string) ($_GET['token'] ?? '');
 if ($token === '') {
-    header('Location: ' . systeminfo_url('Account/account_entry.php?view=signin'));
+    header('Location: ' . remoteaccesor_url('Account/account_entry.php?view=signin'));
     exit;
 }
 
 try {
     $context = auth_get_two_factor_context($token);
 } catch (AuthException $exception) {
-    header('Location: ' . systeminfo_url('Account/account_entry.php?view=signin'));
+    header('Location: ' . remoteaccesor_url('Account/account_entry.php?view=signin'));
     exit;
 }
 
@@ -32,7 +32,7 @@ $methodLabel = match ($method) {
     default => 'wybraną metodą',
 };
 
-$basePath = systeminfo_base_path();
+$basePath = remoteaccesor_base_path();
 $accountStylesVersion = @filemtime(__DIR__ . '/account.css') ?: time();
 $scriptVersion = @filemtime(__DIR__ . '/auth-flow.js') ?: time();
 $csrfToken = auth_generate_csrf();
@@ -43,17 +43,17 @@ $csrfToken = auth_generate_csrf();
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="author" content="tomekf1846" />
-    <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(systeminfo_asset('img/logo.ico'), ENT_QUOTES) ?>">
-    <link rel="icon" type="image/png" href="<?= htmlspecialchars(systeminfo_asset('img/logo.png'), ENT_QUOTES) ?>">
+    <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.ico'), ENT_QUOTES) ?>">
+    <link rel="icon" type="image/png" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.png'), ENT_QUOTES) ?>">
     <title>RemoteAccesor – weryfikacja dwuetapowa</title>
-    <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_url('Account/account.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $accountStylesVersion) ?>">
+    <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_url('Account/account.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $accountStylesVersion) ?>">
 </head>
 <body class="account account--two-factor" data-page="two-factor" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>" data-two-factor-token="<?= htmlspecialchars($token, ENT_QUOTES) ?>" data-two-factor-method="<?= htmlspecialchars($method, ENT_QUOTES) ?>">
     <main class="account-shell">
         <section class="account-card account-card--luminous account-card--progress account-card--two-factor" data-two-factor-card data-card-state="neutral">
             <header class="account-card__header">
                 <div class="account-logo">
-                    <img src="<?= htmlspecialchars(systeminfo_asset('img/logo.png'), ENT_QUOTES) ?>" alt="Logo RemoteAccesor" loading="lazy" />
+                    <img src="<?= htmlspecialchars(remoteaccesor_asset('img/logo.png'), ENT_QUOTES) ?>" alt="Logo RemoteAccesor" loading="lazy" />
                 </div>
                 <div>
                     <h1>Weryfikacja dwuetapowa</h1>
@@ -79,10 +79,10 @@ $csrfToken = auth_generate_csrf();
                 <div class="account-alert account-alert--error is-hidden" data-two-factor-error></div>
             </div>
             <footer class="account-card__footer account-card__footer--actions">
-                <a class="account-link" href="<?= htmlspecialchars(systeminfo_url('Account/account_entry.php?view=signin'), ENT_QUOTES) ?>">Anuluj i wróć do logowania</a>
+                <a class="account-link" href="<?= htmlspecialchars(remoteaccesor_url('Account/account_entry.php?view=signin'), ENT_QUOTES) ?>">Anuluj i wróć do logowania</a>
             </footer>
         </section>
     </main>
-    <script defer src="<?= htmlspecialchars(systeminfo_url('Account/auth-flow.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $scriptVersion) ?>" data-csrf="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>"></script>
+    <script defer src="<?= htmlspecialchars(remoteaccesor_url('Account/auth-flow.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $scriptVersion) ?>" data-csrf="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>"></script>
 </body>
 </html>

@@ -31,7 +31,7 @@ if (!is_array($credential)) {
 }
 
 try {
-    $pdo = systeminfo_pdo();
+    $pdo = remoteaccesor_pdo();
     $attestation = auth_finish_webauthn_registration($pdo, $credential);
 
     auth_ensure_user_id_column($pdo);

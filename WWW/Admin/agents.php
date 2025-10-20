@@ -48,7 +48,7 @@ $computers = [];
 $wantsJson = admin_request_wants_json();
 
 try {
-    $pdo = systeminfo_pdo();
+    $pdo = remoteaccesor_pdo();
     $computers = fetch_computers($pdo);
 } catch (Throwable $exception) {
     $pdoError = $exception;

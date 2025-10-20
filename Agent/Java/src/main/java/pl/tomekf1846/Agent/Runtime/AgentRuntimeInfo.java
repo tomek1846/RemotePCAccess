@@ -36,7 +36,7 @@ public final class AgentRuntimeInfo {
 
             try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
                 while (reader.readLine() != null) {
-                    // consume output
+                    /* Consume output. */
                 }
             }
 
@@ -103,7 +103,7 @@ public final class AgentRuntimeInfo {
                     return true;
                 }
             } catch (IOException e) {
-                // fall back to legacy prompt
+                /* Fall back to legacy prompt. */
             }
         }
         return false;

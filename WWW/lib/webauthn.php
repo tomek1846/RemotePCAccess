@@ -8,16 +8,16 @@ class WebAuthnException extends AuthException
 {
 }
 
-function systeminfo_webauthn_generate_challenge(int $length = 32): string
+function remoteaccesor_webauthn_generate_challenge(int $length = 32): string
 {
     if ($length < 16) {
         $length = 16;
     }
 
-    return systeminfo_base64url_encode(random_bytes($length));
+    return remoteaccesor_base64url_encode(random_bytes($length));
 }
 
-function systeminfo_webauthn_registration_options(
+function remoteaccesor_webauthn_registration_options(
     string $rpId,
     string $rpName,
     string $challenge,
@@ -76,7 +76,7 @@ function systeminfo_webauthn_registration_options(
             if (is_string($id) && $id !== '') {
                 $normalized[] = [
                     'type' => 'public-key',
-                    'id' => systeminfo_base64url_encode($id),
+                    'id' => remoteaccesor_base64url_encode($id),
                 ];
             }
         }
@@ -88,7 +88,7 @@ function systeminfo_webauthn_registration_options(
     return ['publicKey' => $publicKey];
 }
 
-function systeminfo_webauthn_authentication_options(string $rpId, string $challenge, array $allowCredentials = []): array
+function remoteaccesor_webauthn_authentication_options(string $rpId, string $challenge, array $allowCredentials = []): array
 {
     $publicKey = [
         'challenge' => $challenge,
@@ -108,7 +108,7 @@ function systeminfo_webauthn_authentication_options(string $rpId, string $challe
         }
         $entry = [
             'type' => 'public-key',
-            'id' => systeminfo_base64url_encode($id),
+            'id' => remoteaccesor_base64url_encode($id),
         ];
         if (!empty($credential['transports'])) {
             $transports = $credential['transports'];
@@ -135,14 +135,14 @@ function systeminfo_webauthn_authentication_options(string $rpId, string $challe
     return ['publicKey' => $publicKey];
 }
 
-function systeminfo_webauthn_cbor_decode(string $binary, int $offset = 0): array
+function remoteaccesor_webauthn_cbor_decode(string $binary, int $offset = 0): array
 {
-    [$value, $newOffset] = systeminfo_webauthn_cbor_decode_value($binary, $offset);
+    [$value, $newOffset] = remoteaccesor_webauthn_cbor_decode_value($binary, $offset);
 
     return [$value, $newOffset];
 }
 
-function systeminfo_webauthn_cbor_decode_value(string $binary, int $offset = 0): array
+function remoteaccesor_webauthn_cbor_decode_value(string $binary, int $offset = 0): array
 {
     $length = strlen($binary);
     if ($offset >= $length) {
@@ -153,38 +153,38 @@ function systeminfo_webauthn_cbor_decode_value(string $binary, int $offset = 0):
     $offset += 1;
     $majorType = $initial >> 5;
     $additional = $initial & 0x1F;
-    [$valueLength, $offset] = systeminfo_webauthn_cbor_length($binary, $offset, $additional);
+    [$valueLength, $offset] = remoteaccesor_webauthn_cbor_length($binary, $offset, $additional);
 
     return match ($majorType) {
         0 => [$valueLength, $offset],
         1 => [(-1 - $valueLength), $offset],
-        2 => systeminfo_webauthn_cbor_read_bytes($binary, $offset, $valueLength),
-        3 => systeminfo_webauthn_cbor_read_text($binary, $offset, $valueLength),
-        4 => systeminfo_webauthn_cbor_read_array($binary, $offset, $valueLength),
-        5 => systeminfo_webauthn_cbor_read_map($binary, $offset, $valueLength),
-        6 => systeminfo_webauthn_cbor_decode_value($binary, $offset),
-        7 => systeminfo_webauthn_cbor_simple($additional, $binary, $offset),
+        2 => remoteaccesor_webauthn_cbor_read_bytes($binary, $offset, $valueLength),
+        3 => remoteaccesor_webauthn_cbor_read_text($binary, $offset, $valueLength),
+        4 => remoteaccesor_webauthn_cbor_read_array($binary, $offset, $valueLength),
+        5 => remoteaccesor_webauthn_cbor_read_map($binary, $offset, $valueLength),
+        6 => remoteaccesor_webauthn_cbor_decode_value($binary, $offset),
+        7 => remoteaccesor_webauthn_cbor_simple($additional, $binary, $offset),
         default => throw new WebAuthnException('Nieobsługiwany typ CBOR.'),
     };
 }
 
-function systeminfo_webauthn_cbor_length(string $binary, int $offset, int $additional): array
+function remoteaccesor_webauthn_cbor_length(string $binary, int $offset, int $additional): array
 {
     if ($additional < 24) {
         return [$additional, $offset];
     }
 
     return match ($additional) {
-        24 => [ord(systeminfo_webauthn_expect_bytes($binary, $offset, 1)), $offset + 1],
-        25 => [systeminfo_webauthn_unpack('n', $binary, $offset, 2), $offset + 2],
-        26 => [systeminfo_webauthn_unpack('N', $binary, $offset, 4), $offset + 4],
-        27 => [systeminfo_webauthn_unpack64($binary, $offset), $offset + 8],
+        24 => [ord(remoteaccesor_webauthn_expect_bytes($binary, $offset, 1)), $offset + 1],
+        25 => [remoteaccesor_webauthn_unpack('n', $binary, $offset, 2), $offset + 2],
+        26 => [remoteaccesor_webauthn_unpack('N', $binary, $offset, 4), $offset + 4],
+        27 => [remoteaccesor_webauthn_unpack64($binary, $offset), $offset + 8],
         31 => throw new WebAuthnException('CBOR o nieokreślonej długości nie jest wspierany.'),
         default => throw new WebAuthnException('Nieobsługiwany format CBOR.'),
     };
 }
 
-function systeminfo_webauthn_expect_bytes(string $binary, int $offset, int $length): string
+function remoteaccesor_webauthn_expect_bytes(string $binary, int $offset, int $length): string
 {
     $slice = substr($binary, $offset, $length);
     if (strlen($slice) !== $length) {
@@ -194,75 +194,75 @@ function systeminfo_webauthn_expect_bytes(string $binary, int $offset, int $leng
     return $slice;
 }
 
-function systeminfo_webauthn_unpack(string $format, string $binary, int $offset, int $length): int
+function remoteaccesor_webauthn_unpack(string $format, string $binary, int $offset, int $length): int
 {
-    $slice = systeminfo_webauthn_expect_bytes($binary, $offset, $length);
+    $slice = remoteaccesor_webauthn_expect_bytes($binary, $offset, $length);
     $value = unpack($format, $slice);
 
     return (int) ($value[1] ?? 0);
 }
 
-function systeminfo_webauthn_unpack64(string $binary, int $offset): int
+function remoteaccesor_webauthn_unpack64(string $binary, int $offset): int
 {
-    $slice = systeminfo_webauthn_expect_bytes($binary, $offset, 8);
+    $slice = remoteaccesor_webauthn_expect_bytes($binary, $offset, 8);
     $parts = unpack('N2', $slice);
 
     return (int) (($parts[1] << 32) | $parts[2]);
 }
 
-function systeminfo_webauthn_cbor_read_bytes(string $binary, int $offset, int $length): array
+function remoteaccesor_webauthn_cbor_read_bytes(string $binary, int $offset, int $length): array
 {
-    $slice = systeminfo_webauthn_expect_bytes($binary, $offset, $length);
+    $slice = remoteaccesor_webauthn_expect_bytes($binary, $offset, $length);
 
     return [$slice, $offset + $length];
 }
 
-function systeminfo_webauthn_cbor_read_text(string $binary, int $offset, int $length): array
+function remoteaccesor_webauthn_cbor_read_text(string $binary, int $offset, int $length): array
 {
-    $slice = systeminfo_webauthn_expect_bytes($binary, $offset, $length);
+    $slice = remoteaccesor_webauthn_expect_bytes($binary, $offset, $length);
 
     return [$slice, $offset + $length];
 }
 
-function systeminfo_webauthn_cbor_read_array(string $binary, int $offset, int $length): array
+function remoteaccesor_webauthn_cbor_read_array(string $binary, int $offset, int $length): array
 {
     $values = [];
     for ($i = 0; $i < $length; $i++) {
-        [$value, $offset] = systeminfo_webauthn_cbor_decode_value($binary, $offset);
+        [$value, $offset] = remoteaccesor_webauthn_cbor_decode_value($binary, $offset);
         $values[] = $value;
     }
 
     return [$values, $offset];
 }
 
-function systeminfo_webauthn_cbor_read_map(string $binary, int $offset, int $length): array
+function remoteaccesor_webauthn_cbor_read_map(string $binary, int $offset, int $length): array
 {
     $map = [];
     for ($i = 0; $i < $length; $i++) {
-        [$key, $offset] = systeminfo_webauthn_cbor_decode_value($binary, $offset);
-        [$value, $offset] = systeminfo_webauthn_cbor_decode_value($binary, $offset);
+        [$key, $offset] = remoteaccesor_webauthn_cbor_decode_value($binary, $offset);
+        [$value, $offset] = remoteaccesor_webauthn_cbor_decode_value($binary, $offset);
         $map[$key] = $value;
     }
 
     return [$map, $offset];
 }
 
-function systeminfo_webauthn_cbor_simple(int $additional, string $binary, int $offset): array
+function remoteaccesor_webauthn_cbor_simple(int $additional, string $binary, int $offset): array
 {
     return match ($additional) {
         20 => [false, $offset],
         21 => [true, $offset],
         22 => [null, $offset],
         23 => [null, $offset],
-        24 => [ord(systeminfo_webauthn_expect_bytes($binary, $offset, 1)), $offset + 1],
-        25 => [systeminfo_webauthn_unpack('n', $binary, $offset, 2), $offset + 2],
-        26 => [systeminfo_webauthn_unpack('N', $binary, $offset, 4), $offset + 4],
-        27 => [systeminfo_webauthn_unpack64($binary, $offset), $offset + 8],
+        24 => [ord(remoteaccesor_webauthn_expect_bytes($binary, $offset, 1)), $offset + 1],
+        25 => [remoteaccesor_webauthn_unpack('n', $binary, $offset, 2), $offset + 2],
+        26 => [remoteaccesor_webauthn_unpack('N', $binary, $offset, 4), $offset + 4],
+        27 => [remoteaccesor_webauthn_unpack64($binary, $offset), $offset + 8],
         default => throw new WebAuthnException('Nieobsługiwany prosty typ CBOR.'),
     };
 }
 
-function systeminfo_webauthn_parse_authenticator_data(string $binary, bool $expectAttested = false): array
+function remoteaccesor_webauthn_parse_authenticator_data(string $binary, bool $expectAttested = false): array
 {
     if (strlen($binary) < 37) {
         throw new WebAuthnException('Niepoprawne dane authenticatora.');
@@ -273,7 +273,7 @@ function systeminfo_webauthn_parse_authenticator_data(string $binary, bool $expe
     $offset += 32;
     $flags = ord($binary[$offset]);
     $offset += 1;
-    $signCount = systeminfo_webauthn_unpack('N', $binary, $offset, 4);
+    $signCount = remoteaccesor_webauthn_unpack('N', $binary, $offset, 4);
     $offset += 4;
 
     $result = [
@@ -290,28 +290,28 @@ function systeminfo_webauthn_parse_authenticator_data(string $binary, bool $expe
         }
         $result['aaguid'] = substr($binary, $offset, 16);
         $offset += 16;
-        $credentialLength = systeminfo_webauthn_unpack('n', $binary, $offset, 2);
+        $credentialLength = remoteaccesor_webauthn_unpack('n', $binary, $offset, 2);
         $offset += 2;
         if (strlen($binary) < $offset + $credentialLength) {
             throw new WebAuthnException('Niepoprawna długość identyfikatora klucza.');
         }
         $result['credentialId'] = substr($binary, $offset, $credentialLength);
         $offset += $credentialLength;
-        [$publicKey, $offset] = systeminfo_webauthn_cbor_decode($binary, $offset);
+        [$publicKey, $offset] = remoteaccesor_webauthn_cbor_decode($binary, $offset);
         $result['credentialPublicKey'] = $publicKey;
     } elseif ($expectAttested) {
         throw new WebAuthnException('Brak danych rejestracyjnych w authData.');
     }
 
     if (($flags & 0x80) !== 0) {
-        [$extensions, $offset] = systeminfo_webauthn_cbor_decode($binary, $offset);
+        [$extensions, $offset] = remoteaccesor_webauthn_cbor_decode($binary, $offset);
         $result['extensions'] = $extensions;
     }
 
     return $result;
 }
 
-function systeminfo_webauthn_validate_attestation_fido_u2f(array $attestation, string $clientDataHash): void
+function remoteaccesor_webauthn_validate_attestation_fido_u2f(array $attestation, string $clientDataHash): void
 {
     $attStmt = $attestation['attStmt'] ?? [];
     $sig = $attStmt['sig'] ?? null;
@@ -338,7 +338,7 @@ function systeminfo_webauthn_validate_attestation_fido_u2f(array $attestation, s
     }
 }
 
-function systeminfo_webauthn_cose_key_info($publicKey): array
+function remoteaccesor_webauthn_cose_key_info($publicKey): array
 {
     if (!is_array($publicKey)) {
         throw new WebAuthnException('Niepoprawny klucz publiczny.');
@@ -359,7 +359,7 @@ function systeminfo_webauthn_cose_key_info($publicKey): array
         }
 
         $uncompressed = "\x04" . $x . $y;
-        $der = systeminfo_webauthn_build_ec_subject_public_key_info($uncompressed);
+        $der = remoteaccesor_webauthn_build_ec_subject_public_key_info($uncompressed);
         $pem = chunk_split(base64_encode($der), 64, "\n");
 
         return [
@@ -381,7 +381,7 @@ function systeminfo_webauthn_cose_key_info($publicKey): array
             throw new WebAuthnException('Niepoprawny klucz RSA.');
         }
 
-        $der = systeminfo_webauthn_build_rsa_subject_public_key_info($n, $e);
+        $der = remoteaccesor_webauthn_build_rsa_subject_public_key_info($n, $e);
         $pem = chunk_split(base64_encode($der), 64, "\n");
 
         return [
@@ -395,14 +395,14 @@ function systeminfo_webauthn_cose_key_info($publicKey): array
     throw new WebAuthnException('Nieobsługiwany typ klucza publicznego.');
 }
 
-function systeminfo_webauthn_cose_key_to_pem($publicKey): string
+function remoteaccesor_webauthn_cose_key_to_pem($publicKey): string
 {
-    $info = systeminfo_webauthn_cose_key_info($publicKey);
+    $info = remoteaccesor_webauthn_cose_key_info($publicKey);
 
     return $info['pem'];
 }
 
-function systeminfo_webauthn_build_ec_subject_public_key_info(
+function remoteaccesor_webauthn_build_ec_subject_public_key_info(
     string $uncompressedKey,
     string $curveOid = "\x2A\x86\x48\xCE\x3D\x03\x01\x07"
 ): string {
@@ -410,45 +410,45 @@ function systeminfo_webauthn_build_ec_subject_public_key_info(
         throw new WebAuthnException('Niepoprawny klucz publiczny ECDSA.');
     }
 
-    $algOid = "\x2A\x86\x48\xCE\x3D\x02\x01"; // id-ecPublicKey
+    $algOid = "\x2A\x86\x48\xCE\x3D\x02\x01"; /* id-ecPublicKey */
 
-    $algorithmOid = "\x06" . systeminfo_webauthn_asn1_length(strlen($algOid)) . $algOid;
-    $curveParameters = "\x06" . systeminfo_webauthn_asn1_length(strlen($curveOid)) . $curveOid;
-    $algorithmIdentifier = "\x30" . systeminfo_webauthn_asn1_length(strlen($algorithmOid) + strlen($curveParameters))
+    $algorithmOid = "\x06" . remoteaccesor_webauthn_asn1_length(strlen($algOid)) . $algOid;
+    $curveParameters = "\x06" . remoteaccesor_webauthn_asn1_length(strlen($curveOid)) . $curveOid;
+    $algorithmIdentifier = "\x30" . remoteaccesor_webauthn_asn1_length(strlen($algorithmOid) + strlen($curveParameters))
         . $algorithmOid . $curveParameters;
 
-    $subjectPublicKey = "\x03" . systeminfo_webauthn_asn1_length(strlen($uncompressedKey) + 1)
+    $subjectPublicKey = "\x03" . remoteaccesor_webauthn_asn1_length(strlen($uncompressedKey) + 1)
         . "\x00" . $uncompressedKey;
 
-    return "\x30" . systeminfo_webauthn_asn1_length(strlen($algorithmIdentifier) + strlen($subjectPublicKey))
+    return "\x30" . remoteaccesor_webauthn_asn1_length(strlen($algorithmIdentifier) + strlen($subjectPublicKey))
         . $algorithmIdentifier . $subjectPublicKey;
 }
 
-function systeminfo_webauthn_build_rsa_subject_public_key_info(string $modulus, string $exponent): string
+function remoteaccesor_webauthn_build_rsa_subject_public_key_info(string $modulus, string $exponent): string
 {
-    $preparedModulus = systeminfo_webauthn_asn1_prepare_integer($modulus);
-    $preparedExponent = systeminfo_webauthn_asn1_prepare_integer($exponent);
+    $preparedModulus = remoteaccesor_webauthn_asn1_prepare_integer($modulus);
+    $preparedExponent = remoteaccesor_webauthn_asn1_prepare_integer($exponent);
 
-    $modulusInteger = "\x02" . systeminfo_webauthn_asn1_length(strlen($preparedModulus)) . $preparedModulus;
-    $exponentInteger = "\x02" . systeminfo_webauthn_asn1_length(strlen($preparedExponent)) . $preparedExponent;
+    $modulusInteger = "\x02" . remoteaccesor_webauthn_asn1_length(strlen($preparedModulus)) . $preparedModulus;
+    $exponentInteger = "\x02" . remoteaccesor_webauthn_asn1_length(strlen($preparedExponent)) . $preparedExponent;
 
-    $rsaPublicKey = "\x30" . systeminfo_webauthn_asn1_length(strlen($modulusInteger) + strlen($exponentInteger))
+    $rsaPublicKey = "\x30" . remoteaccesor_webauthn_asn1_length(strlen($modulusInteger) + strlen($exponentInteger))
         . $modulusInteger . $exponentInteger;
 
-    $oid = "\x2A\x86\x48\x86\xF7\x0D\x01\x01\x01"; // rsaEncryption
-    $algorithmOid = "\x06" . systeminfo_webauthn_asn1_length(strlen($oid)) . $oid;
+    $oid = "\x2A\x86\x48\x86\xF7\x0D\x01\x01\x01"; /* rsaEncryption */
+    $algorithmOid = "\x06" . remoteaccesor_webauthn_asn1_length(strlen($oid)) . $oid;
     $nullParameters = "\x05\x00";
-    $algorithmIdentifier = "\x30" . systeminfo_webauthn_asn1_length(strlen($algorithmOid) + strlen($nullParameters))
+    $algorithmIdentifier = "\x30" . remoteaccesor_webauthn_asn1_length(strlen($algorithmOid) + strlen($nullParameters))
         . $algorithmOid . $nullParameters;
 
-    $subjectPublicKey = "\x03" . systeminfo_webauthn_asn1_length(strlen($rsaPublicKey) + 1)
+    $subjectPublicKey = "\x03" . remoteaccesor_webauthn_asn1_length(strlen($rsaPublicKey) + 1)
         . "\x00" . $rsaPublicKey;
 
-    return "\x30" . systeminfo_webauthn_asn1_length(strlen($algorithmIdentifier) + strlen($subjectPublicKey))
+    return "\x30" . remoteaccesor_webauthn_asn1_length(strlen($algorithmIdentifier) + strlen($subjectPublicKey))
         . $algorithmIdentifier . $subjectPublicKey;
 }
 
-function systeminfo_webauthn_repair_public_key_der(string $der): ?string
+function remoteaccesor_webauthn_repair_public_key_der(string $der): ?string
 {
     $bitStringOffset = strpos($der, "\x03\x42\x00");
     if ($bitStringOffset === false) {
@@ -466,13 +466,13 @@ function systeminfo_webauthn_repair_public_key_der(string $der): ?string
     }
 
     try {
-        return systeminfo_webauthn_build_ec_subject_public_key_info($uncompressed);
+        return remoteaccesor_webauthn_build_ec_subject_public_key_info($uncompressed);
     } catch (Throwable $exception) {
         return null;
     }
 }
 
-function systeminfo_webauthn_normalize_public_key(string $stored): string
+function remoteaccesor_webauthn_normalize_public_key(string $stored): string
 {
     $candidates = [];
     $pushCandidate = static function ($value) use (&$candidates): void {
@@ -494,7 +494,7 @@ function systeminfo_webauthn_normalize_public_key(string $stored): string
     $stored = trim($stored);
 
     if ($stored !== '' && strpos($stored, '-----BEGIN') !== 0 && isset($stored[0]) && $stored[0] === "\x30") {
-        $formatted = systeminfo_webauthn_format_public_key_pem($stored);
+        $formatted = remoteaccesor_webauthn_format_public_key_pem($stored);
         if (function_exists('openssl_pkey_get_public') && openssl_pkey_get_public($formatted) !== false) {
             return $formatted;
         }
@@ -528,18 +528,18 @@ function systeminfo_webauthn_normalize_public_key(string $stored): string
     }
 
     foreach ($candidates as $candidate) {
-        $pem = systeminfo_webauthn_normalize_public_key_from_pem($candidate);
+        $pem = remoteaccesor_webauthn_normalize_public_key_from_pem($candidate);
         if ($pem !== null) {
             return $pem;
         }
 
         if ($candidate !== '' && $candidate[0] === "\x30") {
-            $pem = systeminfo_webauthn_format_public_key_pem($candidate);
+            $pem = remoteaccesor_webauthn_format_public_key_pem($candidate);
             if (function_exists('openssl_pkey_get_public') && openssl_pkey_get_public($pem) !== false) {
                 return $pem;
             }
 
-            $converted = systeminfo_webauthn_convert_pkcs1_public_key_to_spki($candidate);
+            $converted = remoteaccesor_webauthn_convert_pkcs1_public_key_to_spki($candidate);
             if ($converted !== null) {
                 return $converted;
             }
@@ -548,23 +548,23 @@ function systeminfo_webauthn_normalize_public_key(string $stored): string
         }
 
         if ($candidate !== '' && ($candidate[0] === '{' || $candidate[0] === '[')) {
-            $pem = systeminfo_webauthn_normalize_public_key_from_json($candidate);
+            $pem = remoteaccesor_webauthn_normalize_public_key_from_json($candidate);
             if ($pem !== null) {
                 return $pem;
             }
         }
 
         try {
-            [$decoded] = systeminfo_webauthn_cbor_decode($candidate, 0);
+            [$decoded] = remoteaccesor_webauthn_cbor_decode($candidate, 0);
         } catch (Throwable $exception) {
             $decoded = null;
         }
 
         if (is_array($decoded)) {
             try {
-                return systeminfo_webauthn_cose_key_to_pem($decoded);
+                return remoteaccesor_webauthn_cose_key_to_pem($decoded);
             } catch (Throwable $exception) {
-                // Ignoruj i spróbuj z następnym wariantem.
+                /* Ignoruj i spróbuj z następnym wariantem. */
             }
         }
     }
@@ -572,19 +572,19 @@ function systeminfo_webauthn_normalize_public_key(string $stored): string
     return $stored;
 }
 
-function systeminfo_webauthn_format_public_key_pem(string $der): string
+function remoteaccesor_webauthn_format_public_key_pem(string $der): string
 {
     $base64 = chunk_split(base64_encode($der), 64, "\n");
 
     return "-----BEGIN PUBLIC KEY-----\n{$base64}-----END PUBLIC KEY-----\n";
 }
 
-function systeminfo_webauthn_convert_pkcs1_public_key_to_spki(string $der): ?string
+function remoteaccesor_webauthn_convert_pkcs1_public_key_to_spki(string $der): ?string
 {
     $offset = 0;
 
     try {
-        [$seqTag, $sequence] = systeminfo_webauthn_asn1_read_element($der, $offset);
+        [$seqTag, $sequence] = remoteaccesor_webauthn_asn1_read_element($der, $offset);
     } catch (Throwable $exception) {
         return null;
     }
@@ -596,8 +596,8 @@ function systeminfo_webauthn_convert_pkcs1_public_key_to_spki(string $der): ?str
     $seqOffset = 0;
 
     try {
-        [$modulusTag, $modulus] = systeminfo_webauthn_asn1_read_element($sequence, $seqOffset);
-        [$exponentTag, $exponent] = systeminfo_webauthn_asn1_read_element($sequence, $seqOffset);
+        [$modulusTag, $modulus] = remoteaccesor_webauthn_asn1_read_element($sequence, $seqOffset);
+        [$exponentTag, $exponent] = remoteaccesor_webauthn_asn1_read_element($sequence, $seqOffset);
     } catch (Throwable $exception) {
         return null;
     }
@@ -610,12 +610,12 @@ function systeminfo_webauthn_convert_pkcs1_public_key_to_spki(string $der): ?str
         return null;
     }
 
-    $spki = systeminfo_webauthn_build_rsa_subject_public_key_info($modulus, $exponent);
+    $spki = remoteaccesor_webauthn_build_rsa_subject_public_key_info($modulus, $exponent);
 
-    return systeminfo_webauthn_format_public_key_pem($spki);
+    return remoteaccesor_webauthn_format_public_key_pem($spki);
 }
 
-function systeminfo_webauthn_normalize_public_key_from_pem(string $candidate): ?string
+function remoteaccesor_webauthn_normalize_public_key_from_pem(string $candidate): ?string
 {
     if (!preg_match('/-----BEGIN ([^-]+)-----/i', $candidate, $match)) {
         return null;
@@ -648,30 +648,30 @@ function systeminfo_webauthn_normalize_public_key_from_pem(string $candidate): ?
         }
     }
 
-    $pem = systeminfo_webauthn_format_public_key_pem($der);
+    $pem = remoteaccesor_webauthn_format_public_key_pem($der);
     try {
-        systeminfo_webauthn_parse_subject_public_key_info($pem);
+        remoteaccesor_webauthn_parse_subject_public_key_info($pem);
         return $pem;
     } catch (Throwable $exception) {
-        // Spróbuj dodatkowych metod naprawy.
+        /* Spróbuj dodatkowych metod naprawy. */
     }
 
     if ($label === 'RSA PUBLIC KEY') {
-        $converted = systeminfo_webauthn_convert_pkcs1_public_key_to_spki($der);
+        $converted = remoteaccesor_webauthn_convert_pkcs1_public_key_to_spki($der);
         if ($converted !== null) {
             return $converted;
         }
     }
 
-    $repaired = systeminfo_webauthn_repair_public_key_der($der);
+    $repaired = remoteaccesor_webauthn_repair_public_key_der($der);
     if ($repaired !== null) {
-        return systeminfo_webauthn_format_public_key_pem($repaired);
+        return remoteaccesor_webauthn_format_public_key_pem($repaired);
     }
 
     return null;
 }
 
-function systeminfo_webauthn_normalize_public_key_from_json(string $candidate): ?string
+function remoteaccesor_webauthn_normalize_public_key_from_json(string $candidate): ?string
 {
     try {
         $decoded = json_decode($candidate, true, 512, JSON_THROW_ON_ERROR);
@@ -689,7 +689,7 @@ function systeminfo_webauthn_normalize_public_key_from_json(string $candidate): 
         }
 
         if (isset($value['kty'])) {
-            return systeminfo_webauthn_jwk_to_pem($value);
+            return remoteaccesor_webauthn_jwk_to_pem($value);
         }
 
         return null;
@@ -709,7 +709,7 @@ function systeminfo_webauthn_normalize_public_key_from_json(string $candidate): 
         }
     }
 
-    if (systeminfo_webauthn_is_list_array($decoded)) {
+    if (remoteaccesor_webauthn_is_list_array($decoded)) {
         foreach ($decoded as $entry) {
             $pem = $tryConvert(is_array($entry) ? $entry : null);
             if ($pem !== null) {
@@ -721,10 +721,10 @@ function systeminfo_webauthn_normalize_public_key_from_json(string $candidate): 
     return null;
 }
 
-function systeminfo_webauthn_verify_assertion_without_openssl(string $verificationData, string $signature, string $pem): bool
+function remoteaccesor_webauthn_verify_assertion_without_openssl(string $verificationData, string $signature, string $pem): bool
 {
     try {
-        $details = systeminfo_webauthn_parse_subject_public_key_info($pem);
+        $details = remoteaccesor_webauthn_parse_subject_public_key_info($pem);
     } catch (WebAuthnException $exception) {
         throw $exception;
     } catch (Throwable $exception) {
@@ -732,17 +732,17 @@ function systeminfo_webauthn_verify_assertion_without_openssl(string $verificati
     }
 
     if ($details['type'] === 'ec') {
-        return systeminfo_webauthn_verify_ecdsa_p256($verificationData, $signature, $details);
+        return remoteaccesor_webauthn_verify_ecdsa_p256($verificationData, $signature, $details);
     }
 
     if ($details['type'] === 'rsa') {
-        return systeminfo_webauthn_verify_rs256($verificationData, $signature, $details);
+        return remoteaccesor_webauthn_verify_rs256($verificationData, $signature, $details);
     }
 
     throw new WebAuthnException('Nie udało się wczytać klucza publicznego użytkownika.');
 }
 
-function systeminfo_webauthn_parse_subject_public_key_info(string $pem): array
+function remoteaccesor_webauthn_parse_subject_public_key_info(string $pem): array
 {
     if (!preg_match('/-----BEGIN [^-]+-----([^-]+)-----END [^-]+-----/s', $pem, $matches)) {
         throw new WebAuthnException('Niepoprawny format klucza publicznego.');
@@ -759,33 +759,33 @@ function systeminfo_webauthn_parse_subject_public_key_info(string $pem): array
     }
 
     $offset = 0;
-    [$tag, $sequence] = systeminfo_webauthn_asn1_read_element($der, $offset);
+    [$tag, $sequence] = remoteaccesor_webauthn_asn1_read_element($der, $offset);
     if ($tag !== 0x30) {
         throw new WebAuthnException('Niepoprawny format klucza publicznego.');
     }
 
     $seqOffset = 0;
-    [$algTag, $algSequence] = systeminfo_webauthn_asn1_read_element($sequence, $seqOffset);
+    [$algTag, $algSequence] = remoteaccesor_webauthn_asn1_read_element($sequence, $seqOffset);
     if ($algTag !== 0x30) {
         throw new WebAuthnException('Niepoprawny identyfikator algorytmu klucza publicznego.');
     }
 
     $algOffset = 0;
-    [$oidTag, $oidValue] = systeminfo_webauthn_asn1_read_element($algSequence, $algOffset);
+    [$oidTag, $oidValue] = remoteaccesor_webauthn_asn1_read_element($algSequence, $algOffset);
     if ($oidTag !== 0x06) {
         throw new WebAuthnException('Niepoprawny identyfikator algorytmu klucza publicznego.');
     }
 
-    $algorithmOid = systeminfo_webauthn_asn1_oid_to_string($oidValue);
+    $algorithmOid = remoteaccesor_webauthn_asn1_oid_to_string($oidValue);
     $parametersOid = null;
     if ($algOffset < strlen($algSequence)) {
-        [$paramTag, $paramValue] = systeminfo_webauthn_asn1_read_element($algSequence, $algOffset);
+        [$paramTag, $paramValue] = remoteaccesor_webauthn_asn1_read_element($algSequence, $algOffset);
         if ($paramTag === 0x06) {
-            $parametersOid = systeminfo_webauthn_asn1_oid_to_string($paramValue);
+            $parametersOid = remoteaccesor_webauthn_asn1_oid_to_string($paramValue);
         }
     }
 
-    [$bitTag, $bitString] = systeminfo_webauthn_asn1_read_element($sequence, $seqOffset);
+    [$bitTag, $bitString] = remoteaccesor_webauthn_asn1_read_element($sequence, $seqOffset);
     if ($bitTag !== 0x03 || $bitString === '') {
         throw new WebAuthnException('Niepoprawny klucz publiczny.');
     }
@@ -812,21 +812,21 @@ function systeminfo_webauthn_parse_subject_public_key_info(string $pem): array
         return [
             'type' => 'ec',
             'curve' => $parametersOid,
-            'x' => systeminfo_webauthn_bin2bc($x),
-            'y' => systeminfo_webauthn_bin2bc($y),
+            'x' => remoteaccesor_webauthn_bin2bc($x),
+            'y' => remoteaccesor_webauthn_bin2bc($y),
         ];
     }
 
     if ($algorithmOid === '1.2.840.113549.1.1.1') {
         $pkOffset = 0;
-        [$pkTag, $pkSequence] = systeminfo_webauthn_asn1_read_element($publicKey, $pkOffset);
+        [$pkTag, $pkSequence] = remoteaccesor_webauthn_asn1_read_element($publicKey, $pkOffset);
         if ($pkTag !== 0x30) {
             throw new WebAuthnException('Niepoprawny klucz publiczny RSA.');
         }
 
         $pkSeqOffset = 0;
-        [$modTag, $modulusValue] = systeminfo_webauthn_asn1_read_element($pkSequence, $pkSeqOffset);
-        [$expTag, $exponentValue] = systeminfo_webauthn_asn1_read_element($pkSequence, $pkSeqOffset);
+        [$modTag, $modulusValue] = remoteaccesor_webauthn_asn1_read_element($pkSequence, $pkSeqOffset);
+        [$expTag, $exponentValue] = remoteaccesor_webauthn_asn1_read_element($pkSequence, $pkSeqOffset);
         if ($modTag !== 0x02 || $expTag !== 0x02) {
             throw new WebAuthnException('Niepoprawny klucz publiczny RSA.');
         }
@@ -849,7 +849,7 @@ function systeminfo_webauthn_parse_subject_public_key_info(string $pem): array
     throw new WebAuthnException('Nieobsługiwany algorytm klucza publicznego.');
 }
 
-function systeminfo_webauthn_asn1_read_element(string $binary, int &$offset): array
+function remoteaccesor_webauthn_asn1_read_element(string $binary, int &$offset): array
 {
     if ($offset >= strlen($binary)) {
         throw new WebAuthnException('Niepoprawne dane ASN.1.');
@@ -890,7 +890,7 @@ function systeminfo_webauthn_asn1_read_element(string $binary, int &$offset): ar
     return [$tag, $value];
 }
 
-function systeminfo_webauthn_asn1_oid_to_string(string $binary): string
+function remoteaccesor_webauthn_asn1_oid_to_string(string $binary): string
 {
     if ($binary === '') {
         throw new WebAuthnException('Niepoprawny identyfikator OID.');
@@ -916,13 +916,13 @@ function systeminfo_webauthn_asn1_oid_to_string(string $binary): string
     return implode('.', $parts);
 }
 
-function systeminfo_webauthn_verify_ecdsa_p256(string $verificationData, string $signature, array $details): bool
+function remoteaccesor_webauthn_verify_ecdsa_p256(string $verificationData, string $signature, array $details): bool
 {
     if (!function_exists('bcadd')) {
         throw new WebAuthnException('Weryfikacja klucza bezpieczeństwa wymaga rozszerzenia BCMath.');
     }
 
-    $signatureComponents = systeminfo_webauthn_parse_ecdsa_der_signature($signature);
+    $signatureComponents = remoteaccesor_webauthn_parse_ecdsa_der_signature($signature);
     if ($signatureComponents === null) {
         throw new WebAuthnException('Niepoprawny podpis logowania.');
     }
@@ -935,13 +935,13 @@ function systeminfo_webauthn_verify_ecdsa_p256(string $verificationData, string 
     }
 
     $hash = hash('sha256', $verificationData, true);
-    $e = systeminfo_webauthn_bin2bc($hash);
+    $e = remoteaccesor_webauthn_bin2bc($hash);
 
     $originalScale = bcscale(0);
     try {
-        $w = systeminfo_webauthn_mod_inv($s, $n);
-        $u1 = systeminfo_webauthn_mod_mul($e, $w, $n);
-        $u2 = systeminfo_webauthn_mod_mul($r, $w, $n);
+        $w = remoteaccesor_webauthn_mod_inv($s, $n);
+        $u1 = remoteaccesor_webauthn_mod_mul($e, $w, $n);
+        $u2 = remoteaccesor_webauthn_mod_mul($r, $w, $n);
 
         $gx = '48439561293906451759052585252797914202762949526041747995844080717082404635286';
         $gy = '36134250956749795798585127919587881956611106672985015071877198253568414405109';
@@ -949,10 +949,10 @@ function systeminfo_webauthn_verify_ecdsa_p256(string $verificationData, string 
         $g = ['x' => $gx, 'y' => $gy];
         $q = ['x' => $details['x'], 'y' => $details['y']];
 
-        $point1 = systeminfo_webauthn_ec_scalar_mul($u1, $g);
-        $point2 = systeminfo_webauthn_ec_scalar_mul($u2, $q);
+        $point1 = remoteaccesor_webauthn_ec_scalar_mul($u1, $g);
+        $point2 = remoteaccesor_webauthn_ec_scalar_mul($u2, $q);
 
-        $sum = systeminfo_webauthn_ec_add($point1, $point2);
+        $sum = remoteaccesor_webauthn_ec_add($point1, $point2);
     } finally {
         bcscale($originalScale);
     }
@@ -961,12 +961,12 @@ function systeminfo_webauthn_verify_ecdsa_p256(string $verificationData, string 
         return false;
     }
 
-    $x = systeminfo_webauthn_mod($sum['x'], $n);
+    $x = remoteaccesor_webauthn_mod($sum['x'], $n);
 
     return bccomp($x, $r) === 0;
 }
 
-function systeminfo_webauthn_verify_rs256(string $verificationData, string $signature, array $details): bool
+function remoteaccesor_webauthn_verify_rs256(string $verificationData, string $signature, array $details): bool
 {
     if (!function_exists('bcpowmod')) {
         throw new WebAuthnException('Weryfikacja klucza bezpieczeństwa wymaga rozszerzenia BCMath.');
@@ -980,14 +980,14 @@ function systeminfo_webauthn_verify_rs256(string $verificationData, string $sign
         throw new WebAuthnException('Niepoprawny klucz publiczny RSA.');
     }
 
-    $modulus = systeminfo_webauthn_bin2bc($modulusBinary);
-    $exponent = systeminfo_webauthn_bin2bc($exponentBinary);
+    $modulus = remoteaccesor_webauthn_bin2bc($modulusBinary);
+    $exponent = remoteaccesor_webauthn_bin2bc($exponentBinary);
 
     if (bccomp($modulus, '0') <= 0 || bccomp($exponent, '0') <= 0) {
         throw new WebAuthnException('Niepoprawny klucz publiczny RSA.');
     }
 
-    $signatureInt = systeminfo_webauthn_bin2bc($signature);
+    $signatureInt = remoteaccesor_webauthn_bin2bc($signature);
 
     $originalScale = bcscale(0);
     try {
@@ -1000,7 +1000,7 @@ function systeminfo_webauthn_verify_rs256(string $verificationData, string $sign
         bcscale($originalScale);
     }
 
-    $em = systeminfo_webauthn_bc2bin($decodedInt, $modulusLength);
+    $em = remoteaccesor_webauthn_bc2bin($decodedInt, $modulusLength);
 
     $hash = hash('sha256', $verificationData, true);
     $digestInfo = hex2bin('3031300d060960864801650304020105000420');
@@ -1037,29 +1037,29 @@ function systeminfo_webauthn_verify_rs256(string $verificationData, string $sign
     return hash_equals($expected, $trailer);
 }
 
-function systeminfo_webauthn_parse_ecdsa_der_signature(string $signature): ?array
+function remoteaccesor_webauthn_parse_ecdsa_der_signature(string $signature): ?array
 {
     $offset = 0;
     try {
-        [$tag, $sequence] = systeminfo_webauthn_asn1_read_element($signature, $offset);
+        [$tag, $sequence] = remoteaccesor_webauthn_asn1_read_element($signature, $offset);
         if ($tag !== 0x30) {
             return null;
         }
 
         $seqOffset = 0;
-        [$rTag, $rValue] = systeminfo_webauthn_asn1_read_element($sequence, $seqOffset);
-        [$sTag, $sValue] = systeminfo_webauthn_asn1_read_element($sequence, $seqOffset);
+        [$rTag, $rValue] = remoteaccesor_webauthn_asn1_read_element($sequence, $seqOffset);
+        [$sTag, $sValue] = remoteaccesor_webauthn_asn1_read_element($sequence, $seqOffset);
         if ($rTag !== 0x02 || $sTag !== 0x02) {
             return null;
         }
 
-        return [systeminfo_webauthn_bin2bc($rValue), systeminfo_webauthn_bin2bc($sValue)];
+        return [remoteaccesor_webauthn_bin2bc($rValue), remoteaccesor_webauthn_bin2bc($sValue)];
     } catch (Throwable $exception) {
         return null;
     }
 }
 
-function systeminfo_webauthn_bin2bc(string $binary): string
+function remoteaccesor_webauthn_bin2bc(string $binary): string
 {
     $previousScale = bcscale(0);
     $value = '0';
@@ -1074,7 +1074,7 @@ function systeminfo_webauthn_bin2bc(string $binary): string
     return $value;
 }
 
-function systeminfo_webauthn_bc2bin(string $value, int $length): string
+function remoteaccesor_webauthn_bc2bin(string $value, int $length): string
 {
     if ($length <= 0) {
         return '';
@@ -1104,7 +1104,7 @@ function systeminfo_webauthn_bc2bin(string $value, int $length): string
     return str_pad($bytes, $length, "\x00", STR_PAD_LEFT);
 }
 
-function systeminfo_webauthn_mod(string $value, string $mod): string
+function remoteaccesor_webauthn_mod(string $value, string $mod): string
 {
     $result = bcmod($value, $mod);
     if ($result[0] === '-') {
@@ -1114,24 +1114,24 @@ function systeminfo_webauthn_mod(string $value, string $mod): string
     return $result;
 }
 
-function systeminfo_webauthn_mod_add(string $a, string $b, string $mod): string
+function remoteaccesor_webauthn_mod_add(string $a, string $b, string $mod): string
 {
-    return systeminfo_webauthn_mod(bcadd($a, $b), $mod);
+    return remoteaccesor_webauthn_mod(bcadd($a, $b), $mod);
 }
 
-function systeminfo_webauthn_mod_sub(string $a, string $b, string $mod): string
+function remoteaccesor_webauthn_mod_sub(string $a, string $b, string $mod): string
 {
-    return systeminfo_webauthn_mod(bcsub($a, $b), $mod);
+    return remoteaccesor_webauthn_mod(bcsub($a, $b), $mod);
 }
 
-function systeminfo_webauthn_mod_mul(string $a, string $b, string $mod): string
+function remoteaccesor_webauthn_mod_mul(string $a, string $b, string $mod): string
 {
-    return systeminfo_webauthn_mod(bcmul($a, $b), $mod);
+    return remoteaccesor_webauthn_mod(bcmul($a, $b), $mod);
 }
 
-function systeminfo_webauthn_mod_inv(string $value, string $mod): string
+function remoteaccesor_webauthn_mod_inv(string $value, string $mod): string
 {
-    $value = systeminfo_webauthn_mod($value, $mod);
+    $value = remoteaccesor_webauthn_mod($value, $mod);
     if ($value === '0') {
         throw new WebAuthnException('Brak odwrotności modulo.');
     }
@@ -1143,7 +1143,7 @@ function systeminfo_webauthn_mod_inv(string $value, string $mod): string
 
     while ($newR !== '0') {
         $quotient = bcdiv($r, $newR, 0);
-        $tempT = systeminfo_webauthn_mod_sub($t, bcmul($quotient, $newT), $mod);
+        $tempT = remoteaccesor_webauthn_mod_sub($t, bcmul($quotient, $newT), $mod);
         $t = $newT;
         $newT = $tempT;
 
@@ -1156,10 +1156,10 @@ function systeminfo_webauthn_mod_inv(string $value, string $mod): string
         throw new WebAuthnException('Brak odwrotności modulo.');
     }
 
-    return systeminfo_webauthn_mod($t, $mod);
+    return remoteaccesor_webauthn_mod($t, $mod);
 }
 
-function systeminfo_webauthn_ec_add(?array $p, ?array $q): ?array
+function remoteaccesor_webauthn_ec_add(?array $p, ?array $q): ?array
 {
     $pValue = '115792089210356248762697446949407573530086143415290314195533631308867097853951';
 
@@ -1172,27 +1172,27 @@ function systeminfo_webauthn_ec_add(?array $p, ?array $q): ?array
     }
 
     if (bccomp($p['x'], $q['x']) === 0) {
-        if (bccomp(systeminfo_webauthn_mod_add($p['y'], $q['y'], $pValue), '0') === 0) {
+        if (bccomp(remoteaccesor_webauthn_mod_add($p['y'], $q['y'], $pValue), '0') === 0) {
             return null;
         }
 
-        return systeminfo_webauthn_ec_double($p);
+        return remoteaccesor_webauthn_ec_double($p);
     }
 
-    $lambda = systeminfo_webauthn_mod_mul(
-        systeminfo_webauthn_mod_sub($q['y'], $p['y'], $pValue),
-        systeminfo_webauthn_mod_inv(systeminfo_webauthn_mod_sub($q['x'], $p['x'], $pValue), $pValue),
+    $lambda = remoteaccesor_webauthn_mod_mul(
+        remoteaccesor_webauthn_mod_sub($q['y'], $p['y'], $pValue),
+        remoteaccesor_webauthn_mod_inv(remoteaccesor_webauthn_mod_sub($q['x'], $p['x'], $pValue), $pValue),
         $pValue
     );
 
-    $x = systeminfo_webauthn_mod_sub(
-        systeminfo_webauthn_mod_sub(systeminfo_webauthn_mod_mul($lambda, $lambda, $pValue), $p['x'], $pValue),
+    $x = remoteaccesor_webauthn_mod_sub(
+        remoteaccesor_webauthn_mod_sub(remoteaccesor_webauthn_mod_mul($lambda, $lambda, $pValue), $p['x'], $pValue),
         $q['x'],
         $pValue
     );
 
-    $y = systeminfo_webauthn_mod_sub(
-        systeminfo_webauthn_mod_mul($lambda, systeminfo_webauthn_mod_sub($p['x'], $x, $pValue), $pValue),
+    $y = remoteaccesor_webauthn_mod_sub(
+        remoteaccesor_webauthn_mod_mul($lambda, remoteaccesor_webauthn_mod_sub($p['x'], $x, $pValue), $pValue),
         $p['y'],
         $pValue
     );
@@ -1200,7 +1200,7 @@ function systeminfo_webauthn_ec_add(?array $p, ?array $q): ?array
     return ['x' => $x, 'y' => $y];
 }
 
-function systeminfo_webauthn_ec_double(array $p): ?array
+function remoteaccesor_webauthn_ec_double(array $p): ?array
 {
     $pValue = '115792089210356248762697446949407573530086143415290314195533631308867097853951';
     if (bccomp($p['y'], '0') === 0) {
@@ -1209,24 +1209,24 @@ function systeminfo_webauthn_ec_double(array $p): ?array
 
     $a = '115792089210356248762697446949407573530086143415290314195533631308867097853948';
 
-    $lambda = systeminfo_webauthn_mod_mul(
-        systeminfo_webauthn_mod_add(
-            systeminfo_webauthn_mod_mul('3', systeminfo_webauthn_mod_mul($p['x'], $p['x'], $pValue), $pValue),
+    $lambda = remoteaccesor_webauthn_mod_mul(
+        remoteaccesor_webauthn_mod_add(
+            remoteaccesor_webauthn_mod_mul('3', remoteaccesor_webauthn_mod_mul($p['x'], $p['x'], $pValue), $pValue),
             $a,
             $pValue
         ),
-        systeminfo_webauthn_mod_inv(systeminfo_webauthn_mod_mul('2', $p['y'], $pValue), $pValue),
+        remoteaccesor_webauthn_mod_inv(remoteaccesor_webauthn_mod_mul('2', $p['y'], $pValue), $pValue),
         $pValue
     );
 
-    $x = systeminfo_webauthn_mod_sub(
-        systeminfo_webauthn_mod_mul($lambda, $lambda, $pValue),
-        systeminfo_webauthn_mod_mul('2', $p['x'], $pValue),
+    $x = remoteaccesor_webauthn_mod_sub(
+        remoteaccesor_webauthn_mod_mul($lambda, $lambda, $pValue),
+        remoteaccesor_webauthn_mod_mul('2', $p['x'], $pValue),
         $pValue
     );
 
-    $y = systeminfo_webauthn_mod_sub(
-        systeminfo_webauthn_mod_mul($lambda, systeminfo_webauthn_mod_sub($p['x'], $x, $pValue), $pValue),
+    $y = remoteaccesor_webauthn_mod_sub(
+        remoteaccesor_webauthn_mod_mul($lambda, remoteaccesor_webauthn_mod_sub($p['x'], $x, $pValue), $pValue),
         $p['y'],
         $pValue
     );
@@ -1234,24 +1234,24 @@ function systeminfo_webauthn_ec_double(array $p): ?array
     return ['x' => $x, 'y' => $y];
 }
 
-function systeminfo_webauthn_ec_scalar_mul(string $k, array $point): ?array
+function remoteaccesor_webauthn_ec_scalar_mul(string $k, array $point): ?array
 {
     $result = null;
     $addend = $point;
 
     while (bccomp($k, '0') > 0) {
         if (bccomp(bcmod($k, '2'), '0') !== 0) {
-            $result = systeminfo_webauthn_ec_add($result, $addend);
+            $result = remoteaccesor_webauthn_ec_add($result, $addend);
         }
 
-        $addend = systeminfo_webauthn_ec_add($addend, $addend);
+        $addend = remoteaccesor_webauthn_ec_add($addend, $addend);
         $k = bcdiv($k, '2', 0);
     }
 
     return $result;
 }
 
-function systeminfo_webauthn_is_list_array(array $array): bool
+function remoteaccesor_webauthn_is_list_array(array $array): bool
 {
     $expected = 0;
     foreach ($array as $key => $_) {
@@ -1264,7 +1264,7 @@ function systeminfo_webauthn_is_list_array(array $array): bool
     return true;
 }
 
-function systeminfo_webauthn_jwk_to_pem(array $jwk): ?string
+function remoteaccesor_webauthn_jwk_to_pem(array $jwk): ?string
 {
     $kty = strtoupper(trim((string) ($jwk['kty'] ?? '')));
     if ($kty === '') {
@@ -1274,8 +1274,8 @@ function systeminfo_webauthn_jwk_to_pem(array $jwk): ?string
     if ($kty === 'EC' || $kty === 'EC2') {
         $curve = strtoupper(trim((string) ($jwk['crv'] ?? '')));
         if ($curve === 'P-256' || $curve === 'SECP256R1' || $curve === 'PRIME256V1') {
-            $x = systeminfo_webauthn_decode_jwk_value($jwk['x'] ?? null);
-            $y = systeminfo_webauthn_decode_jwk_value($jwk['y'] ?? null);
+            $x = remoteaccesor_webauthn_decode_jwk_value($jwk['x'] ?? null);
+            $y = remoteaccesor_webauthn_decode_jwk_value($jwk['y'] ?? null);
             if ($x !== null && $y !== null) {
                 $cose = [
                     1 => 2,
@@ -1286,7 +1286,7 @@ function systeminfo_webauthn_jwk_to_pem(array $jwk): ?string
                 ];
 
                 try {
-                    return systeminfo_webauthn_cose_key_to_pem($cose);
+                    return remoteaccesor_webauthn_cose_key_to_pem($cose);
                 } catch (Throwable $exception) {
                     return null;
                 }
@@ -1297,8 +1297,8 @@ function systeminfo_webauthn_jwk_to_pem(array $jwk): ?string
     }
 
     if ($kty === 'RSA') {
-        $n = systeminfo_webauthn_decode_jwk_value($jwk['n'] ?? null);
-        $e = systeminfo_webauthn_decode_jwk_value($jwk['e'] ?? null);
+        $n = remoteaccesor_webauthn_decode_jwk_value($jwk['n'] ?? null);
+        $e = remoteaccesor_webauthn_decode_jwk_value($jwk['e'] ?? null);
         if ($n === null || $e === null) {
             return null;
         }
@@ -1311,7 +1311,7 @@ function systeminfo_webauthn_jwk_to_pem(array $jwk): ?string
         ];
 
         try {
-            return systeminfo_webauthn_cose_key_to_pem($cose);
+            return remoteaccesor_webauthn_cose_key_to_pem($cose);
         } catch (Throwable $exception) {
             return null;
         }
@@ -1320,7 +1320,7 @@ function systeminfo_webauthn_jwk_to_pem(array $jwk): ?string
     return null;
 }
 
-function systeminfo_webauthn_decode_jwk_value($value): ?string
+function remoteaccesor_webauthn_decode_jwk_value($value): ?string
 {
     if (!is_string($value)) {
         return null;
@@ -1331,7 +1331,7 @@ function systeminfo_webauthn_decode_jwk_value($value): ?string
         return null;
     }
 
-    $decoded = systeminfo_base64url_decode($trimmed);
+    $decoded = remoteaccesor_base64url_decode($trimmed);
     if ($decoded !== false) {
         return $decoded;
     }
@@ -1344,7 +1344,7 @@ function systeminfo_webauthn_decode_jwk_value($value): ?string
     return null;
 }
 
-function systeminfo_webauthn_asn1_length(int $length): string
+function remoteaccesor_webauthn_asn1_length(int $length): string
 {
     if ($length < 0x80) {
         return chr($length);
@@ -1359,7 +1359,7 @@ function systeminfo_webauthn_asn1_length(int $length): string
     return chr(0x80 | strlen($bytes)) . $bytes;
 }
 
-function systeminfo_webauthn_asn1_prepare_integer(string $value): string
+function remoteaccesor_webauthn_asn1_prepare_integer(string $value): string
 {
     $value = ltrim($value, "\x00");
     if ($value === '') {
@@ -1373,9 +1373,9 @@ function systeminfo_webauthn_asn1_prepare_integer(string $value): string
     return $value;
 }
 
-function systeminfo_webauthn_parse_attestation(string $attestationObject): array
+function remoteaccesor_webauthn_parse_attestation(string $attestationObject): array
 {
-    [$decoded] = systeminfo_webauthn_cbor_decode($attestationObject, 0);
+    [$decoded] = remoteaccesor_webauthn_cbor_decode($attestationObject, 0);
     if (!is_array($decoded)) {
         throw new WebAuthnException('Niepoprawny format attestation.');
     }
@@ -1388,8 +1388,8 @@ function systeminfo_webauthn_parse_attestation(string $attestationObject): array
         throw new WebAuthnException('Brak danych authenticatora w attestation.');
     }
 
-    $parsed = systeminfo_webauthn_parse_authenticator_data($authData, true);
-    $publicKeyInfo = systeminfo_webauthn_cose_key_info($parsed['credentialPublicKey'] ?? null);
+    $parsed = remoteaccesor_webauthn_parse_authenticator_data($authData, true);
+    $publicKeyInfo = remoteaccesor_webauthn_cose_key_info($parsed['credentialPublicKey'] ?? null);
     $publicKeyPem = $publicKeyInfo['pem'];
 
     return [
@@ -1407,7 +1407,7 @@ function systeminfo_webauthn_parse_attestation(string $attestationObject): array
     ];
 }
 
-function systeminfo_webauthn_validate_attestation(array $attestation, string $clientDataHash): void
+function remoteaccesor_webauthn_validate_attestation(array $attestation, string $clientDataHash): void
 {
     $fmt = $attestation['fmt'] ?? null;
     if ($fmt === 'none' || $fmt === null) {
@@ -1415,7 +1415,7 @@ function systeminfo_webauthn_validate_attestation(array $attestation, string $cl
     }
 
     if ($fmt === 'fido-u2f') {
-        systeminfo_webauthn_validate_attestation_fido_u2f($attestation, $clientDataHash);
+        remoteaccesor_webauthn_validate_attestation_fido_u2f($attestation, $clientDataHash);
         return;
     }
 
@@ -1455,7 +1455,7 @@ function systeminfo_webauthn_validate_attestation(array $attestation, string $cl
     }
 }
 
-function systeminfo_webauthn_verify_assertion(
+function remoteaccesor_webauthn_verify_assertion(
     string $rpId,
     string $expectedOrigin,
     string $expectedChallenge,
@@ -1484,7 +1484,7 @@ function systeminfo_webauthn_verify_assertion(
         throw new WebAuthnException('Niepoprawne źródło żądania logowania.');
     }
 
-    $parsed = systeminfo_webauthn_parse_authenticator_data($authenticatorData, false);
+    $parsed = remoteaccesor_webauthn_parse_authenticator_data($authenticatorData, false);
 
     if (!hash_equals(hash('sha256', $rpId, true), $parsed['rpIdHash'])) {
         throw new WebAuthnException('Niepoprawny identyfikator RP.');
@@ -1500,12 +1500,12 @@ function systeminfo_webauthn_verify_assertion(
 
     $clientHash = hash('sha256', $clientDataJSON, true);
     $verificationData = $authenticatorData . $clientHash;
-    $normalizedKey = systeminfo_webauthn_normalize_public_key($publicKey);
+    $normalizedKey = remoteaccesor_webauthn_normalize_public_key($publicKey);
     $key = openssl_pkey_get_public($normalizedKey);
     if ($key) {
         $verified = openssl_verify($verificationData, $signature, $key, OPENSSL_ALGO_SHA256);
     } else {
-        $verified = systeminfo_webauthn_verify_assertion_without_openssl($verificationData, $signature, $normalizedKey)
+        $verified = remoteaccesor_webauthn_verify_assertion_without_openssl($verificationData, $signature, $normalizedKey)
             ? 1
             : 0;
     }

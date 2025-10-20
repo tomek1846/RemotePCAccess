@@ -42,7 +42,7 @@ if (!is_array($credential)) {
 }
 
 try {
-    $pdo = systeminfo_pdo();
+    $pdo = remoteaccesor_pdo();
     $result = auth_finish_webauthn_authentication($pdo, $credential);
 
     echo json_encode([

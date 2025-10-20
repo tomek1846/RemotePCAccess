@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-function systeminfo_is_https(): bool
+function remoteaccesor_is_https(): bool
 {
     if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
         return true;
@@ -18,9 +18,9 @@ function systeminfo_is_https(): bool
     return (string) ($_SERVER['SERVER_PORT'] ?? '') === '443';
 }
 
-function systeminfo_request_origin(): string
+function remoteaccesor_request_origin(): string
 {
-    $scheme = systeminfo_is_https() ? 'https' : 'http';
+    $scheme = remoteaccesor_is_https() ? 'https' : 'http';
     $host = $_SERVER['HTTP_HOST'] ?? '';
     if ($host === '') {
         $host = 'localhost';
@@ -29,9 +29,9 @@ function systeminfo_request_origin(): string
     return $scheme . '://' . $host;
 }
 
-function systeminfo_relying_party_id(): string
+function remoteaccesor_relying_party_id(): string
 {
-    $configured = getenv('SYSTEMINFO_RP_ID');
+    $configured = getenv('REMOTEACCESOR_RP_ID');
     if (is_string($configured) && $configured !== '') {
         return strtolower(trim($configured));
     }
@@ -48,12 +48,12 @@ function systeminfo_relying_party_id(): string
     return $host !== '' ? $host : 'localhost';
 }
 
-function systeminfo_base64url_encode(string $value): string
+function remoteaccesor_base64url_encode(string $value): string
 {
     return rtrim(strtr(base64_encode($value), '+/', '-_'), '=');
 }
 
-function systeminfo_base64url_decode(string $value): string|false
+function remoteaccesor_base64url_decode(string $value): string|false
 {
     $normalized = strtr($value, '-_', '+/');
     $remainder = strlen($normalized) % 4;
@@ -64,14 +64,14 @@ function systeminfo_base64url_decode(string $value): string|false
     return base64_decode($normalized, true);
 }
 
-function systeminfo_base_path(): string
+function remoteaccesor_base_path(): string
 {
     static $resolved = null;
     if ($resolved !== null) {
         return $resolved;
     }
 
-    $configured = getenv('SYSTEMINFO_BASE_PATH');
+    $configured = getenv('REMOTEACCESOR_BASE_PATH');
     if (is_string($configured) && $configured !== '') {
         $normalized = '/' . trim($configured, '/');
         $resolved = $normalized === '//' ? '/' : $normalized;
@@ -125,9 +125,9 @@ function systeminfo_base_path(): string
     return $resolved;
 }
 
-function systeminfo_url(string $path = ''): string
+function remoteaccesor_url(string $path = ''): string
 {
-    $base = systeminfo_base_path();
+    $base = remoteaccesor_base_path();
     $base = $base === '/' ? '' : rtrim($base, '/');
 
     $trimmed = ltrim($path, '/');
@@ -138,12 +138,12 @@ function systeminfo_url(string $path = ''): string
     return ($base === '' ? '/' : $base . '/') . $trimmed;
 }
 
-function systeminfo_asset(string $path): string
+function remoteaccesor_asset(string $path): string
 {
     $normalized = ltrim($path, '/');
     $normalized = $normalized === '' ? '' : $normalized;
 
-    return systeminfo_url('assets/' . $normalized);
+    return remoteaccesor_url('assets/' . $normalized);
 }
 
 function normalize_array_keys_lower(array $input): array
@@ -188,7 +188,7 @@ function format_datetime(?DateTimeImmutable $dt, ?string $preferredTimezone = nu
         try {
             $dt = $dt->setTimezone(new DateTimeZone($preferredTimezone));
         } catch (Exception $e) {
-            // keep UTC
+            /* Keep UTC. */
         }
     }
 
@@ -538,8 +538,8 @@ function normalize_incoming_gps_location($location, ?string $fallbackTimestamp =
     });
 }
 
-if (!function_exists('systeminfo_is_list')) {
-    function systeminfo_is_list(array $array): bool
+if (!function_exists('remoteaccesor_is_list')) {
+    function remoteaccesor_is_list(array $array): bool
     {
         if (function_exists('array_is_list')) {
             return array_is_list($array);
@@ -565,7 +565,7 @@ function flatten_metadata_array(array $data, string $prefix = ''): array
         $label = trim($prefix . ' ' . str_replace(['_', '-'], ' ', $keyLabel));
 
         if (is_array($value)) {
-            if (!systeminfo_is_list($value)) {
+            if (!remoteaccesor_is_list($value)) {
                 $items += flatten_metadata_array($value, $label);
                 continue;
             }

@@ -4,7 +4,7 @@ declare(strict_types=1);
 /**
  * Resolve shared PDO instance for the RemoteAccesor web layer.
  */
-function systeminfo_pdo(): PDO
+function remoteaccesor_pdo(): PDO
 {
     static $pdo = null;
 
@@ -33,9 +33,9 @@ function systeminfo_pdo(): PDO
     }
 
     $candidates[] = static function () {
-        $dsn = getenv('SYSTEMINFO_DB_DSN') ?: getenv('DB_DSN');
-        $user = getenv('SYSTEMINFO_DB_USER') ?: getenv('DB_USER');
-        $password = getenv('SYSTEMINFO_DB_PASSWORD') ?: getenv('DB_PASSWORD');
+        $dsn = getenv('REMOTEACCESOR_DB_DSN') ?: getenv('DB_DSN');
+        $user = getenv('REMOTEACCESOR_DB_USER') ?: getenv('DB_USER');
+        $password = getenv('REMOTEACCESOR_DB_PASSWORD') ?: getenv('DB_PASSWORD');
 
         if ($dsn) {
             return new PDO($dsn, $user ?: null, $password ?: null, [
@@ -61,7 +61,7 @@ function systeminfo_pdo(): PDO
                 break;
             }
         } catch (Throwable $e) {
-            // Try next resolver.
+            /* Try next resolver. */
         }
 
         if (isset($GLOBALS['pdo']) && $GLOBALS['pdo'] instanceof PDO) {
@@ -79,7 +79,7 @@ function systeminfo_pdo(): PDO
     try {
         $resolved->exec("SET time_zone = '+00:00'");
     } catch (Throwable $e) {
-        // Ignore if database does not support time zones.
+        /* Ignore if database does not support time zones. */
     }
     $pdo = $resolved;
 

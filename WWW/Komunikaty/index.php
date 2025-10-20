@@ -30,7 +30,7 @@ $agentId = null;
 
 if ($applicationId !== '') {
     try {
-        $pdo = systeminfo_pdo();
+        $pdo = remoteaccesor_pdo();
         $computer = fetch_computer($pdo, $applicationId);
         $agentId = resolve_agent_id($pdo, $applicationId);
     } catch (Throwable $e) {
@@ -296,8 +296,8 @@ if (function_exists('mb_substr') && function_exists('mb_strtoupper')) {
 
 $stylesVersion = @filemtime(__DIR__ . '/../assets/styles.css') ?: time();
 $localStylesVersion = @filemtime(__DIR__ . '/styles.css') ?: time();
-$basePath = systeminfo_base_path();
-$backUrl = systeminfo_url('computer.php') . '?application_id=' . urlencode($applicationId);
+$basePath = remoteaccesor_base_path();
+$backUrl = remoteaccesor_url('computer.php') . '?application_id=' . urlencode($applicationId);
 $scriptVersion = @filemtime(__DIR__ . '/app.js') ?: time();
 
 $initialState = $formState;
@@ -309,11 +309,11 @@ $initialState['closable'] = (bool) ($formState['closable'] ?? true);
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="author" content="tomekf1846">
-    <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(systeminfo_asset('img/logo.ico'), ENT_QUOTES) ?>">
-    <link rel="icon" type="image/png" href="<?= htmlspecialchars(systeminfo_asset('img/logo.png'), ENT_QUOTES) ?>">
+    <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.ico'), ENT_QUOTES) ?>">
+    <link rel="icon" type="image/png" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.png'), ENT_QUOTES) ?>">
     <title>Panel komunikatów – <?= htmlspecialchars($displayName) ?></title>
-    <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_asset('styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
-    <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_url('Komunikaty/styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $localStylesVersion) ?>">
+    <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_asset('styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
+    <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_url('Komunikaty/styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $localStylesVersion) ?>">
 </head>
 <body class="layout notifications-layout" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>">
 <header class="topbar">

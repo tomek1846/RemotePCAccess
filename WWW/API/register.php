@@ -86,7 +86,7 @@ if ($longitude === null && isset($ipinfo['longitude']) && is_numeric($ipinfo['lo
 }
 
 try {
-    $pdo = systeminfo_pdo();
+    $pdo = remoteaccesor_pdo();
 } catch (Throwable $e) {
     http_response_code(500);
     echo json_encode([
@@ -97,7 +97,7 @@ try {
     return;
 }
 
-// 🔹 Wygeneruj unikalny 6-cyfrowy application_id
+/* 🔹 Wygeneruj unikalny 6-cyfrowy application_id */
 do {
     $applicationId = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
     $stmt = $pdo->prepare('SELECT COUNT(*) FROM agents WHERE application_id = :id');
@@ -105,7 +105,7 @@ do {
     $exists = (bool) $stmt->fetchColumn();
 } while ($exists);
 
-// 🔹 Losowy 64-znakowy token
+/* 🔹 Losowy 64-znakowy token */
 $token = bin2hex(random_bytes(32));
 
 $cpu = $local['cpu_model'] ?? $local['cpu'] ?? null;
@@ -314,7 +314,7 @@ try {
                 ':raw_payload' => $gpsJson,
             ]);
         } catch (Throwable $e) {
-            // gps table missing – ignore
+            /* GPS table missing – ignore. */
         }
     }
 

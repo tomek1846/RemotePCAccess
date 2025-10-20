@@ -44,7 +44,7 @@ if ($applicationId === '' || $token === '' || $kind === '' || $id <= 0) {
 }
 
 try {
-    $pdo = systeminfo_pdo();
+    $pdo = remoteaccesor_pdo();
 } catch (Throwable $e) {
     http_response_code(500);
     echo json_encode([

@@ -46,7 +46,7 @@ if ($applicationId === '') {
 }
 
 try {
-    $pdo = systeminfo_pdo();
+    $pdo = remoteaccesor_pdo();
     queue_remote_action(
         $pdo,
         $applicationId,
