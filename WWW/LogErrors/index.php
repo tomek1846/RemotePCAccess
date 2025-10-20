@@ -17,9 +17,15 @@ $categoryLabels = [
 
 $applicationId = isset($_GET['application_id']) ? trim((string) $_GET['application_id']) : '';
 if ($applicationId === '') {
-    http_response_code(400);
-    echo '<p>Brak parametru application_id.</p>';
-    exit;
+    remoteaccesor_render_error(
+        'Niepoprawne żądanie',
+        'Brakuje parametru identyfikującego komputer (application_id).',
+        400,
+        null,
+        null,
+        null,
+        remoteaccesor_url('index.php')
+    );
 }
 
 $actionId = null;
@@ -49,7 +55,6 @@ if ($categoryFilterRaw) {
     }
 }
 
-$pdoError = null;
 $logsData = [
     'items' => [],
     'total' => 0,
@@ -94,7 +99,15 @@ try {
         $computer = fetch_computer($pdo, $applicationId);
     }
 } catch (Throwable $e) {
-    $pdoError = $e;
+    remoteaccesor_render_error(
+        'Błąd bazy danych',
+        'Nie udało się pobrać dzienników zdarzeń.',
+        500,
+        $e,
+        null,
+        null,
+        remoteaccesor_url('computer.php') . '?application_id=' . urlencode($applicationId)
+    );
 }
 
 $initialLogs = $logsData['items'] ?? [];
@@ -412,12 +425,6 @@ $initialStateJson = json_encode(
                 </label>
             </div>
         </header>
-        <?php if ($pdoError): ?>
-            <div class="alert alert--error">
-                <strong>Brak połączenia z bazą danych.</strong>
-                <span><?= h($pdoError->getMessage()) ?></span>
-            </div>
-        <?php endif; ?>
         <div class="logs-panel__list" data-log-list>
             <?php if ($logCardsHtml): ?>
                 <?= $logCardsHtml ?>

@@ -594,3 +594,28 @@ function flatten_metadata_array(array $data, string $prefix = ''): array
 
     return $items;
 }
+
+function remoteaccesor_render_error(
+    string $title,
+    string $message,
+    int $statusCode = 500,
+    ?Throwable $exception = null,
+    ?string $details = null,
+    ?string $homeUrlOverride = null,
+    ?string $backUrl = null
+): never {
+    $code = ($statusCode >= 400 && $statusCode <= 599) ? $statusCode : 500;
+    $resolvedTitle = trim($title) !== '' ? $title : 'Wystąpił błąd';
+    $resolvedMessage = trim($message) !== '' ? $message : 'Wystąpił nieoczekiwany problem. Spróbuj ponownie później.';
+    $resolvedDetails = $details ?? ($exception ? $exception->getMessage() : null);
+    $homeUrl = $homeUrlOverride ?: 'https://remoteaccesor.tomekf1846.pl/';
+
+    $errorCode = $code;
+    $errorTitle = $resolvedTitle;
+    $errorMessage = $resolvedMessage;
+    $errorDetails = $resolvedDetails;
+    $errorBackUrl = $backUrl;
+
+    require __DIR__ . '/../error.php';
+    exit;
+}

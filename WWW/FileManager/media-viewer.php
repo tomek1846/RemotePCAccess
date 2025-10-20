@@ -8,9 +8,15 @@ require_once __DIR__ . '/../lib/utils.php';
 
 $applicationId = isset($_GET['application_id']) ? trim((string) $_GET['application_id']) : '';
 if ($applicationId === '') {
-    http_response_code(400);
-    echo '<p>Brak parametru application_id.</p>';
-    return;
+    remoteaccesor_render_error(
+        'Niepoprawne żądanie',
+        'Brakuje parametru identyfikującego komputer (application_id).',
+        400,
+        null,
+        null,
+        null,
+        remoteaccesor_url('index.php')
+    );
 }
 
 $isAdmin = !empty($currentUser['is_admin']);
@@ -18,21 +24,34 @@ $accessibleAgents = $currentUser['agents'] ?? [];
 if (!$isAdmin) {
     $allowedSet = array_flip(array_map('strval', $accessibleAgents));
     if (!isset($allowedSet[$applicationId])) {
-        http_response_code(403);
-        echo '<p>Brak uprawnień do tego komputera.</p>';
-        return;
+        remoteaccesor_render_error(
+            'Brak uprawnień',
+            'Nie masz dostępu do plików tego komputera.',
+            403,
+            null,
+            null,
+            null,
+            remoteaccesor_url()
+        );
     }
 }
 
-$pdo = null;
 $computer = null;
-$pdoError = null;
+$pdo = null;
 
 try {
     $pdo = remoteaccesor_pdo();
     $computer = fetch_computer($pdo, $applicationId);
 } catch (Throwable $exception) {
-    $pdoError = $exception;
+    remoteaccesor_render_error(
+        'Błąd bazy danych',
+        'Nie udało się pobrać informacji o komputerze.',
+        500,
+        $exception,
+        null,
+        null,
+        remoteaccesor_url('computer.php') . '?application_id=' . urlencode($applicationId)
+    );
 }
 
 if (!$computer) {
@@ -127,14 +146,7 @@ $initialName = $initialNameParam !== ''
 <main class="file-viewer">
     <div class="file-viewer__alerts" data-alert-stack></div>
     <div class="file-viewer__workspace">
-            </div>
-        <?php if ($pdoError): ?>
-            <div class="alert alert--error file-viewer__alert">
-                <strong>Brak połączenia z bazą danych.</strong>
-                <span><?= htmlspecialchars($pdoError->getMessage()) ?></span>
-            </div>
-        <?php endif; ?>
-        <section class="viewer-shell viewer-shell--media">
+            <section class="viewer-shell viewer-shell--media">
             <header class="viewer-shell__header">
                 <div class="viewer-shell__top">
                     <div class="viewer-shell__title">

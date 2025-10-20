@@ -841,9 +841,11 @@ function auth_require_admin(): array
 {
     $user = auth_require_user();
     if (empty($user['is_admin'])) {
-        http_response_code(403);
-        echo 'Dostęp zabroniony.';
-        exit;
+        remoteaccesor_render_error(
+            'Brak uprawnień',
+            'Ta część panelu jest dostępna wyłącznie dla administratorów.',
+            403
+        );
     }
 
     return $user;

@@ -9,7 +9,7 @@ require_once __DIR__ . '/auth_guard.php';
 require_once __DIR__ . '/lib/computers.php';
 require_once __DIR__ . '/lib/utils.php';
 
-$pdoError = null;
+$errorBackUrl = remoteaccesor_url();
 $isAdmin = !empty($currentUser['is_admin']);
 $accessibleAgents = $currentUser['agents'] ?? [];
 $csrfToken = auth_generate_csrf();
@@ -28,14 +28,15 @@ try {
     }));
     $summary = summarize_statuses($computers);
 } catch (Throwable $exception) {
-    $pdoError = $exception;
-    $computers = [];
-    $summary = [
-        'total' => 0,
-        'online' => 0,
-        'offline' => 0,
-        'unknown' => 0,
-    ];
+    remoteaccesor_render_error(
+        'Błąd bazy danych',
+        'Nie udało się pobrać listy komputerów. Spróbuj ponownie później.',
+        500,
+        $exception,
+        null,
+        null,
+        $errorBackUrl
+    );
 }
 
 $now = new DateTimeImmutable('now');
@@ -131,12 +132,6 @@ $basePath = remoteaccesor_base_path();
             <?php endif; ?>
         </div>
         <div class="board__grid" data-grid>
-            <?php if ($pdoError): ?>
-                <div class="alert alert--error">
-                    <strong>Brak połączenia z bazą danych.</strong>
-                    <span><?= htmlspecialchars($pdoError->getMessage()) ?></span>
-                </div>
-            <?php endif; ?>
             <?php if (!$computers): ?>
                 <div class="empty-state" role="status">
                     <h2 class="empty-state__title">Brak zarejestrowanych komputerów</h2>

@@ -8,9 +8,15 @@ require_once __DIR__ . '/../lib/utils.php';
 
 $applicationId = isset($_GET['application_id']) ? trim((string) $_GET['application_id']) : '';
 if ($applicationId === '') {
-    http_response_code(400);
-    echo '<p>Brak parametru application_id.</p>';
-    return;
+    remoteaccesor_render_error(
+        'Niepoprawne żądanie',
+        'Brakuje parametru identyfikującego komputer (application_id).',
+        400,
+        null,
+        null,
+        null,
+        remoteaccesor_url('index.php')
+    );
 }
 
 $isAdmin = !empty($currentUser['is_admin']);
@@ -18,21 +24,34 @@ $accessibleAgents = $currentUser['agents'] ?? [];
 if (!$isAdmin) {
     $allowedSet = array_flip(array_map('strval', $accessibleAgents));
     if (!isset($allowedSet[$applicationId])) {
-        http_response_code(403);
-        echo '<p>Brak uprawnień do tego komputera.</p>';
-        return;
+        remoteaccesor_render_error(
+            'Brak uprawnień',
+            'Nie masz dostępu do menedżera plików dla tego komputera.',
+            403,
+            null,
+            null,
+            null,
+            remoteaccesor_url()
+        );
     }
 }
 
 $pdo = null;
 $computer = null;
-$pdoError = null;
 
 try {
     $pdo = remoteaccesor_pdo();
     $computer = fetch_computer($pdo, $applicationId);
 } catch (Throwable $exception) {
-    $pdoError = $exception;
+    remoteaccesor_render_error(
+        'Błąd bazy danych',
+        'Nie udało się pobrać informacji o komputerze.',
+        500,
+        $exception,
+        null,
+        null,
+        remoteaccesor_url('computer.php') . '?application_id=' . urlencode($applicationId)
+    );
 }
 
 if (!$computer) {
@@ -201,12 +220,6 @@ $permissionsJson = htmlspecialchars(json_encode($permissionPayload, JSON_THROW_O
     </nav>
 </header>
 <main class="file-manager">
-    <?php if ($pdoError): ?>
-        <div class="alert alert--error">
-            <strong>Brak połączenia z bazą danych.</strong>
-            <span><?= htmlspecialchars($pdoError->getMessage()) ?></span>
-        </div>
-    <?php endif; ?>
     <?php if ($isLockdown): ?>
         <div class="alert alert--warning">
             Ten komputer jest objęty całkowitą blokadą administracyjną. Menedżer plików pozostaje niedostępny.

@@ -13,7 +13,6 @@ require_once __DIR__ . '/layout.php';
 $currentUser = auth_require_admin();
 
 $pdo = null;
-$pdoError = null;
 $computers = [];
 $computerSummary = [
     'total' => 0,
@@ -48,7 +47,15 @@ $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
 try {
     $pdo = remoteaccesor_pdo();
 } catch (Throwable $exception) {
-    $pdoError = $exception;
+    remoteaccesor_render_error(
+        'Błąd bazy danych',
+        'Nie udało się połączyć z bazą danych panelu administratora.',
+        500,
+        $exception,
+        null,
+        null,
+        remoteaccesor_url('Admin/index.php')
+    );
 }
 
 if ($pdo) {
@@ -91,7 +98,15 @@ if ($pdo) {
             }
         }
     } catch (Throwable $exception) {
-        $pdoError = $exception;
+        remoteaccesor_render_error(
+            'Błąd bazy danych',
+            'Nie udało się pobrać listy komputerów.',
+            500,
+            $exception,
+            null,
+            null,
+            remoteaccesor_url('Admin/index.php')
+        );
     }
 
     try {
@@ -220,12 +235,6 @@ admin_page_start(
     ]
 );
 ?>
-<?php if ($pdoError): ?>
-    <div class="admin-alert admin-alert--error" role="alert">
-        <strong>Nie udało się połączyć z bazą danych.</strong>
-        <span><?= htmlspecialchars($pdoError->getMessage()) ?></span>
-    </div>
-<?php endif; ?>
 <section class="dashboard-hero">
     <div>
         <h1>Witaj, <?= htmlspecialchars($currentUser['nickname'] ?? $currentUser['user_id'] ?? 'Administrator') ?>!</h1>
