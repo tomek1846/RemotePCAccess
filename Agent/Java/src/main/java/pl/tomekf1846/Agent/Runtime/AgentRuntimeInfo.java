@@ -24,11 +24,24 @@ public final class AgentRuntimeInfo {
         Map<String, Object> data = new HashMap<>();
         data.put("agent_is_admin", isRunningAsAdmin());
         data.put("agent_autostart_enabled", isAutostartEnabled());
+        data.put("screen_streaming_enabled", isScreenStreamingEnabled());
         return data;
     }
 
     public static Path findAgentBinary() {
         return locateAgentJar();
+    }
+
+    public static boolean isScreenStreamingEnabled() {
+        String systemProperty = System.getProperty("remoteaccesor.media.streaming.enabled");
+        if (systemProperty != null) {
+            return parseBooleanFlag(systemProperty);
+        }
+        String environmentVariable = System.getenv("REMOTEACCESOR_MEDIA_STREAMING_ENABLED");
+        if (environmentVariable != null) {
+            return parseBooleanFlag(environmentVariable);
+        }
+        return false;
     }
 
     public static boolean isRunningAsAdmin() {
@@ -200,5 +213,16 @@ public final class AgentRuntimeInfo {
 
     private static String escapeForSingleQuotes(String value) {
         return value.replace("'", "''");
+    }
+
+    private static boolean parseBooleanFlag(String value) {
+        if (value == null) {
+            return false;
+        }
+        String normalized = value.trim().toLowerCase(Locale.ROOT);
+        return normalized.equals("1")
+                || normalized.equals("true")
+                || normalized.equals("yes")
+                || normalized.equals("on");
     }
 }

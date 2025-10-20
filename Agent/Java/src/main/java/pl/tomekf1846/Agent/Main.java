@@ -20,8 +20,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
 import java.util.Map;
 import java.util.regex.Matcher;
@@ -35,7 +33,6 @@ public final class Main {
     public static final String AGENT_VERSION = loadAgentVersion();
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final String CONFIG_FILE_NAME = "AgentDetails.json";
-    private static final DateTimeFormatter AGENT_COPY_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss");
 
     private Main() {
     }
@@ -53,6 +50,7 @@ public final class Main {
         AgentLogger.initialize(API_BASE_URL);
         AgentLogger.attachLocalLogDirectory(AgentDirectories.resolveLogsDir());
         CrashReportHandler.install(AgentDirectories.resolveCrashReportsDir(), AgentLogger::getCurrentLocalLogFile);
+        harvestNativeCrashLogs();
         AgentLogger.log(LogCategory.INFO, "Starting agent version " + AGENT_VERSION);
 
         copyAgentBinary(AgentDirectories.resolveAgentsDir());
@@ -203,22 +201,28 @@ public final class Main {
                 return;
             }
             Files.createDirectories(agentsDir);
-            String fileName = agentBinary.getFileName().toString();
-            String timestamp = AGENT_COPY_FORMATTER.format(LocalDateTime.now());
-            Path target = agentsDir.resolve(withTimestamp(fileName, timestamp));
-            Files.copy(agentBinary, target, StandardCopyOption.REPLACE_EXISTING);
+            Path target = agentsDir.resolve(agentBinary.getFileName().toString());
+            if (Files.exists(target)) {
+                AgentLogger.log(LogCategory.INFO, "Plik agenta już istnieje w docelowym katalogu: " + target);
+                return;
+            }
+            Files.copy(agentBinary, target);
             AgentLogger.log(LogCategory.INFO, "Skopiowano plik agenta do: " + target);
         } catch (IOException e) {
             AgentLogger.log(LogCategory.ERROR, "Nie udało się skopiować pliku agenta", e);
         }
     }
 
-    private static String withTimestamp(String originalName, String timestamp) {
-        int dotIndex = originalName.lastIndexOf('.');
-        if (dotIndex > 0) {
-            return originalName.substring(0, dotIndex) + '-' + timestamp + originalName.substring(dotIndex);
+    private static void harvestNativeCrashLogs() {
+        try {
+            Path crashDir = AgentDirectories.resolveCrashReportsDir();
+            Path agentBinary = AgentRuntimeInfo.findAgentBinary();
+            Path binaryDir = agentBinary != null ? agentBinary.getParent() : null;
+            Path workingDir = Path.of(System.getProperty("user.dir", ".")).toAbsolutePath().normalize();
+            CrashReportHandler.harvestJvmCrashLogs(crashDir, binaryDir, workingDir);
+        } catch (Exception e) {
+            AgentLogger.log(LogCategory.ERROR, "Nie udało się przenieść raportów awarii JVM: " + e.getMessage(), e);
         }
-        return originalName + '-' + timestamp;
     }
 
     private static boolean validateRegistration(String applicationId, String token) {
