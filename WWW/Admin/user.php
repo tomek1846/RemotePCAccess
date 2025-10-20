@@ -366,6 +366,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $blockReason = trim((string) ($_POST['block_reason'] ?? ''));
                     $blockUntilInput = (string) ($_POST['block_until'] ?? '');
                     $blockTimezoneInput = trim((string) ($_POST['block_timezone'] ?? ''));
+                    $hideAdmin = !empty($_POST['block_hide_admin']);
                     $blockedUntil = null;
                     if ($blockType === 'temporary') {
                         if ($blockUntilInput === '') {
@@ -388,11 +389,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             throw new AuthException('Nie udało się przetworzyć daty zakończenia blokady.');
                         }
                     }
-                    $stmt = $pdo->prepare('UPDATE accounts SET is_blocked = 1, blocked_type = :type, blocked_reason = :reason, blocked_by = :by, blocked_at = NOW(), blocked_until = :until WHERE id = :id');
+                    $stmt = $pdo->prepare('UPDATE accounts SET is_blocked = 1, blocked_type = :type, blocked_reason = :reason, blocked_by = :by, blocked_by_public = :public, blocked_at = NOW(), blocked_until = :until WHERE id = :id');
                     $stmt->execute([
                         ':type' => $blockType,
                         ':reason' => $blockReason !== '' ? $blockReason : null,
                         ':by' => $currentUser['id'],
+                        ':public' => $hideAdmin ? 0 : 1,
                         ':until' => $blockedUntil,
                         ':id' => $accountId,
                     ]);
@@ -400,18 +402,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         'type' => $blockType,
                         'reason' => $blockReason,
                         'until' => $blockedUntil,
+                        'admin_hidden' => $hideAdmin,
                         'timezone' => $blockType === 'temporary' ? ($blockTimezoneInput !== '' ? $blockTimezoneInput : $defaultTimezone) : null,
                     ]);
                     admin_log_action('admin_block_account', [
                         'account_id' => $accountId,
                         'type' => $blockType,
                         'until' => $blockedUntil,
+                        'admin_hidden' => $hideAdmin,
                     ]);
                     $alerts[] = 'Na konto nałożono blokadę.';
                     break;
 
                 case 'unblock_account':
-                    $stmt = $pdo->prepare('UPDATE accounts SET is_blocked = 0, blocked_type = NULL, blocked_reason = NULL, blocked_by = NULL, blocked_at = NULL, blocked_until = NULL WHERE id = :id');
+                    $stmt = $pdo->prepare('UPDATE accounts SET is_blocked = 0, blocked_type = NULL, blocked_reason = NULL, blocked_by = NULL, blocked_by_public = 1, blocked_at = NULL, blocked_until = NULL WHERE id = :id');
                     $stmt->execute([':id' => $accountId]);
                     account_profile_log($pdo, $accountId, 'admin.block.removed');
                     admin_log_action('admin_unblock_account', [
@@ -568,6 +572,7 @@ unset($passkey);
 
 $blockedUntil = parse_datetime($account['blocked_until'] ?? null);
 $blockedAt = parse_datetime($account['blocked_at'] ?? null);
+$blockNotice = auth_account_is_blocked($account) ? auth_block_notice_payload($account, $pdo) : null;
 $createdAt = parse_datetime($account['created_at'] ?? null);
 $updatedAt = parse_datetime($account['updated_at'] ?? null);
 $emailVerifiedAt = parse_datetime($account['email_verified_at'] ?? null);
@@ -828,6 +833,13 @@ admin_page_start(
                 <label for="block_reason">Powód blokady</label>
                 <textarea id="block_reason" name="block_reason" rows="3"></textarea>
             </div>
+            <div class="user-form__group user-form__group--checkbox">
+                <label class="user-form__checkbox">
+                    <input type="checkbox" name="block_hide_admin" value="1">
+                    <span>Ukryj informację o administratorze nakładającym blokadę</span>
+                </label>
+                <p class="user-form__hint">Gdy zaznaczone, komunikat dla użytkownika nie ujawni osoby nadającej blokadę.</p>
+            </div>
             <div class="user-form__actions">
                 <button type="submit" class="btn btn--danger">Nałóż blokadę</button>
             </div>
@@ -838,17 +850,23 @@ admin_page_start(
             <input type="hidden" name="action" value="unblock_account">
             <button type="submit" class="btn btn--ghost">Zdejmij blokadę</button>
         </form>
-        <?php if (auth_account_is_blocked($account)): ?>
+        <?php if ($blockNotice): ?>
             <div class="user-hint">
-                <p><strong>Aktualna blokada:</strong> <?= htmlspecialchars($account['blocked_type'] ?? 'nieznana') ?></p>
-                <?php if ($blockedReason = $account['blocked_reason'] ?? null): ?>
-                    <p><?= htmlspecialchars($blockedReason) ?></p>
+                <p><strong>Status blokady:</strong> <?= htmlspecialchars($blockNotice['status_label'] ?? 'nieznany') ?></p>
+                <?php if (!empty($blockNotice['blocked_reason'])): ?>
+                    <p><?= nl2br(htmlspecialchars((string) $blockNotice['blocked_reason'])) ?></p>
                 <?php endif; ?>
-                <?php if ($blockedAt instanceof DateTimeImmutable): ?>
-                    <p>Nałożono: <?= htmlspecialchars(format_datetime($blockedAt)) ?></p>
+                <?php if (!empty($blockNotice['blocked_at_display'])): ?>
+                    <p>Nałożono: <?= htmlspecialchars($blockNotice['blocked_at_display']) ?></p>
                 <?php endif; ?>
-                <?php if ($blockedUntil instanceof DateTimeImmutable): ?>
-                    <p>Wygasa: <?= htmlspecialchars(format_datetime($blockedUntil)) ?></p>
+                <?php if (($blockNotice['blocked_type'] ?? null) === 'temporary' && !empty($blockNotice['blocked_until_display'])): ?>
+                    <p>Wygasa: <?= htmlspecialchars($blockNotice['blocked_until_display']) ?></p>
+                <?php endif; ?>
+                <?php if (!empty($blockNotice['duration_display'])): ?>
+                    <p>Czas trwania: <?= htmlspecialchars($blockNotice['duration_display']) ?></p>
+                <?php endif; ?>
+                <?php if (!empty($blockNotice['blocked_by_label'])): ?>
+                    <p>Nałożył: <?= htmlspecialchars($blockNotice['blocked_by_label']) ?></p>
                 <?php endif; ?>
             </div>
         <?php endif; ?>

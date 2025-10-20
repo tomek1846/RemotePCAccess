@@ -431,6 +431,7 @@ $identityVerificationTimer = gmdate('i:s', $identityVerificationTimeout);
     <?= $totpAutoOpen ? 'data-totp-auto-open="1"' : '' ?>
     <?= $recoveryCodes ? 'data-recovery-open="1"' : '' ?>
 >
+<?php remoteaccesor_render_block_notice(); ?>
 <header class="topbar">
     <div class="topbar__brand">
         <a href="<?= htmlspecialchars(remoteaccesor_url('index.php'), ENT_QUOTES) ?>" class="topbar__brand-link">

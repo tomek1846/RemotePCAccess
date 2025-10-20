@@ -86,6 +86,7 @@ function admin_page_start(string $title, array $currentUser, string $activeNav =
         <?php endforeach; ?>
     </head>
     <body class="<?= htmlspecialchars($bodyClass) ?>"<?= $dataAttributes ?><?php if ($pageId): ?> data-admin-page="<?= htmlspecialchars($pageId) ?>"<?php endif; ?>>
+        <?php remoteaccesor_render_block_notice(); ?>
         <header class="admin-topbar">
             <div class="admin-topbar__left">
                 <span class="admin-topbar__brand"><?= htmlspecialchars($brand) ?></span>

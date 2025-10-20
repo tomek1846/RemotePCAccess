@@ -3748,3 +3748,170 @@ body.admin-layout {
         grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
     }
 }
+
+body.ban-overlay-active {
+    position: relative;
+}
+
+body.ban-overlay-active > :not(.ban-overlay) {
+    filter: blur(8px);
+    pointer-events: none !important;
+    user-select: none !important;
+    transition: filter 0.35s ease;
+}
+
+.ban-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 3rem 1.5rem;
+    background: rgba(8, 9, 18, 0.78);
+    backdrop-filter: blur(8px);
+    pointer-events: none;
+}
+
+.ban-overlay::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle at center, rgba(255, 76, 76, 0.5), rgba(161, 14, 14, 0.28) 45%, transparent 70%);
+    animation: banOverlayPulse 3.4s ease-in-out infinite;
+    z-index: 0;
+}
+
+.ban-overlay__dialog {
+    position: relative;
+    z-index: 1;
+    width: min(640px, 100%);
+    background: linear-gradient(145deg, rgba(24, 26, 40, 0.96), rgba(13, 14, 26, 0.95));
+    border-radius: 28px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    padding: 2.5rem 2.25rem;
+    box-shadow: 0 28px 70px rgba(0, 0, 0, 0.55), 0 0 60px rgba(255, 57, 85, 0.32);
+    color: #fff;
+    pointer-events: auto;
+}
+
+.ban-overlay__icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 3.25rem;
+    height: 3.25rem;
+    border-radius: 50%;
+    background: radial-gradient(circle at center, rgba(255, 82, 82, 0.75), rgba(102, 0, 8, 0.6));
+    font-size: 1.8rem;
+    margin-bottom: 1.5rem;
+    box-shadow: 0 0 25px rgba(255, 82, 82, 0.35);
+}
+
+.ban-overlay__title {
+    font-size: 2.1rem;
+    margin: 0 0 0.75rem;
+    letter-spacing: 0.02em;
+}
+
+.ban-overlay__subtitle {
+    margin: 0 0 1.75rem;
+    font-size: 1.05rem;
+    color: rgba(255, 255, 255, 0.78);
+    line-height: 1.6;
+}
+
+.ban-overlay__details {
+    display: grid;
+    gap: 1rem;
+    margin: 0 0 2rem;
+    padding: 0;
+    list-style: none;
+}
+
+.ban-overlay__detail {
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 16px;
+    padding: 1rem 1.25rem;
+}
+
+.ban-overlay__detail dt {
+    font-size: 0.85rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.58);
+    margin-bottom: 0.35rem;
+}
+
+.ban-overlay__detail dd {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.92);
+    word-break: break-word;
+}
+
+.ban-overlay__actions {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: 1rem;
+}
+
+.ban-overlay__logout {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.85rem 1.8rem;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #ff4d6d, #ff233d);
+    color: #fff;
+    font-weight: 600;
+    text-decoration: none;
+    box-shadow: 0 12px 25px rgba(255, 49, 76, 0.35);
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.ban-overlay__logout:hover,
+.ban-overlay__logout:focus-visible {
+    transform: translateY(-2px);
+    box-shadow: 0 16px 32px rgba(255, 49, 76, 0.45);
+}
+
+.ban-overlay__note {
+    margin: 0;
+    font-size: 0.95rem;
+    color: rgba(255, 255, 255, 0.7);
+    text-align: right;
+}
+
+@keyframes banOverlayPulse {
+    0%,
+    100% {
+        opacity: 0.55;
+        transform: scale(0.95);
+    }
+    50% {
+        opacity: 0.9;
+        transform: scale(1.05);
+    }
+}
+
+.user-form__group--checkbox {
+    margin-bottom: 1.25rem;
+}
+
+.user-form__checkbox {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.65rem;
+    font-size: 0.95rem;
+    cursor: pointer;
+}
+
+.user-form__checkbox input[type='checkbox'] {
+    width: 1.1rem;
+    height: 1.1rem;
+    margin: 0;
+    accent-color: #ff4d6d;
+}

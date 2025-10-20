@@ -160,6 +160,7 @@ if ($terminalBlockedReason === 'lockdown') {
     data-terminal-placeholder-cmd="Wpisz polecenie CMD i naciśnij Enter"
     data-poll-interval="<?= (int) $pollInterval ?>"
 >
+<?php remoteaccesor_render_block_notice(); ?>
 <header class="topbar">
     <div class="topbar__brand">
         <div class="topbar__logo">RA</div>

@@ -181,6 +181,7 @@ $permissionsJson = htmlspecialchars(json_encode($permissionPayload, JSON_THROW_O
       data-admin-request-url="<?= htmlspecialchars($adminRequestUrl, ENT_QUOTES) ?>"
       data-permissions="<?= $permissionsJson ?>"
       data-can-request-admin="<?= ($canRequestAdmin && !$isLockdown) ? 'true' : 'false' ?>">
+<?php remoteaccesor_render_block_notice(); ?>
 <header class="topbar">
     <div class="topbar__brand">
         <div class="topbar__logo">RA</div>

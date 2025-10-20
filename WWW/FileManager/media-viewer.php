@@ -105,6 +105,7 @@ $initialName = $initialNameParam !== ''
       data-initial-path="<?= htmlspecialchars($initialPath, ENT_QUOTES) ?>"
       data-initial-name="<?= htmlspecialchars($initialName, ENT_QUOTES) ?>"
       data-pending-action-id="<?= htmlspecialchars($initialActionId, ENT_QUOTES) ?>">
+<?php remoteaccesor_render_block_notice(); ?>
 <header class="topbar">
     <div class="topbar__brand">
         <div class="topbar__logo">RA</div>
