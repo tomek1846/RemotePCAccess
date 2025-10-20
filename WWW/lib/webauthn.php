@@ -34,11 +34,11 @@ function systeminfo_webauthn_registration_options(
     }
 
     if ($userName === null || $userName === '') {
-        $userName = 'systeminfo-user';
+        $userName = 'remoteaccesor-user';
     }
 
     if ($userDisplayName === null || $userDisplayName === '') {
-        $userDisplayName = $userName !== '' ? $userName : 'Systeminfo User';
+        $userDisplayName = $userName !== '' ? $userName : 'RemoteAccesor User';
     }
 
     $publicKey = [

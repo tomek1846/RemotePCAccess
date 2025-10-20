@@ -331,7 +331,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         ':id' => $accountId,
                     ]);
                     $displayName = $account['nickname'] ?: ($account['user_id'] ?? ('user-' . $accountId));
-                    $otpauth = totp_build_otpauth_uri($secret, $displayName, 'Systeminfo');
+                    $otpauth = totp_build_otpauth_uri($secret, $displayName, 'RemoteAccesor');
                     $_SESSION['admin_user_totp'][$accountId] = [
                         'secret' => $secret,
                         'otpauth' => $otpauth,

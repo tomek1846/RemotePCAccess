@@ -629,6 +629,9 @@ $pageCsrf = auth_generate_csrf();
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="author" content="tomekf1846" />
+    <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(systeminfo_asset('img/logo.ico'), ENT_QUOTES) ?>">
+    <link rel="icon" type="image/png" href="<?= htmlspecialchars(systeminfo_asset('img/logo.png'), ENT_QUOTES) ?>">
     <title><?= htmlspecialchars($displayName) ?> – RemoteAccesor</title>
     <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_asset('styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
     <script defer src="<?= htmlspecialchars(systeminfo_asset('app.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $appScriptsVersion) ?>"></script>
@@ -1211,7 +1214,7 @@ $pageCsrf = auth_generate_csrf();
     <?php endif; ?>
 </main>
 <footer class="footer">
-    <small>&copy; <?= date('Y') ?> Systeminfo</small>
+    <small>&copy; <?= date('Y') ?> RemoteAccesor</small>
 </footer>
 </body>
 </html>

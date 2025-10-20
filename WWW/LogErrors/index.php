@@ -127,7 +127,7 @@ $logsEndpoint = systeminfo_url('API/logs.php');
 $backUrl = $applicationId !== '' ? systeminfo_url('computer.php') . '?application_id=' . $applicationIdQuery : null;
 $autoRefreshInterval = 10; // seconds
 
-$displayName = 'Logi i błędy – Systeminfo';
+$displayName = 'Logi i błędy – RemoteAccesor';
 $systemIdLabel = 'ID: ' . $applicationId;
 $systemAliasLabel = null;
 $statusSummary = null;
@@ -150,7 +150,7 @@ if ($computer) {
 $baseName = is_array($computer) ? ($computer['computer_name'] ?? $computer['hostname'] ?? 'Komputer') : 'Komputer';
 $custom = is_array($computer) ? ($computer['custom_display_name'] ?? null) : null;
 $topbarTitle = $custom ? $custom . ' (' . $baseName . ')' : $baseName;
-$displayName = $topbarTitle . ' – Logi i błędy – Systeminfo';
+$displayName = $topbarTitle . ' – Logi i błędy – RemoteAccesor';
 if ($custom) {
     $systemAliasLabel = 'Nazwa systemowa: ' . $baseName;
 }
@@ -320,6 +320,9 @@ $initialStateJson = json_encode(
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="author" content="tomekf1846" />
+    <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(systeminfo_asset('img/logo.ico'), ENT_QUOTES) ?>">
+    <link rel="icon" type="image/png" href="<?= htmlspecialchars(systeminfo_asset('img/logo.png'), ENT_QUOTES) ?>">
     <title><?= h($displayName) ?></title>
     <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_asset('styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
     <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_url('LogErrors/styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $pageStylesVersion) ?>">
@@ -329,7 +332,7 @@ $initialStateJson = json_encode(
 <body class="layout layout--logs" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>" data-api-endpoint="<?= htmlspecialchars($logsEndpoint, ENT_QUOTES) ?>" data-application-id="<?= h($applicationId) ?>" data-action-id="<?= h($actionId !== null ? (string) $actionId : '') ?>">
 <header class="topbar">
     <div class="topbar__brand">
-        <div class="topbar__logo">SI</div>
+        <div class="topbar__logo">RA</div>
         <div>
             <h1><?= h($topbarTitle) ?></h1>
             <?php if ($systemIdLabel): ?>

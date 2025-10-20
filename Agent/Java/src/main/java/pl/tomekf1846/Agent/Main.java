@@ -22,7 +22,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public final class Main {
-    public static final String API_BASE_URL = "https://api.tomekf1846.com.pl/Systeminfo/API";
+    public static final String API_BASE_URL = "https://remoteaccesor.tomekf1846.pl/API";
     private static final String DEFAULT_AGENT_VERSION = "1.0.0";
     private static final String VERSION_RESOURCE = "/Agent-Data.yml";
     private static final Pattern VERSION_PATTERN = Pattern.compile("agentVersion\\s*:\\s*(.+)");
@@ -47,6 +47,7 @@ public final class Main {
         AgentLogger.attachLocalLog(log);
         AgentLogger.log(LogCategory.INFO, "Starting agent version " + AGENT_VERSION);
 
+        System.setProperty("remoteaccesor.agent.version", AGENT_VERSION);
         System.setProperty("systeminfo.agent.version", AGENT_VERSION);
 
         if (Files.exists(cfg)) {

@@ -86,6 +86,9 @@ $initialName = $initialNameParam !== ''
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="author" content="tomekf1846" />
+    <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(systeminfo_asset('img/logo.ico'), ENT_QUOTES) ?>">
+    <link rel="icon" type="image/png" href="<?= htmlspecialchars(systeminfo_asset('img/logo.png'), ENT_QUOTES) ?>">
     <title><?= htmlspecialchars($displayName) ?> – Edytor tekstu</title>
     <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_asset('styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
     <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_url('FileManager/styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $pageStylesVersion) ?>">
@@ -109,7 +112,7 @@ $initialName = $initialNameParam !== ''
       data-pending-action-id="<?= htmlspecialchars($initialActionId, ENT_QUOTES) ?>">
 <header class="topbar">
     <div class="topbar__brand">
-        <div class="topbar__logo">SI</div>
+        <div class="topbar__logo">RA</div>
         <div>
             <h1><?= htmlspecialchars($displayName) ?></h1>
             <p class="topbar__alias">ID: <?= htmlspecialchars($applicationId) ?></p>

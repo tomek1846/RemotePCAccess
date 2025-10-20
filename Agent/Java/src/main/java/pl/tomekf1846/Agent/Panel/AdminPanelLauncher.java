@@ -5,10 +5,7 @@ package pl.tomekf1846.Agent.Panel;
  * started with the {@code panel} argument.
  */
 public final class AdminPanelLauncher {
-    private static final String PANEL_URL = System.getProperty(
-            "systeminfo.panel.url",
-            PanelConfig.DEFAULT_PANEL_URL
-    );
+    private static final String PANEL_URL = resolvePanelUrl();
 
     private AdminPanelLauncher() {
     }
@@ -20,5 +17,14 @@ public final class AdminPanelLauncher {
         }
         AdminPanelWindow window = new AdminPanelWindow(PANEL_URL);
         window.showAndWait();
+    }
+
+    private static String resolvePanelUrl() {
+        String override = System.getProperty("remoteaccesor.panel.url");
+        if (override != null && !override.isBlank()) {
+            return override;
+        }
+
+        return System.getProperty("systeminfo.panel.url", PanelConfig.DEFAULT_PANEL_URL);
     }
 }

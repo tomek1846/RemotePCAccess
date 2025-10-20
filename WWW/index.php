@@ -48,6 +48,9 @@ $basePath = systeminfo_base_path();
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="author" content="tomekf1846" />
+    <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(systeminfo_asset('img/logo.ico'), ENT_QUOTES) ?>">
+    <link rel="icon" type="image/png" href="<?= htmlspecialchars(systeminfo_asset('img/logo.png'), ENT_QUOTES) ?>">
     <title>RemoteAccesor – panel główny</title>
     <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_asset('styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
     <script defer src="<?= htmlspecialchars(systeminfo_asset('app.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $scriptsVersion) ?>"></script>
@@ -148,7 +151,7 @@ $basePath = systeminfo_base_path();
                         <?php if (!$isAdmin): ?>
                             <button type="button" class="btn btn--primary" data-token-modal-open>Dodaj pierwszy komputer</button>
                         <?php endif; ?>
-                        <a class="btn btn--ghost" href="https://api.tomekf1846.com.pl/Systeminfo/Download" target="_blank" rel="noopener">Pobierz agenta</a>
+                        <a class="btn btn--ghost" href="https://remoteaccesor.tomekf1846.pl/Download" target="_blank" rel="noopener">Pobierz agenta</a>
                     </div>
                 </div>
             <?php endif; ?>
@@ -255,7 +258,7 @@ $basePath = systeminfo_base_path();
     </div>
 <?php endif; ?>
 <footer class="footer">
-    <small>&copy; <?= date('Y') ?> Systeminfo. Wszelkie prawa zastrzeżone.</small>
+    <small>&copy; <?= date('Y') ?> RemoteAccesor. Wszelkie prawa zastrzeżone.</small>
 </footer>
 </body>
 </html>

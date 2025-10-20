@@ -14,7 +14,7 @@ import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 public final class AgentRuntimeInfo {
-    private static final String STARTUP_SHORTCUT_PRIMARY = "Systeminfo Agent.lnk";
+    private static final String STARTUP_SHORTCUT_PRIMARY = "RemoteAccesor Agent.lnk";
     private static final String STARTUP_SHORTCUT_FALLBACK = "SysInfo.lnk";
 
     private AgentRuntimeInfo() {
