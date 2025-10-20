@@ -41,7 +41,7 @@ public final class AgentRuntimeInfo {
         if (environmentVariable != null) {
             return parseBooleanFlag(environmentVariable);
         }
-        return false;
+        return true;
     }
 
     public static boolean isRunningAsAdmin() {
