@@ -145,10 +145,10 @@ public final class MessagePoller implements Runnable, AutoCloseable {
         try {
             screenStreamer = new ScreenStreamer(baseUrl, applicationId, token);
             screenStreamer.start();
-        } catch (Exception e) {
+        } catch (Throwable error) {
             screenStreamer = null;
             AgentLogger.log(LogCategory.ERROR,
-                    "WebRTC screen streaming failed to start: " + e.getMessage(), e);
+                    "WebRTC screen streaming failed to start: " + error.getMessage(), error);
         }
     }
 
