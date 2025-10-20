@@ -73,9 +73,9 @@ public final class ScreenStreamer implements AutoCloseable {
                     "Screen streamer started (WebRTC, target=%dfps)", config.targetFps()));
             refreshMonitors();
             metadataFuture = executor.scheduleWithFixedDelay(this::refreshMonitors, 10, 10, TimeUnit.SECONDS);
-        } catch (Exception e) {
+        } catch (Throwable error) {
             AgentLogger.log(LogCategory.ERROR,
-                    "Unable to start WebRTC screen streamer: " + e.getMessage(), e);
+                    "Unable to start WebRTC screen streamer: " + error.getMessage(), error);
             running.set(false);
             cleanupExecutor();
             metadataPublisher.send(List.of(), false, true);
@@ -92,9 +92,9 @@ public final class ScreenStreamer implements AutoCloseable {
             Map<String, MonitorInfo> discovered = result.monitors();
             updateStreams(discovered);
             metadataPublisher.send(discovered.values(), running.get(), false);
-        } catch (Exception e) {
+        } catch (Throwable error) {
             AgentLogger.log(LogCategory.ERROR,
-                    "Failed to refresh monitors: " + e.getMessage(), e);
+                    "Failed to refresh monitors: " + error.getMessage(), error);
         }
     }
 
