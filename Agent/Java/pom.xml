@@ -6,7 +6,7 @@
 
     <groupId>pl.tomekf1846</groupId>
     <artifactId>RemoteAccesorAgent</artifactId>
-    <version>1.0.6</version>
+    <version>1.0.7</version>
 
     <properties>
         <agent.version>${project.version}</agent.version>
