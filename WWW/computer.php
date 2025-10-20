@@ -116,19 +116,6 @@ if (!$isAdmin) {
     }
 }
 
-$accountBlocked = ($currentUser['block_notice'] ?? null) !== null || auth_account_is_blocked($currentUser);
-if ($accountBlocked) {
-    remoteaccesor_render_error(
-        'Konto zablokowane',
-        'Twoje konto zostało zablokowane przez administratora. Dostęp do szczegółów tego komputera jest aktualnie niemożliwy.',
-        423,
-        null,
-        null,
-        remoteaccesor_url('logout.php'),
-        remoteaccesor_url()
-    );
-}
-
 $pdo = null;
 try {
     $pdo = remoteaccesor_pdo();
