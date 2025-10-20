@@ -614,6 +614,9 @@ $initialState['closable'] = (bool) ($formState['closable'] ?? true);
         </section>
     <?php endif; ?>
 </main>
+<footer class="footer">
+    <small>&copy; <?= date('Y') ?> RemoteAccesor. Wszelkie prawa zastrzeżone.</small>
+</footer>
 <script src="app.js?v=<?= urlencode((string) $scriptVersion) ?>" defer></script>
 </body>
 </html>

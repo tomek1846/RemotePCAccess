@@ -990,31 +990,35 @@ $identityVerificationTimer = gmdate('i:s', $identityVerificationTimeout);
         </div>
     </div>
 
-    <?php if ($recoveryCodes): ?>
-        <div class="profile-modal" data-recovery-modal hidden role="dialog" aria-modal="true" aria-labelledby="recovery-modal-title"
-            data-generated-at="<?= htmlspecialchars($recoveryGeneratedIso ?? '', ENT_QUOTES) ?>"
-            data-generated-label="<?= htmlspecialchars($recoveryGeneratedLabel ?? '', ENT_QUOTES) ?>"
-            data-generated-filename="<?= htmlspecialchars($recoveryFilenameSlug ?? '', ENT_QUOTES) ?>"
-        >
-            <div class="profile-modal__backdrop" data-recovery-dismiss></div>
-            <div class="profile-modal__dialog profile-modal__dialog--recovery">
-                <button type="button" class="profile-modal__close" data-recovery-dismiss aria-label="Zamknij okno">&times;</button>
-                <h3 class="profile-modal__title" id="recovery-modal-title">Kody zapasowe 2FA</h3>
-                <p class="profile-secondary">Zachowaj te kody w bezpiecznym miejscu. Każdy można wykorzystać tylko raz.</p>
-                <?php if ($recoveryGeneratedLabel): ?>
-                    <p class="profile-recovery-meta">Wygenerowano: <time datetime="<?= htmlspecialchars($recoveryGeneratedIso ?? '', ENT_QUOTES) ?>"><?= htmlspecialchars($recoveryGeneratedLabel) ?></time></p>
-                <?php endif; ?>
-                <div class="profile-recovery-grid">
-                    <?php foreach ($recoveryCodes as $code): ?>
-                        <code data-recovery-code><?= htmlspecialchars($code) ?></code>
-                    <?php endforeach; ?>
-                </div>
-                <div class="profile-recovery-actions">
-                    <button type="button" class="profile-button profile-button--primary" data-recovery-download>Pobierz jako TXT</button>
-                    <button type="button" class="profile-button profile-button--ghost" data-recovery-dismiss>Zamknij</button>
-                </div>
+<?php if ($recoveryCodes): ?>
+    <div class="profile-modal" data-recovery-modal hidden role="dialog" aria-modal="true" aria-labelledby="recovery-modal-title"
+        data-generated-at="<?= htmlspecialchars($recoveryGeneratedIso ?? '', ENT_QUOTES) ?>"
+        data-generated-label="<?= htmlspecialchars($recoveryGeneratedLabel ?? '', ENT_QUOTES) ?>"
+        data-generated-filename="<?= htmlspecialchars($recoveryFilenameSlug ?? '', ENT_QUOTES) ?>"
+    >
+        <div class="profile-modal__backdrop" data-recovery-dismiss></div>
+        <div class="profile-modal__dialog profile-modal__dialog--recovery">
+            <button type="button" class="profile-modal__close" data-recovery-dismiss aria-label="Zamknij okno">&times;</button>
+            <h3 class="profile-modal__title" id="recovery-modal-title">Kody zapasowe 2FA</h3>
+            <p class="profile-secondary">Zachowaj te kody w bezpiecznym miejscu. Każdy można wykorzystać tylko raz.</p>
+            <?php if ($recoveryGeneratedLabel): ?>
+                <p class="profile-recovery-meta">Wygenerowano: <time datetime="<?= htmlspecialchars($recoveryGeneratedIso ?? '', ENT_QUOTES) ?>"><?= htmlspecialchars($recoveryGeneratedLabel) ?></time></p>
+            <?php endif; ?>
+            <div class="profile-recovery-grid">
+                <?php foreach ($recoveryCodes as $code): ?>
+                    <code data-recovery-code><?= htmlspecialchars($code) ?></code>
+                <?php endforeach; ?>
+            </div>
+            <div class="profile-recovery-actions">
+                <button type="button" class="profile-button profile-button--primary" data-recovery-download>Pobierz jako TXT</button>
+                <button type="button" class="profile-button profile-button--ghost" data-recovery-dismiss>Zamknij</button>
             </div>
         </div>
-    <?php endif; ?>
+    </div>
+<?php endif; ?>
+
+<footer class="footer">
+    <small>&copy; <?= date('Y') ?> RemoteAccesor. Wszelkie prawa zastrzeżone.</small>
+</footer>
 </body>
 </html>
