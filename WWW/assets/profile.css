@@ -730,11 +730,13 @@
 }
 
 .profile-flash {
-    width: min(1180px, 100% - 3rem);
-    margin: 1.5rem auto 0;
     display: flex;
     flex-direction: column;
     gap: 1rem;
+}
+
+.profile-content > .profile-flash {
+    margin-bottom: 1.5rem;
 }
 
 .profile-flash:empty {
@@ -745,22 +747,18 @@
     box-shadow: var(--shadow);
 }
 
-.alert--floating {
-    box-shadow: var(--shadow);
-}
-
-.alert--floating.is-animated {
+.profile-flash .alert.is-animated {
     opacity: 0;
     transform: translateY(-6px);
     transition: opacity 0.32s ease, transform 0.32s ease;
 }
 
-.alert--floating.is-animated.is-visible {
+.profile-flash .alert.is-animated.is-visible {
     opacity: 1;
     transform: translateY(0);
 }
 
-.alert--floating.is-animated.is-hiding {
+.profile-flash .alert.is-animated.is-hiding {
     opacity: 0;
     transform: translateY(-10px);
 }

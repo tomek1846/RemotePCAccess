@@ -143,7 +143,7 @@
             return;
         }
         const append = () => {
-            let className = 'alert alert--floating is-animated';
+            let className = 'alert is-animated';
             if (tone === 'success') {
                 className += ' alert--success';
             } else if (tone === 'info') {

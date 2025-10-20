@@ -467,25 +467,6 @@ $identityVerificationTimer = gmdate('i:s', $identityVerificationTimeout);
         </div>
     </div>
 </header>
-<div class="profile-flash" data-flash-container>
-    <?php foreach ($alerts as $alert): ?>
-        <?php
-            $alertType = $alert['type'];
-            $alertToneClass = $alertType === 'success'
-                ? ' alert--success'
-                : ($alertType === 'info' ? ' alert--info' : ' alert--error');
-            $alertRole = $alertType === 'error' ? 'alert' : 'status';
-        ?>
-        <div
-            class="alert alert--floating<?= $alertToneClass ?>"
-            role="<?= $alertRole ?>"
-            data-flash-message
-            data-flash-type="<?= htmlspecialchars($alertType, ENT_QUOTES) ?>"
-        >
-            <?= htmlspecialchars($alert['message']) ?>
-        </div>
-    <?php endforeach; ?>
-</div>
 <main class="profile-shell">
     <aside class="profile-sidebar">
         <div class="profile-hero">
@@ -529,6 +510,25 @@ $identityVerificationTimer = gmdate('i:s', $identityVerificationTimeout);
         </div>
     </aside>
     <div class="profile-content">
+        <div class="profile-flash" data-flash-container>
+            <?php foreach ($alerts as $alert): ?>
+                <?php
+                    $alertType = $alert['type'];
+                    $alertToneClass = $alertType === 'success'
+                        ? ' alert--success'
+                        : ($alertType === 'info' ? ' alert--info' : ' alert--error');
+                    $alertRole = $alertType === 'error' ? 'alert' : 'status';
+                ?>
+                <div
+                    class="alert<?= $alertToneClass ?>"
+                    role="<?= $alertRole ?>"
+                    data-flash-message
+                    data-flash-type="<?= htmlspecialchars($alertType, ENT_QUOTES) ?>"
+                >
+                    <?= htmlspecialchars($alert['message']) ?>
+                </div>
+            <?php endforeach; ?>
+        </div>
 
         <section id="profile" data-profile-section="profile" class="profile-section<?= $section === 'profile' ? ' is-active' : '' ?>">
             <header>
