@@ -316,6 +316,7 @@ $initialState['closable'] = (bool) ($formState['closable'] ?? true);
     <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_url('Komunikaty/styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $localStylesVersion) ?>">
 </head>
 <body class="layout notifications-layout" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>">
+<?php remoteaccesor_render_block_notice(); ?>
 <header class="topbar">
     <div class="topbar__brand">
         <div class="topbar__logo" aria-hidden="true">

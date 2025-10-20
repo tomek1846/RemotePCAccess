@@ -229,6 +229,7 @@ function auth_ensure_block_columns(PDO $pdo): void
         'ALTER TABLE accounts ADD COLUMN blocked_reason TEXT NULL',
         'ALTER TABLE accounts ADD COLUMN blocked_by INT NULL',
         'ALTER TABLE accounts ADD COLUMN blocked_type VARCHAR(32) NULL',
+        'ALTER TABLE accounts ADD COLUMN blocked_by_public TINYINT(1) NOT NULL DEFAULT 1',
     ];
 
     foreach ($columns as $sql) {
@@ -405,7 +406,7 @@ function auth_fetch_account_by_id(PDO $pdo, int $accountId): ?array
 
     $stmt = $pdo->prepare('SELECT id, user_id, nickname, email, password_hash, access_code_hash, is_admin, created_at, updated_at,
         two_factor_secret, two_factor_enabled, two_factor_recovery_json, FristloginIP, LastloginIP,
-        blocked_at, blocked_until, blocked_reason, blocked_by, blocked_type, is_blocked
+        blocked_at, blocked_until, blocked_reason, blocked_by, blocked_type, blocked_by_public, is_blocked
         FROM accounts WHERE id = :id LIMIT 1');
     $stmt->execute([':id' => $accountId]);
     $account = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -428,6 +429,9 @@ function auth_fetch_account_by_id(PDO $pdo, int $accountId): ?array
     $account['blocked_reason'] = $account['blocked_reason'] ?: null;
     $account['blocked_by'] = $account['blocked_by'] ?: null;
     $account['blocked_type'] = $account['blocked_type'] ?: null;
+    $account['blocked_by_public'] = array_key_exists('blocked_by_public', $account)
+        ? !empty($account['blocked_by_public'])
+        : true;
     $account['is_blocked'] = !empty($account['is_blocked']);
     $account['agents'] = auth_fetch_accessible_agents($pdo, $accountId);
 
@@ -490,34 +494,193 @@ function auth_guard_not_blocked(array $account): void
     throw new AuthException($message);
 }
 
-function auth_block_notice_payload(array $account): array
+function auth_format_block_datetime(DateTimeImmutable $dateTime, DateTimeZone $targetZone): string
 {
-    $blockedUntil = $account['blocked_until'] ?? null;
+    $localized = $dateTime->setTimezone($targetZone);
+    $formatted = $localized->format('d.m.Y H:i');
+    $abbr = $localized->format('T');
+
+    return trim($formatted . ' ' . $abbr);
+}
+
+function auth_format_block_duration(DateInterval $interval): string
+{
+    $parts = [];
+    $totalDays = $interval->days !== false ? (int) $interval->days : 0;
+    if ($totalDays > 0) {
+        $parts[] = $totalDays . ' dni';
+    }
+
+    if ($interval->h > 0) {
+        $parts[] = $interval->h . ' godz.';
+    }
+
+    if ($interval->i > 0 && count($parts) < 3) {
+        $parts[] = $interval->i . ' min';
+    }
+
+    if (!$parts && $interval->s > 0) {
+        $parts[] = $interval->s . ' s';
+    }
+
+    if (!$parts) {
+        $parts[] = 'mniej niż minuta';
+    }
+
+    return implode(' ', $parts);
+}
+
+function auth_block_notice_payload(array $account, ?PDO $pdo = null): array
+{
+    $blockedTypeRaw = strtolower(trim((string) ($account['blocked_type'] ?? '')));
+    $status = $blockedTypeRaw === 'temporary' ? 'temporary' : 'permanent';
+    $statusLabel = $status === 'temporary' ? 'Konto tymczasowo zablokowane' : 'Permanentnie zablokowano konto';
     $reason = trim((string) ($account['blocked_reason'] ?? ''));
+    $blockedAtRaw = $account['blocked_at'] ?? null;
+    $blockedUntilRaw = $account['blocked_until'] ?? null;
+    $blockedByPublic = array_key_exists('blocked_by_public', $account)
+        ? !empty($account['blocked_by_public'])
+        : true;
+    $blockedById = $account['blocked_by'] ?? null;
+
+    $timezoneId = date_default_timezone_get();
+    try {
+        $localTimezone = new DateTimeZone(is_string($timezoneId) && $timezoneId !== '' ? $timezoneId : 'UTC');
+    } catch (Throwable $exception) {
+        $localTimezone = new DateTimeZone('UTC');
+    }
+    $utc = new DateTimeZone('UTC');
+
+    $blockedAtDisplay = null;
+    $blockedAtIso = null;
+    if ($blockedAtRaw) {
+        try {
+            $blockedAt = new DateTimeImmutable((string) $blockedAtRaw, $utc);
+            $blockedAtIso = $blockedAt->format(DateTimeInterface::ATOM);
+            $blockedAtDisplay = auth_format_block_datetime($blockedAt, $localTimezone);
+        } catch (Throwable $exception) {
+            $blockedAtDisplay = null;
+            $blockedAtIso = null;
+        }
+    }
+
+    $blockedUntilDisplay = null;
+    $blockedUntilIso = null;
+    $blockedUntilRelative = null;
+    $durationDisplay = $status === 'temporary' ? 'Czas określony administracyjnie' : 'Bezterminowa';
+    $nowUtc = new DateTimeImmutable('now', $utc);
+    if ($blockedUntilRaw) {
+        try {
+            $blockedUntil = new DateTimeImmutable((string) $blockedUntilRaw, $utc);
+            $blockedUntilIso = $blockedUntil->format(DateTimeInterface::ATOM);
+            $blockedUntilDisplay = auth_format_block_datetime($blockedUntil, $localTimezone);
+            if ($blockedUntil > $nowUtc) {
+                $diff = $nowUtc->diff($blockedUntil);
+                $blockedUntilRelative = auth_format_block_duration($diff);
+                $durationDisplay = 'Do ' . $blockedUntilDisplay;
+                if ($blockedUntilRelative !== '') {
+                    $durationDisplay .= ' (pozostało ' . $blockedUntilRelative . ')';
+                }
+            } else {
+                $durationDisplay = 'Blokada wygasła';
+            }
+        } catch (Throwable $exception) {
+            $blockedUntilDisplay = null;
+            $blockedUntilIso = null;
+        }
+    }
+
+    if ($status === 'permanent') {
+        $durationDisplay = 'Bezterminowa';
+    }
+
+    $blockedByLabel = null;
+    $blockedByHidden = false;
+    if ($blockedById) {
+        if ($blockedByPublic) {
+            try {
+                if (!$pdo instanceof PDO) {
+                    $pdo = remoteaccesor_pdo();
+                }
+            } catch (Throwable $exception) {
+                $pdo = null;
+            }
+            if ($pdo instanceof PDO) {
+                $stmt = $pdo->prepare('SELECT nickname, user_id FROM accounts WHERE id = :id LIMIT 1');
+                $stmt->execute([':id' => (int) $blockedById]);
+                if ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+                    $nickname = trim((string) ($row['nickname'] ?? ''));
+                    $userId = trim((string) ($row['user_id'] ?? ''));
+                    if ($nickname !== '') {
+                        $blockedByLabel = $nickname;
+                        if ($userId !== '') {
+                            $blockedByLabel .= ' • #' . $userId;
+                        }
+                    } elseif ($userId !== '') {
+                        $blockedByLabel = '#' . $userId;
+                    }
+                }
+            }
+            if ($blockedByLabel === null) {
+                $blockedByLabel = 'Administrator #' . (int) $blockedById;
+            }
+        } else {
+            $blockedByHidden = true;
+            $blockedByLabel = 'Ukryto (administrator)';
+        }
+    }
 
     return [
         'nickname' => $account['nickname'] ?? null,
         'user_id' => $account['user_id'] ?? null,
-        'blocked_until' => $blockedUntil ?: null,
+        'blocked_until' => $blockedUntilRaw ?: null,
+        'blocked_until_iso' => $blockedUntilIso,
+        'blocked_until_display' => $blockedUntilDisplay,
+        'blocked_until_relative' => $blockedUntilRelative,
         'blocked_reason' => $reason !== '' ? $reason : null,
-        'blocked_type' => $account['blocked_type'] ?? null,
-        'blocked_at' => $account['blocked_at'] ?? null,
+        'blocked_type' => $status,
+        'status_label' => $statusLabel,
+        'blocked_at' => $blockedAtRaw ?: null,
+        'blocked_at_iso' => $blockedAtIso,
+        'blocked_at_display' => $blockedAtDisplay,
+        'duration_display' => $durationDisplay,
+        'blocked_by' => $blockedById ? (int) $blockedById : null,
+        'blocked_by_label' => $blockedByLabel,
+        'blocked_by_public' => $blockedByPublic,
+        'blocked_by_hidden' => $blockedByHidden,
     ];
 }
 
-function auth_store_block_notice(array $account): void
+function auth_set_block_notice(?array $notice): void
 {
     auth_start_session();
-    $_SESSION[AUTH_BLOCK_NOTICE] = auth_block_notice_payload($account);
+    if ($notice !== null) {
+        $_SESSION[AUTH_BLOCK_NOTICE] = $notice;
+    } else {
+        unset($_SESSION[AUTH_BLOCK_NOTICE]);
+    }
+}
+
+function auth_get_block_notice(): ?array
+{
+    auth_start_session();
+    $notice = $_SESSION[AUTH_BLOCK_NOTICE] ?? null;
+
+    return is_array($notice) ? $notice : null;
+}
+
+function auth_store_block_notice(array $account, ?PDO $pdo = null): void
+{
+    $notice = auth_block_notice_payload($account, $pdo);
+    auth_set_block_notice($notice);
 }
 
 function auth_take_block_notice(): ?array
 {
-    auth_start_session();
-    $notice = $_SESSION[AUTH_BLOCK_NOTICE] ?? null;
-    unset($_SESSION[AUTH_BLOCK_NOTICE]);
+    $notice = auth_get_block_notice();
+    auth_set_block_notice(null);
 
-    return is_array($notice) ? $notice : null;
+    return $notice;
 }
 
 function auth_account_requires_two_factor(array $account): bool
@@ -607,8 +770,6 @@ function auth_get_two_factor_context(string $token): array
 
 function auth_finalize_login_without_two_factor(PDO $pdo, array $account): array
 {
-    auth_guard_not_blocked($account);
-
     $sessionAccount = auth_create_session($pdo, (int) $account['id']);
     $needsNickname = empty($sessionAccount['nickname']);
     $profileToken = null;
@@ -632,8 +793,6 @@ function auth_finalize_login_without_two_factor(PDO $pdo, array $account): array
 
 function auth_prepare_login_payload(PDO $pdo, array $account, string $method): array
 {
-    auth_guard_not_blocked($account);
-
     if (auth_account_requires_two_factor($account)) {
         $token = auth_begin_two_factor_challenge($account, $method);
 
@@ -658,8 +817,6 @@ function auth_attempt_primary_login(PDO $pdo, int $accountId, string $method): a
     if (!$account) {
         throw new AuthException('Nie udało się odnaleźć konta użytkownika.');
     }
-
-    auth_guard_not_blocked($account);
 
     return auth_prepare_login_payload($pdo, $account, $method);
 }
@@ -781,17 +938,18 @@ function auth_resolve_session_account(): ?array
         return null;
     }
 
+    $notice = null;
     if (auth_account_is_blocked($account)) {
-        $notice = auth_block_notice_payload($account);
-        auth_logout($pdo);
-        auth_start_session();
-        $_SESSION[AUTH_BLOCK_NOTICE] = $notice;
-
-        return null;
+        $notice = auth_block_notice_payload($account, $pdo);
+        auth_set_block_notice($notice);
+    } else {
+        auth_set_block_notice(null);
     }
 
     $touch = $pdo->prepare('UPDATE account_sessions SET last_seen_at = NOW() WHERE id = :id');
     $touch->execute([':id' => (int) $session['id']]);
+
+    $account['block_notice'] = $notice;
 
     return $account;
 }
@@ -807,27 +965,57 @@ function auth_require_user(): array
     auth_start_session();
 
     if ($user === null) {
-        if (!empty($_SESSION[AUTH_BLOCK_NOTICE])) {
-            header('Location: ' . remoteaccesor_url('blocked.php'));
-            exit;
-        }
-
+        auth_set_block_notice(null);
         header('Location: ' . remoteaccesor_url('login.php'));
         exit;
     }
 
-    if (auth_account_is_blocked($user)) {
-        $notice = auth_block_notice_payload($user);
+    $notice = $user['block_notice'] ?? null;
+    if ($notice === null && auth_account_is_blocked($user)) {
         try {
             $pdo = remoteaccesor_pdo();
-            auth_logout($pdo);
         } catch (Throwable $exception) {
-            auth_clear_session();
+            $pdo = null;
         }
-        auth_start_session();
-        $_SESSION[AUTH_BLOCK_NOTICE] = $notice;
-        header('Location: ' . remoteaccesor_url('blocked.php'));
-        exit;
+        $notice = auth_block_notice_payload($user, $pdo instanceof PDO ? $pdo : null);
+    }
+
+    if ($notice !== null) {
+        auth_set_block_notice($notice);
+        $user['block_notice'] = $notice;
+
+        $method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
+        if (!in_array($method, ['GET', 'HEAD', 'OPTIONS'], true)) {
+            $accept = strtolower((string) ($_SERVER['HTTP_ACCEPT'] ?? ''));
+            http_response_code(423);
+            if (str_contains($accept, 'application/json')) {
+                header('Content-Type: application/json; charset=utf-8');
+                try {
+                    $payload = json_encode([
+                        'success' => false,
+                        'error' => 'account_blocked',
+                        'message' => $notice['status_label'] ?? 'Konto zostało zablokowane.',
+                        'notice' => $notice,
+                    ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+                } catch (Throwable $encodingError) {
+                    $payload = json_encode([
+                        'success' => false,
+                        'error' => 'account_blocked',
+                        'message' => 'Konto zostało zablokowane.',
+                    ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+                }
+                echo $payload;
+            } else {
+                header('Content-Type: text/plain; charset=utf-8');
+                echo ($notice['status_label'] ?? 'Konto zostało zablokowane.') . "\n";
+                if (!empty($notice['blocked_reason'])) {
+                    echo 'Powód: ' . $notice['blocked_reason'] . "\n";
+                }
+            }
+            exit;
+        }
+    } else {
+        auth_set_block_notice(null);
     }
 
     if (!empty($user['nickname'])) {
@@ -861,6 +1049,7 @@ function auth_logout(PDO $pdo): void
         }
     }
 
+    auth_set_block_notice(null);
     auth_clear_session();
 }
 
@@ -1392,6 +1581,38 @@ function auth_require_user_for_api(): array
             'error' => 'unauthorized',
             'message' => 'Sesja wygasła. Zaloguj się ponownie.',
         ], JSON_THROW_ON_ERROR);
+        exit;
+    }
+
+    $notice = $user['block_notice'] ?? null;
+    if ($notice === null && auth_account_is_blocked($user)) {
+        try {
+            $pdo = remoteaccesor_pdo();
+        } catch (Throwable $exception) {
+            $pdo = null;
+        }
+        $notice = auth_block_notice_payload($user, $pdo instanceof PDO ? $pdo : null);
+    }
+
+    if ($notice !== null) {
+        auth_set_block_notice($notice);
+        http_response_code(423);
+        header('Content-Type: application/json; charset=utf-8');
+        try {
+            $payload = json_encode([
+                'success' => false,
+                'error' => 'account_blocked',
+                'message' => $notice['status_label'] ?? 'Konto zostało zablokowane.',
+                'notice' => $notice,
+            ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        } catch (Throwable $encodingError) {
+            $payload = json_encode([
+                'success' => false,
+                'error' => 'account_blocked',
+                'message' => 'Konto zostało zablokowane.',
+            ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        }
+        echo $payload;
         exit;
     }
 

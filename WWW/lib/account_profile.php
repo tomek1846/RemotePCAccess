@@ -75,7 +75,7 @@ function account_profile_fetch_account(PDO $pdo, int $accountId): ?array
     $stmt = $pdo->prepare('SELECT id, user_id, nickname, email, email_verified_at, password_hash, access_code_hash, is_admin, created_at, updated_at,
         first_name, last_name, discord_handle, website_url, bio, avatar_path,
         two_factor_secret, two_factor_enabled, two_factor_confirmed_at, two_factor_recovery_json, two_factor_last_regenerated_at,
-        blocked_at, blocked_until, blocked_reason, blocked_by, blocked_type, is_blocked,
+        blocked_at, blocked_until, blocked_reason, blocked_by, blocked_type, blocked_by_public, is_blocked,
         FristloginIP, LastloginIP
         FROM accounts WHERE id = :id LIMIT 1');
     $stmt->execute([':id' => $accountId]);
@@ -106,6 +106,9 @@ function account_profile_fetch_account(PDO $pdo, int $accountId): ?array
     $row['blocked_reason'] = $row['blocked_reason'] ?: null;
     $row['blocked_by'] = $row['blocked_by'] ?: null;
     $row['blocked_type'] = $row['blocked_type'] ?: null;
+    $row['blocked_by_public'] = array_key_exists('blocked_by_public', $row)
+        ? !empty($row['blocked_by_public'])
+        : true;
     $row['is_blocked'] = !empty($row['is_blocked']);
     $row['FristloginIP'] = $row['FristloginIP'] ?: null;
     $row['LastloginIP'] = $row['LastloginIP'] ?: null;

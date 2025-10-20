@@ -3,10 +3,13 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../lib/auth.php';
+require_once __DIR__ . '/../lib/block_notice.php';
 
 auth_start_session();
 $currentAccount = auth_current_user();
 $pendingAccount = $_SESSION[AUTH_PENDING_PROFILE_ACCOUNT] ?? null;
+$activeBlockNotice = auth_get_block_notice();
+remoteaccesor_set_block_notice($activeBlockNotice);
 
 $viewParam = (string) ($_GET['view'] ?? '');
 $validViews = ['nickname', 'complete'];
@@ -57,6 +60,7 @@ if ($view === 'nickname') {
         <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_url('Account/account.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $accountStylesVersion) ?>">
     </head>
     <body class="account account--nickname" data-page="nickname" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>" data-profile-token="<?= htmlspecialchars($profileToken, ENT_QUOTES) ?>">
+        <?php remoteaccesor_render_block_notice(); ?>
         <main class="account-shell">
             <section class="account-card">
                 <header class="account-card__header">
@@ -118,6 +122,7 @@ $profileToken = auth_ensure_profile_completion_token((int) $currentAccount['id']
     <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_url('Account/account.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $accountStylesVersion) ?>">
 </head>
 <body class="account account--complete" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>" data-page="complete" data-profile-token="<?= htmlspecialchars($profileToken, ENT_QUOTES) ?>">
+    <?php remoteaccesor_render_block_notice(); ?>
     <main class="account-shell">
         <section class="account-card">
             <header class="account-card__header">
