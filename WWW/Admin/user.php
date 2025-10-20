@@ -578,6 +578,17 @@ if ($sessions) {
 
 $csrfToken = auth_generate_csrf();
 
+$avatarUrl = account_profile_avatar_url($account);
+$avatarInitialSource = $account['nickname'] ?: ($account['user_id'] ?? 'U');
+if (function_exists('mb_substr')) {
+    $avatarInitial = mb_substr($avatarInitialSource, 0, 2);
+} else {
+    $avatarInitial = substr($avatarInitialSource, 0, 2);
+}
+if ($avatarInitial === null || $avatarInitial === '') {
+    $avatarInitial = 'U';
+}
+
 admin_page_start(
     'Panel administratora – ' . admin_format_account_label($account),
     $currentUser,
@@ -592,12 +603,19 @@ admin_page_start(
 ?>
 <section class="user-overview">
     <div class="user-overview__identity">
-        <div class="user-avatar">
-            <?php if (!empty($account['avatar_path'])): ?>
-                <img src="<?= htmlspecialchars(remoteaccesor_url('storage/' . $account['avatar_path']), ENT_QUOTES) ?>" alt="Avatar użytkownika">
-            <?php else: ?>
-                <span><?= htmlspecialchars(substr($account['nickname'] ?: ($account['user_id'] ?? 'U'), 0, 2)) ?></span>
-            <?php endif; ?>
+        <div
+            class="user-avatar"
+            data-admin-avatar-target
+            data-avatar-original-url="<?= htmlspecialchars((string) $avatarUrl, ENT_QUOTES) ?>"
+            data-avatar-original-initial="<?= htmlspecialchars($avatarInitial, ENT_QUOTES) ?>"
+        >
+            <img
+                data-avatar-image
+                src="<?= htmlspecialchars((string) $avatarUrl, ENT_QUOTES) ?>"
+                alt="Avatar użytkownika"
+                <?= $avatarUrl ? '' : 'hidden' ?>
+            >
+            <span data-avatar-initial <?= $avatarUrl ? 'hidden' : '' ?>><?= htmlspecialchars($avatarInitial) ?></span>
         </div>
         <div>
             <h1><?= htmlspecialchars(admin_format_account_label($account)) ?></h1>
@@ -690,15 +708,22 @@ admin_page_start(
             <div class="user-form__group user-form__group--full">
                 <label for="avatar">Avatar użytkownika</label>
                 <div class="user-avatar-upload">
-                    <div class="user-avatar-upload__preview">
-                        <?php if (!empty($account['avatar_path'])): ?>
-                            <img src="<?= htmlspecialchars(remoteaccesor_url('storage/' . $account['avatar_path']), ENT_QUOTES) ?>" alt="Aktualny avatar użytkownika">
-                        <?php else: ?>
-                            <span><?= htmlspecialchars(substr($account['nickname'] ?: ($account['user_id'] ?? 'U'), 0, 2)) ?></span>
-                        <?php endif; ?>
+                    <div
+                        class="user-avatar-upload__preview"
+                        data-admin-avatar-target
+                        data-avatar-original-url="<?= htmlspecialchars((string) $avatarUrl, ENT_QUOTES) ?>"
+                        data-avatar-original-initial="<?= htmlspecialchars($avatarInitial, ENT_QUOTES) ?>"
+                    >
+                        <img
+                            data-avatar-image
+                            src="<?= htmlspecialchars((string) $avatarUrl, ENT_QUOTES) ?>"
+                            alt="Aktualny avatar użytkownika"
+                            <?= $avatarUrl ? '' : 'hidden' ?>
+                        >
+                        <span data-avatar-initial <?= $avatarUrl ? 'hidden' : '' ?>><?= htmlspecialchars($avatarInitial) ?></span>
                     </div>
                     <div class="user-avatar-upload__controls">
-                        <input type="file" id="avatar" name="avatar" accept="image/png,image/jpeg,image/webp" required>
+                        <input type="file" id="avatar" name="avatar" accept="image/png,image/jpeg,image/webp" required data-admin-avatar-input>
                         <button type="submit" class="btn">Zapisz avatar</button>
                     </div>
                 </div>
