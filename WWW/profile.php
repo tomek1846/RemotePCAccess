@@ -393,7 +393,9 @@ if (function_exists('mb_substr')) {
 }
 
 $now = new DateTimeImmutable('now');
-$isVerified = account_profile_recently_verified();
+$identityVerificationTimeout = 300;
+$identityVerificationRemaining = account_profile_verification_remaining($identityVerificationTimeout);
+$isVerified = $identityVerificationRemaining > 0;
 $stylesVersion = @filemtime(__DIR__ . '/assets/styles.css') ?: time();
 $profileStylesVersion = @filemtime(__DIR__ . '/assets/profile.css') ?: time();
 $appScriptsVersion = @filemtime(__DIR__ . '/assets/app.js') ?: time();
@@ -401,8 +403,7 @@ $profileScriptVersion = @filemtime(__DIR__ . '/assets/profile.js') ?: time();
 $qrScriptVersion = @filemtime(__DIR__ . '/assets/qrcode.js') ?: time();
 $csrfToken = auth_generate_csrf();
 $basePath = remoteaccesor_base_path();
-$identityVerificationTimeout = 300;
-$identityVerificationTimer = gmdate('i:s', $identityVerificationTimeout);
+$identityVerificationTimer = gmdate('i:s', $isVerified ? $identityVerificationRemaining : $identityVerificationTimeout);
 ?>
 <!DOCTYPE html>
 <html lang="pl">
@@ -614,6 +615,7 @@ $identityVerificationTimer = gmdate('i:s', $identityVerificationTimeout);
                         data-identity-locked="Tożsamość niezweryfikowana"
                         data-identity-unlocked="Tożsamość zweryfikowana"
                         data-identity-timeout="<?= $identityVerificationTimeout ?>"
+                        data-identity-remaining="<?= $isVerified ? $identityVerificationRemaining : 0 ?>"
                         data-lock-message="Tożsamość została zablokowana. Potwierdź ją ponownie, aby kontynuować."
                         data-timeout-message="Sesja potwierdzenia wygasła. Potwierdź tożsamość ponownie, aby kontynuować."
                         data-lock-aria-label="Zablokuj sekcję zabezpieczeń"

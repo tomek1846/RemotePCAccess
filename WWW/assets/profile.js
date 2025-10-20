@@ -287,6 +287,17 @@
     const verificationToggleNodes = Array.from(document.querySelectorAll('[data-verification-toggle]'));
     const requireVerificationForms = Array.from(document.querySelectorAll('form[data-requires-verification]'));
     const verificationIdentityNode = document.querySelector('[data-verification-identity]');
+    const parsePositiveInt = (value) => {
+        const parsed = Number.parseInt(value, 10);
+        return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+    };
+    const updateVerificationRemainingDataset = (seconds) => {
+        if (!verificationIdentityNode || !verificationIdentityNode.dataset) {
+            return;
+        }
+        const normalized = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0;
+        verificationIdentityNode.dataset.identityRemaining = normalized.toString();
+    };
     const verificationIdentityLabel = verificationIdentityNode?.querySelector('[data-identity-label]') || null;
     const verificationLockButton = verificationIdentityNode?.querySelector('[data-verification-lock]') || null;
     const verificationTimerNode = verificationIdentityNode?.querySelector('[data-verification-timer]') || null;
@@ -302,11 +313,16 @@
     const verificationTimerDuration = Number.isFinite(identityTimeoutRaw) && identityTimeoutRaw > 0
         ? identityTimeoutRaw
         : 300;
+    const identityRemainingInitial = parsePositiveInt(verificationIdentityNode?.dataset?.identityRemaining ?? '');
+    let verificationTimerInitialRemaining = identityRemainingInitial > 0
+        ? Math.min(identityRemainingInitial, verificationTimerDuration)
+        : verificationTimerDuration;
     const defaultVerificationTimerText = (() => {
         const minutes = Math.floor(verificationTimerDuration / 60);
         const seconds = verificationTimerDuration % 60;
         return `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
     })();
+    updateVerificationRemainingDataset(identityRemainingInitial);
     let verificationTimerEndsAt = null;
     let verificationTimerHandle = null;
     const passwordOpenButtons = Array.from(document.querySelectorAll('[data-password-open]'));
@@ -356,7 +372,7 @@
         return `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
     };
 
-    const stopVerificationTimer = ({ hide = true, resetText = true } = {}) => {
+    const stopVerificationTimer = ({ hide = true, resetText = true, clearRemaining = true } = {}) => {
         if (verificationTimerHandle) {
             window.clearInterval(verificationTimerHandle);
             verificationTimerHandle = null;
@@ -370,6 +386,10 @@
                 verificationTimerNode.textContent = defaultVerificationTimerText;
             }
         }
+        if (clearRemaining) {
+            verificationTimerInitialRemaining = verificationTimerDuration;
+            updateVerificationRemainingDataset(0);
+        }
     };
 
     const handleVerificationTimerTick = () => {
@@ -379,6 +399,8 @@
         const remainingMs = verificationTimerEndsAt - Date.now();
         if (remainingMs <= 0) {
             verificationTimerNode.textContent = '00:00';
+            verificationTimerInitialRemaining = 0;
+            updateVerificationRemainingDataset(0);
             stopVerificationTimer({ hide: false, resetText: false });
             if (isVerified) {
                 requestVerificationLock({ silent: true });
@@ -387,17 +409,30 @@
             return;
         }
         const remainingSeconds = Math.ceil(remainingMs / 1000);
-        verificationTimerNode.textContent = formatVerificationTimerValue(remainingSeconds);
+        verificationTimerInitialRemaining = Math.min(remainingSeconds, verificationTimerDuration);
+        verificationTimerNode.textContent = formatVerificationTimerValue(verificationTimerInitialRemaining);
+        updateVerificationRemainingDataset(verificationTimerInitialRemaining);
     };
 
-    const startVerificationTimer = () => {
+    const startVerificationTimer = (durationSeconds = verificationTimerDuration) => {
         if (!verificationTimerNode) {
             return;
         }
-        stopVerificationTimer({ hide: false, resetText: false });
-        verificationTimerEndsAt = Date.now() + (verificationTimerDuration * 1000);
+        const normalizedDuration = Number.isFinite(durationSeconds) ? Math.max(0, Math.floor(durationSeconds)) : verificationTimerDuration;
+        const safeDuration = Math.min(normalizedDuration, verificationTimerDuration);
+        if (safeDuration <= 0) {
+            stopVerificationTimer({ hide: false, resetText: false });
+            verificationTimerInitialRemaining = 0;
+            updateVerificationRemainingDataset(0);
+            verificationTimerNode.textContent = '00:00';
+            return;
+        }
+        stopVerificationTimer({ hide: false, resetText: false, clearRemaining: false });
+        verificationTimerInitialRemaining = safeDuration;
+        updateVerificationRemainingDataset(safeDuration);
+        verificationTimerEndsAt = Date.now() + (safeDuration * 1000);
         verificationTimerNode.removeAttribute('hidden');
-        verificationTimerNode.textContent = formatVerificationTimerValue(verificationTimerDuration);
+        verificationTimerNode.textContent = formatVerificationTimerValue(verificationTimerInitialRemaining);
         verificationTimerHandle = window.setInterval(handleVerificationTimerTick, 1000);
     };
 
@@ -490,11 +525,14 @@
                 if (verificationTimerEndsAt) {
                     handleVerificationTimerTick();
                 } else {
-                    verificationTimerNode.textContent = formatVerificationTimerValue(verificationTimerDuration);
+                    verificationTimerNode.textContent = formatVerificationTimerValue(verificationTimerInitialRemaining);
+                    updateVerificationRemainingDataset(verificationTimerInitialRemaining);
                 }
             } else {
                 verificationTimerNode.setAttribute('hidden', '');
                 verificationTimerNode.textContent = defaultVerificationTimerText;
+                verificationTimerInitialRemaining = verificationTimerDuration;
+                updateVerificationRemainingDataset(0);
             }
         }
         if (verificationStatusNode) {
@@ -556,14 +594,14 @@
         isVerified = true;
         updateVerificationUi();
         showSecurityMessage('Tożsamość została potwierdzona. Ustawienia zabezpieczeń są odblokowane.', 'success');
-        startVerificationTimer();
+        startVerificationTimer(verificationTimerDuration);
         focusVerification();
     };
 
     updateVerificationUi();
 
     if (isVerified) {
-        startVerificationTimer();
+        startVerificationTimer(verificationTimerInitialRemaining);
     }
 
     requireVerificationForms.forEach((form) => {
