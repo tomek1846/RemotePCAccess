@@ -24,7 +24,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $pdo = null;
-$pdoError = null;
 $computer = null;
 $agentId = null;
 
@@ -34,8 +33,15 @@ if ($applicationId !== '') {
         $computer = fetch_computer($pdo, $applicationId);
         $agentId = resolve_agent_id($pdo, $applicationId);
     } catch (Throwable $e) {
-        $pdoError = $e;
-        $infoMessage = '❌ Nie można połączyć się z bazą danych.';
+        remoteaccesor_render_error(
+            'Błąd bazy danych',
+            'Nie udało się pobrać informacji o komputerze.',
+            500,
+            $e,
+            null,
+            null,
+            remoteaccesor_url('computer.php') . '?application_id=' . urlencode($applicationId)
+        );
     }
 }
 

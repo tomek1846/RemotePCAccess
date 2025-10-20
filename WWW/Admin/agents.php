@@ -42,7 +42,6 @@ if (!isset($_SESSION['admin_csrf'])) {
 
 $csrfToken = $_SESSION['admin_csrf'];
 
-$pdoError = null;
 $pdo = null;
 $computers = [];
 $wantsJson = admin_request_wants_json();
@@ -51,7 +50,23 @@ try {
     $pdo = remoteaccesor_pdo();
     $computers = fetch_computers($pdo);
 } catch (Throwable $exception) {
-    $pdoError = $exception;
+    if ($wantsJson) {
+        admin_json_response([
+            'success' => false,
+            'message' => 'Nie udało się pobrać listy komputerów.',
+            'errors' => [$exception->getMessage()],
+        ], 500);
+    }
+
+    remoteaccesor_render_error(
+        'Błąd bazy danych',
+        'Nie udało się pobrać listy komputerów.',
+        500,
+        $exception,
+        null,
+        null,
+        remoteaccesor_url('Admin/agents.php')
+    );
 }
 
 $permissionDefinitions = [
@@ -282,7 +297,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $errors[] = 'Brakuje identyfikatora komputera.';
     }
 
-    if (!$pdo || $pdoError) {
+    if (!$pdo) {
         $errors[] = 'Brak połączenia z bazą danych.';
     }
 
@@ -446,11 +461,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
-    if (!$wantsJson && $pdo && !$pdoError) {
+    if (!$wantsJson && $pdo) {
         try {
             $computers = fetch_computers($pdo);
         } catch (Throwable $exception) {
-            $pdoError = $exception;
+            remoteaccesor_render_error(
+                'Błąd bazy danych',
+                'Nie udało się odświeżyć listy komputerów.',
+                500,
+                $exception,
+                null,
+                null,
+                remoteaccesor_url('Admin/agents.php')
+            );
         }
     }
 }
@@ -490,12 +513,6 @@ admin_page_start(
                     <li><?= htmlspecialchars($error) ?></li>
                 <?php endforeach; ?>
             </ul>
-        </div>
-    <?php endif; ?>
-    <?php if ($pdoError): ?>
-        <div class="admin-alert admin-alert--error" role="alert">
-            <strong>Brak połączenia z bazą danych.</strong>
-            <span><?= htmlspecialchars($pdoError->getMessage()) ?></span>
         </div>
     <?php endif; ?>
 

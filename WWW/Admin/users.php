@@ -14,7 +14,6 @@ auth_start_session();
 
 $query = isset($_GET['q']) ? trim((string) $_GET['q']) : '';
 $limit = 100;
-$pdoError = null;
 $results = [];
 $globalAlert = $_SESSION['admin_user_alerts_global'] ?? null;
 unset($_SESSION['admin_user_alerts_global']);
@@ -24,8 +23,15 @@ try {
     admin_users_ensure_schema($pdo);
     $results = admin_users_search($pdo, $query, $limit);
 } catch (Throwable $exception) {
-    $pdoError = $exception;
-    $results = [];
+    remoteaccesor_render_error(
+        'Błąd bazy danych',
+        'Nie udało się pobrać listy użytkowników.',
+        500,
+        $exception,
+        null,
+        null,
+        remoteaccesor_url('Admin/users.php')
+    );
 }
 
 $hasQuery = $query !== '';
@@ -63,12 +69,6 @@ admin_page_start(
 </section>
 <?php if ($globalAlert): ?>
     <div class="admin-alert admin-alert--success" role="status"><?= htmlspecialchars($globalAlert) ?></div>
-<?php endif; ?>
-<?php if ($pdoError): ?>
-    <div class="admin-alert admin-alert--error" role="alert">
-        <strong>Nie udało się pobrać listy użytkowników.</strong>
-        <span><?= htmlspecialchars($pdoError->getMessage()) ?></span>
-    </div>
 <?php endif; ?>
 <section class="dashboard-actions">
     <h2>Wyszukiwarka kont</h2>

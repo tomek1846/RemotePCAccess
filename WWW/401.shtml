@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>401 – Nieautoryzowany dostęp</title>
+    <link rel="icon" type="image/png" href="assets/img/logo.png" />
+    <link rel="icon" type="image/x-icon" href="assets/img/logo.ico" />
+    <link rel="stylesheet" href="assets/error.css" />
+</head>
+<body>
+<main class="error-shell" role="main">
+    <div class="error-shell__content">
+        <span class="error-shell__badge error-shell__badge--warning">
+            <span class="error-shell__code">Kod 401</span>
+            <span>RemoteAccesor</span>
+        </span>
+        <h1 class="error-shell__title">Nieautoryzowany dostęp</h1>
+        <p class="error-shell__subtitle">
+            Twoja sesja wygasła lub wymagane jest zalogowanie, aby kontynuować.
+            Zaloguj się ponownie i spróbuj uzyskać dostęp do tej strony.
+        </p>
+        <div class="error-shell__actions">
+            <button type="button" class="error-button error-button--ghost" data-error-back>Powrót</button>
+            <a class="error-button" href="https://remoteaccesor.tomekf1846.pl/">Strona Główna</a>
+        </div>
+        <footer class="error-shell__footer">
+            <strong>Potrzebujesz pomocy?</strong> Skontaktuj się z administratorem systemu.
+        </footer>
+    </div>
+</main>
+<script>
+(function () {
+    function goBack() {
+        if (window.history.length > 1) {
+            window.history.back();
+            return;
+        }
+        window.location.href = 'https://remoteaccesor.tomekf1846.pl/';
+    }
+
+    document.addEventListener('click', function (event) {
+        var target = event.target;
+        if (target && target.hasAttribute('data-error-back')) {
+            event.preventDefault();
+            goBack();
+        }
+    });
+})();
+</script>
+</body>
+</html>
