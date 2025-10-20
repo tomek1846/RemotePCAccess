@@ -62,9 +62,9 @@ public final class PanelAuthenticator {
                 }
                 case ERROR -> {
                     AgentLogger.log(LogCategory.ERROR, "Wystąpił błąd podczas logowania PassKey Login" + suffix(diagnostic));
-                    showMessage("Wystąpił nieoczekiwany błąd podczas logowania PassKey Login. Panel zostanie zamknięty." +
-                            detailsSuffix(diagnostic), JOptionPane.ERROR_MESSAGE);
-                    return false;
+                    AgentLogger.log(LogCategory.WARNING,
+                            "Kontynuowanie bez uwierzytelnienia PassKey Login z powodu błędu");
+                    return true;
                 }
             }
         }
