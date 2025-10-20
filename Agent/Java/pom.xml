@@ -14,7 +14,7 @@
         <maven.compiler.source>17</maven.compiler.source>
         <maven.compiler.target>17</maven.compiler.target>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <webrtc.java.version>0.8.0</webrtc.java.version>
+        <webrtc.java.version>0.14.0</webrtc.java.version>
     </properties>
 
     <dependencies>
@@ -51,6 +51,13 @@
             <artifactId>webrtc-java</artifactId>
             <version>${webrtc.java.version}</version>
             <classifier>linux-x86_64</classifier>
+            <scope>runtime</scope>
+        </dependency>
+        <dependency>
+            <groupId>dev.onvoid.webrtc</groupId>
+            <artifactId>webrtc-java</artifactId>
+            <version>${webrtc.java.version}</version>
+            <classifier>linux-aarch64</classifier>
             <scope>runtime</scope>
         </dependency>
         <dependency>
