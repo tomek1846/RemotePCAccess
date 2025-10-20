@@ -587,11 +587,7 @@ public final class AdminPanelWindow {
     }
 
     private void handleCloseRequest() {
-        if (SystemTray.isSupported()) {
-            minimizeToTray();
-        } else {
-            exitApplication();
-        }
+        exitApplication();
     }
 
     private void minimizeToTray() {
@@ -623,6 +619,7 @@ public final class AdminPanelWindow {
         exitRequested = true;
         removeTrayIcon();
         if (frame != null) {
+            lastSuccessfulUrl = null;
             frame.dispose();
         }
     }
@@ -956,10 +953,29 @@ public final class AdminPanelWindow {
             if (host == null) {
                 return true;
             }
-            return ALLOWED_HOSTS.contains(host.toLowerCase(Locale.ROOT));
+            String normalizedHost = host.toLowerCase(Locale.ROOT);
+            if (ALLOWED_HOSTS.contains(normalizedHost)) {
+                return true;
+            }
+            return isEmbeddedGoogleMaps(uri, normalizedHost);
         } catch (URISyntaxException ignored) {
             return true;
         }
+    }
+
+    private boolean isEmbeddedGoogleMaps(URI uri, String normalizedHost) {
+        if (normalizedHost == null) {
+            return false;
+        }
+        if (!normalizedHost.endsWith("google.com")) {
+            return false;
+        }
+        String path = uri.getPath() != null ? uri.getPath().toLowerCase(Locale.ROOT) : "";
+        String query = uri.getQuery() != null ? uri.getQuery().toLowerCase(Locale.ROOT) : "";
+        if (path.contains("/maps/embed")) {
+            return true;
+        }
+        return query.contains("output=embed");
     }
 
     private void restoreLastAllowedLocation() {
@@ -1006,6 +1022,7 @@ public final class AdminPanelWindow {
         }
         browserComponent = null;
         browserReady = false;
+        lastSuccessfulUrl = null;
     }
 
     private static void await(CountDownLatch latch) {
@@ -1162,7 +1179,18 @@ public final class AdminPanelWindow {
             if (frame == null || !SwingUtilities.isLeftMouseButton(e)) {
                 return;
             }
-            dragOffset = e.getPoint();
+            if (maximized) {
+                dragOffset = null;
+                return;
+            }
+            try {
+                Point frameLocation = frame.getLocationOnScreen();
+                Point mouseLocation = e.getLocationOnScreen();
+                dragOffset = new Point(mouseLocation.x - frameLocation.x, mouseLocation.y - frameLocation.y);
+            } catch (IllegalComponentStateException ex) {
+                Point converted = SwingUtilities.convertPoint(e.getComponent(), e.getPoint(), frame);
+                dragOffset = new Point(converted.x, converted.y);
+            }
         }
 
         @Override
@@ -1170,8 +1198,11 @@ public final class AdminPanelWindow {
             if (frame == null || dragOffset == null || maximized) {
                 return;
             }
-            Point location = e.getLocationOnScreen();
-            frame.setLocation(location.x - dragOffset.x, location.y - dragOffset.y);
+            try {
+                Point location = e.getLocationOnScreen();
+                frame.setLocation(location.x - dragOffset.x, location.y - dragOffset.y);
+            } catch (IllegalComponentStateException ignored) {
+            }
         }
 
         @Override
@@ -1259,6 +1290,9 @@ public final class AdminPanelWindow {
         public boolean onBeforeBrowse(CefBrowser browser, CefFrame frame, CefRequest request, boolean userGesture, boolean isRedirect) {
             String url = request != null ? request.getURL() : null;
             if (!shouldStayInPanel(url)) {
+                if (frame != null && !frame.isMain()) {
+                    return false;
+                }
                 openInExternalBrowser(url);
                 return true;
             }
