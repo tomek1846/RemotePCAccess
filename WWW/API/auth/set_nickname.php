@@ -79,12 +79,10 @@ try {
 
     auth_start_session();
     $payload = $_SESSION[AUTH_SESSION_STORAGE] ?? null;
-    if (is_string($payload)) {
-        $data = auth_decrypt_payload($payload);
-        if (is_array($data)) {
-            $data['nickname'] = $nickname;
-            auth_store_session($data);
-        }
+    $data = auth_decrypt_payload($payload);
+    if (is_array($data)) {
+        $data['nickname'] = $nickname;
+        auth_store_session($data);
     }
 
     auth_clear_profile_completion();

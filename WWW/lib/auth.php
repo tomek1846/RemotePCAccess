@@ -21,6 +21,38 @@ const AUTH_PENDING_TWO_FACTOR_DISPLAY = 'pending_two_factor_display';
 const AUTH_PENDING_TWO_FACTOR_ISSUED_AT = 'pending_two_factor_issued_at';
 const AUTH_TWO_FACTOR_MAX_AGE = 600;
 
+function auth_secretbox_key_bytes(): int
+{
+    if (defined('SODIUM_CRYPTO_SECRETBOX_KEYBYTES')) {
+        return (int) SODIUM_CRYPTO_SECRETBOX_KEYBYTES;
+    }
+
+    return 32;
+}
+
+function auth_secretbox_nonce_bytes(): int
+{
+    if (defined('SODIUM_CRYPTO_SECRETBOX_NONCEBYTES')) {
+        return (int) SODIUM_CRYPTO_SECRETBOX_NONCEBYTES;
+    }
+
+    return 24;
+}
+
+function auth_can_use_secretbox(): bool
+{
+    static $available = null;
+
+    if ($available === null) {
+        $available = function_exists('sodium_crypto_secretbox')
+            && function_exists('sodium_crypto_secretbox_open')
+            && auth_secretbox_key_bytes() > 0
+            && auth_secretbox_nonce_bytes() > 0;
+    }
+
+    return $available;
+}
+
 class AuthException extends RuntimeException
 {
 }
@@ -35,8 +67,10 @@ function auth_session_key_path(): string
         mkdir($directory, 0700, true);
     }
 
+    $length = auth_secretbox_key_bytes();
+
     if (!is_file($path)) {
-        $bytes = random_bytes(SODIUM_CRYPTO_SECRETBOX_KEYBYTES);
+        $bytes = random_bytes($length);
         file_put_contents($path, $bytes, LOCK_EX);
         chmod($path, 0600);
     }
@@ -54,20 +88,22 @@ function auth_secret_key(): string
     $env = getenv('REMOTEACCESOR_SESSION_KEY');
     if ($env) {
         $raw = base64_decode($env, true);
-        if ($raw !== false && strlen($raw) >= SODIUM_CRYPTO_SECRETBOX_KEYBYTES) {
-            $key = substr($raw, 0, SODIUM_CRYPTO_SECRETBOX_KEYBYTES);
+        $length = auth_secretbox_key_bytes();
+        if ($raw !== false && strlen($raw) >= $length) {
+            $key = substr($raw, 0, $length);
             return $key;
         }
     }
 
     $path = auth_session_key_path();
     $bytes = file_get_contents($path);
-    if ($bytes === false || strlen($bytes) < SODIUM_CRYPTO_SECRETBOX_KEYBYTES) {
-        $bytes = random_bytes(SODIUM_CRYPTO_SECRETBOX_KEYBYTES);
+    $length = auth_secretbox_key_bytes();
+    if ($bytes === false || strlen($bytes) < $length) {
+        $bytes = random_bytes($length);
         file_put_contents($path, $bytes, LOCK_EX);
     }
 
-    $key = substr($bytes, 0, SODIUM_CRYPTO_SECRETBOX_KEYBYTES);
+    $key = substr($bytes, 0, $length);
 
     return $key;
 }
@@ -78,8 +114,12 @@ function auth_start_session(): void
         return;
     }
 
-    if (!function_exists('sodium_crypto_secretbox')) {
-        throw new RuntimeException('Rozszerzenie libsodium jest wymagane do bezpiecznego przechowywania sesji.');
+    if (!auth_can_use_secretbox()) {
+        static $warned = false;
+        if (!$warned) {
+            error_log('RemoteAccesor: libsodium extension not available, using plain PHP sessions.');
+            $warned = true;
+        }
     }
 
     $secure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || (($_SERVER['SERVER_PORT'] ?? '') === '443');
@@ -96,24 +136,54 @@ function auth_start_session(): void
 
 function auth_encrypt_payload(array $payload): string
 {
+    if (!auth_can_use_secretbox()) {
+        $json = json_encode($payload, JSON_THROW_ON_ERROR);
+
+        return base64_encode($json);
+    }
+
     $key = auth_secret_key();
-    $nonce = random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
+    $nonce = random_bytes(auth_secretbox_nonce_bytes());
     $json = json_encode($payload, JSON_THROW_ON_ERROR);
     $cipher = sodium_crypto_secretbox($json, $nonce, $key);
 
     return base64_encode($nonce . $cipher);
 }
 
-function auth_decrypt_payload(string $payload): ?array
+function auth_decrypt_payload($payload): ?array
 {
-    $key = auth_secret_key();
-    $decoded = base64_decode($payload, true);
-    if ($decoded === false || strlen($decoded) < SODIUM_CRYPTO_SECRETBOX_NONCEBYTES + 1) {
+    if (is_array($payload)) {
+        return $payload;
+    }
+
+    if (!is_string($payload) || $payload === '') {
         return null;
     }
 
-    $nonce = substr($decoded, 0, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
-    $cipher = substr($decoded, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
+    if (!auth_can_use_secretbox()) {
+        $decoded = base64_decode($payload, true);
+        if ($decoded === false) {
+            $decoded = $payload;
+        }
+
+        try {
+            $data = json_decode($decoded, true, 512, JSON_THROW_ON_ERROR);
+        } catch (Throwable) {
+            return null;
+        }
+
+        return is_array($data) ? $data : null;
+    }
+
+    $key = auth_secret_key();
+    $decoded = base64_decode($payload, true);
+    $nonceLength = auth_secretbox_nonce_bytes();
+    if ($decoded === false || strlen($decoded) < $nonceLength + 1) {
+        return null;
+    }
+
+    $nonce = substr($decoded, 0, $nonceLength);
+    $cipher = substr($decoded, $nonceLength);
 
     $json = sodium_crypto_secretbox_open($cipher, $nonce, $key);
     if ($json === false) {
@@ -132,18 +202,26 @@ function auth_decrypt_payload(string $payload): ?array
 function auth_store_session(array $data): void
 {
     auth_start_session();
-    $_SESSION[AUTH_SESSION_STORAGE] = auth_encrypt_payload($data);
+    if (auth_can_use_secretbox()) {
+        $_SESSION[AUTH_SESSION_STORAGE] = auth_encrypt_payload($data);
+    } else {
+        $_SESSION[AUTH_SESSION_STORAGE] = $data;
+    }
 }
 
 function auth_refresh_session(PDO $pdo, int $accountId): void
 {
     auth_start_session();
     $payload = $_SESSION[AUTH_SESSION_STORAGE] ?? null;
-    if (!is_string($payload)) {
+
+    if (is_array($payload)) {
+        $data = $payload;
+    } elseif (is_string($payload)) {
+        $data = auth_decrypt_payload($payload);
+    } else {
         return;
     }
 
-    $data = auth_decrypt_payload($payload);
     if (!$data || (int) ($data['account_id'] ?? 0) !== $accountId) {
         return;
     }
@@ -154,7 +232,7 @@ function auth_refresh_session(PDO $pdo, int $accountId): void
     }
 
     $data['nickname'] = $account['nickname'] ?? $data['nickname'] ?? null;
-    $_SESSION[AUTH_SESSION_STORAGE] = auth_encrypt_payload($data);
+    auth_store_session($data);
 }
 
 function auth_clear_session(): void
@@ -904,7 +982,7 @@ function auth_resolve_session_account(): ?array
     $resolved = true;
 
     $payload = $_SESSION[AUTH_SESSION_STORAGE] ?? null;
-    if (!$payload || !is_string($payload)) {
+    if ($payload === null) {
         return null;
     }
 
@@ -1043,12 +1121,10 @@ function auth_logout(PDO $pdo): void
 {
     auth_start_session();
     $payload = $_SESSION[AUTH_SESSION_STORAGE] ?? null;
-    if (is_string($payload)) {
-        $data = auth_decrypt_payload($payload);
-        if ($data && !empty($data['session_id'])) {
-            $stmt = $pdo->prepare('UPDATE account_sessions SET is_active = 0 WHERE id = :id');
-            $stmt->execute([':id' => (int) $data['session_id']]);
-        }
+    $data = auth_decrypt_payload($payload);
+    if ($data && !empty($data['session_id'])) {
+        $stmt = $pdo->prepare('UPDATE account_sessions SET is_active = 0 WHERE id = :id');
+        $stmt->execute([':id' => (int) $data['session_id']]);
     }
 
     auth_set_block_notice(null);
