@@ -341,31 +341,6 @@
             return;
         }
 
-        const banState = window.remoteaccesorBanState || {};
-        const subscribeBan = typeof window.remoteaccesorOnBanChange === 'function'
-            ? window.remoteaccesorOnBanChange
-            : null;
-        let banActive = !!banState.active;
-        if (subscribeBan) {
-            subscribeBan((active) => {
-                if (active && !banActive) {
-                    banActive = true;
-                    window.setTimeout(() => {
-                        try {
-                            window.location.reload();
-                        } catch (error) {
-                            window.location.href = window.location.href;
-                        }
-                    }, 100);
-                } else if (!active) {
-                    banActive = false;
-                }
-            });
-        }
-        if (banActive) {
-            return;
-        }
-
         const storageAvailable = (() => {
             try {
                 const { localStorage } = window;

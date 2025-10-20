@@ -675,31 +675,6 @@
             return;
         }
 
-        const banState = window.remoteaccesorBanState || {};
-        const subscribeBan = typeof window.remoteaccesorOnBanChange === 'function'
-            ? window.remoteaccesorOnBanChange
-            : null;
-        let banActive = !!banState.active;
-        if (subscribeBan) {
-            subscribeBan((active) => {
-                if (active && !banActive) {
-                    banActive = true;
-                    window.setTimeout(() => {
-                        try {
-                            window.location.reload();
-                        } catch (error) {
-                            window.location.href = window.location.href;
-                        }
-                    }, 100);
-                } else if (!active) {
-                    banActive = false;
-                }
-            });
-        }
-        if (banActive) {
-            return;
-        }
-
         const fetchUrl = new URL(fetchUrlAttr, window.location.href).toString();
         const downloadUrlAttr = body.getAttribute('data-download-url');
         const downloadUrl = downloadUrlAttr

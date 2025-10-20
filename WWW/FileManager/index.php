@@ -36,19 +36,6 @@ if (!$isAdmin) {
     }
 }
 
-$accountBlocked = ($currentUser['block_notice'] ?? null) !== null || auth_account_is_blocked($currentUser);
-if ($accountBlocked) {
-    remoteaccesor_render_error(
-        'Konto zablokowane',
-        'Twoje konto zostało zablokowane przez administratora. Menedżer plików jest niedostępny.',
-        423,
-        null,
-        null,
-        remoteaccesor_url('logout.php'),
-        remoteaccesor_url()
-    );
-}
-
 $pdo = null;
 $computer = null;
 
