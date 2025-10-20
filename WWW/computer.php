@@ -1215,7 +1215,7 @@ $pageCsrf = auth_generate_csrf();
     <?php endif; ?>
 </main>
 <footer class="footer">
-    <small>&copy; <?= date('Y') ?> RemoteAccesor</small>
+    <small>&copy; <?= date('Y') ?> RemoteAccesor. Wszelkie prawa zastrzeżone.</small>
 </footer>
 </body>
 </html>

@@ -333,7 +333,9 @@ $initialStateJson = json_encode(
 <?php remoteaccesor_render_block_notice(); ?>
 <header class="topbar">
     <div class="topbar__brand">
-        <div class="topbar__logo">RA</div>
+        <div class="topbar__logo topbar__logo--image">
+            <img src="<?= htmlspecialchars(remoteaccesor_asset('img/logo.png'), ENT_QUOTES) ?>" alt="RemoteAccesor" loading="lazy" />
+        </div>
         <div>
             <h1><?= h($topbarTitle) ?></h1>
             <?php if ($systemIdLabel): ?>
@@ -344,8 +346,8 @@ $initialStateJson = json_encode(
             <?php endif; ?>
         </div>
     </div>
-    <div class="topbar__meta">
-        <span>Godzina i Data: <strong data-live-clock><?= (new DateTimeImmutable('now'))->format('d.m.Y H:i:s') ?></strong></span><br />
+    <div class="topbar__meta topbar__meta--center">
+        <span>Godzina i Data: <strong data-live-clock><?= (new DateTimeImmutable('now'))->format('d.m.Y H:i:s') ?></strong></span>
     </div>
     <nav class="topbar__actions">
         <span class="status-chip status-chip--<?= h($statusState) ?>" data-status-chip><?= h($statusLabel) ?></span>
@@ -428,6 +430,10 @@ $initialStateJson = json_encode(
         </div>
     </section>
 </main>
+
+<footer class="footer">
+    <small>&copy; <?= date('Y') ?> RemoteAccesor. Wszelkie prawa zastrzeżone.</small>
+</footer>
 
 <script type="application/json" id="logs-bootstrap"><?= $initialStateJson ?></script>
 </body>

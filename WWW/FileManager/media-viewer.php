@@ -108,7 +108,9 @@ $initialName = $initialNameParam !== ''
 <?php remoteaccesor_render_block_notice(); ?>
 <header class="topbar">
     <div class="topbar__brand">
-        <div class="topbar__logo">RA</div>
+        <div class="topbar__logo topbar__logo--image">
+            <img src="<?= htmlspecialchars(remoteaccesor_asset('img/logo.png'), ENT_QUOTES) ?>" alt="RemoteAccesor" loading="lazy" />
+        </div>
         <div>
             <h1><?= htmlspecialchars($displayName) ?></h1>
             <p class="topbar__alias">ID: <?= htmlspecialchars($applicationId) ?></p>
@@ -117,7 +119,7 @@ $initialName = $initialNameParam !== ''
             </p>
         </div>
     </div>
-    <div class="topbar__meta">
+    <div class="topbar__meta topbar__meta--center">
         <span>Godzina i Data: <strong data-live-clock><?= htmlspecialchars($now->format('d.m.Y H:i:s')) ?></strong></span>
     </div>
     <nav class="topbar__actions">
@@ -177,5 +179,8 @@ $initialName = $initialNameParam !== ''
         </section>
     </div>
 </main>
+<footer class="footer">
+    <small>&copy; <?= date('Y') ?> RemoteAccesor. Wszelkie prawa zastrzeżone.</small>
+</footer>
 </body>
 </html>
