@@ -201,15 +201,25 @@ function account_profile_clear_verification(): void
     unset($_SESSION[ACCOUNT_PROFILE_VERIFIED_AT]);
 }
 
-function account_profile_recently_verified(int $maxAge = 600): bool
+function account_profile_verification_remaining(int $maxAge = 600): int
 {
     auth_start_session();
     $value = $_SESSION[ACCOUNT_PROFILE_VERIFIED_AT] ?? null;
     if (!is_int($value)) {
-        return false;
+        return 0;
     }
 
-    return (time() - $value) <= $maxAge;
+    $elapsed = time() - $value;
+    if ($elapsed >= $maxAge) {
+        return 0;
+    }
+
+    return $maxAge - $elapsed;
+}
+
+function account_profile_recently_verified(int $maxAge = 600): bool
+{
+    return account_profile_verification_remaining($maxAge) > 0;
 }
 
 function account_profile_verify_password(PDO $pdo, array $account, string $password): bool
