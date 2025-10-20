@@ -3,6 +3,7 @@ package pl.tomekf1846.Agent.Panel;
 import javax.swing.JComponent;
 import javax.swing.JWindow;
 import javax.swing.Timer;
+import javax.swing.SwingUtilities;
 import java.awt.AlphaComposite;
 import java.awt.BasicStroke;
 import java.awt.Color;
@@ -101,6 +102,13 @@ final class PanelSplashScreen {
         fade.start();
     }
 
+    void updateStatus(String status, double progress) {
+        if (closed.get()) {
+            return;
+        }
+        SwingUtilities.invokeLater(() -> splashComponent.setStatus(status, progress));
+    }
+
     private double easeInOut(double t) {
         return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
     }
@@ -109,6 +117,8 @@ final class PanelSplashScreen {
         private final BufferedImage logo;
         private double scale = 0.9;
         private float glowStrength = 0f;
+        private String statusText = "Uruchamianie aplikacji";
+        private double progressValue = -1.0;
 
         SplashComponent(BufferedImage logo) {
             this.logo = logo;
@@ -123,6 +133,20 @@ final class PanelSplashScreen {
 
         void setGlowStrength(float glowStrength) {
             this.glowStrength = glowStrength;
+            repaint();
+        }
+
+        void setStatus(String status, double progress) {
+            if (status != null && !status.isBlank()) {
+                this.statusText = status;
+            }
+            if (!Double.isNaN(progress)) {
+                if (progress < 0) {
+                    this.progressValue = -1.0;
+                } else {
+                    this.progressValue = Math.max(0.0, Math.min(1.0, progress));
+                }
+            }
             repaint();
         }
 
@@ -172,10 +196,25 @@ final class PanelSplashScreen {
 
             g2.setColor(new Color(138, 156, 200));
             g2.setFont(getFont().deriveFont(16f));
-            String subtitle = "Uruchamianie aplikacji";
-            int subtitleWidth = g2.getFontMetrics().stringWidth(subtitle);
+            int subtitleWidth = g2.getFontMetrics().stringWidth(statusText);
             int subtitleX = (getWidth() - subtitleWidth) / 2;
-            g2.drawString(subtitle, subtitleX, titleY + 28);
+            g2.drawString(statusText, subtitleX, titleY + 28);
+
+            if (progressValue >= 0) {
+                int barWidth = Math.min(getWidth() - 120, 260);
+                int barHeight = 8;
+                int barX = (getWidth() - barWidth) / 2;
+                int barY = titleY + 40;
+                g2.setColor(new Color(34, 46, 74, 220));
+                g2.fillRoundRect(barX, barY, barWidth, barHeight, barHeight, barHeight);
+                int fillWidth = (int) Math.round(barWidth * progressValue);
+                if (fillWidth > 0) {
+                    g2.setPaint(new GradientPaint(barX, barY, new Color(92, 132, 252), barX + barWidth, barY, new Color(124, 92, 252)));
+                    g2.fillRoundRect(barX, barY, fillWidth, barHeight, barHeight, barHeight);
+                }
+                g2.setColor(new Color(120, 140, 196, 200));
+                g2.drawRoundRect(barX, barY, barWidth, barHeight, barHeight, barHeight);
+            }
 
             double maxLogoSize = 148;
             double targetSize = maxLogoSize * scale;
