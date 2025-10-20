@@ -11,10 +11,6 @@ public final class AdminPanelLauncher {
     }
 
     public static void launchStandalone() {
-        PanelAuthenticator authenticator = new PanelAuthenticator();
-        if (!authenticator.authenticateWithWindowsHello()) {
-            return;
-        }
         AdminPanelWindow window = new AdminPanelWindow(PANEL_URL);
         window.showAndWait();
     }
