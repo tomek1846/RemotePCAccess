@@ -145,7 +145,9 @@ function remoteaccesor_render_block_notice(?array $notice = null): void
                     notice: null,
                     statusUrl: null,
                     logoutUrl: null,
-                    pollInterval: 1000,
+                    activePollInterval: 1000,
+                    blockedPollInterval: 60000,
+                    retryPollInterval: 10000,
                     pollTimer: null,
                     ensureTimer: null,
                     mutationObserver: null,
@@ -501,14 +503,29 @@ function remoteaccesor_render_block_notice(?array $notice = null): void
 
             manager.handleResponse = function (payload) {
                 if (!payload || typeof payload !== 'object') {
-                    return;
+                    return null;
                 }
                 if (payload.blocked) {
                     const notice = payload.notice && typeof payload.notice === 'object' ? payload.notice : {};
                     manager.handleBlocked(notice);
-                } else {
-                    manager.handleUnblocked();
+                    return true;
                 }
+                manager.handleUnblocked();
+                return false;
+            };
+
+            manager.scheduleNextPoll = function (delay) {
+                if (typeof window.setTimeout !== 'function') {
+                    return;
+                }
+                if (manager.pollTimer !== null) {
+                    window.clearTimeout(manager.pollTimer);
+                    manager.pollTimer = null;
+                }
+                manager.pollTimer = window.setTimeout(() => {
+                    manager.pollTimer = null;
+                    manager.fetchStatus();
+                }, delay);
             };
 
             manager.fetchStatus = function () {
@@ -524,14 +541,33 @@ function remoteaccesor_render_block_notice(?array $notice = null): void
                         'Accept': 'application/json',
                     },
                 }).then((response) => {
+                    if (response.status === 423) {
+                        return response.json().catch(() => ({ blocked: true }));
+                    }
                     if (!response.ok) {
-                        throw new Error(String(response.status));
+                        const error = new Error(String(response.status));
+                        error.status = response.status;
+                        throw error;
                     }
                     return response.json();
                 }).then((payload) => {
-                    manager.handleResponse(payload);
-                }).catch(() => {
-                    /* Ignore network errors. */
+                    const result = manager.handleResponse(payload);
+                    if (result === true) {
+                        manager.scheduleNextPoll(manager.blockedPollInterval);
+                    } else if (result === false) {
+                        manager.scheduleNextPoll(manager.activePollInterval);
+                    } else {
+                        manager.scheduleNextPoll(manager.retryPollInterval);
+                    }
+                }).catch((error) => {
+                    if (error && error.status === 423) {
+                        const result = manager.handleResponse({ blocked: true });
+                        if (result === true) {
+                            manager.scheduleNextPoll(manager.blockedPollInterval);
+                            return;
+                        }
+                    }
+                    manager.scheduleNextPoll(manager.retryPollInterval);
                 }).finally(() => {
                     manager.fetching = false;
                 });
@@ -541,8 +577,9 @@ function remoteaccesor_render_block_notice(?array $notice = null): void
                 if (!manager.statusUrl || typeof window.fetch !== 'function') {
                     return;
                 }
-                if (manager.pollTimer === null || manager.pollTimer === undefined) {
-                    manager.pollTimer = window.setInterval(manager.fetchStatus, manager.pollInterval);
+                if (manager.pollTimer !== null) {
+                    window.clearTimeout(manager.pollTimer);
+                    manager.pollTimer = null;
                 }
                 manager.fetchStatus();
             };
