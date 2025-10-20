@@ -6,7 +6,7 @@ require_once __DIR__ . '/../bootstrap.php';
 require_once __DIR__ . '/utils.php';
 require_once __DIR__ . '/totp.php';
 
-const AUTH_SESSION_COOKIE = 'systeminfo_auth';
+const AUTH_SESSION_COOKIE = 'remoteaccesor_auth';
 const AUTH_SESSION_STORAGE = 'secure_session';
 const AUTH_CSRF_KEY = 'auth_csrf';
 const AUTH_BLOCK_NOTICE = 'auth_block_notice';
@@ -51,7 +51,7 @@ function auth_secret_key(): string
         return $key;
     }
 
-    $env = getenv('SYSTEMINFO_SESSION_KEY');
+    $env = getenv('REMOTEACCESOR_SESSION_KEY');
     if ($env) {
         $raw = base64_decode($env, true);
         if ($raw !== false && strlen($raw) >= SODIUM_CRYPTO_SECRETBOX_KEYBYTES) {
@@ -203,13 +203,13 @@ function auth_ensure_user_id_column(PDO $pdo): void
     try {
         $pdo->exec("ALTER TABLE accounts ADD COLUMN user_id CHAR(11) NULL AFTER id");
     } catch (Throwable $exception) {
-        // Column probably exists.
+        /* Column probably exists. */
     }
 
     try {
         $pdo->exec("ALTER TABLE accounts ADD UNIQUE KEY idx_accounts_user_id (user_id)");
     } catch (Throwable $exception) {
-        // Index likely exists.
+        /* Index likely exists. */
     }
 }
 
@@ -235,14 +235,14 @@ function auth_ensure_block_columns(PDO $pdo): void
         try {
             $pdo->exec($sql);
         } catch (Throwable $exception) {
-            // Column probably exists already.
+            /* Column probably exists already. */
         }
     }
 
     try {
         $pdo->exec('ALTER TABLE accounts ADD INDEX idx_accounts_blocked (is_blocked, blocked_until)');
     } catch (Throwable $exception) {
-        // Index likely exists.
+        /* Index likely exists. */
     }
 }
 
@@ -313,7 +313,7 @@ function auth_ensure_profile_completion_token(int $accountId, bool $forceRefresh
         return $existingToken;
     }
 
-    $token = systeminfo_base64url_encode(random_bytes(32));
+    $token = remoteaccesor_base64url_encode(random_bytes(32));
     $_SESSION[AUTH_PENDING_PROFILE_ACCOUNT] = $accountId;
     $_SESSION[AUTH_PENDING_PROFILE_TOKEN] = $token;
     $_SESSION[AUTH_PENDING_PROFILE_TOKEN_HASH] = auth_profile_token_digest($token);
@@ -556,7 +556,7 @@ function auth_begin_two_factor_challenge(array $account, string $method): string
     auth_start_session();
     auth_clear_two_factor_challenge();
 
-    $token = systeminfo_base64url_encode(random_bytes(32));
+    $token = remoteaccesor_base64url_encode(random_bytes(32));
     $_SESSION[AUTH_PENDING_TWO_FACTOR_ACCOUNT] = (int) ($account['id'] ?? 0);
     $_SESSION[AUTH_PENDING_TWO_FACTOR_TOKEN_HASH] = hash('sha3-512', $token);
     $_SESSION[AUTH_PENDING_TWO_FACTOR_METHOD] = $method;
@@ -757,7 +757,7 @@ function auth_resolve_session_account(): ?array
     }
 
     try {
-        $pdo = systeminfo_pdo();
+        $pdo = remoteaccesor_pdo();
     } catch (Throwable $e) {
         return null;
     }
@@ -808,25 +808,25 @@ function auth_require_user(): array
 
     if ($user === null) {
         if (!empty($_SESSION[AUTH_BLOCK_NOTICE])) {
-            header('Location: ' . systeminfo_url('blocked.php'));
+            header('Location: ' . remoteaccesor_url('blocked.php'));
             exit;
         }
 
-        header('Location: ' . systeminfo_url('login.php'));
+        header('Location: ' . remoteaccesor_url('login.php'));
         exit;
     }
 
     if (auth_account_is_blocked($user)) {
         $notice = auth_block_notice_payload($user);
         try {
-            $pdo = systeminfo_pdo();
+            $pdo = remoteaccesor_pdo();
             auth_logout($pdo);
         } catch (Throwable $exception) {
             auth_clear_session();
         }
         auth_start_session();
         $_SESSION[AUTH_BLOCK_NOTICE] = $notice;
-        header('Location: ' . systeminfo_url('blocked.php'));
+        header('Location: ' . remoteaccesor_url('blocked.php'));
         exit;
     }
 
@@ -924,9 +924,9 @@ function auth_normalize_webauthn_credential_id($value): ?string
         return $value;
     }
 
-    $decoded = systeminfo_base64url_decode($value);
+    $decoded = remoteaccesor_base64url_decode($value);
     if ($decoded !== false && $decoded !== '') {
-        $reencoded = rtrim(systeminfo_base64url_encode($decoded), '=');
+        $reencoded = rtrim(remoteaccesor_base64url_encode($decoded), '=');
         $normalizedInput = rtrim(strtr($value, '+/', '-_'), '=');
         if ($reencoded === $normalizedInput) {
             return $decoded;
@@ -954,7 +954,7 @@ function auth_normalize_webauthn_credential_id($value): ?string
 function auth_webauthn_credential_id_variants(string $credentialId): array
 {
     $variants = [$credentialId];
-    $base64Url = systeminfo_base64url_encode($credentialId);
+    $base64Url = remoteaccesor_base64url_encode($credentialId);
     $base64 = base64_encode($credentialId);
     $hex = bin2hex($credentialId);
     $upperHex = strtoupper($hex);
@@ -1102,7 +1102,7 @@ function auth_lookup_webauthn_account(PDO $pdo, string $credentialId): ?array
 
 function auth_store_webauthn_credential(PDO $pdo, int $accountId, \stdClass $data, ?string $name = null): void
 {
-    $publicKeyPem = systeminfo_webauthn_normalize_public_key((string) $data->credentialPublicKey);
+    $publicKeyPem = remoteaccesor_webauthn_normalize_public_key((string) $data->credentialPublicKey);
 
     $stmt = $pdo->prepare('INSERT INTO account_webauthn_credentials (account_id, credential_id, public_key, sign_count, transports, name)
         VALUES (:account_id, :credential_id, :public_key, :sign_count, :transports, :name)');
@@ -1253,7 +1253,7 @@ function auth_register_with_password(PDO $pdo, string $email, string $password):
             $startedTransaction = $pdo->beginTransaction();
         } catch (Throwable $e) {
             $startedTransaction = false;
-            // If the driver does not support transactions, fall back to autocommit mode.
+            /* If the driver does not support transactions, fall back to autocommit mode. */
         }
     }
 
@@ -1404,9 +1404,9 @@ function auth_require_user_for_api(): array
 
 function auth_webauthn_context(): array
 {
-    $rpId = systeminfo_relying_party_id();
+    $rpId = remoteaccesor_relying_party_id();
     $rpName = 'RemoteAccesor';
-    $origin = systeminfo_request_origin();
+    $origin = remoteaccesor_request_origin();
 
     return [$rpId, $rpName, $origin];
 }
@@ -1415,8 +1415,8 @@ function auth_start_webauthn_registration(PDO $pdo, ?string $requestedDisplayNam
 {
     auth_start_session();
     [$rpId, $rpName, $origin] = auth_webauthn_context();
-    $challenge = systeminfo_webauthn_generate_challenge();
-    $userHandle = systeminfo_webauthn_generate_challenge(32);
+    $challenge = remoteaccesor_webauthn_generate_challenge();
+    $userHandle = remoteaccesor_webauthn_generate_challenge(32);
 
     $currentUser = auth_current_user();
     $userId = null;
@@ -1465,7 +1465,7 @@ function auth_start_webauthn_registration(PDO $pdo, ?string $requestedDisplayNam
     $_SESSION['webauthn_expected_rp'] = $rpId;
     $_SESSION['webauthn_expected_user_id'] = $userId;
 
-    return systeminfo_webauthn_registration_options(
+    return remoteaccesor_webauthn_registration_options(
         $rpId,
         $rpName,
         $challenge,
@@ -1482,8 +1482,8 @@ function auth_finish_webauthn_registration(PDO $pdo, array $data): stdClass
 {
     auth_start_session();
     $challenge = $_SESSION['webauthn_challenge'] ?? null;
-    $expectedOrigin = $_SESSION['webauthn_expected_origin'] ?? systeminfo_request_origin();
-    $rpId = $_SESSION['webauthn_expected_rp'] ?? systeminfo_relying_party_id();
+    $expectedOrigin = $_SESSION['webauthn_expected_origin'] ?? remoteaccesor_request_origin();
+    $rpId = $_SESSION['webauthn_expected_rp'] ?? remoteaccesor_relying_party_id();
     if (!$challenge) {
         throw new AuthException('Brak aktywnego wyzwania rejestracyjnego.');
     }
@@ -1496,8 +1496,8 @@ function auth_finish_webauthn_registration(PDO $pdo, array $data): stdClass
     $clientDataBase64 = $data['clientDataJSON'] ?? ($response['clientDataJSON'] ?? '');
     $attestationBase64 = $data['attestationObject'] ?? ($response['attestationObject'] ?? '');
 
-    $clientDataJSON = systeminfo_base64url_decode((string) $clientDataBase64);
-    $attestationObject = systeminfo_base64url_decode((string) $attestationBase64);
+    $clientDataJSON = remoteaccesor_base64url_decode((string) $clientDataBase64);
+    $attestationObject = remoteaccesor_base64url_decode((string) $attestationBase64);
     if ($clientDataJSON === false || $attestationObject === false) {
         throw new AuthException('Niepoprawne dane zakodowane w base64.');
     }
@@ -1521,7 +1521,7 @@ function auth_finish_webauthn_registration(PDO $pdo, array $data): stdClass
     }
 
     try {
-        $attestation = systeminfo_webauthn_parse_attestation($attestationObject);
+        $attestation = remoteaccesor_webauthn_parse_attestation($attestationObject);
     } catch (WebAuthnException $exception) {
         throw new AuthException('Niepoprawne dane poświadczenia: ' . $exception->getMessage());
     }
@@ -1536,7 +1536,7 @@ function auth_finish_webauthn_registration(PDO $pdo, array $data): stdClass
 
     $clientHash = hash('sha256', $clientDataJSON, true);
     try {
-        systeminfo_webauthn_validate_attestation($attestation, $clientHash);
+        remoteaccesor_webauthn_validate_attestation($attestation, $clientHash);
     } catch (WebAuthnException $exception) {
         throw new AuthException('Nie udało się zweryfikować rejestracji: ' . $exception->getMessage());
     }
@@ -1564,7 +1564,7 @@ function auth_start_webauthn_authentication(PDO $pdo, ?int $accountId = null): a
 {
     auth_start_session();
     [$rpId, $rpName, $origin] = auth_webauthn_context();
-    $challenge = systeminfo_webauthn_generate_challenge();
+    $challenge = remoteaccesor_webauthn_generate_challenge();
 
     $credentials = [];
     if ($accountId !== null) {
@@ -1578,20 +1578,20 @@ function auth_start_webauthn_authentication(PDO $pdo, ?int $accountId = null): a
     $_SESSION['webauthn_expected_origin'] = $origin;
     $_SESSION['webauthn_expected_rp'] = $rpId;
 
-    return systeminfo_webauthn_authentication_options($rpId, $challenge, $credentials);
+    return remoteaccesor_webauthn_authentication_options($rpId, $challenge, $credentials);
 }
 
 function auth_finish_webauthn_authentication(PDO $pdo, array $payload): array
 {
     auth_start_session();
     $challenge = $_SESSION['webauthn_challenge'] ?? null;
-    $expectedOrigin = $_SESSION['webauthn_expected_origin'] ?? systeminfo_request_origin();
-    $rpId = $_SESSION['webauthn_expected_rp'] ?? systeminfo_relying_party_id();
+    $expectedOrigin = $_SESSION['webauthn_expected_origin'] ?? remoteaccesor_request_origin();
+    $rpId = $_SESSION['webauthn_expected_rp'] ?? remoteaccesor_relying_party_id();
     if (!$challenge) {
         throw new AuthException('Brak aktywnego wyzwania logowania.');
     }
 
-    $credentialId = systeminfo_base64url_decode((string) ($payload['id'] ?? ''));
+    $credentialId = remoteaccesor_base64url_decode((string) ($payload['id'] ?? ''));
     if ($credentialId === false) {
         throw new AuthException('Niepoprawne dane poświadczenia.');
     }
@@ -1603,19 +1603,19 @@ function auth_finish_webauthn_authentication(PDO $pdo, array $payload): array
 
     $components = auth_webauthn_extract_assertion_components($payload);
 
-    $clientDataJSON = systeminfo_base64url_decode((string) ($components['clientDataJSON'] ?? ''));
-    $authenticatorData = systeminfo_base64url_decode((string) ($components['authenticatorData'] ?? ''));
-    $signature = systeminfo_base64url_decode((string) ($components['signature'] ?? ''));
+    $clientDataJSON = remoteaccesor_base64url_decode((string) ($components['clientDataJSON'] ?? ''));
+    $authenticatorData = remoteaccesor_base64url_decode((string) ($components['authenticatorData'] ?? ''));
+    $signature = remoteaccesor_base64url_decode((string) ($components['signature'] ?? ''));
     if ($clientDataJSON === false || $authenticatorData === false || $signature === false) {
         throw new AuthException('Niepoprawne dane logowania.');
     }
 
     $rawPublicKey = (string) $account['credential']['public_key'];
     if (strpos($rawPublicKey, '-----BEGIN') !== 0 && $rawPublicKey !== '' && isset($rawPublicKey[0]) && $rawPublicKey[0] === "\x30") {
-        $rawPublicKey = systeminfo_webauthn_format_public_key_pem($rawPublicKey);
+        $rawPublicKey = remoteaccesor_webauthn_format_public_key_pem($rawPublicKey);
     }
 
-    $normalizedKey = systeminfo_webauthn_normalize_public_key($rawPublicKey);
+    $normalizedKey = remoteaccesor_webauthn_normalize_public_key($rawPublicKey);
     $keyResource = openssl_pkey_get_public($normalizedKey);
     if ($keyResource === false) {
         $errors = [];
@@ -1634,7 +1634,7 @@ function auth_finish_webauthn_authentication(PDO $pdo, array $payload): array
     }
 
     try {
-        $result = systeminfo_webauthn_verify_assertion(
+        $result = remoteaccesor_webauthn_verify_assertion(
             $rpId,
             $expectedOrigin,
             $challenge,
@@ -1682,13 +1682,13 @@ function auth_finish_account_assertion(PDO $pdo, int $accountId, array $payload)
 {
     auth_start_session();
     $challenge = $_SESSION['webauthn_challenge'] ?? null;
-    $expectedOrigin = $_SESSION['webauthn_expected_origin'] ?? systeminfo_request_origin();
-    $rpId = $_SESSION['webauthn_expected_rp'] ?? systeminfo_relying_party_id();
+    $expectedOrigin = $_SESSION['webauthn_expected_origin'] ?? remoteaccesor_request_origin();
+    $rpId = $_SESSION['webauthn_expected_rp'] ?? remoteaccesor_relying_party_id();
     if (!$challenge) {
         throw new AuthException('Brak aktywnego wyzwania logowania.');
     }
 
-    $credentialId = systeminfo_base64url_decode((string) ($payload['id'] ?? ''));
+    $credentialId = remoteaccesor_base64url_decode((string) ($payload['id'] ?? ''));
     if ($credentialId === false) {
         throw new AuthException('Niepoprawne dane poświadczenia.');
     }
@@ -1700,19 +1700,19 @@ function auth_finish_account_assertion(PDO $pdo, int $accountId, array $payload)
 
     $components = auth_webauthn_extract_assertion_components($payload);
 
-    $clientDataJSON = systeminfo_base64url_decode((string) ($components['clientDataJSON'] ?? ''));
-    $authenticatorData = systeminfo_base64url_decode((string) ($components['authenticatorData'] ?? ''));
-    $signature = systeminfo_base64url_decode((string) ($components['signature'] ?? ''));
+    $clientDataJSON = remoteaccesor_base64url_decode((string) ($components['clientDataJSON'] ?? ''));
+    $authenticatorData = remoteaccesor_base64url_decode((string) ($components['authenticatorData'] ?? ''));
+    $signature = remoteaccesor_base64url_decode((string) ($components['signature'] ?? ''));
     if ($clientDataJSON === false || $authenticatorData === false || $signature === false) {
         throw new AuthException('Niepoprawne dane logowania.');
     }
 
     $rawPublicKey = (string) $account['credential']['public_key'];
     if (strpos($rawPublicKey, '-----BEGIN') !== 0 && $rawPublicKey !== '' && isset($rawPublicKey[0]) && $rawPublicKey[0] === "\x30") {
-        $rawPublicKey = systeminfo_webauthn_format_public_key_pem($rawPublicKey);
+        $rawPublicKey = remoteaccesor_webauthn_format_public_key_pem($rawPublicKey);
     }
 
-    $normalizedKey = systeminfo_webauthn_normalize_public_key($rawPublicKey);
+    $normalizedKey = remoteaccesor_webauthn_normalize_public_key($rawPublicKey);
     $keyResource = openssl_pkey_get_public($normalizedKey);
     if ($keyResource === false) {
         $errors = [];
@@ -1731,7 +1731,7 @@ function auth_finish_account_assertion(PDO $pdo, int $accountId, array $payload)
     }
 
     try {
-        $result = systeminfo_webauthn_verify_assertion(
+        $result = remoteaccesor_webauthn_verify_assertion(
             $rpId,
             $expectedOrigin,
             $challenge,

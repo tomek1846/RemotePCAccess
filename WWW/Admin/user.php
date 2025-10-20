@@ -28,7 +28,7 @@ if ($accountId <= 0) {
 }
 
 try {
-    $pdo = systeminfo_pdo();
+    $pdo = remoteaccesor_pdo();
 } catch (Throwable $exception) {
     http_response_code(500);
     echo 'Brak połączenia z bazą danych.';
@@ -427,7 +427,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         'account_id' => $accountId,
                     ]);
                     $_SESSION['admin_user_alerts_global'] = 'Konto zostało usunięte.';
-                    header('Location: ' . systeminfo_url('Admin/users.php'));
+                    header('Location: ' . remoteaccesor_url('Admin/users.php'));
                     exit;
 
                 case 'assign_agent':
@@ -544,9 +544,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!$errors) {
         $_SESSION['admin_user_alerts'][$accountId] = $alerts;
         if (!empty($_SESSION['admin_user_totp'][$accountId]) || $totpFlash) {
-            // keep TOTPs in session
+            /* Keep TOTPs in session. */
         }
-        header('Location: ' . systeminfo_url('Admin/user.php') . '?id=' . $accountId);
+        header('Location: ' . remoteaccesor_url('Admin/user.php') . '?id=' . $accountId);
         exit;
     }
 }
@@ -594,7 +594,7 @@ admin_page_start(
     <div class="user-overview__identity">
         <div class="user-avatar">
             <?php if (!empty($account['avatar_path'])): ?>
-                <img src="<?= htmlspecialchars(systeminfo_url('storage/' . $account['avatar_path']), ENT_QUOTES) ?>" alt="Avatar użytkownika">
+                <img src="<?= htmlspecialchars(remoteaccesor_url('storage/' . $account['avatar_path']), ENT_QUOTES) ?>" alt="Avatar użytkownika">
             <?php else: ?>
                 <span><?= htmlspecialchars(substr($account['nickname'] ?: ($account['user_id'] ?? 'U'), 0, 2)) ?></span>
             <?php endif; ?>
@@ -692,7 +692,7 @@ admin_page_start(
                 <div class="user-avatar-upload">
                     <div class="user-avatar-upload__preview">
                         <?php if (!empty($account['avatar_path'])): ?>
-                            <img src="<?= htmlspecialchars(systeminfo_url('storage/' . $account['avatar_path']), ENT_QUOTES) ?>" alt="Aktualny avatar użytkownika">
+                            <img src="<?= htmlspecialchars(remoteaccesor_url('storage/' . $account['avatar_path']), ENT_QUOTES) ?>" alt="Aktualny avatar użytkownika">
                         <?php else: ?>
                             <span><?= htmlspecialchars(substr($account['nickname'] ?: ($account['user_id'] ?? 'U'), 0, 2)) ?></span>
                         <?php endif; ?>

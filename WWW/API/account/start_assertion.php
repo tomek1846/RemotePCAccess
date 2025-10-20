@@ -8,7 +8,7 @@ require_once __DIR__ . '/../../lib/account_profile.php';
 header('Content-Type: application/json; charset=utf-8');
 
 try {
-    $pdo = systeminfo_pdo();
+    $pdo = remoteaccesor_pdo();
     account_profile_ensure_schema($pdo);
     $options = auth_start_account_assertion($pdo, (int) $currentUser['id']);
 

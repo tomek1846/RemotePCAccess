@@ -46,7 +46,7 @@ if ($token === '' || $code === '') {
 }
 
 try {
-    $pdo = systeminfo_pdo();
+    $pdo = remoteaccesor_pdo();
     $result = auth_complete_two_factor($pdo, $token, $code);
 
     echo json_encode([

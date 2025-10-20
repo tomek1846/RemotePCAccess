@@ -7,7 +7,7 @@ require_once __DIR__ . '/../lib/auth.php';
 auth_start_session();
 $currentAccount = auth_current_user();
 if ($currentAccount !== null) {
-    header('Location: ' . systeminfo_url('index.php'));
+    header('Location: ' . remoteaccesor_url('index.php'));
     exit;
 }
 
@@ -17,7 +17,7 @@ if (!in_array($view, $validViews, true)) {
     $view = 'landing';
 }
 
-$basePath = systeminfo_base_path();
+$basePath = remoteaccesor_base_path();
 $accountStylesVersion = @filemtime(__DIR__ . '/account.css') ?: time();
 
 if ($view === 'landing') {
@@ -28,17 +28,17 @@ if ($view === 'landing') {
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta name="author" content="tomekf1846" />
-        <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(systeminfo_asset('img/logo.ico'), ENT_QUOTES) ?>">
-        <link rel="icon" type="image/png" href="<?= htmlspecialchars(systeminfo_asset('img/logo.png'), ENT_QUOTES) ?>">
+        <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.ico'), ENT_QUOTES) ?>">
+        <link rel="icon" type="image/png" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.png'), ENT_QUOTES) ?>">
         <title>RemoteAccesor – dostęp do konta</title>
-        <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_url('Account/account.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $accountStylesVersion) ?>">
+        <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_url('Account/account.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $accountStylesVersion) ?>">
     </head>
     <body class="account account--landing" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>">
         <main class="account-shell">
             <section class="account-panel account-panel--intro">
                 <div class="account-branding">
                     <div class="account-logo">
-                        <img src="<?= htmlspecialchars(systeminfo_asset('img/logo.png'), ENT_QUOTES) ?>" alt="Logo RemoteAccesor" loading="lazy" />
+                        <img src="<?= htmlspecialchars(remoteaccesor_asset('img/logo.png'), ENT_QUOTES) ?>" alt="Logo RemoteAccesor" loading="lazy" />
                     </div>
                     <h1 class="account-title">RemoteAccesor</h1>
                     <p class="account-tagline">Zaawansowana platforma do zdalnego dostępu i administracji Twoją infrastrukturą.</p>
@@ -48,11 +48,11 @@ if ($view === 'landing') {
                     <p class="account-actions__tagline">Bezpieczny dostęp. Inteligentne zarządzanie.</p>
                     <p>Zbuduj bezpieczne środowisko pracy, zarządzaj urządzeniami w czasie rzeczywistym i reaguj błyskawicznie na potrzeby zespołu.</p>
                     <div class="account-actions__buttons">
-                        <a class="account-button account-button--primary account-button--accent" href="<?= htmlspecialchars(systeminfo_url('Account/account_entry.php?view=register'), ENT_QUOTES) ?>">
+                        <a class="account-button account-button--primary account-button--accent" href="<?= htmlspecialchars(remoteaccesor_url('Account/account_entry.php?view=register'), ENT_QUOTES) ?>">
                             <span class="account-button__icon" aria-hidden="true">👤</span>
                             <span>Zarejestruj się</span>
                         </a>
-                        <a class="account-button account-button--secondary" href="<?= htmlspecialchars(systeminfo_url('Account/account_entry.php?view=signin'), ENT_QUOTES) ?>">
+                        <a class="account-button account-button--secondary" href="<?= htmlspecialchars(remoteaccesor_url('Account/account_entry.php?view=signin'), ENT_QUOTES) ?>">
                             <span class="account-button__icon" aria-hidden="true">🔑</span>
                             <span>Zaloguj się</span>
                         </a>
@@ -91,24 +91,24 @@ if ($view === 'signin') {
                 $errors[] = 'Wprowadź kod dostępu.';
             } else {
                 try {
-                    $pdo = systeminfo_pdo();
+                    $pdo = remoteaccesor_pdo();
                     $result = auth_login_with_code($pdo, $code);
                     if (!empty($result['twoFactorRequired'])) {
                         $token = (string) ($result['twoFactorToken'] ?? '');
                         if ($token === '') {
                             throw new AuthException('Nie udało się zainicjować weryfikacji dwuetapowej. Spróbuj ponownie.');
                         }
-                        header('Location: ' . systeminfo_url('Account/two_factor.php?token=' . urlencode($token)));
+                        header('Location: ' . remoteaccesor_url('Account/two_factor.php?token=' . urlencode($token)));
                         exit;
                     }
 
                     if (!empty($result['pendingProfile']) && !empty($result['profileToken'])) {
-                        $target = systeminfo_url('Account/account_profile.php?view=nickname&token=' . urlencode((string) $result['profileToken']));
+                        $target = remoteaccesor_url('Account/account_profile.php?view=nickname&token=' . urlencode((string) $result['profileToken']));
                         header('Location: ' . $target);
                         exit;
                     }
 
-                    header('Location: ' . systeminfo_url('index.php'));
+                    header('Location: ' . remoteaccesor_url('index.php'));
                     exit;
                 } catch (AuthException $e) {
                     $errors[] = $e->getMessage();
@@ -126,17 +126,17 @@ if ($view === 'signin') {
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta name="author" content="tomekf1846" />
-        <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(systeminfo_asset('img/logo.ico'), ENT_QUOTES) ?>">
-        <link rel="icon" type="image/png" href="<?= htmlspecialchars(systeminfo_asset('img/logo.png'), ENT_QUOTES) ?>">
+        <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.ico'), ENT_QUOTES) ?>">
+        <link rel="icon" type="image/png" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.png'), ENT_QUOTES) ?>">
         <title>RemoteAccesor – logowanie</title>
-        <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_url('Account/account.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $accountStylesVersion) ?>">
+        <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_url('Account/account.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $accountStylesVersion) ?>">
     </head>
     <body class="account account--signin" data-page="signin" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>" data-default-signin-method="<?= htmlspecialchars($errors ? 'code' : '', ENT_QUOTES) ?>">
         <main class="account-shell">
             <section class="account-card account-card--luminous account-card--choice account-card--state-<?= htmlspecialchars($signinCardState, ENT_QUOTES) ?>" data-signin-shell data-account-card data-card-state="<?= htmlspecialchars($signinCardState, ENT_QUOTES) ?>">
                 <header class="account-card__header">
                     <div class="account-logo">
-                        <img src="<?= htmlspecialchars(systeminfo_asset('img/logo.png'), ENT_QUOTES) ?>" alt="Logo RemoteAccesor" loading="lazy" />
+                        <img src="<?= htmlspecialchars(remoteaccesor_asset('img/logo.png'), ENT_QUOTES) ?>" alt="Logo RemoteAccesor" loading="lazy" />
                     </div>
                     <div>
                         <h1>RemoteAccesor</h1>
@@ -217,7 +217,7 @@ if ($view === 'signin') {
                 </div>
                 <footer class="account-card__footer account-card__footer--actions">
                     <div class="account-footer__links">
-                        <a class="account-link" href="<?= htmlspecialchars(systeminfo_url('Account/account_entry.php?view=register'), ENT_QUOTES) ?>">Zarejestruj się w RemoteAccesor</a>
+                        <a class="account-link" href="<?= htmlspecialchars(remoteaccesor_url('Account/account_entry.php?view=register'), ENT_QUOTES) ?>">Zarejestruj się w RemoteAccesor</a>
                         <span class="account-footer__change is-hidden" data-signin-change-container hidden>
                             <span aria-hidden="true">•</span>
                             <button type="button" class="account-link account-link--button" data-signin-change-method>Zmień metodę</button>
@@ -226,14 +226,14 @@ if ($view === 'signin') {
                 </footer>
             </section>
         </main>
-        <script defer src="<?= htmlspecialchars(systeminfo_url('Account/auth-flow.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $scriptVersion) ?>" data-csrf="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>"></script>
+        <script defer src="<?= htmlspecialchars(remoteaccesor_url('Account/auth-flow.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $scriptVersion) ?>" data-csrf="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>"></script>
     </body>
     </html>
     <?php
     return;
 }
 
-// register view
+/* Register view */
 ?>
 <!DOCTYPE html>
 <html lang="pl">
@@ -241,17 +241,17 @@ if ($view === 'signin') {
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta name="author" content="tomekf1846" />
-        <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(systeminfo_asset('img/logo.ico'), ENT_QUOTES) ?>">
-        <link rel="icon" type="image/png" href="<?= htmlspecialchars(systeminfo_asset('img/logo.png'), ENT_QUOTES) ?>">
+        <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.ico'), ENT_QUOTES) ?>">
+        <link rel="icon" type="image/png" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.png'), ENT_QUOTES) ?>">
         <title>RemoteAccesor – rejestracja</title>
-    <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_url('Account/account.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $accountStylesVersion) ?>">
+    <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_url('Account/account.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $accountStylesVersion) ?>">
 </head>
     <body class="account account--register" data-page="register" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>">
         <main class="account-shell">
             <section class="account-card account-card--progress account-card--choice account-card--luminous account-card--state-neutral" data-register-shell data-account-card data-card-state="neutral">
                 <header class="account-card__header">
                     <div class="account-logo">
-                        <img src="<?= htmlspecialchars(systeminfo_asset('img/logo.png'), ENT_QUOTES) ?>" alt="Logo RemoteAccesor" loading="lazy" />
+                        <img src="<?= htmlspecialchars(remoteaccesor_asset('img/logo.png'), ENT_QUOTES) ?>" alt="Logo RemoteAccesor" loading="lazy" />
                     </div>
                     <div>
                         <h1>RemoteAccesor</h1>
@@ -314,7 +314,7 @@ if ($view === 'signin') {
                 </div>
                 <footer class="account-card__footer account-card__footer--actions">
                     <div class="account-footer__links">
-                        <a class="account-link" href="<?= htmlspecialchars(systeminfo_url('Account/account_entry.php?view=signin'), ENT_QUOTES) ?>">Mam już konto</a>
+                        <a class="account-link" href="<?= htmlspecialchars(remoteaccesor_url('Account/account_entry.php?view=signin'), ENT_QUOTES) ?>">Mam już konto</a>
                         <span class="account-footer__change is-hidden" data-register-change-container hidden>
                             <span aria-hidden="true">•</span>
                             <button type="button" class="account-link account-link--button" data-register-change-method>Zmień metodę</button>
@@ -323,6 +323,6 @@ if ($view === 'signin') {
                 </footer>
             </section>
         </main>
-        <script defer src="<?= htmlspecialchars(systeminfo_url('Account/auth-flow.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $scriptVersion) ?>" data-csrf="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>"></script>
+        <script defer src="<?= htmlspecialchars(remoteaccesor_url('Account/auth-flow.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $scriptVersion) ?>" data-csrf="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>"></script>
     </body>
     </html>

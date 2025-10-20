@@ -407,7 +407,7 @@
             try {
                 store.currentRequest.abort();
             } catch (error) {
-                // ignore abort errors from already completed requests
+                /* Ignore abort errors from already completed requests. */
             }
         }
         scheduleSave(card, store, options);

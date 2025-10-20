@@ -44,7 +44,7 @@ public final class CmdRunner {
             try (InputStream stream = process.getInputStream()) {
                 stream.transferTo(buffer);
             } catch (IOException ignored) {
-                // Best-effort only.
+                /* Best-effort only. */
             }
         }, "cmd-runner-reader");
         reader.setDaemon(true);

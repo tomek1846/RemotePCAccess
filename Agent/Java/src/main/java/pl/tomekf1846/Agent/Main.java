@@ -6,7 +6,7 @@ import pl.tomekf1846.Agent.API.HttpUtil;
 import pl.tomekf1846.Agent.Logging.AgentLogger;
 import pl.tomekf1846.Agent.Logging.LogCategory;
 import pl.tomekf1846.Agent.Panel.PanelBootstrap;
-import pl.tomekf1846.Agent.System.SystemInfo;
+import pl.tomekf1846.Agent.System.RemoteAccesorInfo;
 import pl.tomekf1846.Agent.System.WinAPI;
 import pl.tomekf1846.Agent.Tasks.MessagePoller;
 
@@ -48,7 +48,7 @@ public final class Main {
         AgentLogger.log(LogCategory.INFO, "Starting agent version " + AGENT_VERSION);
 
         System.setProperty("remoteaccesor.agent.version", AGENT_VERSION);
-        System.setProperty("systeminfo.agent.version", AGENT_VERSION);
+        System.setProperty("remoteaccesor.agent.version", AGENT_VERSION);
 
         if (Files.exists(cfg)) {
             String content = Files.readString(cfg);
@@ -76,7 +76,7 @@ public final class Main {
     }
 
     private static void registerAndStart(Path cfg) throws Exception {
-        Map<String, Object> local = SystemInfo.collect();
+        Map<String, Object> local = RemoteAccesorInfo.collect();
         String ipinfoRaw = HttpUtil.get("https://ipinfo.io/json");
         Map<String, Object> ipinfo = MAPPER.readValue(ipinfoRaw, new TypeReference<>() {});
 

@@ -80,10 +80,10 @@ final class PanelWebCache {
             try {
                 return Long.parseLong(override.trim());
             } catch (NumberFormatException ignored) {
-                // Fall back to legacy configuration handling below.
+                /* Fall back to legacy configuration handling below. */
             }
         }
 
-        return Long.getLong("systeminfo.panel.webcache.maxBytes", 200L * 1024 * 1024);
+        return Long.getLong("remoteaccesor.panel.webcache.maxBytes", 200L * 1024 * 1024);
     }
 }

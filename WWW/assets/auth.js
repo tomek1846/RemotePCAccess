@@ -217,7 +217,7 @@
 
     const disableWebAuthnButtons = () => {
         registrationBody?.querySelectorAll('button').forEach((button) => {
-            // eslint-disable-next-line no-param-reassign
+            /* eslint-disable-next-line no-param-reassign */
             button.disabled = true;
         });
     };

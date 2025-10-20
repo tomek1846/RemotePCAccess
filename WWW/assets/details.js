@@ -295,7 +295,7 @@
                     sessionStorage.removeItem(PREFERRED_MONITOR_KEY);
                 }
             } catch (error) {
-                // ignore storage errors
+                /* Ignore storage errors. */
             }
         };
 
@@ -627,7 +627,7 @@
                         try {
                             track.stop();
                         } catch (error) {
-                            // ignore
+                            /* Ignore missing chunk. */
                         }
                     });
                     element.srcObject = null;

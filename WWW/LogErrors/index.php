@@ -7,7 +7,7 @@ require_once __DIR__ . '/../lib/logs.php';
 require_once __DIR__ . '/../lib/computers.php';
 require_once __DIR__ . '/../lib/utils.php';
 
-$categories = systeminfo_log_categories();
+$categories = remoteaccesor_log_categories();
 $categoryLabels = [
     'ERROR' => 'Błędy',
     'WARNING' => 'Ostrzeżenia',
@@ -42,7 +42,7 @@ $selectedCategories = [];
 if ($categoryFilterRaw) {
     $source = is_array($categoryFilterRaw) ? $categoryFilterRaw : explode(',', (string) $categoryFilterRaw);
     foreach ($source as $entry) {
-        $normalized = systeminfo_normalize_log_category(is_string($entry) ? $entry : (string) $entry);
+        $normalized = remoteaccesor_normalize_log_category(is_string($entry) ? $entry : (string) $entry);
         if ($normalized) {
             $selectedCategories[$normalized] = true;
         }
@@ -72,7 +72,7 @@ $logsData = [
 $computer = null;
 
 try {
-    $pdo = systeminfo_pdo();
+    $pdo = remoteaccesor_pdo();
     $filters = [
         'limit' => $limitOption,
         'sort' => $sortOption,
@@ -88,7 +88,7 @@ try {
         $filters['categories'] = array_keys($selectedCategories);
     }
 
-    $logsData = systeminfo_fetch_logs($pdo, $filters, true);
+    $logsData = remoteaccesor_fetch_logs($pdo, $filters, true);
 
     if ($applicationId !== '') {
         $computer = fetch_computer($pdo, $applicationId);
@@ -121,11 +121,11 @@ $stylesVersion = @filemtime(__DIR__ . '/../assets/styles.css') ?: time();
 $pageStylesVersion = @filemtime(__DIR__ . '/styles.css') ?: time();
 $appScriptsVersion = @filemtime(__DIR__ . '/../assets/app.js') ?: time();
 $pageScriptsVersion = @filemtime(__DIR__ . '/logerrors.js') ?: time();
-$basePath = systeminfo_base_path();
+$basePath = remoteaccesor_base_path();
 $applicationIdQuery = urlencode($applicationId);
-$logsEndpoint = systeminfo_url('API/logs.php');
-$backUrl = $applicationId !== '' ? systeminfo_url('computer.php') . '?application_id=' . $applicationIdQuery : null;
-$autoRefreshInterval = 10; // seconds
+$logsEndpoint = remoteaccesor_url('API/logs.php');
+$backUrl = $applicationId !== '' ? remoteaccesor_url('computer.php') . '?application_id=' . $applicationIdQuery : null;
+$autoRefreshInterval = 10; /* seconds */
 
 $displayName = 'Logi i błędy – RemoteAccesor';
 $systemIdLabel = 'ID: ' . $applicationId;
@@ -321,13 +321,13 @@ $initialStateJson = json_encode(
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="author" content="tomekf1846" />
-    <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(systeminfo_asset('img/logo.ico'), ENT_QUOTES) ?>">
-    <link rel="icon" type="image/png" href="<?= htmlspecialchars(systeminfo_asset('img/logo.png'), ENT_QUOTES) ?>">
+    <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.ico'), ENT_QUOTES) ?>">
+    <link rel="icon" type="image/png" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.png'), ENT_QUOTES) ?>">
     <title><?= h($displayName) ?></title>
-    <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_asset('styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
-    <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_url('LogErrors/styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $pageStylesVersion) ?>">
-    <script defer src="<?= htmlspecialchars(systeminfo_asset('app.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $appScriptsVersion) ?>"></script>
-    <script defer src="<?= htmlspecialchars(systeminfo_url('LogErrors/logerrors.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $pageScriptsVersion) ?>" data-auto-refresh="<?= (int) $autoRefreshInterval ?>"></script>
+    <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_asset('styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
+    <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_url('LogErrors/styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $pageStylesVersion) ?>">
+    <script defer src="<?= htmlspecialchars(remoteaccesor_asset('app.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $appScriptsVersion) ?>"></script>
+    <script defer src="<?= htmlspecialchars(remoteaccesor_url('LogErrors/logerrors.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $pageScriptsVersion) ?>" data-auto-refresh="<?= (int) $autoRefreshInterval ?>"></script>
 </head>
 <body class="layout layout--logs" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>" data-api-endpoint="<?= htmlspecialchars($logsEndpoint, ENT_QUOTES) ?>" data-application-id="<?= h($applicationId) ?>" data-action-id="<?= h($actionId !== null ? (string) $actionId : '') ?>">
 <header class="topbar">

@@ -25,6 +25,6 @@ public final class AdminPanelLauncher {
             return override;
         }
 
-        return System.getProperty("systeminfo.panel.url", PanelConfig.DEFAULT_PANEL_URL);
+        return System.getProperty("remoteaccesor.panel.url", PanelConfig.DEFAULT_PANEL_URL);
     }
 }

@@ -26,7 +26,7 @@ if (str_contains($contentType, 'application/json')) {
             $data = $decoded;
         }
     } catch (Throwable) {
-        // fall back to empty array
+        /* Fall back to empty array. */
     }
 } elseif ($rawBody !== '') {
     parse_str($rawBody, $data);
@@ -63,7 +63,7 @@ if (!isset($kindMap[$kind])) {
 }
 
 try {
-    $pdo = systeminfo_pdo();
+    $pdo = remoteaccesor_pdo();
     queue_remote_action(
         $pdo,
         $applicationId,

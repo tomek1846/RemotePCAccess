@@ -20,7 +20,7 @@ $globalAlert = $_SESSION['admin_user_alerts_global'] ?? null;
 unset($_SESSION['admin_user_alerts_global']);
 
 try {
-    $pdo = systeminfo_pdo();
+    $pdo = remoteaccesor_pdo();
     admin_users_ensure_schema($pdo);
     $results = admin_users_search($pdo, $query, $limit);
 } catch (Throwable $exception) {
@@ -72,13 +72,13 @@ admin_page_start(
 <?php endif; ?>
 <section class="dashboard-actions">
     <h2>Wyszukiwarka kont</h2>
-    <form class="admin-search" method="get" action="<?= htmlspecialchars(systeminfo_url('Admin/users.php'), ENT_QUOTES) ?>">
+    <form class="admin-search" method="get" action="<?= htmlspecialchars(remoteaccesor_url('Admin/users.php'), ENT_QUOTES) ?>">
         <label class="admin-search__label" for="search">Szukaj według IP, nicku, userID lub e-maila</label>
         <div class="admin-search__controls">
             <input type="search" id="search" name="q" value="<?= htmlspecialchars($query) ?>" placeholder="ADRES IP | NICK | USERID | EMAIL">
             <button type="submit" class="btn">Szukaj</button>
             <?php if ($hasQuery): ?>
-                <a class="btn btn--ghost" href="<?= htmlspecialchars(systeminfo_url('Admin/users.php'), ENT_QUOTES) ?>">Wyczyść</a>
+                <a class="btn btn--ghost" href="<?= htmlspecialchars(remoteaccesor_url('Admin/users.php'), ENT_QUOTES) ?>">Wyczyść</a>
             <?php endif; ?>
         </div>
     </form>
@@ -135,7 +135,7 @@ admin_page_start(
                         </td>
                         <td><?= (int) $row['active_sessions'] ?></td>
                         <td>
-                            <a class="btn btn--ghost" href="<?= htmlspecialchars(systeminfo_url('Admin/user.php'), ENT_QUOTES) ?>?id=<?= (int) $row['id'] ?>">Szczegóły</a>
+                            <a class="btn btn--ghost" href="<?= htmlspecialchars(remoteaccesor_url('Admin/user.php'), ENT_QUOTES) ?>?id=<?= (int) $row['id'] ?>">Szczegóły</a>
                         </td>
                     </tr>
                 <?php endforeach; ?>

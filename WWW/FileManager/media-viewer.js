@@ -9,7 +9,7 @@
 
     const VIEWER_STORAGE_PREFIX = 'remoteaccesor:file-viewer:';
     const EVENT_CURSOR_STORAGE_PREFIX = 'remoteaccesor:file-events:';
-    const WINDOW_TRANSFER_STORAGE_KEY = 'systeminfoViewerPayload';
+    const WINDOW_TRANSFER_STORAGE_KEY = 'remoteaccesorViewerPayload';
 
     const loadWindowNamePayload = (expectedType, expectedToken = null) => {
         const raw = window.name;

@@ -11,7 +11,7 @@ class ComputerPermissionException extends RuntimeException
 function computer_permission_blueprint(): array
 {
     return [
-        // Widoczność i podstawowe sterowanie
+        /* Widoczność i podstawowe sterowanie */
         'is_visible' => true,
         'home_access' => true,
         'can_manage' => true,
@@ -30,7 +30,7 @@ function computer_permission_blueprint(): array
         'home_metadata_visible' => true,
         'home_media_zone' => true,
 
-        // Menedżer plików
+        /* Menedżer plików */
         'file_manager_access' => true,
         'file_manager_download' => true,
         'file_manager_upload' => true,
@@ -41,7 +41,7 @@ function computer_permission_blueprint(): array
         'file_manager_edit_text' => true,
         'file_manager_open_media' => true,
 
-        // Blokady
+        /* Blokady */
         'global_lockdown' => false,
     ];
 }
@@ -202,7 +202,7 @@ function ensure_permission_records_table(PDO $pdo): void
     try {
         $pdo->exec($sql);
     } catch (Throwable) {
-        // ignore – tabela może nie być możliwa do utworzenia, ale operacje odczytu/zapisu poradzą sobie z brakiem
+        /* Ignoruj – tabela może nie być możliwa do utworzenia, ale operacje odczytu/zapisu poradzą sobie z brakiem. */
     }
 
     $ensured = true;
@@ -216,7 +216,7 @@ function fetch_agent_permissions(PDO $pdo, int $agentId): array
     try {
         ensure_permission_records_table($pdo);
     } catch (Throwable) {
-        // table might not be creatable – ignore and fall back to defaults
+        /* Table might not be creatable – ignore and fall back to defaults. */
     }
 
     try {
@@ -282,7 +282,7 @@ function save_computer_permissions(PDO $pdo, string $applicationId, array $permi
     try {
         ensure_permission_records_table($pdo);
     } catch (Throwable) {
-        // brak możliwości utworzenia tabeli nie blokuje zapisu – logika operuje dalej
+        /* Brak możliwości utworzenia tabeli nie blokuje zapisu – logika operuje dalej. */
     }
 
     $payload = json_encode($normalized, JSON_THROW_ON_ERROR);
@@ -659,7 +659,7 @@ function fetch_computer(PDO $pdo, string $applicationId): ?array
             $agent['custom_display_name'] = trim((string) ($label['display_name'] ?? '')) ?: null;
         }
     } catch (Throwable) {
-        // labels table missing – ignore
+        /* Labels table missing – ignore. */
     }
 
     try {
@@ -669,7 +669,7 @@ function fetch_computer(PDO $pdo, string $applicationId): ?array
             apply_hardware_data($agent, normalize_array_keys_lower($hardware));
         }
     } catch (Throwable) {
-        // hardware table missing – ignore
+        /* Hardware table missing – ignore. */
     }
 
     try {
@@ -679,7 +679,7 @@ function fetch_computer(PDO $pdo, string $applicationId): ?array
             $agent['status'] = normalize_array_keys_lower($status);
         }
     } catch (Throwable) {
-        // status table missing – ignore
+        /* Status table missing – ignore. */
     }
 
     if (isset($agent['id'])) {

@@ -22,7 +22,7 @@
             }
         }
     } catch (error) {
-        // Ignore timezone detection issues.
+        /* Ignore timezone detection issues. */
     }
 
     const statusNode = pageRoot.querySelector('[data-passkey-status]');

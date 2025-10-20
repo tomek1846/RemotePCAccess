@@ -26,7 +26,7 @@
             currentCsrf = value;
             body?.setAttribute('data-csrf', value);
             document.querySelectorAll('input[name="csrf"]').forEach((input) => {
-                // eslint-disable-next-line no-param-reassign
+                /* eslint-disable-next-line no-param-reassign */
                 input.value = value;
             });
         }
@@ -275,7 +275,7 @@
             window.sessionStorage.removeItem('profileSecurityTone');
         }
     } catch (error) {
-        // ignore storage issues
+        /* Ignore storage issues. */
     }
 
     const verificationCard = document.querySelector('[data-verification-card]');
@@ -691,7 +691,7 @@
             return;
         }
         qrModalCanvas.innerHTML = '';
-        // eslint-disable-next-line no-new
+        /* eslint-disable-next-line no-new */
         new window.QRCode(qrModalCanvas, {
             text: value,
             width: 280,
@@ -730,7 +730,7 @@
 
             const renderQr = () => {
                 canvasHost.innerHTML = '';
-                // eslint-disable-next-line no-new
+                /* eslint-disable-next-line no-new */
                 new window.QRCode(canvasHost, {
                     text: value,
                     width: baseSize,
@@ -820,7 +820,7 @@
                     window.sessionStorage.setItem('profileSecurityTone', 'info');
                 }
             } catch (storageError) {
-                // ignore storage issues
+                /* Ignore storage issues. */
             }
             window.location.href = `${toUrl('profile.php')}#security`;
         }
@@ -941,7 +941,7 @@
             sessionStorage.removeItem(recoveryStorageKey);
         }
     } catch (error) {
-        // Ignore storage errors
+        /* Ignore storage errors. */
     }
 
     const handleRecoveryKeydown = (event) => {
@@ -1042,7 +1042,7 @@
             try {
                 sessionStorage.setItem(recoveryStorageKey, '1');
             } catch (error) {
-                // Ignore storage errors
+                /* Ignore storage errors. */
             }
         });
     }
@@ -1096,7 +1096,7 @@
                 await navigator.clipboard.writeText(value);
                 return true;
             } catch (error) {
-                // Ignore fallback
+                /* Ignore fallback. */
             }
         }
         try {

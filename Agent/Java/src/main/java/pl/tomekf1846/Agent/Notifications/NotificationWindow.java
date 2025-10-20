@@ -302,10 +302,10 @@ public final class NotificationWindow {
                 y = bounds.y + bounds.height - size.height - margin;
             }
             case "center" -> {
-                // defaults already set
+                /* Defaults already set. */
             }
             default -> {
-                // use defaults
+                /* Use defaults. */
             }
         }
 

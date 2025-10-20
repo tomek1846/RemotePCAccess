@@ -35,7 +35,7 @@ function account_profile_ensure_schema(PDO $pdo): void
         try {
             $pdo->exec($sql);
         } catch (Throwable $exception) {
-            // Column probably exists already.
+            /* Column probably exists already. */
         }
     }
 
@@ -55,13 +55,13 @@ function account_profile_ensure_schema(PDO $pdo): void
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
         SQL);
     } catch (Throwable $exception) {
-        // Table might not support foreign keys or charset, ignore errors.
+        /* Table might not support foreign keys or charset, ignore errors. */
     }
 
     try {
         $pdo->exec("ALTER TABLE account_webauthn_credentials ADD COLUMN name VARCHAR(191) NULL AFTER transports");
     } catch (Throwable $exception) {
-        // Column likely exists.
+        /* Column likely exists. */
     }
 
     $ensured = true;

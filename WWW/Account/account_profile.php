@@ -16,17 +16,17 @@ if (!in_array($viewParam, $validViews, true)) {
     $view = $viewParam;
 }
 
-$basePath = systeminfo_base_path();
+$basePath = remoteaccesor_base_path();
 $accountStylesVersion = @filemtime(__DIR__ . '/account.css') ?: time();
 $scriptVersion = @filemtime(__DIR__ . '/auth-flow.js') ?: time();
 
 if ($view === 'nickname') {
     if (!$pendingAccount) {
         if ($currentAccount !== null) {
-            header('Location: ' . systeminfo_url('index.php'));
+            header('Location: ' . remoteaccesor_url('index.php'));
             exit;
         }
-        header('Location: ' . systeminfo_url('Account/account_entry.php'));
+        header('Location: ' . remoteaccesor_url('Account/account_entry.php'));
         exit;
     }
 
@@ -34,7 +34,7 @@ if ($view === 'nickname') {
     $tokenFromRequest = (string) ($_GET['token'] ?? '');
     if (!auth_validate_profile_completion_token($tokenFromRequest, $pendingAccountId)) {
         $freshToken = auth_ensure_profile_completion_token($pendingAccountId, true);
-        $location = systeminfo_url('Account/account_profile.php?view=nickname');
+        $location = remoteaccesor_url('Account/account_profile.php?view=nickname');
         if ($freshToken !== '') {
             $location .= (str_contains($location, '?') ? '&' : '?') . 'token=' . urlencode($freshToken);
         }
@@ -51,17 +51,17 @@ if ($view === 'nickname') {
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta name="author" content="tomekf1846" />
-        <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(systeminfo_asset('img/logo.ico'), ENT_QUOTES) ?>">
-        <link rel="icon" type="image/png" href="<?= htmlspecialchars(systeminfo_asset('img/logo.png'), ENT_QUOTES) ?>">
+        <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.ico'), ENT_QUOTES) ?>">
+        <link rel="icon" type="image/png" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.png'), ENT_QUOTES) ?>">
         <title>RemoteAccesor – ustaw swój nick</title>
-        <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_url('Account/account.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $accountStylesVersion) ?>">
+        <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_url('Account/account.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $accountStylesVersion) ?>">
     </head>
     <body class="account account--nickname" data-page="nickname" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>" data-profile-token="<?= htmlspecialchars($profileToken, ENT_QUOTES) ?>">
         <main class="account-shell">
             <section class="account-card">
                 <header class="account-card__header">
                     <div class="account-logo">
-                        <img src="<?= htmlspecialchars(systeminfo_asset('img/logo.png'), ENT_QUOTES) ?>" alt="Logo RemoteAccesor" loading="lazy" />
+                        <img src="<?= htmlspecialchars(remoteaccesor_asset('img/logo.png'), ENT_QUOTES) ?>" alt="Logo RemoteAccesor" loading="lazy" />
                     </div>
                     <div>
                         <h1>RemoteAccesor</h1>
@@ -80,7 +80,7 @@ if ($view === 'nickname') {
                 </div>
             </section>
         </main>
-        <script defer src="<?= htmlspecialchars(systeminfo_url('Account/auth-flow.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $scriptVersion) ?>" data-csrf="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>"></script>
+        <script defer src="<?= htmlspecialchars(remoteaccesor_url('Account/auth-flow.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $scriptVersion) ?>" data-csrf="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>"></script>
     </body>
     </html>
     <?php
@@ -88,13 +88,13 @@ if ($view === 'nickname') {
 }
 
 if ($currentAccount === null) {
-    header('Location: ' . systeminfo_url('Account/account_entry.php'));
+    header('Location: ' . remoteaccesor_url('Account/account_entry.php'));
     exit;
 }
 
 if (empty($currentAccount['nickname'])) {
     $token = auth_ensure_profile_completion_token((int) $currentAccount['id']);
-    $location = systeminfo_url('Account/account_profile.php?view=nickname');
+    $location = remoteaccesor_url('Account/account_profile.php?view=nickname');
     if ($token !== '') {
         $location .= (str_contains($location, '?') ? '&' : '?') . 'token=' . urlencode($token);
     }
@@ -112,17 +112,17 @@ $profileToken = auth_ensure_profile_completion_token((int) $currentAccount['id']
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="author" content="tomekf1846" />
-    <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(systeminfo_asset('img/logo.ico'), ENT_QUOTES) ?>">
-    <link rel="icon" type="image/png" href="<?= htmlspecialchars(systeminfo_asset('img/logo.png'), ENT_QUOTES) ?>">
+    <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.ico'), ENT_QUOTES) ?>">
+    <link rel="icon" type="image/png" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.png'), ENT_QUOTES) ?>">
     <title>RemoteAccesor – konfiguracja konta</title>
-    <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_url('Account/account.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $accountStylesVersion) ?>">
+    <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_url('Account/account.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $accountStylesVersion) ?>">
 </head>
 <body class="account account--complete" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>" data-page="complete" data-profile-token="<?= htmlspecialchars($profileToken, ENT_QUOTES) ?>">
     <main class="account-shell">
         <section class="account-card">
             <header class="account-card__header">
                 <div class="account-logo">
-                    <img src="<?= htmlspecialchars(systeminfo_asset('img/logo.png'), ENT_QUOTES) ?>" alt="Logo RemoteAccesor" loading="lazy" />
+                    <img src="<?= htmlspecialchars(remoteaccesor_asset('img/logo.png'), ENT_QUOTES) ?>" alt="Logo RemoteAccesor" loading="lazy" />
                 </div>
                 <div>
                     <h1>Już prawie gotowe!</h1>
@@ -157,10 +157,10 @@ $profileToken = auth_ensure_profile_completion_token((int) $currentAccount['id']
             </div>
             <footer class="account-card__footer account-card__footer--actions">
                 <a class="account-button account-button--primary account-button--block" href="https://remoteaccesor.tomekf1846.pl/Download" target="_blank" rel="noopener">Pobierz agenta</a>
-                <a class="account-link" href="<?= htmlspecialchars(systeminfo_url('index.php'), ENT_QUOTES) ?>">Przejdź do panelu</a>
+                <a class="account-link" href="<?= htmlspecialchars(remoteaccesor_url('index.php'), ENT_QUOTES) ?>">Przejdź do panelu</a>
             </footer>
         </section>
     </main>
-    <script defer src="<?= htmlspecialchars(systeminfo_url('Account/auth-flow.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $scriptVersion) ?>"></script>
+    <script defer src="<?= htmlspecialchars(remoteaccesor_url('Account/auth-flow.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $scriptVersion) ?>"></script>
 </body>
 </html>

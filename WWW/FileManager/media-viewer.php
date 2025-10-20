@@ -29,7 +29,7 @@ $computer = null;
 $pdoError = null;
 
 try {
-    $pdo = systeminfo_pdo();
+    $pdo = remoteaccesor_pdo();
     $computer = fetch_computer($pdo, $applicationId);
 } catch (Throwable $exception) {
     $pdoError = $exception;
@@ -61,13 +61,13 @@ $stylesVersion = @filemtime(__DIR__ . '/../assets/styles.css') ?: time();
 $pageStylesVersion = @filemtime(__DIR__ . '/styles.css') ?: time();
 $scriptsVersion = @filemtime(__DIR__ . '/media-viewer.js') ?: time();
 $appScriptsVersion = @filemtime(__DIR__ . '/../assets/app.js') ?: time();
-$basePath = systeminfo_base_path();
+$basePath = remoteaccesor_base_path();
 
 $pollInterval = 1200;
 $applicationIdQuery = urlencode($applicationId);
-$backUrl = systeminfo_url('FileManager/index.php') . '?application_id=' . $applicationIdQuery;
-$apiUrl = systeminfo_url('API/file_manager.php');
-$downloadUrl = systeminfo_url('API/file_manager_download.php');
+$backUrl = remoteaccesor_url('FileManager/index.php') . '?application_id=' . $applicationIdQuery;
+$apiUrl = remoteaccesor_url('API/file_manager.php');
+$downloadUrl = remoteaccesor_url('API/file_manager_download.php');
 $now = new DateTimeImmutable('now');
 $kind = isset($_GET['kind']) ? trim((string) $_GET['kind']) : '';
 $initialPath = isset($_GET['path']) ? trim((string) $_GET['path']) : '';
@@ -83,13 +83,13 @@ $initialName = $initialNameParam !== ''
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="author" content="tomekf1846" />
-    <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(systeminfo_asset('img/logo.ico'), ENT_QUOTES) ?>">
-    <link rel="icon" type="image/png" href="<?= htmlspecialchars(systeminfo_asset('img/logo.png'), ENT_QUOTES) ?>">
+    <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.ico'), ENT_QUOTES) ?>">
+    <link rel="icon" type="image/png" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.png'), ENT_QUOTES) ?>">
     <title><?= htmlspecialchars($displayName) ?> – Podgląd pliku</title>
-    <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_asset('styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
-    <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_url('FileManager/styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $pageStylesVersion) ?>">
-    <script defer src="<?= htmlspecialchars(systeminfo_asset('app.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $appScriptsVersion) ?>"></script>
-    <script defer src="<?= htmlspecialchars(systeminfo_url('FileManager/media-viewer.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $scriptsVersion) ?>"
+    <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_asset('styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
+    <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_url('FileManager/styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $pageStylesVersion) ?>">
+    <script defer src="<?= htmlspecialchars(remoteaccesor_asset('app.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $appScriptsVersion) ?>"></script>
+    <script defer src="<?= htmlspecialchars(remoteaccesor_url('FileManager/media-viewer.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $scriptsVersion) ?>"
         data-poll-interval="<?= (int) $pollInterval ?>"></script>
 </head>
 <body class="layout layout--file-viewer layout--media-viewer"

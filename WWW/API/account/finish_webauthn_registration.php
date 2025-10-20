@@ -46,7 +46,7 @@ if ($name !== '' && function_exists('mb_strlen') && mb_strlen($name) > 120) {
 }
 
 try {
-    $pdo = systeminfo_pdo();
+    $pdo = remoteaccesor_pdo();
     account_profile_ensure_schema($pdo);
     $attestation = auth_finish_webauthn_registration($pdo, $payload);
     $label = $name !== '' ? $name : null;

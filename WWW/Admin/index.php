@@ -46,7 +46,7 @@ $auditEntries = admin_recent_audit_entries(6);
 $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
 
 try {
-    $pdo = systeminfo_pdo();
+    $pdo = remoteaccesor_pdo();
 } catch (Throwable $exception) {
     $pdoError = $exception;
 }
@@ -107,7 +107,7 @@ if ($pdo) {
             $accountStats['two_factor_enabled'] = (int) ($row['two_factor_enabled'] ?? 0);
         }
     } catch (Throwable $exception) {
-        // ignore stats errors
+        /* Ignore stats errors. */
     }
 
     try {
@@ -119,7 +119,7 @@ if ($pdo) {
             $sessionStats['active'] = (int) ($row['active'] ?? 0);
         }
     } catch (Throwable $exception) {
-        // ignore session stats errors
+        /* Ignore session stats errors. */
     }
 
     try {
@@ -160,7 +160,7 @@ if ($pdo) {
             $adminRows[] = $row;
         }
     } catch (Throwable $exception) {
-        // ignore admin list errors
+        /* Ignore admin list errors. */
     }
 }
 
@@ -286,23 +286,23 @@ admin_page_start(
 <section class="dashboard-actions">
     <h2>Szybkie działania</h2>
     <div class="dashboard-actions__grid">
-        <a class="dashboard-action" href="<?= htmlspecialchars(systeminfo_url('Admin/users.php'), ENT_QUOTES) ?>">
+        <a class="dashboard-action" href="<?= htmlspecialchars(remoteaccesor_url('Admin/users.php'), ENT_QUOTES) ?>">
             <strong>Zarządzanie użytkownikami</strong>
             <span>Wyszukaj konta, edytuj dane i blokuj dostęp.</span>
         </a>
-        <a class="dashboard-action" href="<?= htmlspecialchars(systeminfo_url('Admin/agents.php'), ENT_QUOTES) ?>">
+        <a class="dashboard-action" href="<?= htmlspecialchars(remoteaccesor_url('Admin/agents.php'), ENT_QUOTES) ?>">
             <strong>Zarządzanie agentami</strong>
             <span>Kontroluj uprawnienia komputerów i tryby blokady.</span>
         </a>
-        <a class="dashboard-action" href="<?= htmlspecialchars(systeminfo_url('Terminal/index.php'), ENT_QUOTES) ?>">
+        <a class="dashboard-action" href="<?= htmlspecialchars(remoteaccesor_url('Terminal/index.php'), ENT_QUOTES) ?>">
             <strong>Terminal zdalny</strong>
             <span>Przeglądaj i wysyłaj polecenia do agentów.</span>
         </a>
-        <a class="dashboard-action" href="<?= htmlspecialchars(systeminfo_url('FileManager/index.php'), ENT_QUOTES) ?>">
+        <a class="dashboard-action" href="<?= htmlspecialchars(remoteaccesor_url('FileManager/index.php'), ENT_QUOTES) ?>">
             <strong>Menedżer plików</strong>
             <span>Zdalnie zarządzaj plikami i katalogami.</span>
         </a>
-        <a class="dashboard-action" href="<?= htmlspecialchars(systeminfo_url('Komunikaty/index.php'), ENT_QUOTES) ?>">
+        <a class="dashboard-action" href="<?= htmlspecialchars(remoteaccesor_url('Komunikaty/index.php'), ENT_QUOTES) ?>">
             <strong>Komunikaty</strong>
             <span>Informuj użytkowników o planowanych działaniach.</span>
         </a>
@@ -442,15 +442,15 @@ admin_page_start(
     <div class="dashboard-tools__grid">
         <article>
             <h3>Monitorowanie logów</h3>
-            <p>Odwiedź <a href="<?= htmlspecialchars(systeminfo_url('LogErrors/index.php'), ENT_QUOTES) ?>">panel logów</a>, aby szybko reagować na błędy systemowe.</p>
+            <p>Odwiedź <a href="<?= htmlspecialchars(remoteaccesor_url('LogErrors/index.php'), ENT_QUOTES) ?>">panel logów</a>, aby szybko reagować na błędy systemowe.</p>
         </article>
         <article>
             <h3>Guard API</h3>
-            <p>Skonfiguruj limity w <a href="<?= htmlspecialchars(systeminfo_url('api_guard.php'), ENT_QUOTES) ?>">API Guard</a>, by chronić serwisy zewnętrzne.</p>
+            <p>Skonfiguruj limity w <a href="<?= htmlspecialchars(remoteaccesor_url('api_guard.php'), ENT_QUOTES) ?>">API Guard</a>, by chronić serwisy zewnętrzne.</p>
         </article>
         <article>
             <h3>Profile użytkowników</h3>
-            <p>Zajrzyj do <a href="<?= htmlspecialchars(systeminfo_url('profile.php'), ENT_QUOTES) ?>">szczegółów konta</a>, aby zobaczyć panel z perspektywy użytkownika.</p>
+            <p>Zajrzyj do <a href="<?= htmlspecialchars(remoteaccesor_url('profile.php'), ENT_QUOTES) ?>">szczegółów konta</a>, aby zobaczyć panel z perspektywy użytkownika.</p>
         </article>
     </div>
 </section>

@@ -9,7 +9,7 @@ function admin_asset_url(string $asset): string
 {
     $normalized = ltrim($asset, '/');
     $path = __DIR__ . '/../assets/' . $normalized;
-    $url = systeminfo_asset($normalized);
+    $url = remoteaccesor_asset($normalized);
     $mtime = @filemtime($path);
     if ($mtime) {
         $url .= '?v=' . rawurlencode((string) $mtime);
@@ -25,25 +25,25 @@ function admin_nav_items(): array
             'id' => 'dashboard',
             'label' => 'Strona główna',
             'description' => 'Podsumowanie systemu',
-            'href' => systeminfo_url('Admin/index.php'),
+            'href' => remoteaccesor_url('Admin/index.php'),
         ],
         [
             'id' => 'users',
             'label' => 'Zarządzanie użytkownikami',
             'description' => 'Konta, bezpieczeństwo, blokady',
-            'href' => systeminfo_url('Admin/users.php'),
+            'href' => remoteaccesor_url('Admin/users.php'),
         ],
         [
             'id' => 'agents',
             'label' => 'Zarządzanie agentami',
             'description' => 'Uprawnienia i widoczność komputerów',
-            'href' => systeminfo_url('Admin/agents.php'),
+            'href' => remoteaccesor_url('Admin/agents.php'),
         ],
         [
             'id' => 'tools',
             'label' => 'Inne narzędzia',
             'description' => 'Przydatne skróty i moduły',
-            'href' => systeminfo_url('Admin/index.php#narzedzia'),
+            'href' => remoteaccesor_url('Admin/index.php#narzedzia'),
         ],
     ];
 }
@@ -75,8 +75,8 @@ function admin_page_start(string $title, array $currentUser, string $activeNav =
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="author" content="tomekf1846">
-        <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(systeminfo_asset('img/logo.ico'), ENT_QUOTES) ?>">
-        <link rel="icon" type="image/png" href="<?= htmlspecialchars(systeminfo_asset('img/logo.png'), ENT_QUOTES) ?>">
+        <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.ico'), ENT_QUOTES) ?>">
+        <link rel="icon" type="image/png" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.png'), ENT_QUOTES) ?>">
         <title><?= htmlspecialchars($title) ?></title>
         <?php foreach ($styles as $style): ?>
             <link rel="stylesheet" href="<?= htmlspecialchars(admin_asset_url($style), ENT_QUOTES) ?>">
@@ -125,8 +125,8 @@ function admin_page_start(string $title, array $currentUser, string $activeNav =
                     <span><?= htmlspecialchars($currentUser['user_id'] ?? '') ?></span>
                 </div>
                 <div class="admin-topbar__profile-actions">
-                    <a href="<?= htmlspecialchars(systeminfo_url('profile.php')) ?>" class="admin-topbar__profile-link">Profil</a>
-                    <a href="<?= htmlspecialchars(systeminfo_url('logout.php')) ?>" class="admin-topbar__profile-link">Wyloguj</a>
+                    <a href="<?= htmlspecialchars(remoteaccesor_url('profile.php')) ?>" class="admin-topbar__profile-link">Profil</a>
+                    <a href="<?= htmlspecialchars(remoteaccesor_url('logout.php')) ?>" class="admin-topbar__profile-link">Wyloguj</a>
                 </div>
             </div>
         </header>

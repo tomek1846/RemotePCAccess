@@ -56,7 +56,7 @@ if (!preg_match('/^[\p{L}0-9 _.-]+$/u', $nickname)) {
 }
 
 try {
-    $pdo = systeminfo_pdo();
+    $pdo = remoteaccesor_pdo();
     $accountId = (int) ($currentUser['id'] ?? 0);
     $token = (string) ($payload['token'] ?? '');
 

@@ -11,7 +11,7 @@ if (!function_exists('redirect_to_computer')) {
     function redirect_to_computer(string $applicationId, array $params = []): void
     {
         $query = array_merge(['application_id' => $applicationId], $params);
-        header('Location: ' . systeminfo_url('computer.php') . '?' . http_build_query($query));
+        header('Location: ' . remoteaccesor_url('computer.php') . '?' . http_build_query($query));
         exit;
     }
 }
@@ -107,7 +107,7 @@ if (!$isAdmin) {
 $pdo = null;
 $pdoError = null;
 try {
-    $pdo = systeminfo_pdo();
+    $pdo = remoteaccesor_pdo();
 } catch (Throwable $exception) {
     $pdoError = $exception;
 }
@@ -615,13 +615,13 @@ $stylesVersion = @filemtime(__DIR__ . '/assets/styles.css') ?: time();
 $appScriptsVersion = @filemtime(__DIR__ . '/assets/app.js') ?: time();
 $detailsVersion = @filemtime(__DIR__ . '/assets/details.js') ?: time();
 $generatedAt = new DateTimeImmutable('now');
-$basePath = systeminfo_base_path();
+$basePath = remoteaccesor_base_path();
 $applicationIdQuery = urlencode($computer['application_id']);
-$panelUrl = systeminfo_url('index.php');
-$notificationsUrl = systeminfo_url('Komunikaty/index.php') . '?application_id=' . $applicationIdQuery;
-$terminalUrl = systeminfo_url('Terminal/index.php') . '?application_id=' . $applicationIdQuery;
-$fileManagerUrl = systeminfo_url('FileManager/index.php') . '?application_id=' . $applicationIdQuery;
-$logErrorsUrl = systeminfo_url('LogErrors/index.php') . '?application_id=' . $applicationIdQuery;
+$panelUrl = remoteaccesor_url('index.php');
+$notificationsUrl = remoteaccesor_url('Komunikaty/index.php') . '?application_id=' . $applicationIdQuery;
+$terminalUrl = remoteaccesor_url('Terminal/index.php') . '?application_id=' . $applicationIdQuery;
+$fileManagerUrl = remoteaccesor_url('FileManager/index.php') . '?application_id=' . $applicationIdQuery;
+$logErrorsUrl = remoteaccesor_url('LogErrors/index.php') . '?application_id=' . $applicationIdQuery;
 $pageCsrf = auth_generate_csrf();
 ?>
 <!DOCTYPE html>
@@ -630,26 +630,26 @@ $pageCsrf = auth_generate_csrf();
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="author" content="tomekf1846" />
-    <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(systeminfo_asset('img/logo.ico'), ENT_QUOTES) ?>">
-    <link rel="icon" type="image/png" href="<?= htmlspecialchars(systeminfo_asset('img/logo.png'), ENT_QUOTES) ?>">
+    <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.ico'), ENT_QUOTES) ?>">
+    <link rel="icon" type="image/png" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.png'), ENT_QUOTES) ?>">
     <title><?= htmlspecialchars($displayName) ?> – RemoteAccesor</title>
-    <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_asset('styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
-    <script defer src="<?= htmlspecialchars(systeminfo_asset('app.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $appScriptsVersion) ?>"></script>
-    <script defer src="<?= htmlspecialchars(systeminfo_asset('details.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $detailsVersion) ?>"></script>
+    <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_asset('styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
+    <script defer src="<?= htmlspecialchars(remoteaccesor_asset('app.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $appScriptsVersion) ?>"></script>
+    <script defer src="<?= htmlspecialchars(remoteaccesor_asset('details.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $detailsVersion) ?>"></script>
 </head>
 <body class="layout layout--details"
       data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>"
       data-csrf="<?= htmlspecialchars($pageCsrf, ENT_QUOTES) ?>"
       data-application-id="<?= htmlspecialchars($computer['application_id']) ?>"
-      data-refresh-url="<?= htmlspecialchars(systeminfo_url('API/inventory.php'), ENT_QUOTES) ?>?application_id=<?= urlencode($computer['application_id']) ?>"
-      data-admin-request-url="<?= htmlspecialchars(systeminfo_url('API/request_admin_privileges.php'), ENT_QUOTES) ?>"
+      data-refresh-url="<?= htmlspecialchars(remoteaccesor_url('API/inventory.php'), ENT_QUOTES) ?>?application_id=<?= urlencode($computer['application_id']) ?>"
+      data-admin-request-url="<?= htmlspecialchars(remoteaccesor_url('API/request_admin_privileges.php'), ENT_QUOTES) ?>"
       data-status-state="<?= htmlspecialchars(strtolower((string) ($status['state'] ?? 'unknown'))) ?>"
       data-home-access="<?= $canAccessHome ? 'true' : 'false' ?>"
       data-can-manage="<?= $canManage ? 'true' : 'false' ?>">
 <header class="topbar">
     <div class="topbar__brand">
         <div class="topbar__logo topbar__logo--image">
-            <img src="<?= htmlspecialchars(systeminfo_asset('img/logo.png'), ENT_QUOTES) ?>" alt="RemoteAccesor" loading="lazy" />
+            <img src="<?= htmlspecialchars(remoteaccesor_asset('img/logo.png'), ENT_QUOTES) ?>" alt="RemoteAccesor" loading="lazy" />
         </div>
         <div>
             <h1 data-display-name><?= htmlspecialchars($displayName) ?></h1>
@@ -976,8 +976,8 @@ $pageCsrf = auth_generate_csrf();
             <div class="panel__body panel__body--compact">
                 <?php if ($mediaZoneAllowed && $canAccessHome): ?>
                     <?php
-                    $mediaStreamEndpoint = systeminfo_url('API/media_stream.php') . '?application_id=' . rawurlencode($computer['application_id']);
-                    $signalingEndpoint = systeminfo_url('API/webrtc_signaling.php') . '?application_id=' . rawurlencode($computer['application_id']);
+                    $mediaStreamEndpoint = remoteaccesor_url('API/media_stream.php') . '?application_id=' . rawurlencode($computer['application_id']);
+                    $signalingEndpoint = remoteaccesor_url('API/webrtc_signaling.php') . '?application_id=' . rawurlencode($computer['application_id']);
                     ?>
                     <div class="media-stream" data-media-stream data-media-stream-base="<?= htmlspecialchars($mediaStreamEndpoint, ENT_QUOTES) ?>" data-media-stream-signaling="<?= htmlspecialchars($signalingEndpoint, ENT_QUOTES) ?>" data-media-stream-offline="<?= $isOffline ? 'true' : 'false' ?>"<?php if (!empty($computer['token'])): ?> data-media-stream-token="<?= htmlspecialchars($computer['token'], ENT_QUOTES) ?>"<?php endif; ?>>
                         <div class="media-stream__viewer" data-media-stream-viewer>

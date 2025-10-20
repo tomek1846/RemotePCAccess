@@ -21,7 +21,7 @@ public final class HardwareReporter {
             return false;
         }
 
-        Map<String, Object> hardware = SystemInfo.collect();
+        Map<String, Object> hardware = RemoteAccesorInfo.collect();
         Map<String, Object> payload = new HashMap<>();
         payload.put("application_id", applicationId);
         payload.put("token", token);

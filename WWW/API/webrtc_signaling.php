@@ -5,7 +5,7 @@ require_once __DIR__ . '/../bootstrap.php';
 require_once __DIR__ . '/../lib/utils.php';
 
 const SIGNALING_STORAGE_BASE = __DIR__ . '/../storage/webrtc';
-const OFFER_TTL_SECONDS = 900; // 15 minutes
+const OFFER_TTL_SECONDS = 900; /* 15 minutes */
 
 function signaling_respond(array $payload, int $status = 200): void
 {
