@@ -900,6 +900,9 @@ body.account.account--has-error .account-card--state-error:not(.account-card--lu
     font: inherit;
     color: inherit;
     cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    line-height: inherit;
 }
 
 .account-link--button:focus,
