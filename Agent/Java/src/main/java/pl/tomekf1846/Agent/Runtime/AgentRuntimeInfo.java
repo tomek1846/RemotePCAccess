@@ -27,6 +27,10 @@ public final class AgentRuntimeInfo {
         return data;
     }
 
+    public static Path findAgentBinary() {
+        return locateAgentJar();
+    }
+
     public static boolean isRunningAsAdmin() {
         Process process = null;
         try {

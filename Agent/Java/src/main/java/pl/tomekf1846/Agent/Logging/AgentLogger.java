@@ -1,23 +1,31 @@
 package pl.tomekf1846.Agent.Logging;
 
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.zip.GZIPOutputStream;
 
 public final class AgentLogger {
     private static final DateTimeFormatter FORMATTER = DateTimeFormatter.ISO_OFFSET_DATE_TIME;
     private static final AtomicReference<LogContext> CONTEXT = new AtomicReference<>(LogContext.empty());
+    private static final DateTimeFormatter ARCHIVE_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss");
     private static final BlockingQueue<LogTask> QUEUE = new LinkedBlockingQueue<>(1024);
     private static final AtomicBoolean WORKER_STARTED = new AtomicBoolean();
+    private static volatile Path logsDirectory;
     private static volatile Path localLogFile;
     private static RemoteLogClient remoteClient;
 
@@ -28,8 +36,25 @@ public final class AgentLogger {
         remoteClient = new RemoteLogClient(baseUrl);
     }
 
-    public static void attachLocalLog(Path logFile) {
-        localLogFile = logFile;
+    public static synchronized void attachLocalLogDirectory(Path directory) {
+        logsDirectory = directory;
+        if (directory == null) {
+            localLogFile = null;
+            return;
+        }
+        try {
+            Files.createDirectories(directory);
+            rotateLatestLog(directory);
+            localLogFile = directory.resolve("latest.log");
+        } catch (IOException io) {
+            System.err.println("[AgentLogger] Unable to initialize log directory: " + io.getMessage());
+            logsDirectory = null;
+            localLogFile = null;
+        }
+    }
+
+    public static Path getCurrentLocalLogFile() {
+        return localLogFile;
     }
 
     public static void updateCredentials(String applicationId, String token) {
@@ -104,7 +129,7 @@ public final class AgentLogger {
             return;
         }
         try {
-            Path parent = target.getParent();
+            Path parent = logsDirectory;
             if (parent != null) {
                 Files.createDirectories(parent);
             }
@@ -144,6 +169,28 @@ public final class AgentLogger {
                 timestamp
         );
         client.sendLog(entry);
+    }
+
+    private static void rotateLatestLog(Path directory) throws IOException {
+        Path latest = directory.resolve("latest.log");
+        if (!Files.exists(latest) || !Files.isRegularFile(latest)) {
+            return;
+        }
+
+        String timestamp = ARCHIVE_FORMATTER.format(LocalDateTime.now());
+        Path archive = directory.resolve(timestamp + ".log.gz");
+        int counter = 1;
+        while (Files.exists(archive)) {
+            archive = directory.resolve(timestamp + "-" + counter + ".log.gz");
+            counter++;
+        }
+
+        try (InputStream in = new BufferedInputStream(Files.newInputStream(latest));
+             OutputStream out = new BufferedOutputStream(new GZIPOutputStream(Files.newOutputStream(archive)))) {
+            in.transferTo(out);
+        }
+
+        Files.delete(latest);
     }
 
     private record LogTask(LogCategory category, String message, Throwable throwable, Instant timestamp) {

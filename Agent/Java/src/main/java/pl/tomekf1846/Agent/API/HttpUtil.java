@@ -11,7 +11,7 @@ public final class HttpUtil {
     public static String get(String url) throws Exception {
         System.out.println("[HTTP] GET " + url);
         HttpRequest req = HttpRequest.newBuilder(URI.create(url))
-                .header("User-Agent", "SysInfoJava/1.0")
+                .header("User-Agent", "RemoteAccesorJava/1.0")
                 .GET()
                 .build();
         try {
@@ -28,7 +28,7 @@ public final class HttpUtil {
     public static String postJson(String url, String json) throws Exception {
         System.out.println("[HTTP] POST " + url + " payload=" + json);
         HttpRequest req = HttpRequest.newBuilder(URI.create(url))
-                .header("User-Agent", "SysInfoJava/1.0")
+                .header("User-Agent", "RemoteAccesorJava/1.0")
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(json))
                 .build();

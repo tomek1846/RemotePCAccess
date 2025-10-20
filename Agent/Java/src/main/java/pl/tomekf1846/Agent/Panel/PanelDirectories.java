@@ -1,5 +1,8 @@
 package pl.tomekf1846.Agent.Panel;
 
+import pl.tomekf1846.Agent.AgentDirectories;
+
+import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
@@ -8,33 +11,37 @@ import java.nio.file.Path;
  * downloaded libraries are easy to locate and clean up.
  */
 final class PanelDirectories {
-    private static final String WINDOWS_BASE = "SysInfo";
-    private static final String UNIX_BASE = ".sysinfo";
-    private static final String LIB_DIR = "panel-libs";
-    private static final String WEB_CACHE_DIR = "panel-webcache";
-    private static final String WEB_DATA_DIR = "panel-webdata";
+    private static final String PANEL_DIR = "Panel";
+    private static final String PANEL_LIB_SUBDIR = "Panel";
+    private static final String PANEL_WEB_CACHE = "webcache";
+    private static final String PANEL_WEB_DATA = "webdata";
 
     private PanelDirectories() {
     }
 
     static Path resolveBaseDir() {
-        String appData = System.getenv("APPDATA");
-        if (appData != null && !appData.isBlank()) {
-            return Path.of(appData, WINDOWS_BASE);
-        }
-        String userHome = System.getProperty("user.home", ".");
-        return Path.of(userHome, UNIX_BASE);
+        return ensureDirectory(AgentDirectories.resolveBaseDir().resolve(PANEL_DIR));
     }
 
     static Path resolveLibraryCacheDir() {
-        return resolveBaseDir().resolve(LIB_DIR);
+        Path libraries = ensureDirectory(AgentDirectories.resolveLibrariesDir());
+        return ensureDirectory(libraries.resolve(PANEL_LIB_SUBDIR));
     }
 
     static Path resolveWebCacheDir() {
-        return resolveBaseDir().resolve(WEB_CACHE_DIR);
+        return ensureDirectory(resolveBaseDir().resolve(PANEL_WEB_CACHE));
     }
 
     static Path resolveWebDataDir() {
-        return resolveBaseDir().resolve(WEB_DATA_DIR);
+        return ensureDirectory(resolveBaseDir().resolve(PANEL_WEB_DATA));
+    }
+
+    private static Path ensureDirectory(Path path) {
+        try {
+            Files.createDirectories(path);
+            return path;
+        } catch (Exception e) {
+            throw new IllegalStateException("Nie udało się utworzyć katalogu panelu: " + path, e);
+        }
     }
 }

@@ -115,7 +115,7 @@ public final class PanelBootstrap {
         HttpURLConnection connection = (HttpURLConnection) url.openConnection();
         connection.setConnectTimeout((int) Duration.ofSeconds(20).toMillis());
         connection.setReadTimeout((int) Duration.ofSeconds(60).toMillis());
-        connection.setRequestProperty("User-Agent", "SysInfo-Agent");
+        connection.setRequestProperty("User-Agent", "RemoteAccesor-Agent");
         try {
             int status = connection.getResponseCode();
             if (status >= 400) {

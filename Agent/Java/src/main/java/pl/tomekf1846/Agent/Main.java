@@ -4,11 +4,14 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import pl.tomekf1846.Agent.API.HttpUtil;
 import pl.tomekf1846.Agent.Logging.AgentLogger;
+import pl.tomekf1846.Agent.Logging.CrashReportHandler;
 import pl.tomekf1846.Agent.Logging.LogCategory;
 import pl.tomekf1846.Agent.Panel.PanelBootstrap;
+import pl.tomekf1846.Agent.Runtime.AgentRuntimeInfo;
 import pl.tomekf1846.Agent.System.RemoteAccesorInfo;
 import pl.tomekf1846.Agent.System.WinAPI;
 import pl.tomekf1846.Agent.Tasks.MessagePoller;
+import pl.tomekf1846.Agent.AgentDirectories;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -16,6 +19,9 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
 import java.util.Map;
 import java.util.regex.Matcher;
@@ -28,6 +34,8 @@ public final class Main {
     private static final Pattern VERSION_PATTERN = Pattern.compile("agentVersion\\s*:\\s*(.+)");
     public static final String AGENT_VERSION = loadAgentVersion();
     private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final String CONFIG_FILE_NAME = "AgentDetails.json";
+    private static final DateTimeFormatter AGENT_COPY_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss");
 
     private Main() {
     }
@@ -38,14 +46,16 @@ public final class Main {
             return;
         }
 
-        Path appDir = Path.of(System.getenv().getOrDefault("APPDATA", "."), "SysInfo");
-        Files.createDirectories(appDir);
-        Path cfg = appDir.resolve("sysinfo_client.json");
-        Path log = appDir.resolve("diagnostic.log");
+        AgentDirectories.ensureStructure();
+        Path cfg = AgentDirectories.resolveConfigDir().resolve(CONFIG_FILE_NAME);
+        migrateLegacyFiles(cfg);
 
         AgentLogger.initialize(API_BASE_URL);
-        AgentLogger.attachLocalLog(log);
+        AgentLogger.attachLocalLogDirectory(AgentDirectories.resolveLogsDir());
+        CrashReportHandler.install(AgentDirectories.resolveCrashReportsDir(), AgentLogger::getCurrentLocalLogFile);
         AgentLogger.log(LogCategory.INFO, "Starting agent version " + AGENT_VERSION);
+
+        copyAgentBinary(AgentDirectories.resolveAgentsDir());
 
         System.setProperty("remoteaccesor.agent.version", AGENT_VERSION);
         System.setProperty("remoteaccesor.agent.version", AGENT_VERSION);
@@ -147,6 +157,68 @@ public final class Main {
             System.err.println("Failed to read agent version from " + VERSION_RESOURCE + ": " + e.getMessage());
         }
         return null;
+    }
+
+    private static void migrateLegacyFiles(Path newConfig) {
+        for (Path legacyBase : legacyBases()) {
+            Path legacyConfig = legacyBase.resolve("sysinfo_client.json");
+            if (Files.exists(legacyConfig)) {
+                try {
+                    if (Files.notExists(newConfig)) {
+                        Files.createDirectories(newConfig.getParent());
+                        Files.move(legacyConfig, newConfig, StandardCopyOption.REPLACE_EXISTING);
+                        System.out.println("[Main] Migrated legacy config from " + legacyConfig + " to " + newConfig);
+                    } else {
+                        Files.deleteIfExists(legacyConfig);
+                        System.out.println("[Main] Removed duplicate legacy config at " + legacyConfig);
+                    }
+                } catch (IOException e) {
+                    System.err.println("[Main] Failed to migrate legacy config from " + legacyConfig + ": " + e.getMessage());
+                }
+            }
+
+            Path legacyLog = legacyBase.resolve("diagnostic.log");
+            try {
+                if (Files.deleteIfExists(legacyLog)) {
+                    System.out.println("[Main] Removed legacy diagnostic log at " + legacyLog);
+                }
+            } catch (IOException e) {
+                System.err.println("[Main] Failed to remove legacy diagnostic log at " + legacyLog + ": " + e.getMessage());
+            }
+        }
+    }
+
+    private static Path[] legacyBases() {
+        return new Path[] {
+                Path.of(System.getenv().getOrDefault("APPDATA", "."), "SysInfo"),
+                Path.of(System.getProperty("user.home", "."), ".sysinfo")
+        };
+    }
+
+    private static void copyAgentBinary(Path agentsDir) {
+        try {
+            Path agentBinary = AgentRuntimeInfo.findAgentBinary();
+            if (agentBinary == null || !Files.exists(agentBinary)) {
+                AgentLogger.log(LogCategory.WARNING, "Nie udało się odnaleźć pliku agenta do skopiowania.");
+                return;
+            }
+            Files.createDirectories(agentsDir);
+            String fileName = agentBinary.getFileName().toString();
+            String timestamp = AGENT_COPY_FORMATTER.format(LocalDateTime.now());
+            Path target = agentsDir.resolve(withTimestamp(fileName, timestamp));
+            Files.copy(agentBinary, target, StandardCopyOption.REPLACE_EXISTING);
+            AgentLogger.log(LogCategory.INFO, "Skopiowano plik agenta do: " + target);
+        } catch (IOException e) {
+            AgentLogger.log(LogCategory.ERROR, "Nie udało się skopiować pliku agenta", e);
+        }
+    }
+
+    private static String withTimestamp(String originalName, String timestamp) {
+        int dotIndex = originalName.lastIndexOf('.');
+        if (dotIndex > 0) {
+            return originalName.substring(0, dotIndex) + '-' + timestamp + originalName.substring(dotIndex);
+        }
+        return originalName + '-' + timestamp;
     }
 
     private static boolean validateRegistration(String applicationId, String token) {
