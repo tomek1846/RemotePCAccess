@@ -45,14 +45,24 @@ try {
 
     $registrationIp = isset($_SERVER['REMOTE_ADDR']) ? (string) $_SERVER['REMOTE_ADDR'] : null;
 
-    $pdo->beginTransaction();
+    $startedTransaction = false;
+    if (!$pdo->inTransaction()) {
+        try {
+            $startedTransaction = $pdo->beginTransaction();
+        } catch (Throwable $e) {
+            $startedTransaction = false;
+        }
+    }
+
     try {
         $account = auth_create_account($pdo, null, null, null, $pendingUserId, $registrationIp);
         $credentialName = (string) ($account['user_id'] ?? 'PassKey Login');
         auth_store_webauthn_credential($pdo, (int) $account['id'], $attestation, $credentialName);
-        $pdo->commit();
+        if ($startedTransaction && $pdo->inTransaction()) {
+            $pdo->commit();
+        }
     } catch (Throwable $e) {
-        if ($pdo->inTransaction()) {
+        if ($startedTransaction && $pdo->inTransaction()) {
             $pdo->rollBack();
         }
         throw $e;
