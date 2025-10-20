@@ -4,7 +4,7 @@
 define('DB_HOST', '127.0.0.1');
 define('DB_NAME', 'tomekfpl_remoteaccesor_db');
 define('DB_USER', 'tomekfpl_remoteaccesor_db');
-define('DB_PASS', 'jdqGrkxCY4Jbg7JPsGmY');
+define('DB_PASS', 'xanGchaDBnbPkyQzqD9b');
 define('DB_CHARSET', 'utf8mb4');
 
 $dsn = "mysql:host=" . DB_HOST . ";dbname=" . DB_NAME . ";charset=" . DB_CHARSET;
