@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/lib/utils.php';
+require_once __DIR__ . '/lib/block_notice.php';
 
 $defaultHomeUrl = 'https://remoteaccesor.tomekf1846.pl/';
 
@@ -87,6 +88,7 @@ $errorCodeLabel = htmlspecialchars((string) $errorCode, ENT_QUOTES, 'UTF-8');
     <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_asset('error.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
 </head>
 <body>
+<?php remoteaccesor_render_block_notice(); ?>
 <main class="error-shell" role="main">
     <div class="error-shell__content">
         <span class="<?= $badgeClass ?>">
