@@ -219,7 +219,6 @@ if ($view === 'signin') {
                     <div class="account-footer__links">
                         <a class="account-link" href="<?= htmlspecialchars(systeminfo_url('Account/account_entry.php?view=register'), ENT_QUOTES) ?>">Zarejestruj się w RemoteAccesor</a>
                         <span class="account-footer__change is-hidden" data-signin-change-container hidden>
-                            <span aria-hidden="true">•</span>
                             <button type="button" class="account-link account-link--button" data-signin-change-method>Zmień metodę</button>
                         </span>
                     </div>
@@ -316,7 +315,6 @@ if ($view === 'signin') {
                     <div class="account-footer__links">
                         <a class="account-link" href="<?= htmlspecialchars(systeminfo_url('Account/account_entry.php?view=signin'), ENT_QUOTES) ?>">Mam już konto</a>
                         <span class="account-footer__change is-hidden" data-register-change-container hidden>
-                            <span aria-hidden="true">•</span>
                             <button type="button" class="account-link account-link--button" data-register-change-method>Zmień metodę</button>
                         </span>
                     </div>
