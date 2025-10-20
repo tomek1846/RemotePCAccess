@@ -1,8 +1,25 @@
 <?php
 declare(strict_types=1);
 
-require_once __DIR__ . '/../../api_guard.php';
+require_once __DIR__ . '/../../lib/auth.php';
 require_once __DIR__ . '/../../lib/block_notice.php';
+
+auth_start_session();
+
+$currentUser = auth_current_user();
+if (!$currentUser) {
+    http_response_code(401);
+    try {
+        echo json_encode([
+            'success' => false,
+            'error' => 'unauthorized',
+            'message' => 'Sesja wygasła. Zaloguj się ponownie.',
+        ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    } catch (Throwable $exception) {
+        echo '{"success":false,"error":"unauthorized"}';
+    }
+    return;
+}
 
 header('Content-Type: application/json; charset=utf-8');
 
