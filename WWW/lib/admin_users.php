@@ -34,12 +34,12 @@ function admin_users_search(PDO $pdo, string $query, int $limit = 50): array
         FROM accounts a
         LEFT JOIN account_sessions s ON s.account_id = a.id
         WHERE (:search = ''
-            OR LOWER(a.user_id) LIKE :like
-            OR LOWER(a.nickname) LIKE :like
-            OR LOWER(a.email) LIKE :like
-            OR LOWER(a.FristloginIP) LIKE :like
-            OR LOWER(a.LastloginIP) LIKE :like
-            OR LOWER(s.ip_address) LIKE :like)
+            OR LOWER(a.user_id) LIKE :like_user_id
+            OR LOWER(a.nickname) LIKE :like_nickname
+            OR LOWER(a.email) LIKE :like_email
+            OR LOWER(a.FristloginIP) LIKE :like_first_ip
+            OR LOWER(a.LastloginIP) LIKE :like_last_ip
+            OR LOWER(s.ip_address) LIKE :like_session_ip)
         GROUP BY a.id, a.user_id, a.nickname, a.email, a.is_admin, a.created_at, a.updated_at, a.FristloginIP, a.LastloginIP, a.is_blocked
         ORDER BY (last_seen_at IS NULL), last_seen_at DESC, a.created_at DESC
         LIMIT :limit
@@ -47,7 +47,12 @@ function admin_users_search(PDO $pdo, string $query, int $limit = 50): array
 
     $stmt = $pdo->prepare($sql);
     $stmt->bindValue(':search', $normalizedLower);
-    $stmt->bindValue(':like', $like);
+    $stmt->bindValue(':like_user_id', $like);
+    $stmt->bindValue(':like_nickname', $like);
+    $stmt->bindValue(':like_email', $like);
+    $stmt->bindValue(':like_first_ip', $like);
+    $stmt->bindValue(':like_last_ip', $like);
+    $stmt->bindValue(':like_session_ip', $like);
     $stmt->bindValue(':limit', $limit, PDO::PARAM_INT);
     $stmt->execute();
 
