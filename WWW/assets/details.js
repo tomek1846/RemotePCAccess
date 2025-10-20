@@ -269,6 +269,7 @@
         const METADATA_INTERVAL = 5000;
         const RECONNECT_DELAY = 2500;
         const ICE_POLL_INTERVAL = 4000;
+        const OFFER_MISMATCH_ERROR = 'offer_mismatch';
         const OFFLINE_STATUS_MESSAGE = 'Komputer jest offline. Podgląd zostanie wznowiony automatycznie po ponownym połączeniu.';
 
         const parseBooleanAttr = (value) => {
@@ -319,6 +320,7 @@
         };
 
         let monitorKeyboardHandlerAttached = false;
+        let handleOfferMismatch = () => {};
 
         updateOfflineIndicator(state.isComputerOffline);
 
@@ -715,11 +717,17 @@
                 },
                 body: JSON.stringify(payload),
             });
+            if (response.status === 409) {
+                throw createOfferMismatchError();
+            }
             if (!response.ok) {
                 throw new Error(`HTTP ${response.status}`);
             }
             const result = await response.json().catch(() => null);
             if (result && result.success === false) {
+                if (isOfferMismatchResponse(result)) {
+                    throw createOfferMismatchError(result.message);
+                }
                 throw new Error(result.message || 'Nie można przesłać odpowiedzi.');
             }
         };
@@ -739,7 +747,7 @@
                 payload.token = state.token;
             }
             try {
-                await fetch(state.signalingUrl, {
+                const response = await fetch(state.signalingUrl, {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
@@ -747,8 +755,25 @@
                     },
                     body: JSON.stringify(payload),
                 });
+                let result = null;
+                try {
+                    result = await response.json();
+                } catch (parseError) {
+                    result = null;
+                }
+                if (response.status === 409 || isOfferMismatchResponse(result)) {
+                    throw createOfferMismatchError(result?.message);
+                }
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}`);
+                }
             } catch (error) {
-                console.warn('Nie można przesłać kandydatów ICE:', error);
+                if (isOfferMismatchError(error)) {
+                    console.info('Otrzymano zdalną informację o nieaktualnej ofercie podczas wysyłania ICE. Ponawianie połączenia…');
+                    handleOfferMismatch(monitorId);
+                } else {
+                    console.warn('Nie można przesłać kandydatów ICE:', error);
+                }
             }
         };
 
@@ -765,11 +790,17 @@
                 headers: { Accept: 'application/json' },
                 cache: 'no-store',
             });
+            if (response.status === 409) {
+                throw createOfferMismatchError();
+            }
             if (!response.ok) {
                 throw new Error(`HTTP ${response.status}`);
             }
             const payload = await response.json().catch(() => null);
             if (!payload || payload.success === false) {
+                if (isOfferMismatchResponse(payload)) {
+                    throw createOfferMismatchError(payload?.message);
+                }
                 return [];
             }
             return Array.isArray(payload.candidates) ? payload.candidates : [];
@@ -795,7 +826,12 @@
                         }
                     });
                 } catch (error) {
-                    console.warn('Nie można pobrać kandydatów ICE:', error);
+                    if (isOfferMismatchError(error)) {
+                        console.info('Zdalny strumień zgłosił nową ofertę. Ponawianie połączenia…');
+                        handleOfferMismatch(monitorId);
+                    } else {
+                        console.warn('Nie można pobrać kandydatów ICE:', error);
+                    }
                 }
             }, ICE_POLL_INTERVAL);
         };
@@ -808,6 +844,47 @@
                     connectToMonitor(monitorId, { force: true });
                 }
             }, RECONNECT_DELAY);
+        };
+
+        const createOfferMismatchError = (message) => {
+            const error = new Error(message || OFFER_MISMATCH_ERROR);
+            error.code = OFFER_MISMATCH_ERROR;
+            return error;
+        };
+
+        const isOfferMismatchError = (error) => {
+            if (!error) {
+                return false;
+            }
+            if (typeof error === 'string') {
+                return error === OFFER_MISMATCH_ERROR;
+            }
+            const code = typeof error.code === 'string' ? error.code.toLowerCase() : null;
+            if (code === OFFER_MISMATCH_ERROR) {
+                return true;
+            }
+            const reason = typeof error.reason === 'string' ? error.reason.toLowerCase() : null;
+            if (reason === OFFER_MISMATCH_ERROR) {
+                return true;
+            }
+            const err = typeof error.error === 'string' ? error.error.toLowerCase() : null;
+            if (err === OFFER_MISMATCH_ERROR) {
+                return true;
+            }
+            return typeof error.message === 'string' && error.message === OFFER_MISMATCH_ERROR;
+        };
+
+        const isOfferMismatchResponse = (payload) => {
+            if (!payload) {
+                return false;
+            }
+            if (typeof payload.error === 'string' && payload.error.toLowerCase() === OFFER_MISMATCH_ERROR) {
+                return true;
+            }
+            if (typeof payload.reason === 'string' && payload.reason.toLowerCase() === OFFER_MISMATCH_ERROR) {
+                return true;
+            }
+            return false;
         };
 
         const fetchOffer = async (monitorId) => {
@@ -942,11 +1019,24 @@
                 startIcePolling(monitorId, state.offerId);
                 setStatus('');
             } catch (error) {
-                console.warn('Nie można zestawić połączenia WebRTC:', error);
-                destroyPeerConnection();
-                setStatus('Nie można nawiązać połączenia z podglądem.', { tone: 'error' });
-                scheduleMetadata({ delay: METADATA_INTERVAL * 2 });
+                if (isOfferMismatchError(error)) {
+                    console.info('Oferta strumienia uległa zmianie podczas negocjacji. Ponawianie połączenia…');
+                    handleOfferMismatch(monitorId);
+                } else {
+                    console.warn('Nie można zestawić połączenia WebRTC:', error);
+                    destroyPeerConnection();
+                    setStatus('Nie można nawiązać połączenia z podglądem.', { tone: 'error' });
+                    scheduleMetadata({ delay: METADATA_INTERVAL * 2 });
+                }
             }
+        };
+
+        handleOfferMismatch = (monitorId) => {
+            if (!monitorId || monitorId !== state.currentMonitor) {
+                return;
+            }
+            destroyPeerConnection();
+            connectToMonitor(monitorId, { force: true });
         };
 
         const fetchMetadata = async () => {
