@@ -211,6 +211,13 @@ public final class WebRtcSignalingClient {
                     map.put("candidate", candidate.sdp);
                     map.put("sdp_mid", candidate.sdpMid);
                     map.put("sdp_mline_index", candidate.sdpMLineIndex);
+                    String serverUrl = candidate.serverUrl;
+                    if (serverUrl != null) {
+                        String trimmed = serverUrl.trim();
+                        if (!trimmed.isEmpty()) {
+                            map.put("server_url", trimmed);
+                        }
+                    }
                     return map;
                 })
                 .toList();
@@ -265,7 +272,20 @@ public final class WebRtcSignalingClient {
                     }
                     String sdpMid = midRaw instanceof String ? (String) midRaw : null;
                     int sdpMLineIndex = indexRaw instanceof Number ? ((Number) indexRaw).intValue() : 0;
-                    RTCIceCandidate iceCandidate = new RTCIceCandidate(sdpMid, sdpMLineIndex, candidate);
+                    String serverUrl = null;
+                    Object serverRaw = map.get("server_url");
+                    if (serverRaw == null) {
+                        serverRaw = map.get("serverUrl");
+                    }
+                    if (serverRaw instanceof String value) {
+                        String trimmed = value.trim();
+                        if (!trimmed.isEmpty()) {
+                            serverUrl = trimmed;
+                        }
+                    }
+                    RTCIceCandidate iceCandidate = serverUrl != null
+                            ? new RTCIceCandidate(sdpMid, sdpMLineIndex, candidate, serverUrl)
+                            : new RTCIceCandidate(sdpMid, sdpMLineIndex, candidate);
                     return iceCandidate;
                 })
                 .filter(Objects::nonNull)

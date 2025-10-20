@@ -113,10 +113,20 @@ function normalize_candidates($raw): array
         if ($candidate === '') {
             continue;
         }
+        $serverUrl = null;
+        if (isset($entry['server_url'])) {
+            $serverUrl = trim((string)$entry['server_url']);
+        } elseif (isset($entry['serverUrl'])) {
+            $serverUrl = trim((string)$entry['serverUrl']);
+        }
+        if ($serverUrl === '') {
+            $serverUrl = null;
+        }
         $result[] = [
             'candidate' => $candidate,
             'sdp_mid' => isset($entry['sdp_mid']) ? trim((string)$entry['sdp_mid']) : null,
             'sdp_mline_index' => isset($entry['sdp_mline_index']) ? (int)$entry['sdp_mline_index'] : 0,
+            'server_url' => $serverUrl,
         ];
     }
 

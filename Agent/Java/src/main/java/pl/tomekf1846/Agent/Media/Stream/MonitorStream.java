@@ -24,6 +24,7 @@ import pl.tomekf1846.Agent.Media.WebRtcSignalingClient;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -287,14 +288,7 @@ final class MonitorStream implements PeerConnectionObserver, AutoCloseable {
             return;
         }
         MonitorInfo info = infoRef.get();
-        Map<String, Object> descriptor = Map.of(
-                "label", info.label(),
-                "width", info.width(),
-                "height", info.height(),
-                "refresh_hz", info.refreshRate(),
-                "fps", config.targetFps(),
-                "issued_at", Instant.now().toString()
-        );
+        Map<String, Object> descriptor = createMonitorDescriptor(info);
         List<RTCIceCandidate> candidates = new ArrayList<>(session.localCandidates());
         signalingClient.publishOffer(info.id(), session.offerId(), offer, candidates, descriptor)
                 .whenComplete((unused, error) -> {
@@ -436,6 +430,106 @@ final class MonitorStream implements PeerConnectionObserver, AutoCloseable {
             AgentLogger.log(LogCategory.WARNING,
                     "Failed to add ICE candidate immediately for monitor " + infoRef.get().id() + ": " + e.getMessage());
         }
+    }
+
+    private Map<String, Object> createMonitorDescriptor(MonitorInfo info) {
+        Map<String, Object> descriptor = new LinkedHashMap<>();
+        descriptor.put("label", info.label());
+        descriptor.put("source_id", info.id());
+        descriptor.put("device_id", info.deviceId());
+        descriptor.put("primary", info.primary());
+        descriptor.put("width", info.width());
+        descriptor.put("height", info.height());
+        descriptor.put("refresh_hz", info.refreshRate());
+        descriptor.put("fps", config.targetFps());
+        descriptor.put("target_fps", config.targetFps());
+        descriptor.put("issued_at", Instant.now().toString());
+        descriptor.put("webrtc", WebRtcLibraryInfo.descriptor());
+
+        RTCConfiguration configuration = peerConnection != null ? peerConnection.getConfiguration() : null;
+        if (configuration != null) {
+            if (configuration.iceTransportPolicy != null) {
+                descriptor.put("ice_transport_policy",
+                        configuration.iceTransportPolicy.name().toLowerCase(Locale.ROOT));
+            }
+            List<Map<String, Object>> iceServers = encodeIceServers(configuration.iceServers);
+            if (!iceServers.isEmpty()) {
+                descriptor.put("ice_servers", iceServers);
+            }
+        }
+
+        return descriptor;
+    }
+
+    private List<Map<String, Object>> encodeIceServers(List<RTCIceServer> iceServers) {
+        if (iceServers == null || iceServers.isEmpty()) {
+            return List.of();
+        }
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (RTCIceServer server : iceServers) {
+            if (server == null || server.urls == null || server.urls.isEmpty()) {
+                continue;
+            }
+            List<String> urls = new ArrayList<>();
+            for (String url : server.urls) {
+                if (url == null) {
+                    continue;
+                }
+                String trimmed = url.trim();
+                if (!trimmed.isEmpty()) {
+                    urls.add(trimmed);
+                }
+            }
+            if (urls.isEmpty()) {
+                continue;
+            }
+            Map<String, Object> map = new LinkedHashMap<>();
+            map.put("urls", List.copyOf(urls));
+            if (server.username != null && !server.username.isBlank()) {
+                map.put("username", server.username);
+            }
+            if (server.password != null && !server.password.isBlank()) {
+                map.put("credential", server.password);
+            }
+            if (server.hostname != null && !server.hostname.isBlank()) {
+                map.put("hostname", server.hostname);
+            }
+            if (server.tlsAlpnProtocols != null && !server.tlsAlpnProtocols.isEmpty()) {
+                List<String> alpn = new ArrayList<>();
+                for (String protocol : server.tlsAlpnProtocols) {
+                    if (protocol == null) {
+                        continue;
+                    }
+                    String trimmed = protocol.trim();
+                    if (!trimmed.isEmpty()) {
+                        alpn.add(trimmed);
+                    }
+                }
+                if (!alpn.isEmpty()) {
+                    map.put("tls_alpn_protocols", List.copyOf(alpn));
+                }
+            }
+            if (server.tlsEllipticCurves != null && !server.tlsEllipticCurves.isEmpty()) {
+                List<String> curves = new ArrayList<>();
+                for (String curve : server.tlsEllipticCurves) {
+                    if (curve == null) {
+                        continue;
+                    }
+                    String trimmed = curve.trim();
+                    if (!trimmed.isEmpty()) {
+                        curves.add(trimmed);
+                    }
+                }
+                if (!curves.isEmpty()) {
+                    map.put("tls_elliptic_curves", List.copyOf(curves));
+                }
+            }
+            if (server.tlsCertPolicy != null) {
+                map.put("tls_cert_policy", server.tlsCertPolicy.name().toLowerCase(Locale.ROOT));
+            }
+            result.add(Map.copyOf(map));
+        }
+        return result.isEmpty() ? List.of() : List.copyOf(result);
     }
 
     private void scheduleRetry() {

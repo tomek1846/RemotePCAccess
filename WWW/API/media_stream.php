@@ -263,6 +263,9 @@ function compose_monitor_entry(
         'target_fps' => $targetFps,
         'quality' => $quality,
         'primary' => (bool) ($descriptor['primary'] ?? false),
+        'webrtc' => $descriptor['webrtc'] ?? $rootDescriptor['webrtc'] ?? null,
+        'ice_servers' => $descriptor['ice_servers'] ?? $rootDescriptor['ice_servers'] ?? null,
+        'ice_transport_policy' => $descriptor['ice_transport_policy'] ?? $rootDescriptor['ice_transport_policy'] ?? null,
     ];
 }
 
@@ -442,6 +445,7 @@ function handle_metadata_update(string $storageDir, array $payload): void
         'streaming' => isset($payload['streaming']) ? (bool) $payload['streaming'] : null,
         'target_fps' => isset($payload['target_fps']) ? (float) $payload['target_fps'] : null,
         'quality' => isset($payload['quality']) ? (float) $payload['quality'] : null,
+        'webrtc' => isset($payload['webrtc']) && is_array($payload['webrtc']) ? $payload['webrtc'] : null,
         'updated_at' => gmdate(DateTimeInterface::ATOM),
     ];
 

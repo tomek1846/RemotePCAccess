@@ -1,5 +1,6 @@
 (function () {
     const REFRESH_INTERVAL = 10_000;
+    const DEFAULT_ICE_SERVERS = [{ urls: ['stun:stun.l.google.com:19302'] }];
     const ADMIN_OFFLINE_MESSAGE = 'Agent jest niepołączony lub komputer jest wyłączony. Polecenia będą dostępne dopiero, gdy urządzenie wróci online.';
     const ADMIN_ALREADY_MESSAGE = 'Agent pracuje już z największymi uprawnieniami.';
     const ADMIN_SUCCESS_MESSAGE = 'Polecenie podniesienia uprawnień zostało wysłane do agenta.';
@@ -312,11 +313,13 @@
             isStreaming: false,
             isComputerOffline: parseBooleanAttr(offlineAttr),
             peerConnection: null,
+            peerConnectionConfig: null,
             icePollTimer: null,
             offerId: null,
             reconnectTimer: null,
             localCandidates: [],
             sentCandidateKeys: new Set(),
+            currentDescriptor: null,
         };
 
         let monitorKeyboardHandlerAttached = false;
@@ -596,14 +599,83 @@
             if (!candidate) {
                 return null;
             }
-            return {
+            const serialized = {
                 candidate: candidate.candidate,
                 sdp_mid: typeof candidate.sdpMid === 'string' ? candidate.sdpMid : null,
                 sdp_mline_index: Number.isFinite(candidate.sdpMLineIndex) ? candidate.sdpMLineIndex : null,
             };
+            const serverUrl = typeof candidate.serverUrl === 'string'
+                ? candidate.serverUrl.trim()
+                : typeof candidate.url === 'string'
+                    ? candidate.url.trim()
+                    : '';
+            if (serverUrl) {
+                serialized.server_url = serverUrl;
+            }
+            return serialized;
         };
 
-        const candidateKey = (candidate) => `${candidate.sdp_mid || ''}|${candidate.sdp_mline_index ?? ''}|${candidate.candidate}`;
+        const candidateKey = (candidate) => `${candidate.sdp_mid || ''}|${candidate.sdp_mline_index ?? ''}|${candidate.candidate}|${candidate.server_url || ''}`;
+
+        const normalizeIceServers = (descriptor) => {
+            if (!descriptor || !descriptor.ice_servers) {
+                return [];
+            }
+            const servers = Array.isArray(descriptor.ice_servers) ? descriptor.ice_servers : [];
+            return servers
+                .map((entry) => {
+                    if (!entry || typeof entry !== 'object') {
+                        return null;
+                    }
+                    const urlsRaw = entry.urls;
+                    const urls = Array.isArray(urlsRaw)
+                        ? urlsRaw
+                        : typeof urlsRaw === 'string'
+                            ? [urlsRaw]
+                            : [];
+                    const normalizedUrls = urls
+                        .map((url) => (typeof url === 'string' ? url.trim() : ''))
+                        .filter((url) => url);
+                    if (!normalizedUrls.length) {
+                        return null;
+                    }
+                    const server = { urls: normalizedUrls };
+                    if (typeof entry.username === 'string' && entry.username.trim()) {
+                        server.username = entry.username.trim();
+                    }
+                    const credential = typeof entry.credential === 'string' && entry.credential.trim()
+                        ? entry.credential.trim()
+                        : typeof entry.password === 'string' && entry.password.trim()
+                            ? entry.password.trim()
+                            : '';
+                    if (credential) {
+                        server.credential = credential;
+                    }
+                    if (typeof entry.credentialType === 'string' && entry.credentialType.trim()) {
+                        server.credentialType = entry.credentialType.trim();
+                    }
+                    return server;
+                })
+                .filter(Boolean);
+        };
+
+        const buildPeerConnectionConfig = (descriptor) => {
+            const config = {};
+            const iceServers = normalizeIceServers(descriptor || {});
+            if (iceServers.length) {
+                config.iceServers = iceServers;
+            }
+            const policy = descriptor && typeof descriptor.ice_transport_policy === 'string'
+                ? descriptor.ice_transport_policy.trim().toLowerCase()
+                : '';
+            if (['all', 'public', 'relay'].includes(policy)) {
+                config.iceTransportPolicy = policy;
+            }
+            if (!config.iceServers || !config.iceServers.length) {
+                config.iceServers = DEFAULT_ICE_SERVERS.map((server) => ({ ...server }));
+            }
+            return config;
+        };
 
         const destroyPeerConnection = () => {
             clearIntervalSafe(state.icePollTimer);
@@ -613,6 +685,8 @@
             state.offerId = null;
             state.localCandidates = [];
             state.sentCandidateKeys.clear();
+            state.peerConnectionConfig = null;
+            state.currentDescriptor = null;
             if (state.peerConnection) {
                 try {
                     state.peerConnection.ontrack = null;
@@ -926,9 +1000,31 @@
             try {
                 const payload = await fetchOffer(monitorId);
                 state.offerId = payload.offer_id;
-                const peerConnection = new RTCPeerConnection({
-                    iceServers: [{ urls: ['stun:stun.l.google.com:19302'] }],
-                });
+                const monitor = state.monitors.find((item) => item && item.id === monitorId) || null;
+                const descriptorSource = payload && payload.descriptor && typeof payload.descriptor === 'object'
+                    ? payload.descriptor
+                    : null;
+                const descriptor = {};
+                if (descriptorSource) {
+                    Object.entries(descriptorSource).forEach(([key, value]) => {
+                        descriptor[key] = value;
+                    });
+                }
+                if (monitor && typeof monitor === 'object') {
+                    if (descriptor.ice_servers === undefined && Array.isArray(monitor.ice_servers)) {
+                        descriptor.ice_servers = monitor.ice_servers;
+                    }
+                    if (descriptor.ice_transport_policy === undefined && typeof monitor.ice_transport_policy === 'string') {
+                        descriptor.ice_transport_policy = monitor.ice_transport_policy;
+                    }
+                    if (descriptor.webrtc === undefined && monitor.webrtc) {
+                        descriptor.webrtc = monitor.webrtc;
+                    }
+                }
+                state.currentDescriptor = Object.keys(descriptor).length ? descriptor : null;
+                state.peerConnectionConfig = buildPeerConnectionConfig(descriptor || {});
+
+                const peerConnection = new RTCPeerConnection(state.peerConnectionConfig);
                 state.peerConnection = peerConnection;
                 state.localCandidates = [];
                 state.sentCandidateKeys.clear();

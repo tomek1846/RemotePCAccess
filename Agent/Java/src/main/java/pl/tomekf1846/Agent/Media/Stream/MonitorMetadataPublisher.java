@@ -51,6 +51,7 @@ final class MonitorMetadataPublisher {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("streaming", streaming);
         payload.put("target_fps", config.targetFps());
+        payload.put("webrtc", WebRtcLibraryInfo.descriptor());
         List<Map<String, Object>> monitorPayload = new ArrayList<>();
         for (MonitorInfo monitor : monitors) {
             Map<String, Object> descriptor = new LinkedHashMap<>();
@@ -95,6 +96,7 @@ final class MonitorMetadataPublisher {
 
     private String computeSignature(Collection<MonitorInfo> monitors, boolean streaming) {
         StringBuilder builder = new StringBuilder(streaming ? '1' : '0');
+        builder.append('|').append(WebRtcLibraryInfo.version());
         for (MonitorInfo monitor : monitors) {
             builder.append('|').append(monitor.id())
                     .append(':').append(monitor.width())
