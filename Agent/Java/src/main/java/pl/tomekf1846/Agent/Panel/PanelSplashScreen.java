@@ -115,6 +115,8 @@ final class PanelSplashScreen {
 
     private static final class SplashComponent extends JComponent {
         private final BufferedImage logo;
+        private final double baseLogoScale;
+        private final double baseLogoHeight;
         private double scale = 0.9;
         private float glowStrength = 0f;
         private String statusText = "Uruchamianie aplikacji";
@@ -122,6 +124,11 @@ final class PanelSplashScreen {
 
         SplashComponent(BufferedImage logo) {
             this.logo = logo;
+            double referenceSize = 148.0;
+            this.baseLogoScale = referenceSize > 0
+                    ? referenceSize / Math.max(logo.getWidth(), logo.getHeight())
+                    : 1.0;
+            this.baseLogoHeight = logo.getHeight() * baseLogoScale;
             setPreferredSize(new Dimension(SPLASH_WIDTH, SPLASH_HEIGHT));
             setOpaque(false);
         }
@@ -155,6 +162,7 @@ final class PanelSplashScreen {
             Graphics2D g2 = (Graphics2D) g.create();
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g2.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+            g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
 
             int shadowSize = 18;
             for (int i = shadowSize; i > 0; i--) {
@@ -191,20 +199,20 @@ final class PanelSplashScreen {
             String title = "RemoteAccesor";
             int titleWidth = g2.getFontMetrics().stringWidth(title);
             int titleX = (getWidth() - titleWidth) / 2;
-            int titleY = getHeight() - 90;
+            int titleY = getHeight() - 72;
             g2.drawString(title, titleX, titleY);
 
             g2.setColor(new Color(138, 156, 200));
             g2.setFont(getFont().deriveFont(16f));
             int subtitleWidth = g2.getFontMetrics().stringWidth(statusText);
             int subtitleX = (getWidth() - subtitleWidth) / 2;
-            g2.drawString(statusText, subtitleX, titleY + 28);
+            g2.drawString(statusText, subtitleX, titleY + 26);
 
             if (progressValue >= 0) {
                 int barWidth = Math.min(getWidth() - 120, 260);
                 int barHeight = 8;
                 int barX = (getWidth() - barWidth) / 2;
-                int barY = titleY + 40;
+                int barY = titleY + 36;
                 g2.setColor(new Color(34, 46, 74, 220));
                 g2.fillRoundRect(barX, barY, barWidth, barHeight, barHeight, barHeight);
                 int fillWidth = (int) Math.round(barWidth * progressValue);
@@ -217,12 +225,15 @@ final class PanelSplashScreen {
             }
 
             double maxLogoSize = 148;
-            double targetSize = maxLogoSize * scale;
-            double x = (getWidth() - targetSize) / 2.0;
-            double y = 72 - (targetSize - maxLogoSize) / 2.0;
+            double appliedScale = baseLogoScale * scale;
+            double scaledWidth = logo.getWidth() * appliedScale;
+            double scaledHeight = logo.getHeight() * appliedScale;
+            double baseHeight = baseLogoHeight;
+            double x = (getWidth() - scaledWidth) / 2.0;
+            double y = 72 - (scaledHeight - baseHeight) / 2.0;
 
-            g2.translate(x + targetSize / 2.0, y + targetSize / 2.0);
-            g2.scale(scale, scale);
+            g2.translate(x + scaledWidth / 2.0, y + scaledHeight / 2.0);
+            g2.scale(appliedScale, appliedScale);
             g2.translate(-logo.getWidth() / 2.0, -logo.getHeight() / 2.0);
             g2.drawImage(logo, 0, 0, null);
 
