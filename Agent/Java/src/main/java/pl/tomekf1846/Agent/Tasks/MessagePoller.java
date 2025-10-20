@@ -59,8 +59,7 @@ public final class MessagePoller implements Runnable, AutoCloseable {
             scheduler.scheduleWithFixedDelay("request-poll", this::pollRequests, 0L, 1L, TimeUnit.SECONDS);
             scheduler.scheduleWithFixedDelay("hardware-sync", this::syncHardware, 10L, 15L, TimeUnit.MINUTES);
             scheduler.scheduleWithFixedDelay("heartbeat", this::sendHeartbeat, 5L, 30L, TimeUnit.SECONDS);
-            screenStreamer = new ScreenStreamer(baseUrl, applicationId, token);
-            screenStreamer.start();
+            startScreenStreamingIfEnabled();
 
             while (running.get() && !Thread.currentThread().isInterrupted()) {
                 try {
@@ -86,6 +85,7 @@ public final class MessagePoller implements Runnable, AutoCloseable {
         }
         if (screenStreamer != null) {
             screenStreamer.close();
+            screenStreamer = null;
         }
     }
 
@@ -134,6 +134,22 @@ public final class MessagePoller implements Runnable, AutoCloseable {
             return;
         }
         StatusReporter.sendOnlineHeartbeat(baseUrl, applicationId, token, 30);
+    }
+
+    private void startScreenStreamingIfEnabled() {
+        if (!AgentRuntimeInfo.isScreenStreamingEnabled()) {
+            AgentLogger.log(LogCategory.INFO,
+                    "WebRTC screen streaming is disabled by configuration. Skipping media initialisation.");
+            return;
+        }
+        try {
+            screenStreamer = new ScreenStreamer(baseUrl, applicationId, token);
+            screenStreamer.start();
+        } catch (Exception e) {
+            screenStreamer = null;
+            AgentLogger.log(LogCategory.ERROR,
+                    "WebRTC screen streaming failed to start: " + e.getMessage(), e);
+        }
     }
 
     private void fetchAndProcessRequests(String appId, String tok) throws InterruptedException {

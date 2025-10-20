@@ -6,11 +6,15 @@ import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.FileTime;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
@@ -84,6 +88,61 @@ public final class CrashReportHandler {
         }
 
         return report;
+    }
+
+    public static void harvestJvmCrashLogs(Path crashReportsDir, Path... searchDirs) throws IOException {
+        Objects.requireNonNull(crashReportsDir, "crashReportsDir");
+        Files.createDirectories(crashReportsDir);
+        if (searchDirs == null || searchDirs.length == 0) {
+            return;
+        }
+
+        for (Path dir : searchDirs) {
+            if (dir == null || !Files.isDirectory(dir)) {
+                continue;
+            }
+            harvestInDirectory(crashReportsDir, dir, "hs_err_pid*.log");
+            harvestInDirectory(crashReportsDir, dir, "replay_pid*.log");
+        }
+    }
+
+    private static void harvestInDirectory(Path crashReportsDir, Path directory, String glob) throws IOException {
+        try (DirectoryStream<Path> stream = Files.newDirectoryStream(directory, glob)) {
+            for (Path candidate : stream) {
+                if (!Files.isRegularFile(candidate)) {
+                    continue;
+                }
+                try {
+                    persistNativeCrashLog(crashReportsDir, candidate);
+                } catch (IOException e) {
+                    AgentLogger.log(LogCategory.ERROR,
+                            "Nie udało się przenieść raportu JVM z " + candidate + ": " + e.getMessage(), e);
+                }
+            }
+        }
+    }
+
+    private static void persistNativeCrashLog(Path crashReportsDir, Path crashLog) throws IOException {
+        FileTime fileTime = Files.getLastModifiedTime(crashLog);
+        LocalDateTime crashTimestamp = LocalDateTime.ofInstant(fileTime.toInstant(), ZoneId.systemDefault());
+        String timestamp = FILE_FORMATTER.format(crashTimestamp);
+        String baseName = "native-crash-" + timestamp + ".log";
+        Path target = crashReportsDir.resolve(baseName);
+        int counter = 1;
+        while (Files.exists(target)) {
+            target = crashReportsDir.resolve(String.format(Locale.ROOT, "native-crash-%s-%d.log", timestamp, counter));
+            counter++;
+        }
+
+        StringBuilder builder = new StringBuilder();
+        builder.append("Original file: ").append(crashLog.toAbsolutePath()).append(System.lineSeparator());
+        builder.append("Captured at: ").append(timestamp).append(System.lineSeparator()).append(System.lineSeparator());
+        builder.append(Files.readString(crashLog));
+
+        Files.writeString(target, builder.toString(), StandardCharsets.UTF_8,
+                StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+        Files.deleteIfExists(crashLog);
+        AgentLogger.log(LogCategory.INFO, "Przeniesiono raport awarii JVM do: " + target);
     }
 
     private static String renderStackTrace(Throwable throwable) {
