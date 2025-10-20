@@ -30,10 +30,7 @@ import java.util.StringJoiner;
 public final class PanelBootstrap {
     private static final String MAVEN_BASE = "https://repo1.maven.org/maven2";
     private static final String JAVAFX_GROUP = "org.openjfx";
-    private static final String JAVAFX_VERSION = System.getProperty(
-            "systeminfo.panel.javafx.version",
-            "17.0.10"
-    );
+    private static final String JAVAFX_VERSION = resolveJavaFxVersion();
     private static final List<JavaFxModule> JAVAFX_MODULES = List.of(
             new JavaFxModule("javafx.base", "javafx-base"),
             new JavaFxModule("javafx.controls", "javafx-controls"),
@@ -232,6 +229,7 @@ public final class PanelBootstrap {
 
     private static List<String> collectForwardedProperties() {
         List<String> forwarded = new ArrayList<>();
+        forwardIfPresent(forwarded, "remoteaccesor.panel.url");
         forwardIfPresent(forwarded, "systeminfo.panel.url");
         forwardIfPresent(forwarded, "javafx.verbose");
         return forwarded;
@@ -263,6 +261,15 @@ public final class PanelBootstrap {
             }
         }
         return true;
+    }
+
+    private static String resolveJavaFxVersion() {
+        String override = System.getProperty("remoteaccesor.panel.javafx.version");
+        if (override != null && !override.isBlank()) {
+            return override;
+        }
+
+        return System.getProperty("systeminfo.panel.javafx.version", "17.0.10");
     }
 
     private enum Platform {

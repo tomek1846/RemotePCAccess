@@ -74,6 +74,9 @@ function admin_page_start(string $title, array $currentUser, string $activeNav =
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="author" content="tomekf1846">
+        <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(systeminfo_asset('img/logo.ico'), ENT_QUOTES) ?>">
+        <link rel="icon" type="image/png" href="<?= htmlspecialchars(systeminfo_asset('img/logo.png'), ENT_QUOTES) ?>">
         <title><?= htmlspecialchars($title) ?></title>
         <?php foreach ($styles as $style): ?>
             <link rel="stylesheet" href="<?= htmlspecialchars(admin_asset_url($style), ENT_QUOTES) ?>">

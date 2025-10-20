@@ -18,10 +18,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * other static assets are only downloaded once when possible.
  */
 final class PanelWebCache {
-    private static final long DEFAULT_MAX_SIZE = Long.getLong(
-            "systeminfo.panel.webcache.maxBytes",
-            200L * 1024 * 1024
-    );
+    private static final long DEFAULT_MAX_SIZE = resolveMaxSize();
 
     private static final AtomicBoolean CACHE_INITIALIZED = new AtomicBoolean(false);
 
@@ -75,5 +72,18 @@ final class PanelWebCache {
         } catch (SecurityException e) {
             System.err.println("[Panel] Brak uprawnień do zapisu danych przeglądarki: " + e.getMessage());
         }
+    }
+
+    private static long resolveMaxSize() {
+        String override = System.getProperty("remoteaccesor.panel.webcache.maxBytes");
+        if (override != null && !override.isBlank()) {
+            try {
+                return Long.parseLong(override.trim());
+            } catch (NumberFormatException ignored) {
+                // Fall back to legacy configuration handling below.
+            }
+        }
+
+        return Long.getLong("systeminfo.panel.webcache.maxBytes", 200L * 1024 * 1024);
     }
 }

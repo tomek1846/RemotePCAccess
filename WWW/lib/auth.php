@@ -1405,7 +1405,7 @@ function auth_require_user_for_api(): array
 function auth_webauthn_context(): array
 {
     $rpId = systeminfo_relying_party_id();
-    $rpName = 'Systeminfo';
+    $rpName = 'RemoteAccesor';
     $origin = systeminfo_request_origin();
 
     return [$rpId, $rpName, $origin];

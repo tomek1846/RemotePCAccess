@@ -27,7 +27,7 @@ public class SystemInfo {
     private static final String UNKNOWN_LABEL = "Nieokreślono";
 
     public static Map<String, Object> collect() {
-        System.out.println("[SystemInfo] Collecting local hardware information");
+        System.out.println("[RemoteAccesor] Collecting local hardware information");
         Map<String, Object> map = new HashMap<>();
 
         String computerName = System.getenv("COMPUTERNAME");
@@ -66,7 +66,7 @@ public class SystemInfo {
         map.put("timezone_offset_seconds", currentOffset.getTotalSeconds());
         collectMonitorInfo(map);
 
-        System.out.println("[SystemInfo] Snapshot -> computer=" + computerName
+        System.out.println("[RemoteAccesor] Snapshot -> computer=" + computerName
                 + ", cpu=" + cpu
                 + ", gpu=" + gpu
                 + ", ram_mb=" + ram
@@ -100,9 +100,9 @@ public class SystemInfo {
                 }
             }
         } catch (HeadlessException e) {
-            System.out.println("[SystemInfo] Pomijam zbieranie monitorów – środowisko headless: " + e.getMessage());
+            System.out.println("[RemoteAccesor] Pomijam zbieranie monitorów – środowisko headless: " + e.getMessage());
         } catch (Throwable t) {
-            System.out.println("[SystemInfo] Nie udało się zebrać informacji o monitorach: " + t.getMessage());
+            System.out.println("[RemoteAccesor] Nie udało się zebrać informacji o monitorach: " + t.getMessage());
         }
 
         map.put("monitor_count", monitorCount);
@@ -110,8 +110,8 @@ public class SystemInfo {
             map.put("monitors", monitors);
         }
         if (monitorCount > 0) {
-            System.out.println("[SystemInfo] Wykryto monitory: " + monitorCount);
-            System.out.println("[SystemInfo] Szczegóły monitorów: " + monitors);
+            System.out.println("[RemoteAccesor] Wykryto monitory: " + monitorCount);
+            System.out.println("[RemoteAccesor] Szczegóły monitorów: " + monitors);
         }
     }
 
@@ -202,7 +202,10 @@ public class SystemInfo {
     }
 
     private static String determineAgentVersion() {
-        String configured = System.getProperty("systeminfo.agent.version");
+        String configured = System.getProperty("remoteaccesor.agent.version");
+        if ((configured == null || configured.isBlank())) {
+            configured = System.getProperty("systeminfo.agent.version");
+        }
         if (configured != null && !configured.isBlank()) {
             return configured.trim();
         }
@@ -210,7 +213,10 @@ public class SystemInfo {
         if (pkg != null && pkg.getImplementationVersion() != null) {
             return pkg.getImplementationVersion();
         }
-        String envVersion = System.getenv("SYSTEMINFO_AGENT_VERSION");
+        String envVersion = System.getenv("REMOTEACCESOR_AGENT_VERSION");
+        if (envVersion == null || envVersion.isBlank()) {
+            envVersion = System.getenv("SYSTEMINFO_AGENT_VERSION");
+        }
         if (envVersion != null && !envVersion.isBlank()) {
             return envVersion.trim();
         }

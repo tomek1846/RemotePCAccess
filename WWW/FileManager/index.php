@@ -159,7 +159,10 @@ $permissionsJson = htmlspecialchars(json_encode($permissionPayload, JSON_THROW_O
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title><?= htmlspecialchars($displayName) ?> – Menedżer plików – Systeminfo</title>
+    <meta name="author" content="tomekf1846" />
+    <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(systeminfo_asset('img/logo.ico'), ENT_QUOTES) ?>">
+    <link rel="icon" type="image/png" href="<?= htmlspecialchars(systeminfo_asset('img/logo.png'), ENT_QUOTES) ?>">
+    <title><?= htmlspecialchars($displayName) ?> – Menedżer plików – RemoteAccesor</title>
     <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_asset('styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
     <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_url('FileManager/styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $pageStylesVersion) ?>">
     <script defer src="<?= htmlspecialchars(systeminfo_asset('app.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $appScriptsVersion) ?>"></script>
@@ -180,7 +183,7 @@ $permissionsJson = htmlspecialchars(json_encode($permissionPayload, JSON_THROW_O
       data-can-request-admin="<?= ($canRequestAdmin && !$isLockdown) ? 'true' : 'false' ?>">
 <header class="topbar">
     <div class="topbar__brand">
-        <div class="topbar__logo">SI</div>
+        <div class="topbar__logo">RA</div>
         <div>
             <h1><?= htmlspecialchars($displayName) ?></h1>
             <p class="topbar__alias">ID: <?= htmlspecialchars($applicationId) ?></p>

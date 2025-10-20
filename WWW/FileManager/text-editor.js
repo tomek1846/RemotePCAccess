@@ -7,8 +7,8 @@
         }
     };
 
-    const VIEWER_STORAGE_PREFIX = 'systeminfo:file-viewer:';
-    const EVENT_CURSOR_STORAGE_PREFIX = 'systeminfo:file-events:';
+    const VIEWER_STORAGE_PREFIX = 'remoteaccesor:file-viewer:';
+    const EVENT_CURSOR_STORAGE_PREFIX = 'remoteaccesor:file-events:';
     const WINDOW_TRANSFER_STORAGE_KEY = 'systeminfoViewerPayload';
 
     const loadWindowNamePayload = (expectedType, expectedToken = null) => {
@@ -380,7 +380,7 @@
                 if (!localStorage) {
                     return false;
                 }
-                const testKey = 'systeminfo:file-manager:test';
+                const testKey = 'remoteaccesor:file-manager:test';
                 localStorage.setItem(testKey, '1');
                 localStorage.removeItem(testKey);
                 return true;
@@ -389,7 +389,7 @@
             }
         })();
 
-        const makeStorageKey = (name) => `systeminfo:file-manager:${name}:${appId || ''}`;
+        const makeStorageKey = (name) => `remoteaccesor:file-manager:${name}:${appId || ''}`;
         const lastPathKey = makeStorageKey('last-path');
 
         const rememberLastPath = (path) => {

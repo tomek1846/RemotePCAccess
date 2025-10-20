@@ -5,7 +5,7 @@
     <modelVersion>4.0.0</modelVersion>
 
     <groupId>pl.tomekf1846</groupId>
-    <artifactId>SystemInfo</artifactId>
+    <artifactId>RemoteAccesorAgent</artifactId>
     <version>1.0.6</version>
 
     <properties>

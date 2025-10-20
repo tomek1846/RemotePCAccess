@@ -50,6 +50,9 @@ if ($view === 'nickname') {
     <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="author" content="tomekf1846" />
+        <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(systeminfo_asset('img/logo.ico'), ENT_QUOTES) ?>">
+        <link rel="icon" type="image/png" href="<?= htmlspecialchars(systeminfo_asset('img/logo.png'), ENT_QUOTES) ?>">
         <title>RemoteAccesor – ustaw swój nick</title>
         <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_url('Account/account.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $accountStylesVersion) ?>">
     </head>
@@ -108,6 +111,9 @@ $profileToken = auth_ensure_profile_completion_token((int) $currentAccount['id']
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="author" content="tomekf1846" />
+    <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(systeminfo_asset('img/logo.ico'), ENT_QUOTES) ?>">
+    <link rel="icon" type="image/png" href="<?= htmlspecialchars(systeminfo_asset('img/logo.png'), ENT_QUOTES) ?>">
     <title>RemoteAccesor – konfiguracja konta</title>
     <link rel="stylesheet" href="<?= htmlspecialchars(systeminfo_url('Account/account.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $accountStylesVersion) ?>">
 </head>
@@ -150,7 +156,7 @@ $profileToken = auth_ensure_profile_completion_token((int) $currentAccount['id']
                 </ul>
             </div>
             <footer class="account-card__footer account-card__footer--actions">
-                <a class="account-button account-button--primary account-button--block" href="https://api.tomekf1846.com.pl/Systeminfo/Download" target="_blank" rel="noopener">Pobierz agenta</a>
+                <a class="account-button account-button--primary account-button--block" href="https://remoteaccesor.tomekf1846.pl/Download" target="_blank" rel="noopener">Pobierz agenta</a>
                 <a class="account-link" href="<?= htmlspecialchars(systeminfo_url('index.php'), ENT_QUOTES) ?>">Przejdź do panelu</a>
             </footer>
         </section>

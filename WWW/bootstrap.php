@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 /**
- * Resolve shared PDO instance for the Systeminfo web layer.
+ * Resolve shared PDO instance for the RemoteAccesor web layer.
  */
 function systeminfo_pdo(): PDO
 {
