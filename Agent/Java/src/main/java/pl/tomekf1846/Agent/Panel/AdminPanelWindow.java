@@ -1,41 +1,31 @@
 package pl.tomekf1846.Agent.Panel;
 
-import javafx.animation.ScaleTransition;
-import javafx.concurrent.Worker;
-import javafx.embed.swing.SwingFXUtils;
-import javafx.geometry.Pos;
-import javafx.scene.Scene;
-import javafx.scene.control.Button;
-import javafx.scene.control.Label;
-import javafx.scene.image.Image;
-import javafx.scene.image.ImageView;
-import javafx.scene.layout.Background;
-import javafx.scene.layout.BackgroundFill;
-import javafx.scene.layout.Border;
-import javafx.scene.layout.BorderStroke;
-import javafx.scene.layout.BorderStrokeStyle;
-import javafx.scene.layout.BorderWidths;
-import javafx.scene.layout.CornerRadii;
-import javafx.scene.layout.Region;
-import javafx.scene.layout.StackPane;
-import javafx.scene.layout.VBox;
-import javafx.scene.paint.Color;
-import javafx.scene.paint.CycleMethod;
-import javafx.scene.paint.LinearGradient;
-import javafx.scene.paint.Stop;
-import javafx.scene.text.FontSmoothingType;
-import javafx.scene.web.PopupFeatures;
-import javafx.scene.web.WebEngine;
-import javafx.scene.web.WebView;
-import javafx.util.Callback;
-import javafx.util.Duration;
+import me.friwi.jcefmaven.CefAppBuilder;
+import me.friwi.jcefmaven.CefInitializationException;
+import me.friwi.jcefmaven.EnumProgress;
+import me.friwi.jcefmaven.IProgressHandler;
+import me.friwi.jcefmaven.UnsupportedPlatformException;
+import org.cef.CefApp;
+import org.cef.CefClient;
+import org.cef.CefSettings;
+import org.cef.browser.CefBrowser;
+import org.cef.browser.CefFrame;
+import org.cef.handler.CefLifeSpanHandlerAdapter;
+import org.cef.handler.CefLoadHandlerAdapter;
+import org.cef.handler.CefRequestHandlerAdapter;
+import org.cef.network.CefRequest;
+import org.cef.handler.CefLoadHandler.ErrorCode;
 
 import javax.swing.AbstractButton;
 import javax.swing.BorderFactory;
+import javax.swing.Box;
+import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
+import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.OverlayLayout;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
@@ -44,19 +34,20 @@ import java.awt.AWTException;
 import java.awt.AlphaComposite;
 import java.awt.BasicStroke;
 import java.awt.BorderLayout;
+import java.awt.Color;
 import java.awt.Cursor;
 import java.awt.Desktop;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.FontMetrics;
+import java.awt.GradientPaint;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.GraphicsEnvironment;
 import java.awt.IllegalComponentStateException;
 import java.awt.Insets;
 import java.awt.MenuItem;
-import java.awt.MouseInfo;
 import java.awt.Point;
 import java.awt.PopupMenu;
 import java.awt.Rectangle;
@@ -77,11 +68,14 @@ import java.net.HttpURLConnection;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -90,8 +84,9 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.prefs.Preferences;
 
 import static javax.swing.BorderFactory.createEmptyBorder;
+
 /**
- * Lightweight Swing window embedding a JavaFX WebView for the admin panel.
+ * Lightweight Swing window embedding a Chromium browser for the admin panel.
  */
 public final class AdminPanelWindow {
     private static final Set<String> ALLOWED_HOSTS = Set.of(
@@ -113,18 +108,18 @@ public final class AdminPanelWindow {
     private final AtomicReference<Rectangle> restoreBounds = new AtomicReference<>();
 
     private JFrame frame;
-    private javafx.embed.swing.JFXPanel fxPanel;
-    private StackPane fxRoot;
-    private WebView webView;
-    private WebEngine engine;
-    private boolean suppressNavigation;
-    private String lastSuccessfulUrl;
-    private Point dragOffset;
-    private boolean maximized;
-
     private JPanel chromePanel;
     private JPanel headerPanel;
     private JPanel contentWrapperPanel;
+    private RoundedPanel browserWrapper;
+    private JPanel browserContainer;
+    private JPanel browserHolder;
+    private JPanel offlineOverlay;
+    private OfflineOverlayPanel offlineCard;
+    private JLabel offlineTitle;
+    private JLabel offlineSubtitle;
+    private JButton offlineRetryButton;
+
     private JButton refreshButton;
     private JLabel titleLabel;
     private JLabel brandingLabel;
@@ -140,34 +135,38 @@ public final class AdminPanelWindow {
 
     private ScheduledExecutorService themeWatcher;
     private ScheduledExecutorService connectivityWatcher;
+    private ExecutorService chromiumInitExecutor;
     private volatile boolean offlineMode;
-
-    private Region offlineOverlay;
-    private Label offlineTitle;
-    private Label offlineSubtitle;
-    private Button offlineRetryButton;
-    private ScaleTransition offlinePulse;
-    private StackPane offlineIconWrapper;
 
     private TrayIcon trayIcon;
     private boolean trayAdded;
-    private boolean exitRequested;
     private final AtomicBoolean trayMessageShown = new AtomicBoolean(false);
+    private volatile boolean exitRequested;
+
+    private boolean maximized;
+    private Point dragOffset;
 
     private BufferedImage appIconLarge;
     private BufferedImage appIconSmall;
     private BufferedImage appIconTray;
+
+    private CefApp cefApp;
+    private CefClient cefClient;
+    private CefBrowser cefBrowser;
+    private java.awt.Component browserComponent;
+    private volatile boolean browserReady;
+
+    private String lastSuccessfulUrl;
 
     public AdminPanelWindow(String panelUrl) {
         this.panelUrl = Objects.requireNonNull(panelUrl, "panelUrl");
     }
     public void showAndWait() {
         PanelSplashScreen splash = new PanelSplashScreen(createAppIcon(180, false));
-        CountDownLatch splashLatch = new CountDownLatch(1);
-        SwingUtilities.invokeLater(() -> splash.show(1800, splashLatch::countDown));
+        CountDownLatch splashLatch = new CountDownLatch(2);
+        SwingUtilities.invokeLater(() -> splash.show(1400, splashLatch::countDown));
         SwingUtilities.invokeLater(() -> createAndShow(splash, splashLatch));
         await(closedLatch);
-        JavaFxRuntime.shutdown();
     }
 
     private void createAndShow(PanelSplashScreen splash, CountDownLatch splashLatch) {
@@ -179,7 +178,7 @@ public final class AdminPanelWindow {
             frame = new JFrame();
             frame.setTitle("RemoteAccesor");
             frame.setUndecorated(true);
-            frame.setBackground(new java.awt.Color(0, 0, 0, 0));
+            frame.setBackground(new Color(0, 0, 0, 0));
             frame.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
             frame.setMinimumSize(new Dimension(960, 620));
             frame.setLayout(new BorderLayout());
@@ -187,9 +186,6 @@ public final class AdminPanelWindow {
 
             createIcons();
             frame.setIconImages(List.of(appIconLarge, appIconSmall));
-
-            fxPanel = new javafx.embed.swing.JFXPanel();
-            fxPanel.setBackground(new java.awt.Color(0, 0, 0, 0));
 
             windowResizer = new WindowResizer(frame);
             windowResizer.setResizeEnabledSupplier(() -> !maximized);
@@ -203,7 +199,7 @@ public final class AdminPanelWindow {
             windowResizer.install(chrome);
             windowResizer.install(headerPanel);
             windowResizer.install(contentWrapperPanel);
-            windowResizer.install(fxPanel);
+            windowResizer.install(browserContainer);
             windowResizer.install(frame.getRootPane());
 
             frame.addWindowListener(new WindowAdapter() {
@@ -221,6 +217,11 @@ public final class AdminPanelWindow {
                     stopConnectivityWatcher();
                     stopThemeWatcher();
                     removeTrayIcon();
+                    disposeChromium();
+                    if (chromiumInitExecutor != null) {
+                        chromiumInitExecutor.shutdownNow();
+                        chromiumInitExecutor = null;
+                    }
                     closedLatch.countDown();
                 }
             });
@@ -249,6 +250,8 @@ public final class AdminPanelWindow {
             applyTheme(currentTheme);
             startThemeWatcher();
 
+            initializeChromiumAsync(splash, splashLatch);
+
             new Thread(() -> {
                 await(splashLatch);
                 SwingUtilities.invokeLater(() -> {
@@ -259,10 +262,6 @@ public final class AdminPanelWindow {
                     }
                 });
             }, "PanelSplashWaiter").start();
-
-            PanelWebCache.installPersistentCache();
-            JavaFxRuntime.ensureInitialized();
-            JavaFxRuntime.runLater(this::initializeWebView);
         } catch (Throwable e) {
             if (frame != null) {
                 frame.dispose();
@@ -270,6 +269,7 @@ public final class AdminPanelWindow {
             if (splash != null) {
                 splash.fadeOut(200, null);
             }
+            disposeChromium();
             closedLatch.countDown();
             if (e instanceof RuntimeException runtimeException) {
                 throw runtimeException;
@@ -280,6 +280,90 @@ public final class AdminPanelWindow {
             throw new RuntimeException(e);
         }
     }
+
+    private void initializeChromiumAsync(PanelSplashScreen splash, CountDownLatch splashLatch) {
+        chromiumInitExecutor = Executors.newSingleThreadExecutor(r -> {
+            Thread thread = new Thread(r, "PanelChromiumInitializer");
+            thread.setDaemon(true);
+            return thread;
+        });
+
+        chromiumInitExecutor.submit(() -> {
+            try {
+                PanelWebCache.installPersistentCache();
+                splash.updateStatus("Przygotowywanie silnika Chromium", 0.0);
+
+                Path installDir = PanelDirectories.resolveLibraryCacheDir().resolve("chromium");
+                Files.createDirectories(installDir);
+
+                CefAppBuilder builder = new CefAppBuilder();
+                builder.setInstallDir(installDir.toFile());
+                builder.setProgressHandler(new SplashProgressHandler(splash));
+
+                CefSettings settings = builder.getCefSettings();
+                settings.windowless_rendering_enabled = false;
+                settings.cache_path = PanelWebCache.resolveBrowserCacheDir().toString();
+                settings.persist_session_cookies = true;
+                settings.log_severity = CefSettings.LogSeverity.LOGSEVERITY_DISABLE;
+                settings.locale = Locale.getDefault().toLanguageTag();
+
+                builder.addJcefArgs("--disable-features=Translate");
+                builder.addJcefArgs("--autoplay-policy=no-user-gesture-required");
+                builder.addJcefArgs("--enable-media-stream");
+
+                cefApp = builder.build();
+                cefClient = cefApp.createClient();
+                cefClient.addRequestHandler(new PanelRequestHandler());
+                cefClient.addLifeSpanHandler(new PanelLifeSpanHandler());
+                cefClient.addLoadHandler(new PanelLoadHandler());
+
+                cefBrowser = cefClient.createBrowser(panelUrl, false, false);
+                browserComponent = cefBrowser.getUIComponent();
+                browserReady = true;
+
+                SwingUtilities.invokeLater(() -> {
+                    attachBrowserComponent();
+                    if (cefBrowser != null) {
+                        cefBrowser.loadURL(panelUrl);
+                    }
+                });
+                splash.updateStatus("Uruchamianie panelu administracyjnego", 1.0);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                handleInitializationFailure(e);
+            } catch (UnsupportedPlatformException | IOException | CefInitializationException e) {
+                handleInitializationFailure(e);
+            } finally {
+                splashLatch.countDown();
+            }
+        });
+    }
+
+    private void handleInitializationFailure(Exception e) {
+        System.err.println("[Panel] Nie udało się zainicjalizować Chromium: " + e.getMessage());
+        SwingUtilities.invokeLater(() -> {
+            if (frame != null) {
+                JOptionPane.showMessageDialog(frame,
+                        "Nie udało się uruchomić panelu administracyjnego:\n" + e.getMessage(),
+                        "RemoteAccesor",
+                        JOptionPane.ERROR_MESSAGE);
+                frame.dispose();
+            }
+        });
+    }
+
+    private void attachBrowserComponent() {
+        if (browserHolder == null) {
+            return;
+        }
+        browserHolder.removeAll();
+        if (browserComponent != null) {
+            browserHolder.add(browserComponent, BorderLayout.CENTER);
+        }
+        browserHolder.revalidate();
+        browserHolder.repaint();
+    }
+
     private void revealMainWindow() {
         if (frame == null) {
             return;
@@ -304,6 +388,7 @@ public final class AdminPanelWindow {
         appIconSmall = createAppIcon(128, false);
         appIconTray = createAppIcon(32, false);
     }
+
     private JPanel buildChrome() {
         chromePanel = new JPanel(new BorderLayout()) {
             @Override
@@ -311,10 +396,10 @@ public final class AdminPanelWindow {
                 Graphics2D g2 = (Graphics2D) g.create();
                 g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
                 int shadowSize = 18;
-                java.awt.Color shadow = themePalette.shadowColor;
+                Color shadow = themePalette.shadowColor;
                 for (int i = shadowSize; i > 0; i--) {
                     float alpha = (float) i / (shadowSize * 24f);
-                    java.awt.Color fade = new java.awt.Color(
+                    Color fade = new Color(
                             shadow.getRed(), shadow.getGreen(), shadow.getBlue(),
                             Math.min(255, Math.round(alpha * shadow.getAlpha()))
                     );
@@ -328,7 +413,7 @@ public final class AdminPanelWindow {
                             WINDOW_CORNER_RADIUS + i
                     ));
                 }
-                java.awt.GradientPaint paint = new java.awt.GradientPaint(
+                GradientPaint paint = new GradientPaint(
                         0, 0, themePalette.windowBackgroundTop,
                         0, getHeight(), themePalette.windowBackgroundBottom
                 );
@@ -348,7 +433,7 @@ public final class AdminPanelWindow {
             protected void paintComponent(Graphics g) {
                 Graphics2D g2 = (Graphics2D) g.create();
                 g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                java.awt.GradientPaint background = new java.awt.GradientPaint(
+                GradientPaint background = new GradientPaint(
                         0, 0, themePalette.contentBackgroundStart,
                         getWidth(), getHeight(), themePalette.contentBackgroundEnd
                 );
@@ -364,35 +449,59 @@ public final class AdminPanelWindow {
         contentWrapperPanel.setOpaque(false);
         contentWrapperPanel.setBorder(createEmptyBorder(12, 12, 12, 12));
 
-        JPanel rounded = new RoundedPanel();
-        rounded.setLayout(new BorderLayout());
-        rounded.add(fxPanel, BorderLayout.CENTER);
-        rounded.setBorder(createEmptyBorder(16, 16, 16, 16));
+        browserWrapper = new RoundedPanel();
+        browserWrapper.setLayout(new BorderLayout());
 
-        contentWrapperPanel.add(rounded, BorderLayout.CENTER);
+        browserContainer = new JPanel();
+        browserContainer.setOpaque(false);
+        browserContainer.setLayout(new OverlayLayout(browserContainer));
+
+        browserHolder = new JPanel(new BorderLayout());
+        browserHolder.setOpaque(false);
+        browserContainer.add(browserHolder);
+
+        offlineOverlay = buildOfflineOverlay();
+        browserContainer.add(offlineOverlay);
+
+        browserWrapper.add(browserContainer, BorderLayout.CENTER);
+        browserWrapper.setBorder(createEmptyBorder(16, 16, 16, 16));
+
+        contentWrapperPanel.add(browserWrapper, BorderLayout.CENTER);
         chromePanel.add(contentWrapperPanel, BorderLayout.CENTER);
 
         installWindowDragSupport(chromePanel);
         return chromePanel;
     }
+
     private JPanel buildHeader() {
         TitleBar header = new TitleBar();
         header.setLayout(new BorderLayout());
         header.setBorder(createEmptyBorder(8, 16, 12, 16));
+        header.setOpaque(false);
 
-        JPanel branding = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
+        JPanel branding = new JPanel(new FlowLayout(FlowLayout.LEFT, 12, 0));
         branding.setOpaque(false);
-        brandingLabel = new JLabel("RemoteAccesor", SwingConstants.LEFT);
-        brandingLabel.setFont(new Font("Segoe UI Semibold", Font.BOLD, 17));
-        brandingLabel.setForeground(themePalette.headerPrimaryText);
-        branding.add(new JLabel(new javax.swing.ImageIcon(appIconSmall.getScaledInstance(32, 32, java.awt.Image.SCALE_SMOOTH))));
-        branding.add(brandingLabel);
-        header.add(branding, BorderLayout.WEST);
 
-        titleLabel = new JLabel("Panel administracyjny", SwingConstants.LEFT);
+        JLabel logo = new JLabel(new javax.swing.ImageIcon(createAppIcon(48, false)));
+        branding.add(logo);
+
+        JPanel titles = new JPanel();
+        titles.setOpaque(false);
+        titles.setLayout(new BoxLayout(titles, BoxLayout.Y_AXIS));
+
+        brandingLabel = new JLabel("RemoteAccesor");
+        brandingLabel.setFont(new Font("Segoe UI Semibold", Font.PLAIN, 18));
+        brandingLabel.setAlignmentX(JLabel.LEFT_ALIGNMENT);
+
+        titleLabel = new JLabel("Panel administracyjny");
         titleLabel.setFont(new Font("Segoe UI", Font.PLAIN, 13));
-        titleLabel.setForeground(themePalette.headerSecondaryText);
-        header.add(titleLabel, BorderLayout.CENTER);
+        titleLabel.setAlignmentX(JLabel.LEFT_ALIGNMENT);
+
+        titles.add(brandingLabel);
+        titles.add(titleLabel);
+        branding.add(titles);
+
+        header.add(branding, BorderLayout.WEST);
 
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         actions.setOpaque(false);
@@ -471,101 +580,60 @@ public final class AdminPanelWindow {
         controls.add(closeButton);
         return controls;
     }
-    private void initializeWebView() {
-        webView = new WebView();
-        webView.setContextMenuEnabled(false);
-        webView.setZoom(1.0);
-        webView.setFontSmoothingType(FontSmoothingType.LCD);
-        webView.setStyle("-fx-background-color: transparent;");
 
-        engine = webView.getEngine();
-        engine.setJavaScriptEnabled(true);
-        PanelWebCache.prepareWebEngine(engine);
-        engine.setUserAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
-                "(KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36 RemoteAccesor/" +
-                Toolkit.getDefaultToolkit().getScreenResolution());
+    private JPanel buildOfflineOverlay() {
+        JPanel overlay = new JPanel(new java.awt.GridBagLayout());
+        overlay.setOpaque(false);
+        overlay.setVisible(false);
+        overlay.setFocusable(false);
 
-        applyWebViewStyling(engine);
-        monitorNavigation(engine);
+        offlineCard = new OfflineOverlayPanel();
+        offlineCard.setLayout(new BoxLayout(offlineCard, BoxLayout.Y_AXIS));
+        offlineCard.setBorder(createEmptyBorder(32, 48, 32, 48));
 
-        fxRoot = new StackPane();
-        fxRoot.setPadding(javafx.geometry.Insets.EMPTY);
-        fxRoot.setStyle("-fx-background-color: transparent;");
-        fxRoot.getChildren().add(webView);
+        JLabel iconLabel = new JLabel(new javax.swing.ImageIcon(createAppIcon(160, true)));
+        iconLabel.setAlignmentX(java.awt.Component.CENTER_ALIGNMENT);
 
-        offlineOverlay = buildOfflineOverlay();
-        offlineOverlay.setVisible(false);
-        offlineOverlay.setManaged(false);
-        fxRoot.getChildren().add(offlineOverlay);
+        offlineTitle = new JLabel("Brak połączenia z internetem", SwingConstants.CENTER);
+        offlineTitle.setFont(new Font("Segoe UI Semibold", Font.PLAIN, 20));
+        offlineTitle.setAlignmentX(java.awt.Component.CENTER_ALIGNMENT);
 
-        Scene scene = new Scene(fxRoot);
-        scene.setFill(Color.TRANSPARENT);
-        fxPanel.setScene(scene);
+        offlineSubtitle = new JLabel("Sprawdź połączenie i spróbuj ponownie.", SwingConstants.CENTER);
+        offlineSubtitle.setFont(new Font("Segoe UI", Font.PLAIN, 15));
+        offlineSubtitle.setAlignmentX(java.awt.Component.CENTER_ALIGNMENT);
 
-        JavaFxRuntime.runLater(() -> {
-            if (engine != null) {
-                lastSuccessfulUrl = panelUrl;
-                engine.load(panelUrl);
-            }
-        });
-    }
+        offlineRetryButton = new JButton("Odśwież");
+        offlineRetryButton.setFont(new Font("Segoe UI Semibold", Font.PLAIN, 15));
+        offlineRetryButton.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        offlineRetryButton.setAlignmentX(java.awt.Component.CENTER_ALIGNMENT);
+        offlineRetryButton.setFocusPainted(false);
+        offlineRetryButton.setBorder(createEmptyBorder(10, 32, 10, 32));
+        offlineRetryButton.addActionListener(e -> attemptReload());
 
-    private Region buildOfflineOverlay() {
-        StackPane overlay = new StackPane();
-        overlay.setPickOnBounds(true);
+        offlineCard.add(iconLabel);
+        offlineCard.add(Box.createVerticalStrut(18));
+        offlineCard.add(offlineTitle);
+        offlineCard.add(Box.createVerticalStrut(12));
+        offlineCard.add(offlineSubtitle);
+        offlineCard.add(Box.createVerticalStrut(24));
+        offlineCard.add(offlineRetryButton);
 
-        VBox container = new VBox(18);
-        container.setAlignment(Pos.CENTER);
-        container.setPadding(new javafx.geometry.Insets(48));
-        container.setMaxWidth(420);
-        container.setOpacity(0.97);
-
-        offlineIconWrapper = new StackPane();
-        offlineIconWrapper.setAlignment(Pos.CENTER);
-        ImageView iconView = new ImageView(createFxImage(createAppIcon(160, true)));
-        iconView.setFitWidth(120);
-        iconView.setFitHeight(120);
-        offlineIconWrapper.getChildren().add(iconView);
-
-        offlinePulse = new ScaleTransition(Duration.seconds(2.2), offlineIconWrapper);
-        offlinePulse.setFromX(1.0);
-        offlinePulse.setFromY(1.0);
-        offlinePulse.setToX(1.05);
-        offlinePulse.setToY(1.05);
-        offlinePulse.setCycleCount(ScaleTransition.INDEFINITE);
-        offlinePulse.setAutoReverse(true);
-
-        offlineTitle = new Label("Brak połączenia z internetem");
-        offlineTitle.setFont(javafx.scene.text.Font.font("Segoe UI Semibold", 20));
-        offlineTitle.setAlignment(Pos.CENTER);
-        offlineTitle.setWrapText(true);
-
-        offlineSubtitle = new Label("Sprawdź połączenie i spróbuj ponownie.");
-        offlineSubtitle.setFont(javafx.scene.text.Font.font("Segoe UI", 15));
-        offlineSubtitle.setAlignment(Pos.CENTER);
-        offlineSubtitle.setWrapText(true);
-
-        offlineRetryButton = new Button("Odśwież");
-        offlineRetryButton.setFont(javafx.scene.text.Font.font("Segoe UI Semibold", 15));
-        offlineRetryButton.setPadding(new javafx.geometry.Insets(10, 32, 10, 32));
-        offlineRetryButton.setOnAction(event -> attemptReload());
-        offlineRetryButton.setCursor(javafx.scene.Cursor.HAND);
-
-        container.getChildren().addAll(offlineIconWrapper, offlineTitle, offlineSubtitle, offlineRetryButton);
-        container.setSpacing(18);
-
-        overlay.getChildren().add(container);
-        StackPane.setAlignment(container, Pos.CENTER);
+        java.awt.GridBagConstraints gbc = new java.awt.GridBagConstraints();
+        gbc.gridx = 0;
+        gbc.gridy = 0;
+        gbc.weightx = 1.0;
+        gbc.weighty = 1.0;
+        gbc.anchor = java.awt.GridBagConstraints.CENTER;
+        overlay.add(offlineCard, gbc);
 
         applyOfflineOverlayTheme();
         return overlay;
     }
-
     private void attemptReload() {
         startConnectivityWatcher();
-        JavaFxRuntime.runLater(() -> {
-            if (engine != null) {
-                engine.reload();
+        SwingUtilities.invokeLater(() -> {
+            if (cefBrowser != null) {
+                cefBrowser.reload();
             }
         });
     }
@@ -574,181 +642,63 @@ public final class AdminPanelWindow {
         if (offlineOverlay == null) {
             return;
         }
-        VBox container = (VBox) ((StackPane) offlineOverlay).getChildren().get(0);
-        LinearGradient gradient = new LinearGradient(
-                0, 0, 0, 1, true, CycleMethod.NO_CYCLE,
-                new Stop(0, toFx(themePalette.offlineBackgroundTop)),
-                new Stop(1, toFx(themePalette.offlineBackgroundBottom))
-        );
-        CornerRadii radii = new CornerRadii(30);
-        container.setBackground(new Background(new BackgroundFill(gradient, radii, javafx.geometry.Insets.EMPTY)));
-        container.setBorder(new Border(new BorderStroke(
-                toFx(themePalette.offlineButtonBackground),
-                BorderStrokeStyle.SOLID,
-                radii,
-                new BorderWidths(1.2)
-        )));
-        offlineTitle.setTextFill(toFx(themePalette.offlineTitleColor));
-        offlineSubtitle.setTextFill(toFx(themePalette.offlineSubtitleColor));
-        offlineRetryButton.setTextFill(toFx(themePalette.offlineButtonText));
-        offlineRetryButton.setBackground(new Background(new BackgroundFill(
-                toFx(themePalette.offlineButtonBackground), new CornerRadii(24), javafx.geometry.Insets.EMPTY
-        )));
-        offlineRetryButton.setOnMouseEntered(e -> offlineRetryButton.setBackground(new Background(new BackgroundFill(
-                toFx(themePalette.offlineButtonHover), new CornerRadii(24), javafx.geometry.Insets.EMPTY
-        ))));
-        offlineRetryButton.setOnMouseExited(e -> offlineRetryButton.setBackground(new Background(new BackgroundFill(
-                toFx(themePalette.offlineButtonBackground), new CornerRadii(24), javafx.geometry.Insets.EMPTY
-        ))));
-        offlineRetryButton.setOnMousePressed(e -> offlineRetryButton.setBackground(new Background(new BackgroundFill(
-                toFx(themePalette.offlineButtonActive), new CornerRadii(24), javafx.geometry.Insets.EMPTY
-        ))));
-        offlineRetryButton.setOnMouseReleased(e -> offlineRetryButton.setBackground(new Background(new BackgroundFill(
-                toFx(themePalette.offlineButtonBackground), new CornerRadii(24), javafx.geometry.Insets.EMPTY
-        ))));
+        if (offlineCard != null) {
+            offlineCard.repaint();
+        }
+        if (offlineTitle != null) {
+            offlineTitle.setForeground(themePalette.offlineTitleColor);
+        }
+        if (offlineSubtitle != null) {
+            offlineSubtitle.setForeground(themePalette.offlineSubtitleColor);
+        }
+        if (offlineRetryButton != null) {
+            offlineRetryButton.setBackground(themePalette.offlineButtonBackground);
+            offlineRetryButton.setForeground(themePalette.offlineButtonText);
+            offlineRetryButton.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createLineBorder(themePalette.offlineButtonHover, 1),
+                    createEmptyBorder(10, 32, 10, 32)
+            ));
+            for (var listener : offlineRetryButton.getMouseListeners()) {
+                if (listener instanceof OfflineButtonHoverListener) {
+                    offlineRetryButton.removeMouseListener(listener);
+                }
+            }
+            offlineRetryButton.addMouseListener(new OfflineButtonHoverListener(offlineRetryButton));
+        }
     }
 
     private void showOfflineOverlay() {
         offlineMode = true;
         startConnectivityWatcher();
-        JavaFxRuntime.runLater(() -> {
+        SwingUtilities.invokeLater(() -> {
             if (offlineOverlay != null) {
                 offlineOverlay.setVisible(true);
-                offlineOverlay.setManaged(true);
-                offlinePulse.playFromStart();
+                offlineOverlay.revalidate();
+                offlineOverlay.repaint();
             }
         });
     }
 
     private void hideOfflineOverlay() {
         offlineMode = false;
-        JavaFxRuntime.runLater(() -> {
+        SwingUtilities.invokeLater(() -> {
             if (offlineOverlay != null) {
                 offlineOverlay.setVisible(false);
-                offlineOverlay.setManaged(false);
-                offlinePulse.stop();
-                offlineIconWrapper.setScaleX(1.0);
-                offlineIconWrapper.setScaleY(1.0);
+                offlineOverlay.revalidate();
+                offlineOverlay.repaint();
             }
         });
         stopConnectivityWatcher();
     }
-    private void applyWebViewStyling(WebEngine webEngine) {
-        if (webEngine == null) {
-            return;
-        }
-        webEngine.setUserStyleSheetLocation(null);
-    }
-
-    private void monitorNavigation(WebEngine webEngine) {
-        webEngine.locationProperty().addListener((observable, oldLocation, newLocation) -> {
-            if (suppressNavigation || newLocation == null) {
-                return;
-            }
-            if (!shouldStayInPanel(newLocation)) {
-                openInExternalBrowser(newLocation);
-                restoreLastAllowedLocation();
-            }
-        });
-
-        webEngine.getLoadWorker().stateProperty().addListener((observable, oldState, newState) -> {
-            if (newState == Worker.State.SUCCEEDED) {
-                lastSuccessfulUrl = webEngine.getLocation();
-                hideOfflineOverlay();
-            }
-            if (newState == Worker.State.FAILED || newState == Worker.State.CANCELLED) {
-                showOfflineOverlay();
-            }
-        });
-
-        webEngine.getLoadWorker().exceptionProperty().addListener((observable, oldValue, newValue) -> {
-            if (newValue != null) {
-                showOfflineOverlay();
-            }
-        });
-
-        WebEngine mainEngine = webEngine;
-        webEngine.setCreatePopupHandler(new Callback<>() {
-            @Override
-            public WebEngine call(PopupFeatures config) {
-                WebEngine popupEngine = new WebEngine();
-                popupEngine.locationProperty().addListener((obs, oldValue, newValue) -> {
-                    if (newValue == null || newValue.isBlank()) {
-                        return;
-                    }
-                    if (shouldStayInPanel(newValue)) {
-                        JavaFxRuntime.runLater(() -> mainEngine.load(newValue));
-                    } else {
-                        openInExternalBrowser(newValue);
-                    }
-                });
-                return popupEngine;
-            }
-        });
-    }
-
-    private boolean shouldStayInPanel(String location) {
-        if (location == null || location.isBlank()) {
-            return true;
-        }
-        String normalized = location.trim();
-        if (!normalized.regionMatches(true, 0, "http", 0, 4)) {
-            return true;
-        }
-        try {
-            URI uri = new URI(normalized);
-            String host = uri.getHost();
-            if (host == null) {
-                return true;
-            }
-            return ALLOWED_HOSTS.contains(host.toLowerCase(Locale.ROOT));
-        } catch (URISyntaxException ignored) {
-            return true;
-        }
-    }
-
-    private void restoreLastAllowedLocation() {
-        WebEngine currentEngine = engine;
-        if (currentEngine == null) {
-            return;
-        }
-        String target = lastSuccessfulUrl != null ? lastSuccessfulUrl : panelUrl;
-        if (target == null || target.isBlank()) {
-            return;
-        }
-        suppressNavigation = true;
-        try {
-            currentEngine.getLoadWorker().cancel();
-            currentEngine.load(target);
-        } finally {
-            suppressNavigation = false;
-        }
-    }
-
-    private void openInExternalBrowser(String location) {
-        if (location == null || location.isBlank()) {
-            return;
-        }
-        if (!Desktop.isDesktopSupported()) {
-            return;
-        }
-        Desktop desktop = Desktop.getDesktop();
-        if (!desktop.isSupported(Desktop.Action.BROWSE)) {
-            return;
-        }
-        try {
-            desktop.browse(new URI(location));
-        } catch (IOException | URISyntaxException ignored) {
-        }
-    }
 
     private void refresh() {
-        JavaFxRuntime.runLater(() -> {
-            if (engine != null) {
-                engine.reload();
+        SwingUtilities.invokeLater(() -> {
+            if (cefBrowser != null) {
+                cefBrowser.reload();
             }
         });
     }
+
     private void handleCloseRequest() {
         if (SystemTray.isSupported()) {
             minimizeToTray();
@@ -823,6 +773,7 @@ public final class AdminPanelWindow {
         trayIcon = null;
         trayAdded = false;
     }
+
     private void startThemeWatcher() {
         if (!SystemThemeDetector.supportsAutomaticSwitching()) {
             return;
@@ -863,17 +814,24 @@ public final class AdminPanelWindow {
         connectivityWatcher.scheduleWithFixedDelay(() -> {
             if (checkConnectivity()) {
                 hideOfflineOverlay();
-                JavaFxRuntime.runLater(() -> {
-                    if (engine != null) {
+                SwingUtilities.invokeLater(() -> {
+                    if (cefBrowser != null) {
                         if (lastSuccessfulUrl != null && !lastSuccessfulUrl.isBlank()) {
-                            engine.load(lastSuccessfulUrl);
+                            cefBrowser.loadURL(lastSuccessfulUrl);
                         } else {
-                            engine.load(panelUrl);
+                            cefBrowser.loadURL(panelUrl);
                         }
                     }
                 });
             }
         }, 0, 12, TimeUnit.SECONDS);
+    }
+
+    private void stopConnectivityWatcher() {
+        if (connectivityWatcher != null) {
+            connectivityWatcher.shutdownNow();
+            connectivityWatcher = null;
+        }
     }
 
     private boolean checkConnectivity() {
@@ -930,14 +888,6 @@ public final class AdminPanelWindow {
         connection.setRequestProperty("User-Agent", "RemoteAccesor-Agent/1.0");
         return connection;
     }
-
-    private void stopConnectivityWatcher() {
-        if (connectivityWatcher != null) {
-            connectivityWatcher.shutdownNow();
-            connectivityWatcher = null;
-        }
-    }
-
     private void applyTheme(SystemTheme theme) {
         themePalette = ThemePalette.forTheme(theme);
         if (chromePanel != null) {
@@ -945,6 +895,9 @@ public final class AdminPanelWindow {
         }
         if (contentWrapperPanel != null) {
             contentWrapperPanel.repaint();
+        }
+        if (browserWrapper != null) {
+            browserWrapper.repaint();
         }
         if (headerPanel != null) {
             headerPanel.repaint();
@@ -983,6 +936,7 @@ public final class AdminPanelWindow {
             frame.getRootPane().setBorder(BorderFactory.createLineBorder(themePalette.windowBorder, 1));
         }
     }
+
     private void toggleMaximizeRestore(Point mouseLocation) {
         if (frame == null) {
             return;
@@ -1028,7 +982,7 @@ public final class AdminPanelWindow {
         if (component == null) {
             return;
         }
-        if (component instanceof AbstractButton || component instanceof javafx.embed.swing.JFXPanel) {
+        if (component instanceof AbstractButton || isBrowserComponent(component)) {
             if (component instanceof java.awt.Container container) {
                 for (java.awt.Component child : container.getComponents()) {
                     installWindowDragSupport(child);
@@ -1043,6 +997,14 @@ public final class AdminPanelWindow {
                 installWindowDragSupport(child);
             }
         }
+    }
+
+    private boolean isBrowserComponent(java.awt.Component component) {
+        if (component == null) {
+            return false;
+        }
+        String name = component.getClass().getName();
+        return name.startsWith("org.cef");
     }
 
     private void loadWindowBounds() {
@@ -1087,6 +1049,72 @@ public final class AdminPanelWindow {
         return false;
     }
 
+    private boolean shouldStayInPanel(String location) {
+        if (location == null || location.isBlank()) {
+            return true;
+        }
+        String normalized = location.trim();
+        if (!normalized.regionMatches(true, 0, "http", 0, 4)) {
+            return true;
+        }
+        try {
+            URI uri = new URI(normalized);
+            String host = uri.getHost();
+            if (host == null) {
+                return true;
+            }
+            return ALLOWED_HOSTS.contains(host.toLowerCase(Locale.ROOT));
+        } catch (URISyntaxException ignored) {
+            return true;
+        }
+    }
+
+    private void restoreLastAllowedLocation() {
+        String target = lastSuccessfulUrl != null ? lastSuccessfulUrl : panelUrl;
+        if (target == null || target.isBlank()) {
+            return;
+        }
+        SwingUtilities.invokeLater(() -> {
+            if (cefBrowser != null) {
+                cefBrowser.loadURL(target);
+            }
+        });
+    }
+
+    private void openInExternalBrowser(String location) {
+        if (location == null || location.isBlank()) {
+            return;
+        }
+        if (!Desktop.isDesktopSupported()) {
+            return;
+        }
+        Desktop desktop = Desktop.getDesktop();
+        if (!desktop.isSupported(Desktop.Action.BROWSE)) {
+            return;
+        }
+        try {
+            desktop.browse(new URI(location));
+        } catch (IOException | URISyntaxException ignored) {
+        }
+    }
+
+    private void disposeChromium() {
+        if (cefBrowser != null) {
+            cefBrowser.close(true);
+            cefBrowser = null;
+        }
+        if (cefClient != null) {
+            cefClient.dispose();
+            cefClient = null;
+        }
+        if (cefApp != null) {
+            cefApp.dispose();
+            cefApp = null;
+        }
+        browserComponent = null;
+        browserReady = false;
+    }
+
     private static void await(CountDownLatch latch) {
         try {
             latch.await();
@@ -1094,19 +1122,20 @@ public final class AdminPanelWindow {
             Thread.currentThread().interrupt();
         }
     }
+
     private BufferedImage createAppIcon(int size, boolean dimmed) {
         BufferedImage image = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
         Graphics2D g2 = image.createGraphics();
         g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-        java.awt.Color start = dimmed ? new java.awt.Color(36, 47, 74) : new java.awt.Color(74, 106, 221);
-        java.awt.Color end = dimmed ? new java.awt.Color(24, 32, 52) : new java.awt.Color(120, 86, 255);
-        java.awt.GradientPaint paint = new java.awt.GradientPaint(0, 0, start, size, size, end);
+        Color start = dimmed ? new Color(36, 47, 74) : new Color(74, 106, 221);
+        Color end = dimmed ? new Color(24, 32, 52) : new Color(120, 86, 255);
+        GradientPaint paint = new GradientPaint(0, 0, start, size, size, end);
         g2.setPaint(paint);
         int arc = size / 3;
         g2.fillRoundRect(0, 0, size, size, arc, arc);
 
         g2.setComposite(AlphaComposite.SrcOver.derive(dimmed ? 0.4f : 0.9f));
-        g2.setColor(dimmed ? new java.awt.Color(180, 190, 210) : java.awt.Color.WHITE);
+        g2.setColor(dimmed ? new Color(180, 190, 210) : Color.WHITE);
         Font font = new Font("Segoe UI Semibold", Font.BOLD, Math.max(24, (int) (size * 0.44)));
         g2.setFont(font);
         FontMetrics metrics = g2.getFontMetrics(font);
@@ -1117,19 +1146,11 @@ public final class AdminPanelWindow {
         g2.drawString(text, textX, textY);
 
         g2.setComposite(AlphaComposite.SrcOver);
-        g2.setColor(new java.awt.Color(255, 255, 255, dimmed ? 40 : 90));
+        g2.setColor(new Color(255, 255, 255, dimmed ? 40 : 90));
         g2.setStroke(new BasicStroke(Math.max(1f, size * 0.02f)));
         g2.drawRoundRect(1, 1, size - 2, size - 2, arc, arc);
         g2.dispose();
         return image;
-    }
-
-    private Image createFxImage(BufferedImage bufferedImage) {
-        return SwingFXUtils.toFXImage(bufferedImage, null);
-    }
-
-    private Color toFx(java.awt.Color awtColor) {
-        return Color.rgb(awtColor.getRed(), awtColor.getGreen(), awtColor.getBlue(), awtColor.getAlpha() / 255.0);
     }
     private final class RoundedPanel extends JPanel {
         RoundedPanel() {
@@ -1161,27 +1182,9 @@ public final class AdminPanelWindow {
     private final class TitleBar extends JPanel {
         TitleBar() {
             setOpaque(false);
+            addMouseListener(windowDragHandler);
+            addMouseMotionListener(windowDragHandler);
         }
-
-        @Override
-        protected void paintComponent(Graphics g) {
-            Graphics2D g2 = (Graphics2D) g.create();
-            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            java.awt.GradientPaint paint = new java.awt.GradientPaint(
-                    0, 0, themePalette.titleGradientStart,
-                    0, getHeight() + 24, themePalette.titleGradientEnd
-            );
-            g2.setPaint(paint);
-            g2.fillRoundRect(0, 0, getWidth(), getHeight() + 24, WINDOW_CORNER_RADIUS, WINDOW_CORNER_RADIUS);
-            g2.setColor(themePalette.titleBorder);
-            g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() + 16, WINDOW_CORNER_RADIUS, WINDOW_CORNER_RADIUS);
-            g2.dispose();
-            super.paintComponent(g);
-        }
-    }
-
-    private enum WindowButtonType {
-        MINIMIZE, MAXIMIZE, CLOSE
     }
 
     private final class WindowButton extends JButton {
@@ -1189,71 +1192,54 @@ public final class AdminPanelWindow {
 
         WindowButton(WindowButtonType type) {
             this.type = type;
-            setOpaque(false);
-            setBorder(createEmptyBorder());
-            setContentAreaFilled(false);
             setFocusPainted(false);
-            setPreferredSize(new Dimension(46, 32));
+            setBorder(createEmptyBorder(6, 12, 6, 12));
+            setOpaque(false);
+            setContentAreaFilled(false);
             setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-            setFocusable(false);
-            setToolTipText(switch (type) {
-                case MINIMIZE -> "Zminimalizuj";
-                case MAXIMIZE -> "Maksymalizuj";
-                case CLOSE -> "Zamknij";
-            });
+            setFont(new Font("Segoe UI", Font.BOLD, 14));
         }
 
         @Override
         protected void paintComponent(Graphics g) {
             Graphics2D g2 = (Graphics2D) g.create();
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            java.awt.Color base = switch (type) {
-                case CLOSE -> themePalette.windowButtonClose;
-                default -> new java.awt.Color(0, 0, 0, 0);
-            };
-            java.awt.Color hover = switch (type) {
-                case CLOSE -> themePalette.windowButtonCloseHover;
-                default -> themePalette.windowButtonHover;
-            };
-            java.awt.Color press = switch (type) {
-                case CLOSE -> themePalette.windowButtonClosePressed;
-                default -> themePalette.windowButtonPressed;
-            };
-
-            if (getModel().isArmed() && getModel().isPressed()) {
-                g2.setColor(press);
+            Color background = null;
+            if (getModel().isPressed()) {
+                background = type == WindowButtonType.CLOSE ? themePalette.windowButtonClosePressed : themePalette.windowButtonPressed;
             } else if (getModel().isRollover()) {
-                g2.setColor(hover);
-            } else {
-                g2.setColor(base);
+                background = type == WindowButtonType.CLOSE ? themePalette.windowButtonCloseHover : themePalette.windowButtonHover;
             }
-
-            if (g2.getColor().getAlpha() > 0) {
-                g2.fillRoundRect(2, 6, getWidth() - 4, getHeight() - 12, 12, 12);
+            if (background != null) {
+                g2.setColor(background);
+                g2.fillRoundRect(0, 0, getWidth(), getHeight(), 10, 10);
             }
-
-            g2.setColor(themePalette.windowButtonGlyph);
-            int midY = getHeight() / 2;
+            g2.setColor(type == WindowButtonType.CLOSE ? themePalette.windowButtonClose : themePalette.windowButtonGlyph);
+            int w = getWidth();
+            int h = getHeight();
             switch (type) {
-                case MINIMIZE -> g2.fillRect(15, midY + 5, getWidth() - 30, 2);
+                case MINIMIZE -> {
+                    g2.setStroke(new BasicStroke(2f));
+                    g2.drawLine(w / 2 - 6, h / 2 + 4, w / 2 + 6, h / 2 + 4);
+                }
                 case MAXIMIZE -> {
-                    int w = getWidth();
-                    int h = getHeight();
-                    if (maximized) {
-                        g2.drawRect(w / 2 - 6, h / 2 - 4, 14, 14);
-                        g2.drawRect(w / 2 - 10, h / 2 - 8, 14, 14);
-                    } else {
-                        g2.drawRect(w / 2 - 8, h / 2 - 8, 16, 16);
-                    }
+                    g2.setStroke(new BasicStroke(2f));
+                    g2.drawRect(w / 2 - 6, h / 2 - 6, 12, 12);
                 }
                 case CLOSE -> {
-                    g2.setStroke(new BasicStroke(1.6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-                    g2.drawLine(18, midY - 6, getWidth() - 18, midY + 6);
-                    g2.drawLine(getWidth() - 18, midY - 6, 18, midY + 6);
+                    g2.setStroke(new BasicStroke(2f));
+                    g2.drawLine(w / 2 - 6, h / 2 - 6, w / 2 + 6, h / 2 + 6);
+                    g2.drawLine(w / 2 + 6, h / 2 - 6, w / 2 - 6, h / 2 + 6);
                 }
             }
             g2.dispose();
         }
+    }
+
+    private enum WindowButtonType {
+        MINIMIZE,
+        MAXIMIZE,
+        CLOSE
     }
 
     private final class WindowDragHandler extends MouseAdapter {
@@ -1262,40 +1248,16 @@ public final class AdminPanelWindow {
             if (frame == null || !SwingUtilities.isLeftMouseButton(e)) {
                 return;
             }
-            Point relative = SwingUtilities.convertPoint(e.getComponent(), e.getPoint(), frame);
-            dragOffset = relative;
+            dragOffset = e.getPoint();
         }
 
         @Override
         public void mouseDragged(MouseEvent e) {
-            if (frame == null || dragOffset == null || !SwingUtilities.isLeftMouseButton(e)) {
+            if (frame == null || dragOffset == null || maximized) {
                 return;
             }
-            try {
-                Point screen = resolveScreenLocation(e);
-                if (screen == null) {
-                    return;
-                }
-                if (maximized) {
-                    toggleMaximizeRestore(screen);
-                    dragOffset = new Point(screen.x - frame.getX(), screen.y - frame.getY());
-                }
-                frame.setLocation(screen.x - dragOffset.x, screen.y - dragOffset.y);
-            } catch (IllegalComponentStateException ignored) {
-            }
-        }
-
-        private Point resolveScreenLocation(MouseEvent event) {
-            try {
-                return event.getLocationOnScreen();
-            } catch (IllegalComponentStateException ex) {
-                try {
-                    java.awt.PointerInfo pointerInfo = MouseInfo.getPointerInfo();
-                    return pointerInfo != null ? pointerInfo.getLocation() : null;
-                } catch (SecurityException securityException) {
-                    return null;
-                }
-            }
+            Point location = e.getLocationOnScreen();
+            frame.setLocation(location.x - dragOffset.x, location.y - dragOffset.y);
         }
 
         @Override
@@ -1314,112 +1276,262 @@ public final class AdminPanelWindow {
             }
         }
     }
+
+    private final class OfflineButtonHoverListener extends MouseAdapter {
+        private final JButton button;
+
+        OfflineButtonHoverListener(JButton button) {
+            this.button = button;
+        }
+
+        @Override
+        public void mouseEntered(MouseEvent e) {
+            button.setBackground(themePalette.offlineButtonHover);
+        }
+
+        @Override
+        public void mouseExited(MouseEvent e) {
+            button.setBackground(themePalette.offlineButtonBackground);
+        }
+
+        @Override
+        public void mousePressed(MouseEvent e) {
+            button.setBackground(themePalette.offlineButtonActive);
+        }
+
+        @Override
+        public void mouseReleased(MouseEvent e) {
+            if (button.getBounds().contains(e.getPoint())) {
+                button.setBackground(themePalette.offlineButtonHover);
+            } else {
+                button.setBackground(themePalette.offlineButtonBackground);
+            }
+        }
+    }
+
+    private final class OfflineOverlayPanel extends JPanel {
+        OfflineOverlayPanel() {
+            setOpaque(false);
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            int width = getWidth();
+            int height = getHeight();
+            GradientPaint gradient = new GradientPaint(
+                    0, 0, themePalette.offlineBackgroundTop,
+                    0, height, themePalette.offlineBackgroundBottom
+            );
+            g2.setPaint(gradient);
+            g2.fillRoundRect(0, 0, width, height, 30, 30);
+            g2.dispose();
+            super.paintComponent(g);
+        }
+
+        @Override
+        protected void paintBorder(Graphics g) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g2.setColor(themePalette.offlineButtonBackground);
+            g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 30, 30);
+            g2.dispose();
+        }
+    }
+
+    private final class PanelRequestHandler extends CefRequestHandlerAdapter {
+        @Override
+        public boolean onBeforeBrowse(CefBrowser browser, CefFrame frame, CefRequest request, boolean userGesture, boolean isRedirect) {
+            String url = request != null ? request.getURL() : null;
+            if (!shouldStayInPanel(url)) {
+                openInExternalBrowser(url);
+                return true;
+            }
+            return false;
+        }
+    }
+
+    private final class PanelLifeSpanHandler extends CefLifeSpanHandlerAdapter {
+        @Override
+        public boolean onBeforePopup(CefBrowser browser, CefFrame frame, String targetUrl, String targetFrameName) {
+            if (!shouldStayInPanel(targetUrl)) {
+                openInExternalBrowser(targetUrl);
+                return true;
+            }
+            SwingUtilities.invokeLater(() -> {
+                if (cefBrowser != null) {
+                    cefBrowser.loadURL(targetUrl);
+                }
+            });
+            return true;
+        }
+    }
+
+    private final class PanelLoadHandler extends CefLoadHandlerAdapter {
+        @Override
+        public void onLoadingStateChange(CefBrowser browser, boolean isLoading, boolean canGoBack, boolean canGoForward) {
+            if (!isLoading && browser == cefBrowser) {
+                hideOfflineOverlay();
+            }
+        }
+
+        @Override
+        public void onLoadEnd(CefBrowser browser, CefFrame frame, int httpStatusCode) {
+            if (browser == cefBrowser && frame.isMain()) {
+                lastSuccessfulUrl = browser.getURL();
+                hideOfflineOverlay();
+            }
+        }
+
+        @Override
+        public void onLoadError(CefBrowser browser, CefFrame frame, ErrorCode errorCode, String errorText, String failedUrl) {
+            if (browser == cefBrowser && frame.isMain()) {
+                showOfflineOverlay();
+            }
+        }
+    }
+
+    private final class SplashProgressHandler implements IProgressHandler {
+        private final PanelSplashScreen splash;
+
+        SplashProgressHandler(PanelSplashScreen splash) {
+            this.splash = splash;
+        }
+
+        @Override
+        public void handleProgress(EnumProgress state, float percent) {
+            double normalized = percent;
+            if (normalized > 1.5f) {
+                normalized = normalized / 100.0;
+            }
+            if (normalized < 0) {
+                normalized = -1;
+            } else {
+                normalized = Math.max(0.0, Math.min(1.0, normalized));
+            }
+            int percentage = normalized >= 0 ? (int) Math.round(normalized * 100) : -1;
+            String message = switch (state) {
+                case LOCATING -> "Wyszukiwanie bibliotek Chromium";
+                case DOWNLOADING -> "Pobieranie bibliotek Chromium";
+                case EXTRACTING -> "Rozpakowywanie bibliotek Chromium";
+                case INSTALL -> "Instalowanie Chromium";
+                case INITIALIZING -> "Inicjalizacja silnika Chromium";
+                case INITIALIZED -> "Finalizowanie uruchamiania";
+            };
+            if (percentage >= 0) {
+                message = message + " " + percentage + "%";
+            }
+            splash.updateStatus(message, normalized);
+        }
+    }
+
     private static final class ThemePalette {
-        java.awt.Color windowBackgroundTop;
-        java.awt.Color windowBackgroundBottom;
-        java.awt.Color windowBorder;
-        java.awt.Color shadowColor;
-        java.awt.Color titleGradientStart;
-        java.awt.Color titleGradientEnd;
-        java.awt.Color titleBorder;
-        java.awt.Color headerPrimaryText;
-        java.awt.Color headerSecondaryText;
-        java.awt.Color actionButtonBackground;
-        java.awt.Color actionButtonHover;
-        java.awt.Color actionButtonActive;
-        java.awt.Color actionButtonText;
-        java.awt.Color actionButtonBorder;
-        java.awt.Color contentBackgroundStart;
-        java.awt.Color contentBackgroundEnd;
-        java.awt.Color contentBorder;
-        java.awt.Color webViewBackground;
-        java.awt.Color webViewBorder;
-        java.awt.Color windowButtonGlyph;
-        java.awt.Color windowButtonHover;
-        java.awt.Color windowButtonPressed;
-        java.awt.Color windowButtonClose;
-        java.awt.Color windowButtonCloseHover;
-        java.awt.Color windowButtonClosePressed;
-        java.awt.Color offlineBackgroundTop;
-        java.awt.Color offlineBackgroundBottom;
-        java.awt.Color offlineTitleColor;
-        java.awt.Color offlineSubtitleColor;
-        java.awt.Color offlineButtonBackground;
-        java.awt.Color offlineButtonHover;
-        java.awt.Color offlineButtonActive;
-        java.awt.Color offlineButtonText;
+        Color windowBackgroundTop;
+        Color windowBackgroundBottom;
+        Color windowBorder;
+        Color shadowColor;
+        Color titleGradientStart;
+        Color titleGradientEnd;
+        Color titleBorder;
+        Color headerPrimaryText;
+        Color headerSecondaryText;
+        Color actionButtonBackground;
+        Color actionButtonHover;
+        Color actionButtonActive;
+        Color actionButtonText;
+        Color actionButtonBorder;
+        Color contentBackgroundStart;
+        Color contentBackgroundEnd;
+        Color contentBorder;
+        Color webViewBackground;
+        Color webViewBorder;
+        Color windowButtonGlyph;
+        Color windowButtonHover;
+        Color windowButtonPressed;
+        Color windowButtonClose;
+        Color windowButtonCloseHover;
+        Color windowButtonClosePressed;
+        Color offlineBackgroundTop;
+        Color offlineBackgroundBottom;
+        Color offlineTitleColor;
+        Color offlineSubtitleColor;
+        Color offlineButtonBackground;
+        Color offlineButtonHover;
+        Color offlineButtonActive;
+        Color offlineButtonText;
 
         static ThemePalette forTheme(SystemTheme theme) {
             ThemePalette palette = new ThemePalette();
             if (theme == SystemTheme.LIGHT) {
-                palette.windowBackgroundTop = new java.awt.Color(238, 242, 255, 240);
-                palette.windowBackgroundBottom = new java.awt.Color(214, 226, 255, 235);
-                palette.windowBorder = new java.awt.Color(184, 198, 238, 200);
-                palette.shadowColor = new java.awt.Color(120, 140, 188, 120);
-                palette.titleGradientStart = new java.awt.Color(255, 255, 255, 120);
-                palette.titleGradientEnd = new java.awt.Color(240, 245, 255, 180);
-                palette.titleBorder = new java.awt.Color(196, 206, 236, 180);
-                palette.headerPrimaryText = new java.awt.Color(42, 57, 102);
-                palette.headerSecondaryText = new java.awt.Color(76, 91, 130);
-                palette.actionButtonBackground = new java.awt.Color(102, 137, 255);
-                palette.actionButtonHover = new java.awt.Color(88, 124, 248);
-                palette.actionButtonActive = new java.awt.Color(72, 108, 230);
-                palette.actionButtonText = java.awt.Color.WHITE;
-                palette.actionButtonBorder = new java.awt.Color(102, 137, 255, 160);
-                palette.contentBackgroundStart = new java.awt.Color(228, 236, 255, 245);
-                palette.contentBackgroundEnd = new java.awt.Color(205, 216, 246, 245);
-                palette.contentBorder = new java.awt.Color(196, 206, 236, 220);
-                palette.webViewBackground = new java.awt.Color(245, 248, 255, 255);
-                palette.webViewBorder = new java.awt.Color(210, 220, 248, 200);
-                palette.windowButtonGlyph = new java.awt.Color(58, 74, 118);
-                palette.windowButtonHover = new java.awt.Color(198, 210, 245, 180);
-                palette.windowButtonPressed = new java.awt.Color(176, 188, 226, 220);
-                palette.windowButtonClose = new java.awt.Color(230, 96, 112);
-                palette.windowButtonCloseHover = new java.awt.Color(208, 72, 88);
-                palette.windowButtonClosePressed = new java.awt.Color(186, 54, 70);
-                palette.offlineBackgroundTop = new java.awt.Color(16, 20, 32, 242);
-                palette.offlineBackgroundBottom = new java.awt.Color(6, 8, 16, 234);
-                palette.offlineTitleColor = new java.awt.Color(234, 238, 252);
-                palette.offlineSubtitleColor = new java.awt.Color(176, 186, 214);
-                palette.offlineButtonBackground = new java.awt.Color(70, 104, 232);
-                palette.offlineButtonHover = new java.awt.Color(88, 126, 244);
-                palette.offlineButtonActive = new java.awt.Color(60, 96, 220);
-                palette.offlineButtonText = new java.awt.Color(244, 247, 255);
+                palette.windowBackgroundTop = new Color(238, 242, 255, 240);
+                palette.windowBackgroundBottom = new Color(214, 226, 255, 235);
+                palette.windowBorder = new Color(184, 198, 238, 200);
+                palette.shadowColor = new Color(120, 140, 188, 120);
+                palette.titleGradientStart = new Color(255, 255, 255, 120);
+                palette.titleGradientEnd = new Color(240, 245, 255, 180);
+                palette.titleBorder = new Color(196, 206, 236, 180);
+                palette.headerPrimaryText = new Color(42, 57, 102);
+                palette.headerSecondaryText = new Color(76, 91, 130);
+                palette.actionButtonBackground = new Color(102, 137, 255);
+                palette.actionButtonHover = new Color(88, 124, 248);
+                palette.actionButtonActive = new Color(72, 108, 230);
+                palette.actionButtonText = Color.WHITE;
+                palette.actionButtonBorder = new Color(102, 137, 255, 160);
+                palette.contentBackgroundStart = new Color(228, 236, 255, 245);
+                palette.contentBackgroundEnd = new Color(205, 216, 246, 245);
+                palette.contentBorder = new Color(196, 206, 236, 220);
+                palette.webViewBackground = new Color(245, 248, 255, 255);
+                palette.webViewBorder = new Color(210, 220, 248, 200);
+                palette.windowButtonGlyph = new Color(58, 74, 118);
+                palette.windowButtonHover = new Color(198, 210, 245, 180);
+                palette.windowButtonPressed = new Color(176, 188, 226, 220);
+                palette.windowButtonClose = new Color(230, 96, 112);
+                palette.windowButtonCloseHover = new Color(208, 72, 88);
+                palette.windowButtonClosePressed = new Color(186, 54, 70);
+                palette.offlineBackgroundTop = new Color(16, 20, 32, 242);
+                palette.offlineBackgroundBottom = new Color(6, 8, 16, 234);
+                palette.offlineTitleColor = new Color(234, 238, 252);
+                palette.offlineSubtitleColor = new Color(176, 186, 214);
+                palette.offlineButtonBackground = new Color(70, 104, 232);
+                palette.offlineButtonHover = new Color(88, 126, 244);
+                palette.offlineButtonActive = new Color(60, 96, 220);
+                palette.offlineButtonText = new Color(244, 247, 255);
                 return palette;
             }
-            palette.windowBackgroundTop = new java.awt.Color(15, 24, 41, 245);
-            palette.windowBackgroundBottom = new java.awt.Color(26, 45, 79, 235);
-            palette.windowBorder = new java.awt.Color(52, 58, 78, 200);
-            palette.shadowColor = new java.awt.Color(8, 12, 24, 160);
-            palette.titleGradientStart = new java.awt.Color(255, 255, 255, 40);
-            palette.titleGradientEnd = new java.awt.Color(255, 255, 255, 26);
-            palette.titleBorder = new java.awt.Color(72, 86, 118, 120);
-            palette.headerPrimaryText = new java.awt.Color(228, 232, 242);
-            palette.headerSecondaryText = new java.awt.Color(158, 168, 190);
-            palette.actionButtonBackground = new java.awt.Color(82, 124, 246);
-            palette.actionButtonHover = new java.awt.Color(96, 136, 250);
-            palette.actionButtonActive = new java.awt.Color(72, 110, 232);
-            palette.actionButtonText = java.awt.Color.WHITE;
-            palette.actionButtonBorder = new java.awt.Color(64, 96, 210, 180);
-            palette.contentBackgroundStart = new java.awt.Color(15, 24, 41, 230);
-            palette.contentBackgroundEnd = new java.awt.Color(26, 45, 79, 230);
-            palette.contentBorder = new java.awt.Color(42, 56, 86, 200);
-            palette.webViewBackground = new java.awt.Color(26, 34, 52, 235);
-            palette.webViewBorder = new java.awt.Color(52, 64, 90, 220);
-            palette.windowButtonGlyph = new java.awt.Color(228, 232, 242);
-            palette.windowButtonHover = new java.awt.Color(74, 88, 118, 160);
-            palette.windowButtonPressed = new java.awt.Color(62, 76, 102, 200);
-            palette.windowButtonClose = new java.awt.Color(220, 78, 94);
-            palette.windowButtonCloseHover = new java.awt.Color(196, 64, 78);
-            palette.windowButtonClosePressed = new java.awt.Color(168, 46, 60);
-            palette.offlineBackgroundTop = new java.awt.Color(12, 16, 28, 240);
-            palette.offlineBackgroundBottom = new java.awt.Color(4, 6, 14, 232);
-            palette.offlineTitleColor = new java.awt.Color(238, 242, 255);
-            palette.offlineSubtitleColor = new java.awt.Color(182, 190, 214);
-            palette.offlineButtonBackground = new java.awt.Color(68, 108, 236);
-            palette.offlineButtonHover = new java.awt.Color(86, 128, 244);
-            palette.offlineButtonActive = new java.awt.Color(56, 92, 210);
-            palette.offlineButtonText = new java.awt.Color(244, 247, 255);
+            palette.windowBackgroundTop = new Color(15, 24, 41, 245);
+            palette.windowBackgroundBottom = new Color(26, 45, 79, 235);
+            palette.windowBorder = new Color(52, 58, 78, 200);
+            palette.shadowColor = new Color(8, 12, 24, 160);
+            palette.titleGradientStart = new Color(255, 255, 255, 40);
+            palette.titleGradientEnd = new Color(255, 255, 255, 26);
+            palette.titleBorder = new Color(72, 86, 118, 120);
+            palette.headerPrimaryText = new Color(228, 232, 242);
+            palette.headerSecondaryText = new Color(158, 168, 190);
+            palette.actionButtonBackground = new Color(82, 124, 246);
+            palette.actionButtonHover = new Color(96, 136, 250);
+            palette.actionButtonActive = new Color(72, 110, 232);
+            palette.actionButtonText = Color.WHITE;
+            palette.actionButtonBorder = new Color(64, 96, 210, 180);
+            palette.contentBackgroundStart = new Color(15, 24, 41, 230);
+            palette.contentBackgroundEnd = new Color(26, 45, 79, 230);
+            palette.contentBorder = new Color(42, 56, 86, 200);
+            palette.webViewBackground = new Color(26, 34, 52, 235);
+            palette.webViewBorder = new Color(52, 64, 90, 220);
+            palette.windowButtonGlyph = new Color(228, 232, 242);
+            palette.windowButtonHover = new Color(74, 88, 118, 160);
+            palette.windowButtonPressed = new Color(62, 76, 102, 200);
+            palette.windowButtonClose = new Color(220, 78, 94);
+            palette.windowButtonCloseHover = new Color(196, 64, 78);
+            palette.windowButtonClosePressed = new Color(168, 46, 60);
+            palette.offlineBackgroundTop = new Color(12, 16, 28, 240);
+            palette.offlineBackgroundBottom = new Color(4, 6, 14, 232);
+            palette.offlineTitleColor = new Color(238, 242, 255);
+            palette.offlineSubtitleColor = new Color(182, 190, 214);
+            palette.offlineButtonBackground = new Color(68, 108, 236);
+            palette.offlineButtonHover = new Color(86, 128, 244);
+            palette.offlineButtonActive = new Color(56, 92, 210);
+            palette.offlineButtonText = new Color(244, 247, 255);
             return palette;
         }
     }
