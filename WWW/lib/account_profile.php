@@ -127,6 +127,35 @@ function account_profile_fetch_account(PDO $pdo, int $accountId): ?array
     return $row;
 }
 
+function account_profile_avatar_url(array $account, bool $cacheBust = true): ?string
+{
+    $path = (string) ($account['avatar_path'] ?? '');
+    if ($path === '') {
+        return null;
+    }
+
+    $fullPath = __DIR__ . '/../storage/' . $path;
+    if (!is_file($fullPath)) {
+        return null;
+    }
+
+    $query = [];
+    if (!empty($account['id'])) {
+        $query['account_id'] = (int) $account['id'];
+    }
+
+    if ($cacheBust) {
+        $modifiedAt = @filemtime($fullPath);
+        if ($modifiedAt) {
+            $query['v'] = (string) $modifiedAt;
+        }
+    }
+
+    $queryString = $query ? ('?' . http_build_query($query)) : '';
+
+    return remoteaccesor_url('avatar.php' . $queryString);
+}
+
 function account_profile_fetch_computers(PDO $pdo, int $accountId): array
 {
     $stmt = $pdo->prepare('SELECT a.id, a.application_id, a.computer_name, a.hostname FROM account_agent_access aaa JOIN agents a ON a.id = aaa.agent_id WHERE aaa.account_id = :account ORDER BY a.computer_name');

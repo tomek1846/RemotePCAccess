@@ -4,6 +4,77 @@
         return;
     }
 
+    const adminAvatarInput = pageRoot.querySelector('[data-admin-avatar-input]');
+    const adminAvatarTargets = Array.from(pageRoot.querySelectorAll('[data-admin-avatar-target]'));
+
+    if (adminAvatarInput && adminAvatarTargets.length) {
+        const applyAvatarState = (target, url, initial) => {
+            if (!target) {
+                return;
+            }
+            const image = target.querySelector('[data-avatar-image]');
+            const fallback = target.querySelector('[data-avatar-initial]');
+            if (typeof initial === 'string' && fallback) {
+                fallback.textContent = initial;
+            }
+            if (image) {
+                if (url) {
+                    image.src = url;
+                    image.removeAttribute('hidden');
+                } else {
+                    image.setAttribute('hidden', '');
+                }
+            }
+            if (fallback) {
+                if (url) {
+                    fallback.setAttribute('hidden', '');
+                } else {
+                    fallback.removeAttribute('hidden');
+                }
+            }
+        };
+
+        const restoreOriginalAvatar = () => {
+            adminAvatarTargets.forEach((target) => {
+                const { avatarOriginalUrl = '', avatarOriginalInitial = '' } = target.dataset;
+                applyAvatarState(target, avatarOriginalUrl, avatarOriginalInitial);
+            });
+        };
+
+        adminAvatarInput.addEventListener('change', () => {
+            const files = adminAvatarInput.files;
+            if (!files || files.length === 0) {
+                restoreOriginalAvatar();
+                return;
+            }
+            const [file] = files;
+            if (!file) {
+                restoreOriginalAvatar();
+                return;
+            }
+            if (file.type && !file.type.startsWith('image/')) {
+                restoreOriginalAvatar();
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.addEventListener('error', () => {
+                restoreOriginalAvatar();
+            });
+            reader.addEventListener('load', () => {
+                const result = typeof reader.result === 'string' ? reader.result : '';
+                if (!result) {
+                    restoreOriginalAvatar();
+                    return;
+                }
+                adminAvatarTargets.forEach((target) => {
+                    applyAvatarState(target, result);
+                });
+            });
+            reader.readAsDataURL(file);
+        });
+    }
+
     const timezoneField = pageRoot.querySelector('[data-timezone-field]');
     const timezoneLabel = pageRoot.querySelector('[data-timezone-label]');
     const timezoneDisplay = pageRoot.querySelector('[data-timezone-display]');

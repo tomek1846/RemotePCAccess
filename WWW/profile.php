@@ -378,13 +378,7 @@ $totpIssuer = 'RemoteAccesor';
 $identityLabel = $account['email'] ?: ($account['nickname'] ?: ('user-' . $accountId));
 $otpauthUri = $totpSecret !== '' ? totp_build_otpauth_uri($totpSecret, $identityLabel, $totpIssuer) : null;
 
-$avatarUrl = null;
-if (!empty($account['avatar_path'])) {
-    $avatarFile = __DIR__ . '/storage/' . $account['avatar_path'];
-    if (is_file($avatarFile)) {
-        $avatarUrl = remoteaccesor_url('avatar.php') . '?v=' . urlencode((string) filemtime($avatarFile));
-    }
-}
+$avatarUrl = account_profile_avatar_url($account);
 $initialSource = $account['nickname'] ?: ($account['email'] ?: 'R');
 if (function_exists('mb_substr')) {
     $avatarInitial = mb_strtoupper(mb_substr($initialSource, 0, 1));
@@ -472,12 +466,19 @@ $identityVerificationTimer = gmdate('i:s', $isVerified ? $identityVerificationRe
 <main class="profile-shell">
     <aside class="profile-sidebar">
         <div class="profile-hero">
-            <div class="profile-avatar">
-                <?php if ($avatarUrl): ?>
-                    <img src="<?= htmlspecialchars($avatarUrl, ENT_QUOTES) ?>" alt="Avatar użytkownika" />
-                <?php else: ?>
-                    <span><?= htmlspecialchars($avatarInitial) ?></span>
-                <?php endif; ?>
+            <div
+                class="profile-avatar"
+                data-profile-avatar-target
+                data-avatar-original-url="<?= htmlspecialchars((string) $avatarUrl, ENT_QUOTES) ?>"
+                data-avatar-original-initial="<?= htmlspecialchars($avatarInitial, ENT_QUOTES) ?>"
+            >
+                <img
+                    data-avatar-image
+                    src="<?= htmlspecialchars((string) $avatarUrl, ENT_QUOTES) ?>"
+                    alt="Avatar użytkownika"
+                    <?= $avatarUrl ? '' : 'hidden' ?>
+                />
+                <span data-avatar-initial <?= $avatarUrl ? 'hidden' : '' ?>><?= htmlspecialchars($avatarInitial) ?></span>
             </div>
             <div>
                 <h2><?= htmlspecialchars($account['first_name'] && $account['last_name'] ? $account['first_name'] . ' ' . $account['last_name'] : $account['nickname']) ?></h2>
@@ -581,16 +582,23 @@ $identityVerificationTimer = gmdate('i:s', $isVerified ? $identityVerificationRe
                         <p class="profile-inline-hint">Zmień zdjęcie profilowe widoczne w panelu. Obsługujemy PNG, JPG oraz WebP do 2&nbsp;MB.</p>
                     </div>
                     <div class="profile-avatar-upload">
-                        <div class="profile-avatar-preview">
-                            <?php if ($avatarUrl): ?>
-                                <img src="<?= htmlspecialchars($avatarUrl, ENT_QUOTES) ?>" alt="Aktualny avatar" />
-                            <?php else: ?>
-                                <span><?= htmlspecialchars($avatarInitial) ?></span>
-                            <?php endif; ?>
+                        <div
+                            class="profile-avatar-preview"
+                            data-profile-avatar-target
+                            data-avatar-original-url="<?= htmlspecialchars((string) $avatarUrl, ENT_QUOTES) ?>"
+                            data-avatar-original-initial="<?= htmlspecialchars($avatarInitial, ENT_QUOTES) ?>"
+                        >
+                            <img
+                                data-avatar-image
+                                src="<?= htmlspecialchars((string) $avatarUrl, ENT_QUOTES) ?>"
+                                alt="Aktualny avatar"
+                                <?= $avatarUrl ? '' : 'hidden' ?>
+                            />
+                            <span data-avatar-initial <?= $avatarUrl ? 'hidden' : '' ?>><?= htmlspecialchars($avatarInitial) ?></span>
                         </div>
                         <div class="profile-avatar-actions">
                             <label class="profile-button profile-button--ghost profile-button--outline profile-button--upload">
-                                <input type="file" name="avatar" accept="image/png,image/jpeg,image/webp" />
+                                <input type="file" name="avatar" accept="image/png,image/jpeg,image/webp" data-profile-avatar-input />
                                 <span>Wybierz avatar</span>
                             </label>
                             <button type="submit" name="form_action" value="upload_avatar" class="profile-button profile-button--primary">Zapisz avatar</button>

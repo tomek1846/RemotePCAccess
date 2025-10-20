@@ -69,6 +69,77 @@
         return data;
     };
 
+    const profileAvatarInput = document.querySelector('[data-profile-avatar-input]');
+    const profileAvatarTargets = Array.from(document.querySelectorAll('[data-profile-avatar-target]'));
+
+    if (profileAvatarInput && profileAvatarTargets.length) {
+        const applyAvatarState = (target, url, initial) => {
+            if (!target) {
+                return;
+            }
+            const image = target.querySelector('[data-avatar-image]');
+            const fallback = target.querySelector('[data-avatar-initial]');
+            if (typeof initial === 'string' && fallback) {
+                fallback.textContent = initial;
+            }
+            if (image) {
+                if (url) {
+                    image.src = url;
+                    image.removeAttribute('hidden');
+                } else {
+                    image.setAttribute('hidden', '');
+                }
+            }
+            if (fallback) {
+                if (url) {
+                    fallback.setAttribute('hidden', '');
+                } else {
+                    fallback.removeAttribute('hidden');
+                }
+            }
+        };
+
+        const restoreOriginalAvatar = () => {
+            profileAvatarTargets.forEach((target) => {
+                const { avatarOriginalUrl = '', avatarOriginalInitial = '' } = target.dataset;
+                applyAvatarState(target, avatarOriginalUrl, avatarOriginalInitial);
+            });
+        };
+
+        profileAvatarInput.addEventListener('change', () => {
+            const files = profileAvatarInput.files;
+            if (!files || files.length === 0) {
+                restoreOriginalAvatar();
+                return;
+            }
+            const [file] = files;
+            if (!file) {
+                restoreOriginalAvatar();
+                return;
+            }
+            if (file.type && !file.type.startsWith('image/')) {
+                restoreOriginalAvatar();
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.addEventListener('error', () => {
+                restoreOriginalAvatar();
+            });
+            reader.addEventListener('load', () => {
+                const result = typeof reader.result === 'string' ? reader.result : '';
+                if (!result) {
+                    restoreOriginalAvatar();
+                    return;
+                }
+                profileAvatarTargets.forEach((target) => {
+                    applyAvatarState(target, result);
+                });
+            });
+            reader.readAsDataURL(file);
+        });
+    }
+
     const sections = Array.from(document.querySelectorAll('[data-profile-section]'));
     const navButtons = Array.from(document.querySelectorAll('[data-profile-nav]'));
     const securityFeedbackNode = document.querySelector('[data-security-feedback]');
