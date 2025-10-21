@@ -6,6 +6,8 @@
     const ADMIN_SUCCESS_MESSAGE = 'Polecenie podniesienia uprawnień zostało wysłane do agenta.';
     const ADMIN_ERROR_MESSAGE = 'Nie udało się wysłać polecenia podniesienia uprawnień.';
     const ADMIN_REQUIRED_MESSAGE_DEFAULT = 'Aby wykonać tę akcję, agent musi działać z uprawnieniami administratora.';
+    const AUTOSTART_ADMIN_REQUIRED_MESSAGE =
+        'Wymagane są uprawnienia administratora, aby włączyć autostart w tym trybie.';
 
     let adminButton = null;
     let adminActionState = 'ready';
@@ -1885,7 +1887,7 @@
             mode = 'user';
         } else if (enabled === false) {
             state = 'disabled';
-            label = 'Agent nie jest dodany do autostartu. Wybierz preferowany tryb i zapisz ustawienia.';
+            label = 'Brak autostartu. Wybierz preferowany tryb i zapisz ustawienia.';
         }
 
         return { state, label, mode };
@@ -1901,6 +1903,12 @@
 
         lastKnownAutostartEnabled = enabled;
         lastKnownAutostartAdmin = isAdmin;
+
+        if (isAdmin === true) {
+            lastKnownAdminValue = true;
+        } else if (isAdmin === false) {
+            lastKnownAdminValue = false;
+        }
 
         const descriptor = determineAutostartDescriptor(enabled, isAdmin);
         lastKnownAutostartMode = descriptor.mode || 'user';
@@ -1925,6 +1933,7 @@
             }
         }
 
+        updateAutostartAdminAvailability();
         syncAutostartRadios();
         updateAutostartCardsState(descriptor.state);
         updateAutostartControls();
@@ -1935,7 +1944,10 @@
             return;
         }
         const inputs = autostartForm.querySelectorAll('input[name="autostart_mode"]');
-        const mode = lastKnownAutostartMode || 'user';
+        let mode = lastKnownAutostartMode || 'user';
+        if (mode === 'admin' && autostartAdminOption && autostartAdminOption.disabled) {
+            mode = 'user';
+        }
         inputs.forEach((input) => {
             input.checked = input.value === mode;
         });
@@ -1974,6 +1986,31 @@
         });
     }
 
+    function updateAutostartAdminAvailability() {
+        if (!autostartAdminOption || !autostartAdminOptionWrapper) {
+            return;
+        }
+
+        const hasAdminPrivileges = lastKnownAdminValue === true;
+        autostartAdminOption.disabled = !hasAdminPrivileges;
+        autostartAdminOptionWrapper.classList.toggle('modal-option--disabled', !hasAdminPrivileges);
+
+        if (!hasAdminPrivileges) {
+            autostartAdminOptionWrapper.setAttribute('aria-disabled', 'true');
+            autostartAdminOptionWrapper.tabIndex = 0;
+            autostartAdminOption.checked = false;
+            const fallback = autostartForm
+                ? autostartForm.querySelector('input[name="autostart_mode"][value="user"]')
+                : null;
+            if (fallback && !fallback.checked) {
+                fallback.checked = true;
+            }
+        } else {
+            autostartAdminOptionWrapper.removeAttribute('aria-disabled');
+            autostartAdminOptionWrapper.removeAttribute('tabindex');
+        }
+    }
+
     function updateAutostartControls() {
         if (!autostartModal) {
             return;
@@ -1986,6 +2023,7 @@
             autostartCheckButton.disabled = currentStatusState === 'offline';
             autostartCheckButton.textContent = AUTOSTART_CHECK_LABEL;
         }
+        updateAutostartAdminAvailability();
     }
 
     function setAutostartFeedback(type, message) {
@@ -2056,6 +2094,14 @@
 
         const selected = autostartForm.querySelector('input[name="autostart_mode"]:checked');
         const mode = selected ? selected.value : 'user';
+
+        if (mode === 'admin' && lastKnownAdminValue !== true) {
+            closeAutostartModal();
+            showInlineAlert('error', AUTOSTART_ADMIN_REQUIRED_MESSAGE, {
+                dedupeKey: 'autostart-admin-required',
+            });
+            return;
+        }
 
         setAutostartFeedback('info', 'Wysyłam polecenie do agenta...');
         setAutostartSubmitting(true);
@@ -2514,6 +2560,8 @@
     let autostartFeedbackEl = null;
     let autostartSubmitButton = null;
     let autostartCheckButton = null;
+    let autostartAdminOption = null;
+    let autostartAdminOptionWrapper = null;
     let autostartCards = new Map();
     let isAutostartSubmitting = false;
     let isAutostartChecking = false;
@@ -2675,6 +2723,32 @@
             autostartFeedbackEl = autostartModal.querySelector('[data-autostart-feedback]');
             autostartSubmitButton = autostartModal.querySelector('[data-autostart-submit]');
             autostartCheckButton = autostartModal.querySelector('[data-autostart-check]');
+            if (autostartForm) {
+                autostartAdminOption = autostartForm.querySelector('[data-autostart-admin-input]');
+                autostartAdminOptionWrapper = autostartForm.querySelector('[data-autostart-admin-option]');
+                if (autostartAdminOptionWrapper) {
+                    const handleBlockedSelection = (event) => {
+                        if (!autostartAdminOption || !autostartAdminOption.disabled) {
+                            return;
+                        }
+                        if (event) {
+                            event.preventDefault();
+                            event.stopPropagation();
+                        }
+                        closeAutostartModal();
+                        showInlineAlert('error', AUTOSTART_ADMIN_REQUIRED_MESSAGE, {
+                            dedupeKey: 'autostart-admin-required',
+                        });
+                    };
+                    autostartAdminOptionWrapper.addEventListener('click', handleBlockedSelection);
+                    autostartAdminOptionWrapper.addEventListener('keydown', (event) => {
+                        const key = event.key;
+                        if (['Enter', ' ', 'Space', 'Spacebar'].includes(key)) {
+                            handleBlockedSelection(event);
+                        }
+                    });
+                }
+            }
             autostartCards = new Map();
             autostartModal.querySelectorAll('[data-autostart-card]').forEach((element) => {
                 const key = (element.getAttribute('data-autostart-card') || '').toLowerCase();
