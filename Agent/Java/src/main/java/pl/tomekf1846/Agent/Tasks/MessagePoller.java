@@ -61,11 +61,16 @@ public final class MessagePoller implements Runnable, AutoCloseable {
             scheduler.scheduleWithFixedDelay("heartbeat", this::sendHeartbeat, 5L, 30L, TimeUnit.SECONDS);
             startScreenStreamingIfEnabled();
 
-            while (running.get() && !Thread.currentThread().isInterrupted()) {
+            while (running.get()) {
                 try {
                     Thread.sleep(TimeUnit.SECONDS.toMillis(5));
                 } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
+                    if (!running.get()) {
+                        Thread.currentThread().interrupt();
+                        break;
+                    }
+                    AgentLogger.log(LogCategory.WARNING,
+                            "Message poller sleep interrupted unexpectedly: " + e.getMessage());
                 }
             }
         } catch (Exception e) {
