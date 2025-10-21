@@ -5,207 +5,9 @@ require_once __DIR__ . '/../bootstrap.php';
 require_once __DIR__ . '/../auth_guard.php';
 require_once __DIR__ . '/../lib/computers.php';
 require_once __DIR__ . '/../lib/utils.php';
+require_once __DIR__ . '/../lib/notifications_panel.php';
 
 $currentUser = $currentUser ?? ($_SESSION['account'] ?? null);
-
-if (!function_exists('notifications_storage_path')) {
-    function notifications_storage_path(string $path = ''): string
-    {
-        $root = __DIR__ . '/../storage/notifications';
-        if (!is_dir($root) && !mkdir($root, 0700, true) && !is_dir($root)) {
-            throw new RuntimeException('Nie udało się przygotować katalogu na powiadomienia.');
-        }
-
-        $normalized = trim($path, '/');
-        if ($normalized === '') {
-            return $root;
-        }
-
-        return $root . '/' . $normalized;
-    }
-}
-
-if (!function_exists('notifications_load_user_themes')) {
-    function notifications_load_user_themes(?int $accountId): array
-    {
-        if (!$accountId) {
-            return [];
-        }
-
-        $file = notifications_storage_path((string) $accountId . '/themes.json');
-        if (!is_file($file)) {
-            return [];
-        }
-
-        $json = file_get_contents($file);
-        if ($json === false || $json === '') {
-            return [];
-        }
-
-        try {
-            $decoded = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
-        } catch (Throwable) {
-            return [];
-        }
-
-        if (!is_array($decoded)) {
-            return [];
-        }
-
-        $themes = [];
-        foreach ($decoded as $theme) {
-            if (!is_array($theme) || empty($theme['id']) || empty($theme['name'])) {
-                continue;
-            }
-            $themes[(string) $theme['id']] = [
-                'id' => (string) $theme['id'],
-                'name' => (string) $theme['name'],
-                'background' => $theme['background'] ?? '#101b33',
-                'text' => $theme['text'] ?? '#f8fafc',
-                'accent' => $theme['accent'] ?? '#60a5fa',
-                'shape' => $theme['shape'] ?? 'rounded',
-                'border_style' => $theme['border_style'] ?? 'none',
-                'border_width' => isset($theme['border_width']) ? (int) $theme['border_width'] : 0,
-                'shadow' => $theme['shadow'] ?? 'medium',
-            ];
-        }
-
-        return $themes;
-    }
-}
-
-if (!function_exists('notifications_save_user_theme')) {
-    function notifications_save_user_theme(int $accountId, string $name, array $theme): void
-    {
-        $name = trim($name);
-        if ($name === '') {
-            throw new InvalidArgumentException('Nazwa motywu nie może być pusta.');
-        }
-
-        $themes = notifications_load_user_themes($accountId);
-        $id = $theme['id'] ?? bin2hex(random_bytes(6));
-
-        $themes[$id] = [
-            'id' => $id,
-            'name' => $name,
-            'background' => $theme['background'] ?? '#101b33',
-            'text' => $theme['text'] ?? '#f8fafc',
-            'accent' => $theme['accent'] ?? '#60a5fa',
-            'shape' => $theme['shape'] ?? 'rounded',
-            'border_style' => $theme['border_style'] ?? 'none',
-            'border_width' => isset($theme['border_width']) ? (int) $theme['border_width'] : 0,
-            'shadow' => $theme['shadow'] ?? 'medium',
-        ];
-
-        $directory = notifications_storage_path((string) $accountId);
-        if (!is_dir($directory) && !mkdir($directory, 0700, true) && !is_dir($directory)) {
-            throw new RuntimeException('Nie udało się utworzyć katalogu na motywy.');
-        }
-
-        $file = $directory . '/themes.json';
-        $encoded = json_encode(array_values($themes), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
-        file_put_contents($file, $encoded, LOCK_EX);
-        chmod($file, 0600);
-    }
-}
-
-if (!function_exists('notifications_store_uploaded_image')) {
-    function notifications_store_uploaded_image(?int $accountId, array $file): ?string
-    {
-        if (($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
-            return null;
-        }
-
-        if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
-            throw new RuntimeException('Nie udało się przesłać obrazu komunikatu.');
-        }
-
-        if (($file['size'] ?? 0) > 6 * 1024 * 1024) {
-            throw new RuntimeException('Obraz komunikatu jest zbyt duży. Maksymalny rozmiar to 6 MB.');
-        }
-
-        $tmpName = $file['tmp_name'] ?? null;
-        if (!is_string($tmpName) || $tmpName === '' || !is_uploaded_file($tmpName)) {
-            throw new RuntimeException('Niepoprawny plik obrazu.');
-        }
-
-        $info = @getimagesize($tmpName);
-        if ($info === false || empty($info['mime'])) {
-            throw new RuntimeException('Przesłany plik nie jest prawidłowym obrazem.');
-        }
-
-        $extension = match ($info['mime']) {
-            'image/png' => 'png',
-            'image/jpeg' => 'jpg',
-            'image/webp' => 'webp',
-            'image/gif' => 'gif',
-            default => throw new RuntimeException('Dozwolone formaty obrazów to PNG, JPG, GIF lub WebP.'),
-        };
-
-        $owner = $accountId ?? 0;
-        $directory = notifications_storage_path($owner . '/images');
-        if (!is_dir($directory) && !mkdir($directory, 0700, true) && !is_dir($directory)) {
-            throw new RuntimeException('Nie udało się przygotować katalogu na obrazy komunikatów.');
-        }
-
-        $filename = 'img_' . bin2hex(random_bytes(6)) . '.' . $extension;
-        $destination = $directory . '/' . $filename;
-        if (!move_uploaded_file($tmpName, $destination)) {
-            throw new RuntimeException('Nie udało się zapisać obrazu komunikatu.');
-        }
-        chmod($destination, 0600);
-
-        $relative = 'storage/notifications/' . $owner . '/images/' . $filename;
-
-        return remoteaccesor_url($relative);
-    }
-}
-
-if (!function_exists('notifications_parse_custom_theme')) {
-    function notifications_parse_custom_theme(array $input, array $defaults = []): array
-    {
-        $background = isset($input['custom_theme_background']) ? (string) $input['custom_theme_background'] : ($defaults['background'] ?? '#101b33');
-        $text = isset($input['custom_theme_text']) ? (string) $input['custom_theme_text'] : ($defaults['text'] ?? '#f8fafc');
-        $accent = isset($input['custom_theme_accent']) ? (string) $input['custom_theme_accent'] : ($defaults['accent'] ?? '#60a5fa');
-
-        foreach (['background' => $background, 'text' => $text, 'accent' => $accent] as $key => $value) {
-            if (!is_string($value) || !preg_match('/^#([0-9a-f]{3}|[0-9a-f]{6})$/i', $value)) {
-                ${$key} = $defaults[$key] ?? '#60a5fa';
-            }
-        }
-
-        $shape = isset($input['custom_theme_shape']) ? (string) $input['custom_theme_shape'] : ($defaults['shape'] ?? 'rounded');
-        $allowedShapes = ['rounded', 'square', 'pill'];
-        if (!in_array($shape, $allowedShapes, true)) {
-            $shape = $defaults['shape'] ?? 'rounded';
-        }
-
-        $borderStyle = isset($input['custom_theme_border_style']) ? (string) $input['custom_theme_border_style'] : ($defaults['border_style'] ?? 'none');
-        $allowedBorders = ['none', 'solid', 'dashed'];
-        if (!in_array($borderStyle, $allowedBorders, true)) {
-            $borderStyle = $defaults['border_style'] ?? 'none';
-        }
-
-        $borderWidth = isset($input['custom_theme_border_width']) ? (int) $input['custom_theme_border_width'] : ($defaults['border_width'] ?? 0);
-        $borderWidth = max(0, min(8, $borderWidth));
-
-        $shadow = isset($input['custom_theme_shadow']) ? (string) $input['custom_theme_shadow'] : ($defaults['shadow'] ?? 'medium');
-        $allowedShadows = ['none', 'soft', 'medium', 'strong'];
-        if (!in_array($shadow, $allowedShadows, true)) {
-            $shadow = $defaults['shadow'] ?? 'medium';
-        }
-
-        return [
-            'background' => $background,
-            'text' => $text,
-            'accent' => $accent,
-            'shape' => $shape,
-            'border_style' => $borderStyle,
-            'border_width' => $borderWidth,
-            'shadow' => $shadow,
-        ];
-    }
-}
 
 $flash = $_SESSION['flash'] ?? null;
 unset($_SESSION['flash']);
@@ -247,6 +49,70 @@ if ($applicationId !== '') {
     }
 }
 
+$monitorLayouts = [];
+$rawMonitors = $computer['monitors'] ?? null;
+$knownMonitors = [];
+if (is_array($rawMonitors)) {
+    $knownMonitors = $rawMonitors;
+}
+
+$monitorCountValue = isset($computer['monitor_count']) ? (int) $computer['monitor_count'] : null;
+$monitorIndex = 0;
+if ($knownMonitors) {
+    foreach ($knownMonitors as $monitor) {
+        $monitorIndex++;
+        $id = 'display-' . $monitorIndex;
+        $label = trim((string) ($monitor['label'] ?? $monitor['name'] ?? ''));
+        if ($label === '') {
+            $label = 'Monitor ' . $monitorIndex;
+        }
+        $resolution = isset($monitor['resolution']) && is_string($monitor['resolution']) ? trim($monitor['resolution']) : null;
+        [$cols, $rows] = notifications_estimate_grid($resolution);
+        $centerRow = (int) floor($rows / 2) + 1;
+        $centerCol = (int) floor($cols / 2) + 1;
+        $monitorLayouts[$id] = [
+            'id' => $id,
+            'label' => $label,
+            'resolution' => $resolution,
+            'rows' => $rows,
+            'cols' => $cols,
+            'center' => ['row' => $centerRow, 'col' => $centerCol],
+        ];
+    }
+}
+
+if ($monitorCountValue !== null && $monitorCountValue > $monitorIndex) {
+    for ($i = $monitorIndex + 1; $i <= $monitorCountValue; $i++) {
+        $id = 'display-' . $i;
+        [$cols, $rows] = notifications_estimate_grid(null);
+        $centerRow = (int) floor($rows / 2) + 1;
+        $centerCol = (int) floor($cols / 2) + 1;
+        $monitorLayouts[$id] = [
+            'id' => $id,
+            'label' => 'Monitor ' . $i,
+            'resolution' => null,
+            'rows' => $rows,
+            'cols' => $cols,
+            'center' => ['row' => $centerRow, 'col' => $centerCol],
+        ];
+    }
+}
+
+if (!$monitorLayouts) {
+    [$cols, $rows] = notifications_estimate_grid(null);
+    $monitorLayouts['display-1'] = [
+        'id' => 'display-1',
+        'label' => 'Monitor 1',
+        'resolution' => null,
+        'rows' => $rows,
+        'cols' => $cols,
+        'center' => ['row' => (int) floor($rows / 2) + 1, 'col' => (int) floor($cols / 2) + 1],
+    ];
+}
+
+$defaultMonitorId = array_key_first($monitorLayouts);
+$defaultMonitorLayout = $monitorLayouts[$defaultMonitorId];
+
 $formDefaults = [
     'mode' => 'custom',
     'type' => 'INFO',
@@ -262,6 +128,12 @@ $formDefaults = [
         'border_style' => 'none',
         'border_width' => 0,
         'shadow' => 'medium',
+        'gradient' => [
+            'type' => 'none',
+            'start' => '#101b33',
+            'end' => '#60a5fa',
+            'angle' => 135,
+        ],
     ],
     'position' => '',
     'layer' => 'front',
@@ -272,6 +144,7 @@ $formDefaults = [
     'buttons' => [],
     'message_count' => 1,
     'placement_config' => [],
+    'monitor_counts' => [],
     'custom_theme_id' => null,
 ];
 $formState = $formDefaults;
@@ -337,6 +210,46 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $messageCount = 1;
             }
 
+            $monitorCountsRaw = $_POST['monitor_counts'] ?? '';
+            $monitorCounts = [];
+            if (is_string($monitorCountsRaw) && $monitorCountsRaw !== '') {
+                try {
+                    $decodedMonitorCounts = json_decode($monitorCountsRaw, true, 512, JSON_THROW_ON_ERROR);
+                } catch (Throwable) {
+                    $decodedMonitorCounts = [];
+                }
+                if (is_array($decodedMonitorCounts)) {
+                    foreach ($decodedMonitorCounts as $monitorKey => $countValue) {
+                        if (!is_string($monitorKey) || $monitorKey === '') {
+                            continue;
+                        }
+                        $countInt = (int) $countValue;
+                        if ($countInt < 1) {
+                            continue;
+                        }
+                        $monitorCounts[$monitorKey] = max(1, min(8, $countInt));
+                    }
+                }
+            }
+
+            $selectedMonitorId = $screenTarget !== '' ? $screenTarget : $defaultMonitorId;
+            $monitorCounts = notifications_normalize_monitor_counts(
+                $monitorCounts,
+                $monitorLayouts,
+                $selectedMonitorId,
+                $mode === 'windows' ? 1 : $messageCount
+            );
+
+            if ($mode === 'windows') {
+                $monitorCounts = [$selectedMonitorId => 1];
+            }
+
+            $totalMessages = array_sum($monitorCounts);
+            if ($totalMessages < 1) {
+                $totalMessages = 1;
+            }
+            $messageCount = $totalMessages;
+
             $customThemeId = null;
             $customTheme = notifications_parse_custom_theme($_POST, $formDefaults['custom_theme']);
             $theme = $themeSelection;
@@ -356,6 +269,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         'border_style' => $storedTheme['border_style'],
                         'border_width' => $storedTheme['border_width'],
                         'shadow' => $storedTheme['shadow'],
+                        'gradient' => $storedTheme['gradient'] ?? [
+                            'type' => 'none',
+                            'start' => $storedTheme['background'],
+                            'end' => $storedTheme['accent'],
+                            'angle' => 135,
+                        ],
                     ];
                     $theme = 'custom';
                 }
@@ -378,10 +297,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
 
+            $hasUploadFile = isset($_FILES['image_upload']) && (int) ($_FILES['image_upload']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE;
+            if ($hasUploadFile && $imageUrl !== '') {
+                $errors[] = 'Wybierz tylko jeden sposób dodania obrazu: adres URL lub plik z dysku.';
+            }
+
             try {
-                $uploadedUrl = notifications_store_uploaded_image(isset($currentUser['id']) ? (int) $currentUser['id'] : null, $_FILES['image_upload'] ?? []);
-                if ($uploadedUrl) {
-                    $imageUrl = $uploadedUrl;
+                if ($hasUploadFile && $errors === []) {
+                    $uploadedUrl = notifications_store_uploaded_image(isset($currentUser['id']) ? (int) $currentUser['id'] : null, $_FILES['image_upload'] ?? []);
+                    if ($uploadedUrl) {
+                        $imageUrl = $uploadedUrl;
+                    }
                 }
             } catch (Throwable $e) {
                 $errors[] = $e->getMessage();
@@ -470,6 +396,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'message_count' => $messageCount,
                 'custom_theme' => $customTheme,
                 'placement_config' => $placementConfig,
+                'monitor_counts' => $monitorCounts,
                 'custom_theme_id' => $customThemeId,
             ];
 
@@ -511,25 +438,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $imageUrl = '';
             }
 
-            if ($mode === 'custom' && $messageCount > 1) {
-                $hasCompletePlacement = false;
-                foreach ($placementConfig as $monitorPlacements) {
-                    if (!is_array($monitorPlacements)) {
+            if ($mode === 'custom') {
+                foreach ($monitorCounts as $monitorId => $count) {
+                    if ($count < 1) {
                         continue;
                     }
-                    $countForMonitor = 0;
-                    for ($i = 1; $i <= $messageCount; $i++) {
+                    $monitorPlacements = isset($placementConfig[$monitorId]) && is_array($placementConfig[$monitorId])
+                        ? $placementConfig[$monitorId]
+                        : [];
+                    $definedCount = 0;
+                    for ($i = 1; $i <= $count; $i++) {
                         if (isset($monitorPlacements[(string) $i]) || isset($monitorPlacements[$i])) {
-                            $countForMonitor++;
+                            $definedCount++;
                         }
                     }
-                    if ($countForMonitor === $messageCount) {
-                        $hasCompletePlacement = true;
+                    if ($count > 1 && $definedCount < $count) {
+                        $monitorLabel = $monitorLayouts[$monitorId]['label'] ?? $monitorId;
+                        $errors[] = 'Ustal pozycje dla wszystkich komunikatów na monitorze ' . $monitorLabel . '.';
                         break;
                     }
-                }
-                if (!$hasCompletePlacement) {
-                    $errors[] = 'Ustal pozycje dla każdego komunikatu na siatce.';
                 }
             }
 
@@ -563,6 +490,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             'created_from' => 'panel',
                             'created_by' => 'dashboard-user',
                             'message_count' => $messageCount,
+                            'monitor_message_counts' => $monitorCounts,
                             'theme_source' => $customThemeId ? 'saved' : ($theme === 'custom' ? 'manual' : 'preset'),
                             'custom_theme_id' => $customThemeId,
                             'custom_theme_name' => $customThemeId && isset($customThemes[$customThemeId]) ? $customThemes[$customThemeId]['name'] : null,
@@ -697,118 +625,24 @@ if ($pdo && $agentId) {
     $deliveredMessages = $historyStmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
 }
 
-if (!function_exists('notifications_parse_resolution')) {
-    function notifications_parse_resolution(?string $resolution): array
-    {
-        if (!is_string($resolution) || trim($resolution) === '') {
-            return [0, 0];
-        }
-
-        if (preg_match('/(\d{3,5})\D+(\d{3,5})/', $resolution, $matches)) {
-            return [(int) $matches[1], (int) $matches[2]];
-        }
-
-        return [0, 0];
-    }
+if (!isset($monitorLayouts[$formState['screen_target'] ?? ''])) {
+    $formState['screen_target'] = $defaultMonitorId;
 }
 
-if (!function_exists('notifications_estimate_grid')) {
-    function notifications_estimate_grid(?string $resolution): array
-    {
-        [$width, $height] = notifications_parse_resolution($resolution);
-        $cols = 7;
-        $rows = 5;
-
-        if ($width > 0 && $height > 0) {
-            $estimatedCols = (int) round($width / 320);
-            $estimatedRows = (int) round($height / 320);
-            if ($estimatedCols < 7) {
-                $estimatedCols = 7;
-            }
-            if ($estimatedRows < 5) {
-                $estimatedRows = 5;
-            }
-            if ($estimatedCols % 2 === 0) {
-                $estimatedCols++;
-            }
-            if ($estimatedRows % 2 === 0) {
-                $estimatedRows++;
-            }
-            $cols = min(15, max(7, $estimatedCols));
-            $rows = min(11, max(5, $estimatedRows));
-        }
-
-        return [$cols, $rows];
-    }
+$rawMonitorCounts = $formState['monitor_counts'];
+if (!is_array($rawMonitorCounts)) {
+    $rawMonitorCounts = [];
 }
 
-$monitorLayouts = [];
-$rawMonitors = $computer['monitors'] ?? null;
-$knownMonitors = [];
-if (is_array($rawMonitors)) {
-    $knownMonitors = $rawMonitors;
-}
+$normalizedMonitorCounts = notifications_normalize_monitor_counts(
+    $rawMonitorCounts,
+    $monitorLayouts,
+    $formState['screen_target'],
+    (int) ($formState['message_count'] ?? 1)
+);
 
-$monitorCountValue = isset($computer['monitor_count']) ? (int) $computer['monitor_count'] : null;
-$monitorIndex = 0;
-if ($knownMonitors) {
-    foreach ($knownMonitors as $monitor) {
-        $monitorIndex++;
-        $id = 'display-' . $monitorIndex;
-        $label = trim((string) ($monitor['label'] ?? $monitor['name'] ?? ''));
-        if ($label === '') {
-            $label = 'Monitor ' . $monitorIndex;
-        }
-        $resolution = isset($monitor['resolution']) && is_string($monitor['resolution']) ? trim($monitor['resolution']) : null;
-        [$cols, $rows] = notifications_estimate_grid($resolution);
-        $centerRow = (int) floor($rows / 2) + 1;
-        $centerCol = (int) floor($cols / 2) + 1;
-        $monitorLayouts[$id] = [
-            'id' => $id,
-            'label' => $label,
-            'resolution' => $resolution,
-            'rows' => $rows,
-            'cols' => $cols,
-            'center' => ['row' => $centerRow, 'col' => $centerCol],
-        ];
-    }
-}
-
-if ($monitorCountValue !== null && $monitorCountValue > $monitorIndex) {
-    for ($i = $monitorIndex + 1; $i <= $monitorCountValue; $i++) {
-        $id = 'display-' . $i;
-        [$cols, $rows] = notifications_estimate_grid(null);
-        $centerRow = (int) floor($rows / 2) + 1;
-        $centerCol = (int) floor($cols / 2) + 1;
-        $monitorLayouts[$id] = [
-            'id' => $id,
-            'label' => 'Monitor ' . $i,
-            'resolution' => null,
-            'rows' => $rows,
-            'cols' => $cols,
-            'center' => ['row' => $centerRow, 'col' => $centerCol],
-        ];
-    }
-}
-
-if (!$monitorLayouts) {
-    [$cols, $rows] = notifications_estimate_grid(null);
-    $monitorLayouts['display-1'] = [
-        'id' => 'display-1',
-        'label' => 'Monitor 1',
-        'resolution' => null,
-        'rows' => $rows,
-        'cols' => $cols,
-        'center' => ['row' => (int) floor($rows / 2) + 1, 'col' => (int) floor($cols / 2) + 1],
-    ];
-}
-
-$defaultMonitorId = array_key_first($monitorLayouts);
-$defaultMonitorLayout = $monitorLayouts[$defaultMonitorId];
-
-if (!isset($formState['message_count']) || (int) $formState['message_count'] < 1) {
-    $formState['message_count'] = 1;
-}
+$formState['monitor_counts'] = $normalizedMonitorCounts;
+$formState['message_count'] = max(1, array_sum($normalizedMonitorCounts));
 
 $rawPlacement = $formState['placement_config'];
 if (!is_array($rawPlacement)) {
@@ -816,12 +650,15 @@ if (!is_array($rawPlacement)) {
 }
 
 $sanitizedPlacement = [];
-foreach ($rawPlacement as $monitorId => $messages) {
-    if (!isset($monitorLayouts[$monitorId]) || !is_array($messages)) {
-        continue;
-    }
+foreach ($normalizedMonitorCounts as $monitorId => $count) {
     $layout = $monitorLayouts[$monitorId];
+    $messages = isset($rawPlacement[$monitorId]) && is_array($rawPlacement[$monitorId]) ? $rawPlacement[$monitorId] : [];
+    $sanitizedPlacement[$monitorId] = [];
     foreach ($messages as $messageKey => $coords) {
+        $key = (string) $messageKey;
+        if (!ctype_digit($key) || (int) $key < 1 || (int) $key > $count) {
+            continue;
+        }
         if (is_array($coords)) {
             $row = isset($coords['row']) ? (int) $coords['row'] : $layout['center']['row'];
             $col = isset($coords['col']) ? (int) $coords['col'] : $layout['center']['col'];
@@ -835,26 +672,31 @@ foreach ($rawPlacement as $monitorId => $messages) {
 
         $row = max(1, min($layout['rows'], $row));
         $col = max(1, min($layout['cols'], $col));
-        $sanitizedPlacement[$monitorId][(string) $messageKey] = ['row' => $row, 'col' => $col];
+        $sanitizedPlacement[$monitorId][$key] = ['row' => $row, 'col' => $col];
+    }
+
+    if ($count === 1 && !isset($sanitizedPlacement[$monitorId]['1'])) {
+        $sanitizedPlacement[$monitorId]['1'] = [
+            'row' => $layout['center']['row'],
+            'col' => $layout['center']['col'],
+        ];
     }
 }
 
 if (!$sanitizedPlacement) {
     $sanitizedPlacement = [
-        $defaultMonitorId => [
+        $formState['screen_target'] => [
             '1' => [
-                'row' => $defaultMonitorLayout['center']['row'],
-                'col' => $defaultMonitorLayout['center']['col'],
+                'row' => $monitorLayouts[$formState['screen_target']]['center']['row'],
+                'col' => $monitorLayouts[$formState['screen_target']]['center']['col'],
             ],
         ],
     ];
+    $formState['monitor_counts'] = [$formState['screen_target'] => 1];
+    $formState['message_count'] = 1;
 }
 
 $formState['placement_config'] = $sanitizedPlacement;
-
-if (!isset($monitorLayouts[$formState['screen_target'] ?? ''])) {
-    $formState['screen_target'] = $defaultMonitorId;
-}
 
 $activeMonitorForPosition = $formState['screen_target'];
 $primaryPlacement = $sanitizedPlacement[$activeMonitorForPosition]['1'] ?? null;
@@ -866,11 +708,26 @@ if ($primaryPlacement) {
     $formState['position'] = $formState['position'] !== '' ? $formState['position'] : ('grid:' . $activeMonitorForPosition . ':r' . $defaultMonitorLayout['center']['row'] . ':c' . $defaultMonitorLayout['center']['col']);
 }
 
+$panelLayoutConfig = notifications_load_user_layout(isset($currentUser['id']) ? (int) $currentUser['id'] : null);
+$panelLayoutJson = '{}';
+try {
+    $panelLayoutJson = json_encode($panelLayoutConfig, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+} catch (Throwable) {
+    $panelLayoutJson = '{}';
+}
+
 $monitorLayoutsJson = '[]';
 try {
     $monitorLayoutsJson = json_encode(array_values($monitorLayouts), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
 } catch (Throwable) {
     $monitorLayoutsJson = '[]';
+}
+
+$monitorCountsJson = '{}';
+try {
+    $monitorCountsJson = json_encode($formState['monitor_counts'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+} catch (Throwable) {
+    $monitorCountsJson = '{}';
 }
 
 $placementConfigJson = '[]';
@@ -881,21 +738,24 @@ try {
 }
 
 $statusSummary = $computer['status_summary'] ?? ['state' => 'unknown', 'label' => 'Brak danych'];
-$displayName = $computer['custom_display_name'] ?? ($computer['computer_name'] ?? $computer['hostname'] ?? 'Nieznany komputer');
+$customDisplayName = trim((string) ($computer['custom_display_name'] ?? ''));
+$originalComputerName = trim((string) ($computer['computer_name'] ?? ''));
+$systemComputerName = trim((string) ($computer['hostname'] ?? ''));
+$hasCustomName = $customDisplayName !== '';
+if ($hasCustomName) {
+    $displayName = $customDisplayName;
+    $secondaryName = $originalComputerName !== '' ? $originalComputerName : ($systemComputerName !== '' ? $systemComputerName : null);
+    $topbarPrimaryLine = $secondaryName ? $customDisplayName . ' (' . $secondaryName . ')' : $customDisplayName;
+    $systemNameLine = $systemComputerName !== '' ? $systemComputerName : '';
+} else {
+    $displayName = $originalComputerName !== '' ? $originalComputerName : ($systemComputerName !== '' ? $systemComputerName : 'Nieznany komputer');
+    $topbarPrimaryLine = $displayName;
+    $systemNameLine = '';
+}
 $statusState = $statusSummary['state'] ?? 'unknown';
 $statusLabel = $statusSummary['label'] ?? 'Brak danych';
 $heartbeat = $statusSummary['last_heartbeat'] ?? null;
 $lastHeartbeat = $heartbeat instanceof DateTimeImmutable ? format_datetime($heartbeat, $computer['timezone'] ?? null) : null;
-
-$logoLabel = $displayName;
-if ($logoLabel === null || trim((string) $logoLabel) === '') {
-    $logoLabel = 'PC';
-}
-if (function_exists('mb_substr') && function_exists('mb_strtoupper')) {
-    $logoLabel = mb_strtoupper(mb_substr((string) $logoLabel, 0, 2));
-} else {
-    $logoLabel = strtoupper(substr((string) $logoLabel, 0, 2));
-}
 
 $stylesVersion = @filemtime(__DIR__ . '/../assets/styles.css') ?: time();
 $localStylesVersion = @filemtime(__DIR__ . '/styles.css') ?: time();
@@ -916,6 +776,18 @@ try {
 } catch (Throwable) {
     $initialStateJson = '{}';
 }
+
+$monitorLabelsById = [];
+foreach ($monitorLayouts as $layout) {
+    if (isset($layout['id'], $layout['label'])) {
+        $monitorLabelsById[$layout['id']] = (string) $layout['label'];
+    }
+}
+$firstMonitorId = array_key_first($monitorLayouts);
+$defaultMonitorLabel = $firstMonitorId !== null && isset($monitorLayouts[$firstMonitorId]['label'])
+    ? (string) $monitorLayouts[$firstMonitorId]['label']
+    : 'Monitor 1';
+$activeMonitorLabel = $monitorLabelsById[$formState['screen_target']] ?? $defaultMonitorLabel;
 ?>
 <!doctype html>
 <html lang="pl">
@@ -934,24 +806,32 @@ try {
 <header class="topbar">
     <div class="topbar__brand">
         <div class="topbar__logo topbar__logo--image" aria-hidden="true">
-            <img src="<?= htmlspecialchars($logoUrl, ENT_QUOTES) ?>" alt="" loading="lazy">
-            <span class="topbar__logo-fallback"><?= htmlspecialchars($logoLabel) ?></span>
+            <img src="<?= htmlspecialchars($logoUrl, ENT_QUOTES) ?>" alt="RemoteAccesor" loading="lazy">
         </div>
         <div class="topbar__titles">
             <h1>Panel komunikatów</h1>
-            <p class="topbar__alias">Komputer: <?= htmlspecialchars($displayName) ?></p>
-            <p class="topbar__meta">ID: <code><?= htmlspecialchars($applicationId ?: '–') ?></code></p>
         </div>
     </div>
     <div class="topbar__meta topbar__meta--center">
-        <span>Godzina i Data: <strong data-live-clock><?= htmlspecialchars($now->format('d.m.Y H:i:s')) ?></strong></span>
-        <?php if ($lastHeartbeat): ?>
-            <span class="topbar__heartbeat">Ostatni kontakt: <?= htmlspecialchars($lastHeartbeat) ?></span>
-        <?php endif; ?>
+        <time class="topbar__clock" datetime="<?= htmlspecialchars($now->format(DATE_ATOM)) ?>" data-live-clock><?= htmlspecialchars($now->format('d.m.Y H:i:s')) ?></time>
     </div>
-    <div class="topbar__actions">
-        <span class="status-badge status-badge--<?= htmlspecialchars($statusState) ?>"><?= htmlspecialchars($statusLabel) ?></span>
-        <a class="btn btn--ghost" href="<?= htmlspecialchars($backUrl, ENT_QUOTES) ?>">⟵ Powrót do komputera</a>
+    <div class="topbar__details">
+        <div class="topbar__info">
+            <strong><?= htmlspecialchars($topbarPrimaryLine) ?></strong>
+            <span>ID: <code><?= htmlspecialchars($applicationId ?: '–') ?></code></span>
+            <?php if ($systemNameLine !== ''): ?>
+                <span>Nazwa systemowa: <?= htmlspecialchars($systemNameLine) ?></span>
+            <?php endif; ?>
+            <?php if ($lastHeartbeat): ?>
+                <span>Ostatni kontakt: <?= htmlspecialchars($lastHeartbeat) ?></span>
+            <?php endif; ?>
+        </div>
+        <div class="topbar__actions">
+            <span class="status-badge status-badge--<?= htmlspecialchars($statusState) ?>"><?= htmlspecialchars($statusLabel) ?></span>
+            <button type="button" class="btn btn--ghost" data-layout-toggle data-editing="false">✏️ Edytuj układ</button>
+            <button type="button" class="btn btn--ghost" data-layout-reset hidden>Przywróć domyślny</button>
+            <a class="btn btn--ghost" href="<?= htmlspecialchars($backUrl, ENT_QUOTES) ?>">⟵ Powrót do komputera</a>
+        </div>
     </div>
 </header>
 <main
@@ -961,6 +841,7 @@ try {
     data-monitors='<?= htmlspecialchars($monitorLayoutsJson, ENT_QUOTES) ?>'
     data-placement='<?= htmlspecialchars($placementConfigJson, ENT_QUOTES) ?>'
     data-default-monitor="<?= htmlspecialchars($defaultMonitorId) ?>"
+    data-layout-config='<?= htmlspecialchars($panelLayoutJson, ENT_QUOTES) ?>'
 >
     <?php if ($flash): ?>
         <div class="notice notice--success"><?= htmlspecialchars($flash) ?></div>
@@ -988,10 +869,16 @@ try {
             <input type="hidden" name="position" value="<?= htmlspecialchars((string) $formState['position']) ?>" data-position-input>
             <input type="hidden" name="screen_target" value="<?= htmlspecialchars((string) $formState['screen_target']) ?>" data-screen-input>
             <input type="hidden" name="placement_config" value='<?= htmlspecialchars($placementConfigJson, ENT_QUOTES) ?>' data-placement-input>
+            <input type="hidden" name="monitor_counts" value='<?= htmlspecialchars($monitorCountsJson, ENT_QUOTES) ?>' data-monitor-counts-input>
             <input type="hidden" name="buttons_payload" value='<?= htmlspecialchars(json_encode($formState['buttons'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), ENT_QUOTES) ?>' data-buttons-input>
             <input type="hidden" name="saved_theme_name" value="" data-saved-theme>
+            <div class="layout-hint" data-layout-hint hidden>
+                <strong>Tryb edycji układu:</strong>
+                <span>Przeciągnij narożniki paneli, aby dopasować ich rozmiar. Wybierz „Zakończ edycję”, by zapisać zmiany dla swojego konta.</span>
+            </div>
+            <div class="layout-toast" data-layout-toast hidden role="status" aria-live="polite"></div>
             <div class="notifications-hub__grid notifications-hub__grid--main">
-                <section class="panel panel--location" data-location-panel data-resizable>
+                <section class="panel panel--location" data-location-panel data-resizable data-panel-id="location">
                     <header class="panel__header">
                         <h2>Ustawianie lokalizacji</h2>
                         <p>Wskaż monitor oraz miejsce, w którym pojawi się każdy komunikat.</p>
@@ -1018,7 +905,10 @@ try {
                             <?php endfor; ?>
                         </div>
                         <div class="location__count field field--counter" data-custom-only>
-                            <label for="message-count">Ilość komunikatów</label>
+                            <label for="message-count">
+                                Ilość komunikatów
+                                <span class="field__badge" data-monitor-hint><?= htmlspecialchars($activeMonitorLabel) ?></span>
+                            </label>
                             <div class="counter-input">
                                 <input type="number" id="message-count" name="message_count" min="1" max="8" value="<?= (int) $formState['message_count'] ?>" data-message-count>
                                 <div class="counter-input__buttons" aria-hidden="true">
@@ -1026,7 +916,7 @@ try {
                                     <button type="button" data-counter-up>+</button>
                                 </div>
                             </div>
-                            <p class="field__hint">Dotyczy wyłącznie trybu customowego i pozwala ustawić stałe pozycje dla wielu komunikatów.</p>
+                            <p class="field__hint">Dla każdego monitora możesz wybrać inną liczbę komunikatów w trybie custom.</p>
                         </div>
                         <div class="location__canvas">
                             <div class="monitor-map" data-monitor-canvas aria-live="polite"></div>
@@ -1035,7 +925,7 @@ try {
                     </div>
                     <div class="panel__resize-handle" data-resize-handle aria-hidden="true"></div>
                 </section>
-                <section class="panel panel--config" data-resizable>
+                <section class="panel panel--config" data-resizable data-panel-id="config">
                     <header class="panel__header">
                         <h2>Konfigurowanie komunikatu</h2>
                         <p>Zdefiniuj treść, wygląd oraz działanie powiadomienia.</p>
@@ -1122,7 +1012,35 @@ try {
                                             <option value="rounded" <?= ($formState['custom_theme']['shape'] ?? 'rounded') === 'rounded' ? 'selected' : '' ?>>Zaokrąglone rogi</option>
                                             <option value="square" <?= ($formState['custom_theme']['shape'] ?? '') === 'square' ? 'selected' : '' ?>>Kwadratowe</option>
                                             <option value="pill" <?= ($formState['custom_theme']['shape'] ?? '') === 'pill' ? 'selected' : '' ?>>Pigułka</option>
+                                            <option value="circle" <?= ($formState['custom_theme']['shape'] ?? '') === 'circle' ? 'selected' : '' ?>>Koło</option>
                                         </select>
+                                    </div>
+                                    <div class="field">
+                                        <label for="custom-theme-gradient-type">Gradient tła</label>
+                                        <?php $gradientType = strtolower((string) ($formState['custom_theme']['gradient']['type'] ?? 'none')); ?>
+                                        <select id="custom-theme-gradient-type" name="custom_theme_gradient_type" data-theme-gradient>
+                                            <option value="none" <?= $gradientType === 'none' ? 'selected' : '' ?>>Brak</option>
+                                            <option value="linear" <?= $gradientType === 'linear' ? 'selected' : '' ?>>Liniowy</option>
+                                            <option value="radial" <?= $gradientType === 'radial' ? 'selected' : '' ?>>Radialny</option>
+                                        </select>
+                                    </div>
+                                    <div class="theme-custom__gradient" data-gradient-options>
+                                        <div class="field">
+                                            <label for="custom-theme-gradient-start">Kolor początkowy</label>
+                                            <input type="color" id="custom-theme-gradient-start" name="custom_theme_gradient_start" value="<?= htmlspecialchars((string) ($formState['custom_theme']['gradient']['start'] ?? ($formState['custom_theme']['background'] ?? '#101b33'))) ?>" data-gradient-start>
+                                        </div>
+                                        <div class="field">
+                                            <label for="custom-theme-gradient-end">Kolor końcowy</label>
+                                            <input type="color" id="custom-theme-gradient-end" name="custom_theme_gradient_end" value="<?= htmlspecialchars((string) ($formState['custom_theme']['gradient']['end'] ?? ($formState['custom_theme']['accent'] ?? '#60a5fa'))) ?>" data-gradient-end>
+                                        </div>
+                                    </div>
+                                    <?php $gradientAngle = (int) ($formState['custom_theme']['gradient']['angle'] ?? 135); ?>
+                                    <div class="field field--range theme-custom__angle" data-gradient-angle-field>
+                                        <label for="custom-theme-gradient-angle">Kąt <span data-gradient-angle-value><?= $gradientAngle ?>°</span></label>
+                                        <div class="range-control">
+                                            <input type="range" id="custom-theme-gradient-angle" name="custom_theme_gradient_angle" min="0" max="360" step="1" value="<?= $gradientAngle ?>" data-gradient-angle>
+                                            <span class="range-control__info">0°–360°</span>
+                                        </div>
                                     </div>
                                     <div class="field field--range">
                                         <label for="custom-theme-border-width">Obramowanie <span data-border-width-value><?= (int) ($formState['custom_theme']['border_width'] ?? 0) ?> px</span></label>
@@ -1217,7 +1135,7 @@ try {
                         <div class="panel__resize-handle" data-resize-handle aria-hidden="true"></div>
                     </div>
                 </section>
-                <section class="panel panel--preview" data-resizable>
+                <section class="panel panel--preview" data-resizable data-panel-id="preview">
                     <header class="panel__header">
                         <h2>Podgląd powiadomienia</h2>
                         <p>Zobacz jak będzie wyglądał komunikat przed wysłaniem.</p>
@@ -1256,7 +1174,7 @@ try {
             </div>
         </form>
         <div class="notifications-hub__grid notifications-hub__grid--secondary">
-            <section class="panel panel--queue" data-resizable>
+            <section class="panel panel--queue" data-resizable data-panel-id="queue">
                 <header class="panel__header">
                     <h2>Wyświetlane komunikaty</h2>
                     <p>Podgląd wiadomości oczekujących na dostarczenie wraz z możliwością zdalnego zamknięcia.</p>
@@ -1369,7 +1287,7 @@ try {
                 <?php endif; ?>
                 <div class="panel__resize-handle" data-resize-handle aria-hidden="true"></div>
             </section>
-            <section class="panel panel--history" data-resizable>
+            <section class="panel panel--history" data-resizable data-panel-id="history">
                 <header class="panel__header">
                     <h2>Historia wyświetleń</h2>
                     <p>Lista komunikatów dostarczonych do użytkownika z możliwością usunięcia z archiwum.</p>
@@ -1469,7 +1387,7 @@ try {
                 <?php endif; ?>
                 <div class="panel__resize-handle" data-resize-handle aria-hidden="true"></div>
             </section>
-            <section class="panel panel--screen" data-resizable>
+            <section class="panel panel--screen" data-resizable data-panel-id="screen">
                 <header class="panel__header">
                     <h2>Podgląd ekranu</h2>
                     <p>Wkrótce dostępne – planowany strumieniowany obraz z monitora.</p>
