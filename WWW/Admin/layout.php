@@ -51,7 +51,8 @@ function admin_nav_items(): array
 function admin_page_start(string $title, array $currentUser, string $activeNav = 'dashboard', array $options = []): void
 {
     $bodyClass = trim('admin-layout ' . ($options['body_class'] ?? ''));
-    $brand = $options['brand'] ?? 'Panel administratora';
+    $brandTitle = $options['brand_title'] ?? 'RemoteAccesor';
+    $brandTagline = $options['brand'] ?? 'Panel administratora';
     $subtitle = $options['subtitle'] ?? null;
     $styles = array_values(array_unique(array_merge(['styles.css'], $options['styles'] ?? [])));
     $headScripts = array_values(array_unique($options['head_scripts'] ?? []));
@@ -66,7 +67,9 @@ function admin_page_start(string $title, array $currentUser, string $activeNav =
         $dataAttributes .= ' data-' . htmlspecialchars((string) $key) . '="' . htmlspecialchars((string) $value, ENT_QUOTES) . '"';
     }
 
-    $initialClock = gmdate('H:i:s');
+    $now = new DateTimeImmutable('now');
+    $initialClock = $now->format('d.m.Y H:i:s');
+    $initialClockIso = $now->format(DATE_ATOM);
     $navItems = admin_nav_items();
     ?>
     <!DOCTYPE html>
@@ -87,47 +90,37 @@ function admin_page_start(string $title, array $currentUser, string $activeNav =
     </head>
     <body class="<?= htmlspecialchars($bodyClass) ?>"<?= $dataAttributes ?><?php if ($pageId): ?> data-admin-page="<?= htmlspecialchars($pageId) ?>"<?php endif; ?>>
         <?php remoteaccesor_render_block_notice(); ?>
-        <header class="admin-topbar">
-            <div class="admin-topbar__left">
-                <span class="admin-topbar__brand"><?= htmlspecialchars($brand) ?></span>
-                <?php if ($subtitle): ?>
-                    <span class="admin-topbar__subtitle"><?= htmlspecialchars($subtitle) ?></span>
-                <?php endif; ?>
+        <header class="topbar topbar--admin">
+            <div class="topbar__brand">
+                <a href="https://remoteaccesor.tomekf1846.pl/" class="topbar__brand-link" aria-label="Powrót do strony głównej RemoteAccesor">
+                    <div class="topbar__logo topbar__logo--image">
+                        <img src="<?= htmlspecialchars(remoteaccesor_asset('img/logo.png'), ENT_QUOTES) ?>" alt="RemoteAccesor" loading="lazy" />
+                    </div>
+                    <div>
+                        <h1><?= htmlspecialchars($brandTitle) ?></h1>
+                        <p><?= htmlspecialchars($brandTagline) ?></p>
+                        <?php if ($subtitle): ?>
+                            <p class="topbar__alias"><?= htmlspecialchars($subtitle) ?></p>
+                        <?php endif; ?>
+                    </div>
+                </a>
             </div>
-            <div class="admin-topbar__clock" data-admin-clock><?= htmlspecialchars($initialClock) ?></div>
-            <div class="admin-topbar__profile">
-                <div class="admin-topbar__avatar" aria-hidden="true">
-                    <?php
-                    $nickname = trim((string) ($currentUser['nickname'] ?? ''));
-                    $initials = '';
-                    if ($nickname !== '') {
-                        $parts = preg_split('/\s+/', $nickname);
-                        $firstPart = $parts[0] ?? $nickname;
-                        if (function_exists('mb_substr')) {
-                            $initials = mb_strtoupper(mb_substr($firstPart, 0, 1));
-                            if (isset($parts[1])) {
-                                $initials .= mb_strtoupper(mb_substr($parts[1], 0, 1));
-                            }
-                        } else {
-                            $initials = strtoupper(substr($firstPart, 0, 1));
-                            if (isset($parts[1])) {
-                                $initials .= strtoupper(substr($parts[1], 0, 1));
-                            }
-                        }
-                    } else {
-                        $seed = (string) ($currentUser['user_id'] ?? 'ADM');
-                        $initials = strtoupper(substr($seed, 0, 2));
-                    }
-                    echo htmlspecialchars($initials ?: 'A');
-                    ?>
-                </div>
-                <div class="admin-topbar__profile-info">
-                    <strong><?= htmlspecialchars($nickname !== '' ? $nickname : 'Administrator') ?></strong>
-                    <span><?= htmlspecialchars($currentUser['user_id'] ?? '') ?></span>
-                </div>
-                <div class="admin-topbar__profile-actions">
-                    <a href="<?= htmlspecialchars(remoteaccesor_url('profile.php')) ?>" class="admin-topbar__profile-link">Profil</a>
-                    <a href="<?= htmlspecialchars(remoteaccesor_url('logout.php')) ?>" class="admin-topbar__profile-link">Wyloguj</a>
+            <div class="topbar__meta topbar__meta--center">
+                <span>Godzina i Data: <strong data-live-clock data-live-clock-iso="<?= htmlspecialchars($initialClockIso, ENT_QUOTES) ?>"><?= htmlspecialchars($initialClock) ?></strong></span>
+            </div>
+            <div class="topbar__actions">
+                <div class="topbar__account" data-account>
+                    <button type="button" class="topbar__user" data-account-toggle aria-haspopup="true" aria-expanded="false">
+                        <span><?= htmlspecialchars($currentUser['nickname'] ?? 'Administrator') ?></span>
+                        <span class="badge badge--admin">Administrator</span>
+                        <span class="topbar__caret" aria-hidden="true"></span>
+                    </button>
+                    <div class="topbar__dropdown" data-account-menu>
+                        <a href="<?= htmlspecialchars(remoteaccesor_url('index.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Panel główny</a>
+                        <a href="<?= htmlspecialchars(remoteaccesor_url('profile.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Mój profil</a>
+                        <a href="<?= htmlspecialchars(remoteaccesor_url('profile.php#security'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Zabezpieczenia</a>
+                        <a href="<?= htmlspecialchars(remoteaccesor_url('logout.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Wyloguj się</a>
+                    </div>
                 </div>
             </div>
         </header>
