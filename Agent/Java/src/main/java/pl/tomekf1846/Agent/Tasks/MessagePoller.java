@@ -11,6 +11,7 @@ import pl.tomekf1846.Agent.Media.Stream.ScreenStreamer;
 import pl.tomekf1846.Agent.Notifications.NotificationManager;
 import pl.tomekf1846.Agent.Notifications.NotificationPayload;
 import pl.tomekf1846.Agent.Runtime.AgentRuntimeInfo;
+import pl.tomekf1846.Agent.Runtime.AutostartManager;
 import pl.tomekf1846.Agent.Shell.CmdRunner;
 import pl.tomekf1846.Agent.Shell.PowershellRunner;
 import pl.tomekf1846.Agent.System.*;
@@ -250,6 +251,10 @@ public final class MessagePoller implements Runnable, AutoCloseable {
                 boolean success = handleCloseNotification(payload);
                 acknowledgeAction(appId, tok, actionId, success ? "completed" : "failed",
                         success ? null : "Notification not found");
+            } else if ("CONFIGURE_AUTOSTART".equalsIgnoreCase(type)) {
+                Map<String, Object> payload = action.get("payload") instanceof Map
+                        ? (Map<String, Object>) action.get("payload") : null;
+                executeAutostartAction(appId, tok, actionId, payload);
             } else if ("RUN_POWERSHELL".equalsIgnoreCase(type)) {
                 Map<String, Object> payload = action.get("payload") instanceof Map
                         ? (Map<String, Object>) action.get("payload") : null;
@@ -260,6 +265,43 @@ public final class MessagePoller implements Runnable, AutoCloseable {
                 executeFileManagerAction(appId, tok, actionId, type, payload);
             } else {
                 acknowledgeAction(appId, tok, actionId, "failed", "Unsupported action: " + type);
+            }
+        }
+    }
+
+    private void executeAutostartAction(String appId,
+                                        String tok,
+                                        int actionId,
+                                        Map<String, Object> payload) {
+        String modeValue = null;
+        if (payload != null && payload.get("mode") != null) {
+            modeValue = String.valueOf(payload.get("mode"));
+        }
+
+        AutostartManager.Mode mode = AutostartManager.Mode.USER;
+        if (modeValue != null) {
+            String normalized = modeValue.trim().toLowerCase(Locale.ROOT);
+            if (normalized.equals("admin") || normalized.equals("administrator")) {
+                mode = AutostartManager.Mode.ADMIN;
+            } else if (!normalized.equals("user") && !normalized.equals("standard")) {
+                acknowledgeAction(appId, tok, actionId, "failed", "Nieobsługiwany tryb autostartu: " + normalized);
+                reportLifecycleEvent(appId, tok, "CONFIGURE_AUTOSTART", false,
+                        "Nieobsługiwany tryb autostartu: " + normalized);
+                return;
+            }
+        }
+
+        AutostartManager.Result result = AutostartManager.configure(mode);
+        boolean success = result.success();
+        String message = result.message();
+        acknowledgeAction(appId, tok, actionId, success ? "completed" : "failed", message);
+        reportLifecycleEvent(appId, tok, "CONFIGURE_AUTOSTART", success, message);
+
+        if (success) {
+            try {
+                StatusReporter.sendOnlineHeartbeat(baseUrl, appId, tok, 30);
+            } catch (Exception e) {
+                AgentLogger.log(LogCategory.WARNING, "Failed to push autostart status update: " + e.getMessage(), e);
             }
         }
     }

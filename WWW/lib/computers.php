@@ -889,6 +889,9 @@ function resolve_action_permission_keys(string $actionType, array $payload = [])
                 $required[] = 'file_manager_open_media';
             }
             break;
+        case 'CONFIGURE_AUTOSTART':
+            $required[] = 'can_manage_autostart';
+            break;
         default:
             break;
     }
