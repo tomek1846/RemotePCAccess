@@ -872,6 +872,20 @@ body.layout--auth {
     background: rgba(59, 130, 246, 0.08);
 }
 
+.modal-option--disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+}
+
+.modal-option--disabled:hover {
+    border-color: transparent;
+    background: rgba(148, 163, 184, 0.08);
+}
+
+.modal-option--disabled input {
+    pointer-events: none;
+}
+
 .modal-option input {
     margin-top: 0.35rem;
 }
@@ -886,6 +900,16 @@ body.layout--auth {
     margin-top: 0.25rem;
     font-size: 0.9rem;
     color: var(--text-muted);
+}
+
+.modal__section {
+    margin-top: 1.75rem;
+}
+
+.modal__section-title {
+    font-size: 1rem;
+    font-weight: 600;
+    margin-bottom: 0.75rem;
 }
 
 .modal__hint {

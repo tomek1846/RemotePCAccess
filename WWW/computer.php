@@ -589,6 +589,7 @@ $agentInfo = [
 $agentAutostartMode = null;
 $agentAutostartState = 'unknown';
 $agentAutostartLabel = 'Brak danych o autostarcie.';
+$canUseAdminAutostart = $agentIsAdmin === true;
 
 if ($agentAutostart === true && $agentIsAdmin === true) {
     $agentAutostartMode = 'admin';
@@ -600,7 +601,7 @@ if ($agentAutostart === true && $agentIsAdmin === true) {
     $agentAutostartLabel = 'Tryb „Autostart Non-Admin” jest włączony – agent uruchomi się po zalogowaniu standardowego użytkownika.';
 } elseif ($agentAutostart === false) {
     $agentAutostartState = 'disabled';
-    $agentAutostartLabel = 'Agent nie jest dodany do autostartu. Skorzystaj z poniższych opcji, aby go włączyć.';
+    $agentAutostartLabel = 'Brak autostartu. Wybierz preferowany tryb i zapisz ustawienia.';
 }
 
 $agentInfo['autostart_mode'] = $agentAutostartMode;
@@ -1318,12 +1319,44 @@ $pageCsrf = auth_generate_csrf();
                 <p>Zarządzaj sposobem uruchamiania aplikacji agenta po zalogowaniu do systemu Windows.</p>
             </header>
             <section class="modal__body" data-autostart-body>
-                <p class="modal__feedback modal__feedback--info"
-                   data-autostart-status
-                   data-autostart-status-state="<?= htmlspecialchars($agentAutostartState) ?>">
-                    <?= htmlspecialchars($agentAutostartLabel) ?>
-                </p>
-                <div class="modal__status-grid" data-autostart-status-grid>
+                <form class="modal__form" data-autostart-form>
+                    <fieldset class="modal__fieldset">
+                        <legend>Wybierz tryb autostartu</legend>
+                        <label class="modal-option" data-autostart-option="user">
+                            <input type="radio" name="autostart_mode" value="user" <?= $agentAutostartMode === 'admin' ? '' : 'checked' ?>>
+                            <span>
+                                <span class="modal-option__title">Autostart standardowy</span>
+                                <span class="modal-option__description">Uruchamia agenta po zalogowaniu bez uprawnień administratora.</span>
+                            </span>
+                        </label>
+                        <label class="modal-option<?= $canUseAdminAutostart ? '' : ' modal-option--disabled' ?>"
+                               data-autostart-option="admin"
+                               data-autostart-admin-option<?= $canUseAdminAutostart ? '' : ' aria-disabled="true"' ?>>
+                            <input type="radio"
+                                   name="autostart_mode"
+                                   value="admin"
+                                   data-autostart-admin-input<?= $canUseAdminAutostart ? '' : ' disabled' ?> <?= $agentAutostartMode === 'admin' ? 'checked' : '' ?>>
+                            <span>
+                                <span class="modal-option__title">Autostart z uprawnieniami administratora</span>
+                                <span class="modal-option__description">Wymaga uruchomienia agenta jako administrator oraz jednorazowej zgody UAC podczas konfiguracji.</span>
+                            </span>
+                        </label>
+                    </fieldset>
+                </form>
+                <p class="modal__hint">Aby włączyć autostart z uprawnieniami administratora, agent musi być uruchomiony jako administrator na docelowym komputerze.</p>
+                <div class="modal__actions">
+                    <button type="button" class="btn btn--ghost" data-autostart-check>Sprawdź status</button>
+                    <button type="button" class="btn btn--primary" data-autostart-submit>Zapisz ustawienia</button>
+                </div>
+                <p class="modal__feedback is-hidden" data-autostart-feedback></p>
+                <div class="modal__section">
+                    <h3 class="modal__section-title">Status autostartu</h3>
+                    <p class="modal__feedback modal__feedback--info"
+                       data-autostart-status
+                       data-autostart-status-state="<?= htmlspecialchars($agentAutostartState) ?>">
+                        <?= htmlspecialchars($agentAutostartLabel) ?>
+                    </p>
+                    <div class="modal__status-grid" data-autostart-status-grid>
                     <article class="modal-status-card <?= htmlspecialchars(autostart_card_state_class('admin', $agentAutostartState)) ?>" data-autostart-card="admin">
                         <div class="modal-status-card__header">
                             <div>
@@ -1355,30 +1388,6 @@ $pageCsrf = auth_generate_csrf();
                         <p class="modal-status-card__description">Agent nie jest dodany do autostartu. Włącz wybrany tryb, aby aplikacja startowała automatycznie.</p>
                     </article>
                 </div>
-                <form class="modal__form" data-autostart-form>
-                    <fieldset class="modal__fieldset">
-                        <legend>Wybierz tryb autostartu</legend>
-                        <label class="modal-option">
-                            <input type="radio" name="autostart_mode" value="user" <?= $agentAutostartMode === 'admin' ? '' : 'checked' ?>>
-                            <span>
-                                <span class="modal-option__title">Autostart standardowy</span>
-                                <span class="modal-option__description">Uruchamia agenta po zalogowaniu bez uprawnień administratora.</span>
-                            </span>
-                        </label>
-                        <label class="modal-option">
-                            <input type="radio" name="autostart_mode" value="admin" <?= $agentAutostartMode === 'admin' ? 'checked' : '' ?>>
-                            <span>
-                                <span class="modal-option__title">Autostart z uprawnieniami administratora</span>
-                                <span class="modal-option__description">Wymaga uruchomienia agenta jako administrator oraz jednorazowej zgody UAC podczas konfiguracji.</span>
-                            </span>
-                        </label>
-                    </fieldset>
-                </form>
-                <p class="modal__hint">Aby włączyć autostart z uprawnieniami administratora, agent musi być uruchomiony jako administrator na docelowym komputerze.</p>
-                <p class="modal__feedback is-hidden" data-autostart-feedback></p>
-                <div class="modal__actions">
-                    <button type="button" class="btn btn--ghost" data-autostart-check>Sprawdź status</button>
-                    <button type="button" class="btn btn--primary" data-autostart-submit>Zapisz ustawienia</button>
                 </div>
             </section>
         </div>
