@@ -125,7 +125,7 @@ public final class AutostartManager {
 
     private static void cleanupScheduledTask() {
         String script = String.format(Locale.ROOT,
-                "try { Unregister-ScheduledTask -TaskName '%s' -Confirm:\$false -ErrorAction SilentlyContinue } catch { }",
+                "try { Unregister-ScheduledTask -TaskName '%s' -Confirm:$false -ErrorAction SilentlyContinue } catch { }",
                 escape(TASK_NAME));
         runSilently(script);
     }
@@ -218,7 +218,7 @@ public final class AutostartManager {
         return String.format(Locale.ROOT,
                 "try { " +
                         "Import-Module ScheduledTasks -ErrorAction SilentlyContinue | Out-Null; " +
-                        "Unregister-ScheduledTask -TaskName '%s' -Confirm:\$false -ErrorAction SilentlyContinue | Out-Null; " +
+                        "Unregister-ScheduledTask -TaskName '%s' -Confirm:$false -ErrorAction SilentlyContinue | Out-Null; " +
                         "$startup = [Environment]::GetFolderPath('Startup'); " +
                         "if (-not [string]::IsNullOrWhiteSpace($startup)) { " +
                         "$primary = Join-Path $startup '%s'; " +
