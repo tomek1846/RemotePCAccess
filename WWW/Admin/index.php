@@ -199,6 +199,21 @@ function admin_dashboard_percent(int $value, int $total): ?float
     return ($value / $total) * 100;
 }
 
+function admin_dashboard_chart(array $data, int $total): array
+{
+    $chart = [];
+    foreach ($data as $label => $count) {
+        $count = (int) $count;
+        $chart[] = [
+            'label' => $label,
+            'count' => $count,
+            'percent' => admin_dashboard_percent($count, $total),
+        ];
+    }
+
+    return $chart;
+}
+
 $avgRamMb = $ramSamples > 0 ? ($totalRamMb / $ramSamples) : null;
 $avgMonitors = $monitorSamples > 0 ? ($monitorTotal / $monitorSamples) : null;
 $activeAdminCount = 0;
@@ -225,6 +240,169 @@ $hardwareTopCpu = admin_dashboard_top($hardwareCpu, 3);
 $hardwareTopOs = admin_dashboard_top($hardwareOs, 3);
 $hardwareTopVersions = admin_dashboard_top($hardwareVersions, 3);
 
+$totalComputers = (int) ($computerSummary['total'] ?? 0);
+$visiblePercent = admin_dashboard_percent($visibleCount, $totalComputers);
+$lockdownPercent = admin_dashboard_percent($lockdownCount, $totalComputers);
+$twoFactorPercent = admin_dashboard_percent((int) $accountStats['two_factor_enabled'], (int) $accountStats['total']);
+$blockedPercent = admin_dashboard_percent((int) $accountStats['blocked'], (int) $accountStats['total']);
+$adminPercent = admin_dashboard_percent((int) $accountStats['admins'], (int) $accountStats['total']);
+$sessionActivePercent = admin_dashboard_percent((int) $sessionStats['active'], (int) $sessionStats['total']);
+$avgRamGb = $avgRamMb ? $avgRamMb / 1024 : null;
+
+$statusBreakdown = [
+    [
+        'id' => 'online',
+        'label' => 'Online',
+        'count' => (int) ($computerSummary['online'] ?? 0),
+        'description' => 'Agenci aktywni i raportujący',
+    ],
+    [
+        'id' => 'offline',
+        'label' => 'Offline',
+        'count' => (int) ($computerSummary['offline'] ?? 0),
+        'description' => 'Brak połączenia z serwerem',
+    ],
+    [
+        'id' => 'unknown',
+        'label' => 'Brak danych',
+        'count' => (int) ($computerSummary['unknown'] ?? 0),
+        'description' => 'Agent nie raportował statusu',
+    ],
+    [
+        'id' => 'suspended',
+        'label' => 'Zawieszone',
+        'count' => (int) ($computerSummary['suspended'] ?? 0),
+        'description' => 'Agenci w trybie serwisowym',
+    ],
+];
+
+foreach ($statusBreakdown as &$statusRow) {
+    $statusRow['percent'] = admin_dashboard_percent($statusRow['count'], $totalComputers);
+}
+unset($statusRow);
+
+$agentHealthIndicators = [
+    [
+        'label' => 'Łącznie urządzeń',
+        'value' => $totalComputers,
+        'hint' => $visiblePercent !== null
+            ? sprintf('Widocznych w panelu: %d (%s)', $visibleCount, number_format($visiblePercent, 1, ',', ' ') . '%')
+            : sprintf('Widocznych w panelu: %d', $visibleCount),
+    ],
+    [
+        'label' => 'Tryb lockdown',
+        'value' => $lockdownCount,
+        'hint' => $lockdownPercent !== null
+            ? sprintf('Ograniczony dostęp: %s floty', number_format($lockdownPercent, 1, ',', ' ') . '%')
+            : 'Ograniczony dostęp wymagający uwagi',
+        'accent' => $lockdownCount > 0 ? 'warning' : null,
+    ],
+    [
+        'label' => 'Średnia pamięć RAM',
+        'value' => $avgRamGb ? number_format($avgRamGb, 1) . ' GB' : 'brak danych',
+        'hint' => $avgRamGb ? sprintf('Na podstawie %d agentów', $ramSamples) : 'Brak próbek raportujących RAM',
+    ],
+    [
+        'label' => 'Średnia liczba monitorów',
+        'value' => $avgMonitors ? number_format($avgMonitors, 1) : 'brak danych',
+        'hint' => $avgMonitors ? sprintf('Na podstawie %d agentów', $monitorSamples) : 'Brak danych o monitorach',
+    ],
+];
+
+$accountIndicators = [
+    [
+        'label' => 'Łącznie kont',
+        'value' => (int) $accountStats['total'],
+        'hint' => $adminPercent !== null
+            ? sprintf('Administratorzy: %d (%s)', $accountStats['admins'], number_format($adminPercent, 1, ',', ' ') . '%')
+            : sprintf('Administratorzy: %d', $accountStats['admins']),
+    ],
+    [
+        'label' => 'Konta z 2FA',
+        'value' => (int) $accountStats['two_factor_enabled'],
+        'hint' => $twoFactorPercent !== null
+            ? sprintf('Zabezpieczonych kont: %s', number_format($twoFactorPercent, 1, ',', ' ') . '%')
+            : 'Brak danych o 2FA',
+        'accent' => 'positive',
+    ],
+    [
+        'label' => 'Zablokowane konta',
+        'value' => (int) $accountStats['blocked'],
+        'hint' => $blockedPercent !== null
+            ? sprintf('Udział w bazie: %s', number_format($blockedPercent, 1, ',', ' ') . '%')
+            : 'Monitoruj blokady i odwołania',
+        'accent' => $accountStats['blocked'] > 0 ? 'warning' : null,
+    ],
+    [
+        'label' => 'Aktywne sesje',
+        'value' => (int) $sessionStats['active'],
+        'hint' => $sessionActivePercent !== null
+            ? sprintf('Łącznie sesji: %d (%s aktywnych)', $sessionStats['total'], number_format($sessionActivePercent, 1, ',', ' ') . '%')
+            : sprintf('Łącznie sesji: %d', $sessionStats['total']),
+    ],
+];
+
+$adminTotal = count($adminRows);
+$adminOnlinePercent = admin_dashboard_percent($activeAdminCount, $adminTotal);
+
+$hardwareChartCpu = admin_dashboard_chart($hardwareTopCpu, $totalComputers);
+$hardwareChartOs = admin_dashboard_chart($hardwareTopOs, $totalComputers);
+$hardwareChartVersions = admin_dashboard_chart($hardwareTopVersions, $totalComputers);
+
+$quickActions = [
+    [
+        'label' => 'Zarządzanie użytkownikami',
+        'description' => 'Wyszukaj konta, edytuj dane i blokuj dostęp.',
+        'href' => remoteaccesor_url('Admin/users.php'),
+    ],
+    [
+        'label' => 'Zarządzanie agentami',
+        'description' => 'Kontroluj uprawnienia komputerów i tryby blokady.',
+        'href' => remoteaccesor_url('Admin/agents.php'),
+    ],
+    [
+        'label' => 'Terminal zdalny',
+        'description' => 'Przeglądaj i wysyłaj polecenia do agentów.',
+        'href' => remoteaccesor_url('Terminal/index.php'),
+    ],
+    [
+        'label' => 'Menedżer plików',
+        'description' => 'Zdalnie zarządzaj plikami i katalogami.',
+        'href' => remoteaccesor_url('FileManager/index.php'),
+    ],
+    [
+        'label' => 'Komunikaty',
+        'description' => 'Informuj użytkowników o planowanych działaniach.',
+        'href' => remoteaccesor_url('Komunikaty/index.php'),
+    ],
+    [
+        'label' => 'Panel logów błędów',
+        'description' => 'Szybko reaguj na komunikaty o błędach systemu.',
+        'href' => remoteaccesor_url('LogErrors/index.php'),
+    ],
+];
+
+$supportModules = [
+    [
+        'title' => 'Monitorowanie logów',
+        'content' => 'Sprawdź szczegółowe logi serwera i eksportuj wpisy do analizy.',
+        'href' => remoteaccesor_url('LogErrors/index.php'),
+        'link_label' => 'Przejdź do logów',
+    ],
+    [
+        'title' => 'Guard API',
+        'content' => 'Konfiguruj limity i zabezpieczenia zewnętrznych integracji.',
+        'href' => remoteaccesor_url('api_guard.php'),
+        'link_label' => 'Otwórz Guard API',
+    ],
+    [
+        'title' => 'Profil użytkownika',
+        'content' => 'Sprawdź ustawienia i bezpieczeństwo swojego konta.',
+        'href' => remoteaccesor_url('profile.php'),
+        'link_label' => 'Mój profil',
+    ],
+];
+
 admin_page_start(
     'Panel administratora – Strona główna',
     $currentUser,
@@ -234,6 +412,8 @@ admin_page_start(
         'page_id' => 'admin-dashboard',
     ]
 );
+
+$windowCounter = 0;
 ?>
 <section class="dashboard-hero">
     <div>
@@ -255,212 +435,352 @@ admin_page_start(
         </div>
     </dl>
 </section>
-<section class="dashboard-summary">
-    <article class="dashboard-card">
-        <h2>Flota agentów</h2>
-        <dl>
-            <div><dt>Łącznie urządzeń</dt><dd><?= (int) $computerSummary['total'] ?></dd></div>
-            <div><dt>Widoczne w panelu</dt><dd><?= (int) $visibleCount ?></dd></div>
-            <div><dt>Zablokowane</dt><dd><?= (int) $lockdownCount ?></dd></div>
-            <div><dt>Offline</dt><dd><?= (int) ($computerSummary['offline'] ?? 0) ?></dd></div>
-            <div><dt>Zawieszone</dt><dd><?= (int) ($computerSummary['suspended'] ?? 0) ?></dd></div>
-        </dl>
-        <?php if ($avgRamMb): ?>
-            <p class="dashboard-card__hint">Średnia pamięć RAM: <?= number_format($avgRamMb / 1024, 1) ?> GB na agent.</p>
-        <?php else: ?>
-            <p class="dashboard-card__hint">Brak danych o pamięci RAM agentów.</p>
-        <?php endif; ?>
-    </article>
-    <article class="dashboard-card">
-        <h2>Baza użytkowników</h2>
-        <dl>
-            <div><dt>Łącznie kont</dt><dd><?= (int) $accountStats['total'] ?></dd></div>
-            <div><dt>Administratorzy</dt><dd><?= (int) $accountStats['admins'] ?></dd></div>
-            <div><dt>Konta z 2FA</dt><dd><?= (int) $accountStats['two_factor_enabled'] ?></dd></div>
-            <div><dt>Zablokowane konta</dt><dd><?= (int) $accountStats['blocked'] ?></dd></div>
-        </dl>
-        <p class="dashboard-card__hint">Wymuszaj 2FA i monitoruj blokady, aby chronić dostęp do zasobów.</p>
-    </article>
-    <article class="dashboard-card">
-        <h2>Sesje i aktywność</h2>
-        <dl>
-            <div><dt>Aktywne sesje</dt><dd><?= (int) $sessionStats['active'] ?></dd></div>
-            <div><dt>Łącznie sesji</dt><dd><?= (int) $sessionStats['total'] ?></dd></div>
-            <div><dt>Agentów online</dt><dd><?= (int) ($computerSummary['online'] ?? 0) ?></dd></div>
-            <div><dt>Śr. liczba monitorów</dt><dd><?= $avgMonitors ? number_format($avgMonitors, 1) : 'brak danych' ?></dd></div>
-        </dl>
-        <p class="dashboard-card__hint">W razie potrzeby skorzystaj z zdalnego wylogowania w widoku konta użytkownika.</p>
-    </article>
-</section>
-<section class="dashboard-actions">
-    <h2>Szybkie działania</h2>
-    <div class="dashboard-actions__grid">
-        <a class="dashboard-action" href="<?= htmlspecialchars(remoteaccesor_url('Admin/users.php'), ENT_QUOTES) ?>">
-            <strong>Zarządzanie użytkownikami</strong>
-            <span>Wyszukaj konta, edytuj dane i blokuj dostęp.</span>
-        </a>
-        <a class="dashboard-action" href="<?= htmlspecialchars(remoteaccesor_url('Admin/agents.php'), ENT_QUOTES) ?>">
-            <strong>Zarządzanie agentami</strong>
-            <span>Kontroluj uprawnienia komputerów i tryby blokady.</span>
-        </a>
-        <a class="dashboard-action" href="<?= htmlspecialchars(remoteaccesor_url('Terminal/index.php'), ENT_QUOTES) ?>">
-            <strong>Terminal zdalny</strong>
-            <span>Przeglądaj i wysyłaj polecenia do agentów.</span>
-        </a>
-        <a class="dashboard-action" href="<?= htmlspecialchars(remoteaccesor_url('FileManager/index.php'), ENT_QUOTES) ?>">
-            <strong>Menedżer plików</strong>
-            <span>Zdalnie zarządzaj plikami i katalogami.</span>
-        </a>
-        <a class="dashboard-action" href="<?= htmlspecialchars(remoteaccesor_url('Komunikaty/index.php'), ENT_QUOTES) ?>">
-            <strong>Komunikaty</strong>
-            <span>Informuj użytkowników o planowanych działaniach.</span>
-        </a>
-        <a class="dashboard-action" href="#narzedzia">
-            <strong>Inne narzędzia</strong>
-            <span>Poznaj dodatkowe moduły administracyjne.</span>
-        </a>
-    </div>
-</section>
-<section class="dashboard-hardware">
-    <h2>Popularne konfiguracje</h2>
-    <div class="dashboard-hardware__grid">
-        <div>
-            <h3>Najczęstsze procesory</h3>
-            <?php if ($hardwareTopCpu): ?>
-                <ol>
-                    <?php foreach ($hardwareTopCpu as $label => $count): ?>
-                        <li><span><?= htmlspecialchars($label) ?></span><span><?= $count ?></span></li>
-                    <?php endforeach; ?>
-                </ol>
-            <?php else: ?>
-                <p>Brak danych o procesorach.</p>
-            <?php endif; ?>
-        </div>
-        <div>
-            <h3>Systemy operacyjne</h3>
-            <?php if ($hardwareTopOs): ?>
-                <ol>
-                    <?php foreach ($hardwareTopOs as $label => $count): ?>
-                        <li><span><?= htmlspecialchars($label) ?></span><span><?= $count ?></span></li>
-                    <?php endforeach; ?>
-                </ol>
-            <?php else: ?>
-                <p>Brak danych o systemach operacyjnych.</p>
-            <?php endif; ?>
-        </div>
-        <div>
-            <h3>Wersje agentów</h3>
-            <?php if ($hardwareTopVersions): ?>
-                <ol>
-                    <?php foreach ($hardwareTopVersions as $label => $count): ?>
-                        <li><span><?= htmlspecialchars($label) ?></span><span><?= $count ?></span></li>
-                    <?php endforeach; ?>
-                </ol>
-            <?php else: ?>
-                <p>Brak danych o wersjach agentów.</p>
-            <?php endif; ?>
-        </div>
-    </div>
-</section>
-<section class="dashboard-admins">
-    <h2>Zespół administratorów</h2>
-    <?php if (!$adminRows): ?>
-        <p>Brak innych administratorów w systemie.</p>
-    <?php else: ?>
-        <table class="dashboard-table">
-            <thead>
-                <tr>
-                    <th>Administrator</th>
-                    <th>Status</th>
-                    <th>Ostatnia aktywność</th>
-                    <th>Aktywne sesje</th>
-                    <th>2FA</th>
-                </tr>
-            </thead>
-            <tbody>
-                <?php foreach ($adminRows as $admin): ?>
+<section class="dashboard-windows">
+    <?php $windowId = 'dashboard-window-' . (++$windowCounter); ?>
+    <article class="dashboard-window" data-window>
+        <header class="dashboard-window__header">
+            <div>
+                <h2 class="dashboard-window__title">Stan floty agentów</h2>
+                <p class="dashboard-window__subtitle">Monitoruj status urządzeń i reaguj na odchylenia od normy.</p>
+            </div>
+            <button type="button" class="dashboard-window__toggle" data-window-toggle data-window-label-open="Zwiń" data-window-label-closed="Pokaż" aria-expanded="true" aria-controls="<?= htmlspecialchars($windowId) ?>">
+                <span class="dashboard-window__toggle-text">Zwiń</span>
+                <span class="dashboard-window__chevron" aria-hidden="true"></span>
+            </button>
+        </header>
+        <div class="dashboard-window__body" data-window-body id="<?= htmlspecialchars($windowId) ?>">
+            <div class="dashboard-window__metrics">
+                <?php foreach ($agentHealthIndicators as $indicator): ?>
                     <?php
-                    $lastSeen = $admin['last_seen_at'] instanceof DateTimeImmutable ? $admin['last_seen_at'] : null;
-                    $lastSeenDisplay = $lastSeen ? format_datetime($lastSeen, null, 'd.m.Y H:i') : 'brak danych';
-                    $lastSeenRelative = $lastSeen ? diff_for_humans($lastSeen, $now) : null;
+                    $metricClass = 'dashboard-metric';
+                    if (!empty($indicator['accent'])) {
+                        $metricClass .= ' dashboard-metric--' . preg_replace('/[^a-z0-9_-]+/i', '', (string) $indicator['accent']);
+                    }
                     ?>
-                    <tr>
-                        <td>
-                            <strong><?= htmlspecialchars(admin_format_account_label($admin)) ?></strong>
-                            <?php if (!empty($admin['email'])): ?>
-                                <div class="dashboard-table__muted"><?= htmlspecialchars($admin['email']) ?></div>
-                            <?php endif; ?>
-                        </td>
-                        <td>
-                            <span class="status-badge status-badge--<?= htmlspecialchars($admin['status']) ?>">
-                                <?= $admin['status'] === 'online' ? 'Online' : ($admin['status'] === 'blocked' ? 'Zablokowany' : 'Offline') ?>
-                            </span>
-                        </td>
-                        <td>
-                            <div><?= htmlspecialchars($lastSeenDisplay) ?></div>
-                            <?php if ($lastSeenRelative): ?>
-                                <div class="dashboard-table__muted"><?= htmlspecialchars($lastSeenRelative) ?></div>
-                            <?php endif; ?>
-                        </td>
-                        <td><?= (int) $admin['active_sessions'] ?></td>
-                        <td><?= $admin['two_factor_enabled'] ? 'Włączone' : 'Brak' ?></td>
-                    </tr>
-                <?php endforeach; ?>
-            </tbody>
-        </table>
-    <?php endif; ?>
-</section>
-<section class="dashboard-audit">
-    <h2>Ostatnie działania administracyjne</h2>
-    <?php if (!$auditEntries): ?>
-        <p>Brak zapisanych operacji administracyjnych.</p>
-    <?php else: ?>
-        <ul class="dashboard-audit__list">
-            <?php foreach ($auditEntries as $entry): ?>
-                <?php
-                $timestamp = isset($entry['time']) ? parse_datetime($entry['time']) : null;
-                $context = $entry['context'] ?? [];
-                $details = [];
-                if (is_array($context)) {
-                    if (isset($context['application_id'])) {
-                        $details[] = 'Agent ' . $context['application_id'];
-                    }
-                    if (isset($context['custom_display_name'])) {
-                        $details[] = 'Nazwa: ' . json_encode($context['custom_display_name'], JSON_UNESCAPED_UNICODE);
-                    }
-                }
-                ?>
-                <li>
-                    <div class="dashboard-audit__header">
-                        <strong><?= htmlspecialchars($entry['action'] ?? 'operacja') ?></strong>
-                        <span><?= $timestamp ? htmlspecialchars(format_datetime($timestamp, null, 'd.m.Y H:i')) : 'czas nieznany' ?></span>
+                    <div class="<?= htmlspecialchars($metricClass) ?>">
+                        <span class="dashboard-metric__label"><?= htmlspecialchars($indicator['label']) ?></span>
+                        <span class="dashboard-metric__value"><?= htmlspecialchars((string) $indicator['value']) ?></span>
+                        <?php if (!empty($indicator['hint'])): ?>
+                            <span class="dashboard-metric__hint"><?= htmlspecialchars($indicator['hint']) ?></span>
+                        <?php endif; ?>
                     </div>
-                    <?php if ($details): ?>
-                        <div class="dashboard-audit__details"><?= htmlspecialchars(implode(' • ', $details)) ?></div>
+                <?php endforeach; ?>
+            </div>
+            <div class="progress" role="list" aria-label="Statusy agentów">
+                <?php foreach ($statusBreakdown as $status): ?>
+                    <?php $statusId = preg_replace('/[^a-z0-9_-]+/i', '-', (string) ($status['id'] ?? 'status')); ?>
+                    <div class="progress__row" role="listitem">
+                        <div class="progress__label">
+                            <strong><?= htmlspecialchars($status['label']) ?></strong>
+                            <span><?= htmlspecialchars($status['description']) ?></span>
+                        </div>
+                        <div class="progress__track" aria-hidden="true">
+                            <div class="progress__value progress__value--<?= htmlspecialchars($statusId) ?>" style="--progress-value: <?= $status['percent'] !== null ? htmlspecialchars(number_format($status['percent'], 2, '.', '')) : '0' ?>%;"></div>
+                        </div>
+                        <div class="progress__meta">
+                            <span class="progress__count"><?= (int) $status['count'] ?></span>
+                            <span class="progress__percent"><?= $status['percent'] !== null ? htmlspecialchars(number_format($status['percent'], 1, ',', ' ')) . '%' : '—' ?></span>
+                        </div>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+        </div>
+    </article>
+    <?php $windowId = 'dashboard-window-' . (++$windowCounter); ?>
+    <article class="dashboard-window" data-window>
+        <header class="dashboard-window__header">
+            <div>
+                <h2 class="dashboard-window__title">Bezpieczeństwo kont i sesji</h2>
+                <p class="dashboard-window__subtitle">Kontroluj skuteczność zabezpieczeń i szybciej reaguj na nadużycia.</p>
+            </div>
+            <button type="button" class="dashboard-window__toggle" data-window-toggle data-window-label-open="Zwiń" data-window-label-closed="Pokaż" aria-expanded="true" aria-controls="<?= htmlspecialchars($windowId) ?>">
+                <span class="dashboard-window__toggle-text">Zwiń</span>
+                <span class="dashboard-window__chevron" aria-hidden="true"></span>
+            </button>
+        </header>
+        <div class="dashboard-window__body" data-window-body id="<?= htmlspecialchars($windowId) ?>">
+            <div class="dashboard-window__metrics">
+                <?php foreach ($accountIndicators as $indicator): ?>
+                    <?php
+                    $metricClass = 'dashboard-metric';
+                    if (!empty($indicator['accent'])) {
+                        $metricClass .= ' dashboard-metric--' . preg_replace('/[^a-z0-9_-]+/i', '', (string) $indicator['accent']);
+                    }
+                    ?>
+                    <div class="<?= htmlspecialchars($metricClass) ?>">
+                        <span class="dashboard-metric__label"><?= htmlspecialchars($indicator['label']) ?></span>
+                        <span class="dashboard-metric__value"><?= htmlspecialchars((string) $indicator['value']) ?></span>
+                        <?php if (!empty($indicator['hint'])): ?>
+                            <span class="dashboard-metric__hint"><?= htmlspecialchars($indicator['hint']) ?></span>
+                        <?php endif; ?>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+            <div class="dashboard-window__table-wrapper">
+                <table class="dashboard-table dashboard-table--compact">
+                    <thead>
+                        <tr>
+                            <th>Wskaźnik</th>
+                            <th>Wartość</th>
+                            <th>Udział</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Konta z 2FA</td>
+                            <td><?= (int) $accountStats['two_factor_enabled'] ?></td>
+                            <td><?= $twoFactorPercent !== null ? htmlspecialchars(number_format($twoFactorPercent, 1, ',', ' ')) . '%' : '—' ?></td>
+                        </tr>
+                        <tr>
+                            <td>Zablokowane konta</td>
+                            <td><?= (int) $accountStats['blocked'] ?></td>
+                            <td><?= $blockedPercent !== null ? htmlspecialchars(number_format($blockedPercent, 1, ',', ' ')) . '%' : '—' ?></td>
+                        </tr>
+                        <tr>
+                            <td>Administratorzy</td>
+                            <td><?= (int) $accountStats['admins'] ?></td>
+                            <td><?= $adminPercent !== null ? htmlspecialchars(number_format($adminPercent, 1, ',', ' ')) . '%' : '—' ?></td>
+                        </tr>
+                        <tr>
+                            <td>Administratorzy online</td>
+                            <td><?= (int) $activeAdminCount ?> / <?= (int) $adminTotal ?></td>
+                            <td><?= $adminOnlinePercent !== null ? htmlspecialchars(number_format($adminOnlinePercent, 1, ',', ' ')) . '%' : '—' ?></td>
+                        </tr>
+                        <tr>
+                            <td>Aktywne sesje</td>
+                            <td><?= (int) $sessionStats['active'] ?> / <?= (int) $sessionStats['total'] ?></td>
+                            <td><?= $sessionActivePercent !== null ? htmlspecialchars(number_format($sessionActivePercent, 1, ',', ' ')) . '%' : '—' ?></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </article>
+    <?php $windowId = 'dashboard-window-' . (++$windowCounter); ?>
+    <article class="dashboard-window" data-window>
+        <header class="dashboard-window__header">
+            <div>
+                <h2 class="dashboard-window__title">Konfiguracje sprzętowe</h2>
+                <p class="dashboard-window__subtitle">Najpopularniejsze parametry raportowane przez agentów.</p>
+            </div>
+            <button type="button" class="dashboard-window__toggle" data-window-toggle data-window-label-open="Zwiń" data-window-label-closed="Pokaż" aria-expanded="true" aria-controls="<?= htmlspecialchars($windowId) ?>">
+                <span class="dashboard-window__toggle-text">Zwiń</span>
+                <span class="dashboard-window__chevron" aria-hidden="true"></span>
+            </button>
+        </header>
+        <div class="dashboard-window__body" data-window-body id="<?= htmlspecialchars($windowId) ?>">
+            <div class="dashboard-window__grid dashboard-window__grid--three">
+                <div>
+                    <h3>Najczęstsze procesory</h3>
+                    <?php if ($hardwareChartCpu): ?>
+                        <ul class="mini-chart">
+                            <?php foreach ($hardwareChartCpu as $entry): ?>
+                                <?php $percentValue = $entry['percent'] !== null ? number_format($entry['percent'], 2, '.', '') : '0'; ?>
+                                <li class="mini-chart__item">
+                                    <span class="mini-chart__label" title="<?= htmlspecialchars($entry['label']) ?>"><?= htmlspecialchars($entry['label']) ?></span>
+                                    <span class="mini-chart__bar" style="--progress-value: <?= htmlspecialchars($percentValue) ?>%;"></span>
+                                    <span class="mini-chart__value"><?= (int) $entry['count'] ?></span>
+                                </li>
+                            <?php endforeach; ?>
+                        </ul>
+                    <?php else: ?>
+                        <p class="dashboard-window__empty">Brak danych o procesorach.</p>
                     <?php endif; ?>
-                    <?php if (!$details && !empty($context)): ?>
-                        <pre class="dashboard-audit__raw"><?= htmlspecialchars(json_encode($context, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?></pre>
+                </div>
+                <div>
+                    <h3>Systemy operacyjne</h3>
+                    <?php if ($hardwareChartOs): ?>
+                        <ul class="mini-chart">
+                            <?php foreach ($hardwareChartOs as $entry): ?>
+                                <?php $percentValue = $entry['percent'] !== null ? number_format($entry['percent'], 2, '.', '') : '0'; ?>
+                                <li class="mini-chart__item">
+                                    <span class="mini-chart__label" title="<?= htmlspecialchars($entry['label']) ?>"><?= htmlspecialchars($entry['label']) ?></span>
+                                    <span class="mini-chart__bar" style="--progress-value: <?= htmlspecialchars($percentValue) ?>%;"></span>
+                                    <span class="mini-chart__value"><?= (int) $entry['count'] ?></span>
+                                </li>
+                            <?php endforeach; ?>
+                        </ul>
+                    <?php else: ?>
+                        <p class="dashboard-window__empty">Brak danych o systemach operacyjnych.</p>
                     <?php endif; ?>
-                </li>
-            <?php endforeach; ?>
-        </ul>
-    <?php endif; ?>
-</section>
-<section class="dashboard-tools" id="narzedzia">
-    <h2>Inne moduły administracyjne</h2>
-    <div class="dashboard-tools__grid">
-        <article>
-            <h3>Monitorowanie logów</h3>
-            <p>Odwiedź <a href="<?= htmlspecialchars(remoteaccesor_url('LogErrors/index.php'), ENT_QUOTES) ?>">panel logów</a>, aby szybko reagować na błędy systemowe.</p>
-        </article>
-        <article>
-            <h3>Guard API</h3>
-            <p>Skonfiguruj limity w <a href="<?= htmlspecialchars(remoteaccesor_url('api_guard.php'), ENT_QUOTES) ?>">API Guard</a>, by chronić serwisy zewnętrzne.</p>
-        </article>
-        <article>
-            <h3>Profile użytkowników</h3>
-            <p>Zajrzyj do <a href="<?= htmlspecialchars(remoteaccesor_url('profile.php'), ENT_QUOTES) ?>">szczegółów konta</a>, aby zobaczyć panel z perspektywy użytkownika.</p>
-        </article>
-    </div>
+                </div>
+                <div>
+                    <h3>Wersje agentów</h3>
+                    <?php if ($hardwareChartVersions): ?>
+                        <ul class="mini-chart">
+                            <?php foreach ($hardwareChartVersions as $entry): ?>
+                                <?php $percentValue = $entry['percent'] !== null ? number_format($entry['percent'], 2, '.', '') : '0'; ?>
+                                <li class="mini-chart__item">
+                                    <span class="mini-chart__label" title="<?= htmlspecialchars($entry['label']) ?>"><?= htmlspecialchars($entry['label']) ?></span>
+                                    <span class="mini-chart__bar" style="--progress-value: <?= htmlspecialchars($percentValue) ?>%;"></span>
+                                    <span class="mini-chart__value"><?= (int) $entry['count'] ?></span>
+                                </li>
+                            <?php endforeach; ?>
+                        </ul>
+                    <?php else: ?>
+                        <p class="dashboard-window__empty">Brak danych o wersjach agentów.</p>
+                    <?php endif; ?>
+                </div>
+            </div>
+        </div>
+    </article>
+    <?php $windowId = 'dashboard-window-' . (++$windowCounter); ?>
+    <article class="dashboard-window" data-window>
+        <header class="dashboard-window__header">
+            <div>
+                <h2 class="dashboard-window__title">Zespół administratorów</h2>
+                <p class="dashboard-window__subtitle">Monitoruj dostęp kadry i zadbaj o aktualność danych kontaktowych.</p>
+            </div>
+            <button type="button" class="dashboard-window__toggle" data-window-toggle data-window-label-open="Zwiń" data-window-label-closed="Pokaż" aria-expanded="true" aria-controls="<?= htmlspecialchars($windowId) ?>">
+                <span class="dashboard-window__toggle-text">Zwiń</span>
+                <span class="dashboard-window__chevron" aria-hidden="true"></span>
+            </button>
+        </header>
+        <div class="dashboard-window__body" data-window-body id="<?= htmlspecialchars($windowId) ?>">
+            <?php if (!$adminRows): ?>
+                <p class="dashboard-window__empty">Brak innych administratorów w systemie.</p>
+            <?php else: ?>
+                <div class="dashboard-window__metrics dashboard-window__metrics--inline">
+                    <div class="dashboard-metric">
+                        <span class="dashboard-metric__label">Łącznie administratorów</span>
+                        <span class="dashboard-metric__value"><?= (int) $adminTotal ?></span>
+                    </div>
+                    <div class="dashboard-metric dashboard-metric--positive">
+                        <span class="dashboard-metric__label">Aktywnych teraz</span>
+                        <span class="dashboard-metric__value"><?= (int) $activeAdminCount ?></span>
+                        <span class="dashboard-metric__hint"><?= $adminOnlinePercent !== null ? htmlspecialchars(number_format($adminOnlinePercent, 1, ',', ' ')) . '%' : 'brak danych' ?></span>
+                    </div>
+                </div>
+                <div class="dashboard-window__table-wrapper">
+                    <table class="dashboard-table">
+                        <thead>
+                            <tr>
+                                <th>Administrator</th>
+                                <th>Status</th>
+                                <th>Ostatnia aktywność</th>
+                                <th>Aktywne sesje</th>
+                                <th>2FA</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php foreach ($adminRows as $admin): ?>
+                                <?php
+                                $lastSeen = $admin['last_seen_at'] instanceof DateTimeImmutable ? $admin['last_seen_at'] : null;
+                                $lastSeenDisplay = $lastSeen ? format_datetime($lastSeen, null, 'd.m.Y H:i') : 'brak danych';
+                                $lastSeenRelative = $lastSeen ? diff_for_humans($lastSeen, $now) : null;
+                                ?>
+                                <tr>
+                                    <td>
+                                        <strong><?= htmlspecialchars(admin_format_account_label($admin)) ?></strong>
+                                        <?php if (!empty($admin['email'])): ?>
+                                            <div class="dashboard-table__muted"><?= htmlspecialchars($admin['email']) ?></div>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td>
+                                        <span class="status-badge status-badge--<?= htmlspecialchars($admin['status']) ?>">
+                                            <?= $admin['status'] === 'online' ? 'Online' : ($admin['status'] === 'blocked' ? 'Zablokowany' : 'Offline') ?>
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <div><?= htmlspecialchars($lastSeenDisplay) ?></div>
+                                        <?php if ($lastSeenRelative): ?>
+                                            <div class="dashboard-table__muted"><?= htmlspecialchars($lastSeenRelative) ?></div>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td><?= (int) $admin['active_sessions'] ?></td>
+                                    <td><?= $admin['two_factor_enabled'] ? 'Włączone' : 'Brak' ?></td>
+                                </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            <?php endif; ?>
+        </div>
+    </article>
+    <?php $windowId = 'dashboard-window-' . (++$windowCounter); ?>
+    <article class="dashboard-window" data-window>
+        <header class="dashboard-window__header">
+            <div>
+                <h2 class="dashboard-window__title">Logi systemowe</h2>
+                <p class="dashboard-window__subtitle">Szybki podgląd ostatnich operacji administracyjnych.</p>
+            </div>
+            <button type="button" class="dashboard-window__toggle" data-window-toggle data-window-label-open="Zwiń" data-window-label-closed="Pokaż" aria-expanded="true" aria-controls="<?= htmlspecialchars($windowId) ?>">
+                <span class="dashboard-window__toggle-text">Zwiń</span>
+                <span class="dashboard-window__chevron" aria-hidden="true"></span>
+            </button>
+        </header>
+        <div class="dashboard-window__body" data-window-body id="<?= htmlspecialchars($windowId) ?>">
+            <?php if (!$auditEntries): ?>
+                <p class="dashboard-window__empty">Brak zapisanych operacji administracyjnych.</p>
+            <?php else: ?>
+                <div class="log-window">
+                    <?php foreach ($auditEntries as $entry): ?>
+                        <?php
+                        $timestamp = isset($entry['time']) ? parse_datetime($entry['time']) : null;
+                        $context = $entry['context'] ?? [];
+                        $details = [];
+                        if (is_array($context)) {
+                            if (isset($context['application_id'])) {
+                                $details[] = 'Agent ' . $context['application_id'];
+                            }
+                            if (isset($context['custom_display_name'])) {
+                                $details[] = 'Nazwa: ' . json_encode($context['custom_display_name'], JSON_UNESCAPED_UNICODE);
+                            }
+                        }
+                        ?>
+                        <article class="log-window__entry">
+                            <header class="log-window__header">
+                                <strong><?= htmlspecialchars($entry['action'] ?? 'operacja') ?></strong>
+                                <span>
+                                    <?php if ($timestamp): ?>
+                                        <time datetime="<?= htmlspecialchars($timestamp->format(DATE_ATOM)) ?>"><?= htmlspecialchars(format_datetime($timestamp, null, 'd.m.Y H:i')) ?></time>
+                                    <?php else: ?>
+                                        <span>czas nieznany</span>
+                                    <?php endif; ?>
+                                </span>
+                            </header>
+                            <?php if ($details): ?>
+                                <div class="log-window__details"><?= htmlspecialchars(implode(' • ', $details)) ?></div>
+                            <?php endif; ?>
+                            <?php if (!$details && !empty($context)): ?>
+                                <pre class="log-window__raw"><?= htmlspecialchars(json_encode($context, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?></pre>
+                            <?php endif; ?>
+                        </article>
+                    <?php endforeach; ?>
+                </div>
+                <div class="log-window__actions">
+                    <a class="btn btn--ghost" href="<?= htmlspecialchars(remoteaccesor_url('LogErrors/index.php'), ENT_QUOTES) ?>">Pełny panel logów</a>
+                </div>
+            <?php endif; ?>
+        </div>
+    </article>
+    <?php $windowId = 'dashboard-window-' . (++$windowCounter); ?>
+    <article class="dashboard-window" data-window id="narzedzia">
+        <header class="dashboard-window__header">
+            <div>
+                <h2 class="dashboard-window__title">Skróty i moduły administracyjne</h2>
+                <p class="dashboard-window__subtitle">Najważniejsze narzędzia zebrane w jednym miejscu.</p>
+            </div>
+        </header>
+        <div class="dashboard-window__body" data-window-body id="<?= htmlspecialchars($windowId) ?>">
+            <div class="dashboard-actions__grid">
+                <?php foreach ($quickActions as $action): ?>
+                    <a class="dashboard-action" href="<?= htmlspecialchars($action['href'], ENT_QUOTES) ?>">
+                        <strong><?= htmlspecialchars($action['label']) ?></strong>
+                        <span><?= htmlspecialchars($action['description']) ?></span>
+                    </a>
+                <?php endforeach; ?>
+            </div>
+            <div class="dashboard-window__grid dashboard-window__grid--support">
+                <?php foreach ($supportModules as $module): ?>
+                    <article class="dashboard-support">
+                        <h3><?= htmlspecialchars($module['title']) ?></h3>
+                        <p><?= htmlspecialchars($module['content']) ?></p>
+                        <a class="dashboard-support__link" href="<?= htmlspecialchars($module['href'], ENT_QUOTES) ?>"><?= htmlspecialchars($module['link_label']) ?></a>
+                    </article>
+                <?php endforeach; ?>
+            </div>
+        </div>
+    </article>
 </section>
 <?php admin_page_end(); ?>
