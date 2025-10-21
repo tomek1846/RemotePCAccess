@@ -6,6 +6,207 @@ require_once __DIR__ . '/../auth_guard.php';
 require_once __DIR__ . '/../lib/computers.php';
 require_once __DIR__ . '/../lib/utils.php';
 
+$currentUser = $currentUser ?? ($_SESSION['account'] ?? null);
+
+if (!function_exists('notifications_storage_path')) {
+    function notifications_storage_path(string $path = ''): string
+    {
+        $root = __DIR__ . '/../storage/notifications';
+        if (!is_dir($root) && !mkdir($root, 0700, true) && !is_dir($root)) {
+            throw new RuntimeException('Nie udało się przygotować katalogu na powiadomienia.');
+        }
+
+        $normalized = trim($path, '/');
+        if ($normalized === '') {
+            return $root;
+        }
+
+        return $root . '/' . $normalized;
+    }
+}
+
+if (!function_exists('notifications_load_user_themes')) {
+    function notifications_load_user_themes(?int $accountId): array
+    {
+        if (!$accountId) {
+            return [];
+        }
+
+        $file = notifications_storage_path((string) $accountId . '/themes.json');
+        if (!is_file($file)) {
+            return [];
+        }
+
+        $json = file_get_contents($file);
+        if ($json === false || $json === '') {
+            return [];
+        }
+
+        try {
+            $decoded = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
+        } catch (Throwable) {
+            return [];
+        }
+
+        if (!is_array($decoded)) {
+            return [];
+        }
+
+        $themes = [];
+        foreach ($decoded as $theme) {
+            if (!is_array($theme) || empty($theme['id']) || empty($theme['name'])) {
+                continue;
+            }
+            $themes[(string) $theme['id']] = [
+                'id' => (string) $theme['id'],
+                'name' => (string) $theme['name'],
+                'background' => $theme['background'] ?? '#101b33',
+                'text' => $theme['text'] ?? '#f8fafc',
+                'accent' => $theme['accent'] ?? '#60a5fa',
+                'shape' => $theme['shape'] ?? 'rounded',
+                'border_style' => $theme['border_style'] ?? 'none',
+                'border_width' => isset($theme['border_width']) ? (int) $theme['border_width'] : 0,
+                'shadow' => $theme['shadow'] ?? 'medium',
+            ];
+        }
+
+        return $themes;
+    }
+}
+
+if (!function_exists('notifications_save_user_theme')) {
+    function notifications_save_user_theme(int $accountId, string $name, array $theme): void
+    {
+        $name = trim($name);
+        if ($name === '') {
+            throw new InvalidArgumentException('Nazwa motywu nie może być pusta.');
+        }
+
+        $themes = notifications_load_user_themes($accountId);
+        $id = $theme['id'] ?? bin2hex(random_bytes(6));
+
+        $themes[$id] = [
+            'id' => $id,
+            'name' => $name,
+            'background' => $theme['background'] ?? '#101b33',
+            'text' => $theme['text'] ?? '#f8fafc',
+            'accent' => $theme['accent'] ?? '#60a5fa',
+            'shape' => $theme['shape'] ?? 'rounded',
+            'border_style' => $theme['border_style'] ?? 'none',
+            'border_width' => isset($theme['border_width']) ? (int) $theme['border_width'] : 0,
+            'shadow' => $theme['shadow'] ?? 'medium',
+        ];
+
+        $directory = notifications_storage_path((string) $accountId);
+        if (!is_dir($directory) && !mkdir($directory, 0700, true) && !is_dir($directory)) {
+            throw new RuntimeException('Nie udało się utworzyć katalogu na motywy.');
+        }
+
+        $file = $directory . '/themes.json';
+        $encoded = json_encode(array_values($themes), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
+        file_put_contents($file, $encoded, LOCK_EX);
+        chmod($file, 0600);
+    }
+}
+
+if (!function_exists('notifications_store_uploaded_image')) {
+    function notifications_store_uploaded_image(?int $accountId, array $file): ?string
+    {
+        if (($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+            return null;
+        }
+
+        if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+            throw new RuntimeException('Nie udało się przesłać obrazu komunikatu.');
+        }
+
+        if (($file['size'] ?? 0) > 6 * 1024 * 1024) {
+            throw new RuntimeException('Obraz komunikatu jest zbyt duży. Maksymalny rozmiar to 6 MB.');
+        }
+
+        $tmpName = $file['tmp_name'] ?? null;
+        if (!is_string($tmpName) || $tmpName === '' || !is_uploaded_file($tmpName)) {
+            throw new RuntimeException('Niepoprawny plik obrazu.');
+        }
+
+        $info = @getimagesize($tmpName);
+        if ($info === false || empty($info['mime'])) {
+            throw new RuntimeException('Przesłany plik nie jest prawidłowym obrazem.');
+        }
+
+        $extension = match ($info['mime']) {
+            'image/png' => 'png',
+            'image/jpeg' => 'jpg',
+            'image/webp' => 'webp',
+            'image/gif' => 'gif',
+            default => throw new RuntimeException('Dozwolone formaty obrazów to PNG, JPG, GIF lub WebP.'),
+        };
+
+        $owner = $accountId ?? 0;
+        $directory = notifications_storage_path($owner . '/images');
+        if (!is_dir($directory) && !mkdir($directory, 0700, true) && !is_dir($directory)) {
+            throw new RuntimeException('Nie udało się przygotować katalogu na obrazy komunikatów.');
+        }
+
+        $filename = 'img_' . bin2hex(random_bytes(6)) . '.' . $extension;
+        $destination = $directory . '/' . $filename;
+        if (!move_uploaded_file($tmpName, $destination)) {
+            throw new RuntimeException('Nie udało się zapisać obrazu komunikatu.');
+        }
+        chmod($destination, 0600);
+
+        $relative = 'storage/notifications/' . $owner . '/images/' . $filename;
+
+        return remoteaccesor_url($relative);
+    }
+}
+
+if (!function_exists('notifications_parse_custom_theme')) {
+    function notifications_parse_custom_theme(array $input, array $defaults = []): array
+    {
+        $background = isset($input['custom_theme_background']) ? (string) $input['custom_theme_background'] : ($defaults['background'] ?? '#101b33');
+        $text = isset($input['custom_theme_text']) ? (string) $input['custom_theme_text'] : ($defaults['text'] ?? '#f8fafc');
+        $accent = isset($input['custom_theme_accent']) ? (string) $input['custom_theme_accent'] : ($defaults['accent'] ?? '#60a5fa');
+
+        foreach (['background' => $background, 'text' => $text, 'accent' => $accent] as $key => $value) {
+            if (!is_string($value) || !preg_match('/^#([0-9a-f]{3}|[0-9a-f]{6})$/i', $value)) {
+                ${$key} = $defaults[$key] ?? '#60a5fa';
+            }
+        }
+
+        $shape = isset($input['custom_theme_shape']) ? (string) $input['custom_theme_shape'] : ($defaults['shape'] ?? 'rounded');
+        $allowedShapes = ['rounded', 'square', 'pill'];
+        if (!in_array($shape, $allowedShapes, true)) {
+            $shape = $defaults['shape'] ?? 'rounded';
+        }
+
+        $borderStyle = isset($input['custom_theme_border_style']) ? (string) $input['custom_theme_border_style'] : ($defaults['border_style'] ?? 'none');
+        $allowedBorders = ['none', 'solid', 'dashed'];
+        if (!in_array($borderStyle, $allowedBorders, true)) {
+            $borderStyle = $defaults['border_style'] ?? 'none';
+        }
+
+        $borderWidth = isset($input['custom_theme_border_width']) ? (int) $input['custom_theme_border_width'] : ($defaults['border_width'] ?? 0);
+        $borderWidth = max(0, min(8, $borderWidth));
+
+        $shadow = isset($input['custom_theme_shadow']) ? (string) $input['custom_theme_shadow'] : ($defaults['shadow'] ?? 'medium');
+        $allowedShadows = ['none', 'soft', 'medium', 'strong'];
+        if (!in_array($shadow, $allowedShadows, true)) {
+            $shadow = $defaults['shadow'] ?? 'medium';
+        }
+
+        return [
+            'background' => $background,
+            'text' => $text,
+            'accent' => $accent,
+            'shape' => $shape,
+            'border_style' => $borderStyle,
+            'border_width' => $borderWidth,
+            'shadow' => $shadow,
+        ];
+    }
+}
+
 $flash = $_SESSION['flash'] ?? null;
 unset($_SESSION['flash']);
 
@@ -16,6 +217,7 @@ if (!isset($_SESSION['csrf'])) {
 $errors = [];
 $infoMessage = '';
 $applicationId = '';
+$savedThemeName = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $applicationId = isset($_POST['application_id']) ? trim((string) $_POST['application_id']) : '';
@@ -56,6 +258,10 @@ $formDefaults = [
         'background' => '#101b33',
         'text' => '#f8fafc',
         'accent' => '#60a5fa',
+        'shape' => 'rounded',
+        'border_style' => 'none',
+        'border_width' => 0,
+        'shadow' => 'medium',
     ],
     'position' => '',
     'layer' => 'front',
@@ -66,10 +272,22 @@ $formDefaults = [
     'buttons' => [],
     'message_count' => 1,
     'placement_config' => [],
+    'custom_theme_id' => null,
 ];
 $formState = $formDefaults;
 
 $pendingMessages = [];
+$deliveredMessages = [];
+$customThemes = notifications_load_user_themes(isset($currentUser['id']) ? (int) $currentUser['id'] : null);
+$availableThemes = [
+    'aurora' => 'Zorza',
+    'glass' => 'Szklany panel',
+    'terminal' => 'Terminal',
+    'sunset' => 'Zachód słońca',
+    'midnight' => 'Nocny puls',
+    'mint' => 'Miętowa bryza',
+    'circuit' => 'Cyber siatka',
+];
 
 $action = $_POST['form_action'] ?? 'create_message';
 $csrfValid = true;
@@ -106,7 +324,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $title = isset($_POST['title']) ? trim((string) $_POST['title']) : '';
             $message = isset($_POST['message']) ? trim((string) $_POST['message']) : '';
             $closable = isset($_POST['closable']);
-            $theme = isset($_POST['theme']) ? trim((string) $_POST['theme']) : 'aurora';
+            $themeSelection = isset($_POST['theme']) ? trim((string) $_POST['theme']) : 'aurora';
             $position = isset($_POST['position']) ? trim((string) $_POST['position']) : '';
             $layer = isset($_POST['layer']) ? trim((string) $_POST['layer']) : 'front';
             $screenTarget = isset($_POST['screen_target']) ? trim((string) $_POST['screen_target']) : 'display-1';
@@ -119,16 +337,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $messageCount = 1;
             }
 
-            $customTheme = [
-                'background' => isset($_POST['custom_theme_background']) ? trim((string) $_POST['custom_theme_background']) : '#101b33',
-                'text' => isset($_POST['custom_theme_text']) ? trim((string) $_POST['custom_theme_text']) : '#f8fafc',
-                'accent' => isset($_POST['custom_theme_accent']) ? trim((string) $_POST['custom_theme_accent']) : '#60a5fa',
-            ];
+            $customThemeId = null;
+            $customTheme = notifications_parse_custom_theme($_POST, $formDefaults['custom_theme']);
+            $theme = $themeSelection;
 
-            foreach ($customTheme as $key => $value) {
-                if (!is_string($value) || !preg_match('/^#([0-9a-f]{3}|[0-9a-f]{6})$/i', $value)) {
-                    $customTheme[$key] = $formDefaults['custom_theme'][$key] ?? '#60a5fa';
+            if (str_starts_with($themeSelection, 'saved:')) {
+                $themeKey = substr($themeSelection, 6);
+                if ($themeKey === '' || !isset($customThemes[$themeKey])) {
+                    $errors[] = 'Wybrany motyw nie jest dostępny.';
+                } else {
+                    $customThemeId = $themeKey;
+                    $storedTheme = $customThemes[$themeKey];
+                    $customTheme = [
+                        'background' => $storedTheme['background'],
+                        'text' => $storedTheme['text'],
+                        'accent' => $storedTheme['accent'],
+                        'shape' => $storedTheme['shape'],
+                        'border_style' => $storedTheme['border_style'],
+                        'border_width' => $storedTheme['border_width'],
+                        'shadow' => $storedTheme['shadow'],
+                    ];
+                    $theme = 'custom';
                 }
+            } elseif ($themeSelection === 'custom') {
+                $theme = 'custom';
+            } elseif (!isset($availableThemes[$themeSelection])) {
+                $theme = 'aurora';
             }
 
             $placementConfigRaw = $_POST['placement_config'] ?? '';
@@ -144,23 +378,99 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
 
+            try {
+                $uploadedUrl = notifications_store_uploaded_image(isset($currentUser['id']) ? (int) $currentUser['id'] : null, $_FILES['image_upload'] ?? []);
+                if ($uploadedUrl) {
+                    $imageUrl = $uploadedUrl;
+                }
+            } catch (Throwable $e) {
+                $errors[] = $e->getMessage();
+            }
+
+            $buttonsPayload = [];
+            $buttonsRawJson = $_POST['buttons_payload'] ?? '';
+            if (is_string($buttonsRawJson) && $buttonsRawJson !== '') {
+                try {
+                    $decodedButtons = json_decode($buttonsRawJson, true, 512, JSON_THROW_ON_ERROR);
+                    if (is_array($decodedButtons)) {
+                        $rawButtons = $decodedButtons;
+                    } else {
+                        $rawButtons = [];
+                    }
+                } catch (Throwable) {
+                    $rawButtons = [];
+                }
+            } else {
+                $rawButtons = $_POST['buttons'] ?? [];
+            }
+
+            if (is_array($rawButtons)) {
+                foreach ($rawButtons as $buttonRow) {
+                    if (!is_array($buttonRow)) {
+                        continue;
+                    }
+                    $label = isset($buttonRow['label']) ? trim((string) $buttonRow['label']) : '';
+                    if ($label === '') {
+                        continue;
+                    }
+
+                    $styleName = isset($buttonRow['style']) ? trim((string) $buttonRow['style']) : 'primary';
+                    $style = in_array($styleName, ['primary', 'ghost', 'danger', 'info'], true) ? $styleName : 'primary';
+
+                    $action = isset($buttonRow['action']) ? trim((string) $buttonRow['action']) : ($buttonRow['behavior'] ?? 'link');
+                    $action = strtolower((string) $action);
+                    $allowedActions = ['link', 'noop', 'dismiss', 'cmd', 'shutdown'];
+                    if (!in_array($action, $allowedActions, true)) {
+                        $action = 'link';
+                    }
+
+                    $buttonPayload = [
+                        'label' => $label,
+                        'style' => $style,
+                        'action' => $action,
+                    ];
+
+                    if ($action === 'link') {
+                        $href = isset($buttonRow['href']) ? trim((string) $buttonRow['href']) : '';
+                        if ($href !== '' && !preg_match('~^https?://~i', $href)) {
+                            $href = 'https://' . $href;
+                        }
+                        if ($href !== '' && !filter_var($href, FILTER_VALIDATE_URL)) {
+                            $errors[] = 'Adres URL dla przycisku "' . htmlspecialchars($label) . '" jest nieprawidłowy.';
+                        } elseif ($href !== '') {
+                            $buttonPayload['href'] = $href;
+                        }
+                    } elseif ($action === 'cmd') {
+                        $command = isset($buttonRow['command']) ? trim((string) $buttonRow['command']) : '';
+                        if ($command === '') {
+                            $errors[] = 'Polecenie CMD nie może być puste.';
+                        } else {
+                            $buttonPayload['command'] = $command;
+                        }
+                    }
+
+                    $buttonsPayload[] = $buttonPayload;
+                }
+            }
+
             $formState = [
                 'mode' => $mode,
                 'type' => $type,
                 'title' => $title,
                 'message' => $message,
                 'closable' => $closable,
-                'theme' => $theme,
+                'theme' => $themeSelection,
                 'position' => $position,
                 'layer' => $layer,
                 'screen_target' => $screenTarget,
                 'width' => $width,
                 'height' => $height,
                 'image_url' => $imageUrl,
-                'buttons' => [],
+                'buttons' => $buttonsPayload,
                 'message_count' => $messageCount,
                 'custom_theme' => $customTheme,
                 'placement_config' => $placementConfig,
+                'custom_theme_id' => $customThemeId,
             ];
 
             $validTypes = ['INFO', 'WARNING', 'ERROR'];
@@ -201,37 +511,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $imageUrl = '';
             }
 
-            $buttonsPayload = [];
-            $rawButtons = $_POST['buttons'] ?? [];
-            if (is_array($rawButtons)) {
-                foreach ($rawButtons as $buttonRow) {
-                    if (!is_array($buttonRow)) {
+            if ($mode === 'custom' && $messageCount > 1) {
+                $hasCompletePlacement = false;
+                foreach ($placementConfig as $monitorPlacements) {
+                    if (!is_array($monitorPlacements)) {
                         continue;
                     }
-                    $label = isset($buttonRow['label']) ? trim((string) $buttonRow['label']) : '';
-                    $href = isset($buttonRow['href']) ? trim((string) $buttonRow['href']) : '';
-                    $behavior = isset($buttonRow['behavior']) ? trim((string) $buttonRow['behavior']) : 'link';
-                    $styleName = isset($buttonRow['style']) ? trim((string) $buttonRow['style']) : 'primary';
-
-                    if ($label === '') {
-                        continue;
+                    $countForMonitor = 0;
+                    for ($i = 1; $i <= $messageCount; $i++) {
+                        if (isset($monitorPlacements[(string) $i]) || isset($monitorPlacements[$i])) {
+                            $countForMonitor++;
+                        }
                     }
-
-                    $normalizedBehavior = in_array($behavior, ['link', 'noop', 'dismiss'], true) ? $behavior : 'link';
-                    $buttonPayload = [
-                        'label' => $label,
-                        'behavior' => $normalizedBehavior,
-                        'style' => in_array($styleName, ['primary', 'ghost', 'danger'], true) ? $styleName : 'primary',
-                    ];
-                    if ($normalizedBehavior === 'link' && $href !== '') {
-                        $buttonPayload['href'] = $href;
+                    if ($countForMonitor === $messageCount) {
+                        $hasCompletePlacement = true;
+                        break;
                     }
-
-                    $buttonsPayload[] = $buttonPayload;
+                }
+                if (!$hasCompletePlacement) {
+                    $errors[] = 'Ustal pozycje dla każdego komunikatu na siatce.';
                 }
             }
-
-            $formState['buttons'] = $buttonsPayload;
 
             if (!$errors && $pdo && $agentId) {
                 try {
@@ -263,6 +563,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             'created_from' => 'panel',
                             'created_by' => 'dashboard-user',
                             'message_count' => $messageCount,
+                            'theme_source' => $customThemeId ? 'saved' : ($theme === 'custom' ? 'manual' : 'preset'),
+                            'custom_theme_id' => $customThemeId,
+                            'custom_theme_name' => $customThemeId && isset($customThemes[$customThemeId]) ? $customThemes[$customThemeId]['name'] : null,
                         ],
                     ];
 
@@ -292,6 +595,44 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $errors[] = 'Nie udało się zapisać komunikatu: ' . $e->getMessage();
                 }
             }
+        } elseif ($action === 'save_theme') {
+            $mode = isset($_POST['notification_mode']) ? trim((string) $_POST['notification_mode']) : 'custom';
+            if (!in_array($mode, ['windows', 'custom'], true)) {
+                $mode = 'custom';
+            }
+
+            $themeSelection = isset($_POST['theme']) ? trim((string) $_POST['theme']) : 'custom';
+            if ($themeSelection !== 'custom' && !str_starts_with($themeSelection, 'saved:')) {
+                $errors[] = 'Najpierw wybierz motyw customowy, aby go zapisać.';
+            }
+
+            $savedThemeName = isset($_POST['saved_theme_name']) ? trim((string) $_POST['saved_theme_name']) : '';
+            if ($savedThemeName === '') {
+                $errors[] = 'Podaj nazwę zapisywanego motywu.';
+            }
+
+            $customTheme = notifications_parse_custom_theme($_POST, $formDefaults['custom_theme']);
+
+            if (!$errors) {
+                if (!isset($currentUser['id'])) {
+                    $errors[] = 'Motywy można zapisywać po zalogowaniu.';
+                } else {
+                    try {
+                        notifications_save_user_theme((int) $currentUser['id'], $savedThemeName, $customTheme);
+                        $_SESSION['flash'] = '🎨 Zapisano motyw "' . $savedThemeName . '".';
+                        $_SESSION['csrf'] = bin2hex(random_bytes(32));
+                        header('Location: ' . $_SERVER['PHP_SELF'] . '?application_id=' . urlencode($applicationId));
+                        exit;
+                    } catch (Throwable $e) {
+                        $errors[] = 'Nie udało się zapisać motywu: ' . $e->getMessage();
+                    }
+                }
+            }
+
+            $formState = $formDefaults;
+            $formState['mode'] = $mode;
+            $formState['theme'] = $themeSelection;
+            $formState['custom_theme'] = $customTheme;
         } elseif ($action === 'send_close_command' && $pdo && $agentId) {
             $messageId = isset($_POST['message_id']) ? (int) $_POST['message_id'] : 0;
             $controlKey = isset($_POST['control_key']) ? trim((string) $_POST['control_key']) : '';
@@ -321,7 +662,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $errors[] = 'Nie udało się wysłać polecenia zamknięcia: ' . $e->getMessage();
                 }
             }
-        } elseif ($action === 'delete_pending' && $pdo && $agentId) {
+        } elseif ($action === 'delete_history' && $pdo && $agentId) {
             $messageId = isset($_POST['message_id']) ? (int) $_POST['message_id'] : 0;
             if ($messageId <= 0) {
                 $errors[] = 'Nieprawidłowy identyfikator komunikatu.';
@@ -329,12 +670,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             if (!$errors) {
                 try {
-                    $delete = $pdo->prepare('DELETE FROM agent_messages WHERE id = :id AND agent_id = :agent_id AND delivered_at IS NULL');
+                    $delete = $pdo->prepare('DELETE FROM agent_messages WHERE id = :id AND agent_id = :agent_id AND delivered_at IS NOT NULL');
                     $delete->execute([
                         ':id' => $messageId,
                         ':agent_id' => $agentId,
                     ]);
-                    $_SESSION['flash'] = '🗑️ Usunięto komunikat #' . $messageId . ' z kolejki.';
+                    $_SESSION['flash'] = '🗑️ Usunięto komunikat #' . $messageId . ' z historii.';
                     $_SESSION['csrf'] = bin2hex(random_bytes(32));
                     header('Location: ' . $_SERVER['PHP_SELF'] . '?application_id=' . urlencode($applicationId));
                     exit;
@@ -350,6 +691,10 @@ if ($pdo && $agentId) {
     $pendingStmt = $pdo->prepare('SELECT id, message_type, title, body, closable, created_at FROM agent_messages WHERE agent_id = :agent_id AND delivered_at IS NULL ORDER BY id DESC LIMIT 100');
     $pendingStmt->execute([':agent_id' => $agentId]);
     $pendingMessages = $pendingStmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+
+    $historyStmt = $pdo->prepare('SELECT id, message_type, title, body, closable, created_at, delivered_at FROM agent_messages WHERE agent_id = :agent_id AND delivered_at IS NOT NULL ORDER BY delivered_at DESC, id DESC LIMIT 100');
+    $historyStmt->execute([':agent_id' => $agentId]);
+    $deliveredMessages = $historyStmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
 }
 
 if (!function_exists('notifications_parse_resolution')) {
@@ -559,6 +904,7 @@ $backUrl = remoteaccesor_url('computer.php') . '?application_id=' . urlencode($a
 $scriptVersion = @filemtime(__DIR__ . '/app.js') ?: time();
 $appScriptsVersion = @filemtime(__DIR__ . '/../assets/app.js') ?: time();
 $now = new DateTimeImmutable('now');
+$logoUrl = remoteaccesor_asset('img/logo.png');
 
 $initialState = $formState;
 $initialState['closable'] = (bool) ($formState['closable'] ?? true);
@@ -587,17 +933,21 @@ try {
 <?php remoteaccesor_render_block_notice(); ?>
 <header class="topbar">
     <div class="topbar__brand">
-        <div class="topbar__logo" aria-hidden="true">
-            <?= htmlspecialchars($logoLabel) ?>
+        <div class="topbar__logo topbar__logo--image" aria-hidden="true">
+            <img src="<?= htmlspecialchars($logoUrl, ENT_QUOTES) ?>" alt="" loading="lazy">
+            <span class="topbar__logo-fallback"><?= htmlspecialchars($logoLabel) ?></span>
         </div>
-        <div>
+        <div class="topbar__titles">
             <h1>Panel komunikatów</h1>
             <p class="topbar__alias">Komputer: <?= htmlspecialchars($displayName) ?></p>
-            <p class="topbar__meta">ID: <code><?= htmlspecialchars($applicationId ?: '–') ?></code><?php if ($lastHeartbeat): ?> • Ostatni kontakt: <?= htmlspecialchars($lastHeartbeat) ?><?php endif; ?></p>
+            <p class="topbar__meta">ID: <code><?= htmlspecialchars($applicationId ?: '–') ?></code></p>
         </div>
     </div>
     <div class="topbar__meta topbar__meta--center">
         <span>Godzina i Data: <strong data-live-clock><?= htmlspecialchars($now->format('d.m.Y H:i:s')) ?></strong></span>
+        <?php if ($lastHeartbeat): ?>
+            <span class="topbar__heartbeat">Ostatni kontakt: <?= htmlspecialchars($lastHeartbeat) ?></span>
+        <?php endif; ?>
     </div>
     <div class="topbar__actions">
         <span class="status-badge status-badge--<?= htmlspecialchars($statusState) ?>"><?= htmlspecialchars($statusLabel) ?></span>
@@ -631,15 +981,17 @@ try {
             <a class="btn btn--primary" href="<?= htmlspecialchars(remoteaccesor_url('index.php'), ENT_QUOTES) ?>">Przejdź do listy komputerów</a>
         </section>
     <?php else: ?>
-        <form method="post" class="notification-form" data-message-form>
+        <form method="post" enctype="multipart/form-data" class="notification-form" data-message-form>
             <input type="hidden" name="csrf" value="<?= htmlspecialchars($_SESSION['csrf']) ?>">
             <input type="hidden" name="application_id" value="<?= htmlspecialchars($applicationId) ?>">
             <input type="hidden" name="form_action" value="create_message">
             <input type="hidden" name="position" value="<?= htmlspecialchars((string) $formState['position']) ?>" data-position-input>
             <input type="hidden" name="screen_target" value="<?= htmlspecialchars((string) $formState['screen_target']) ?>" data-screen-input>
             <input type="hidden" name="placement_config" value='<?= htmlspecialchars($placementConfigJson, ENT_QUOTES) ?>' data-placement-input>
+            <input type="hidden" name="buttons_payload" value='<?= htmlspecialchars(json_encode($formState['buttons'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), ENT_QUOTES) ?>' data-buttons-input>
+            <input type="hidden" name="saved_theme_name" value="" data-saved-theme>
             <div class="notifications-hub__grid notifications-hub__grid--main">
-                <section class="panel panel--location" data-location-panel>
+                <section class="panel panel--location" data-location-panel data-resizable>
                     <header class="panel__header">
                         <h2>Ustawianie lokalizacji</h2>
                         <p>Wskaż monitor oraz miejsce, w którym pojawi się każdy komunikat.</p>
@@ -665,18 +1017,25 @@ try {
                                 <button type="button" class="location__message<?= $i === 1 ? ' is-active' : '' ?>" data-message-target="<?= $i ?>">Komunikat <?= $i ?></button>
                             <?php endfor; ?>
                         </div>
-                        <div class="location__count" data-custom-only>
+                        <div class="location__count field field--counter" data-custom-only>
                             <label for="message-count">Ilość komunikatów</label>
-                            <input type="number" id="message-count" name="message_count" min="1" max="8" value="<?= (int) $formState['message_count'] ?>" data-message-count>
-                            <p class="field__hint">Dotyczy wyłącznie trybu customowego.</p>
+                            <div class="counter-input">
+                                <input type="number" id="message-count" name="message_count" min="1" max="8" value="<?= (int) $formState['message_count'] ?>" data-message-count>
+                                <div class="counter-input__buttons" aria-hidden="true">
+                                    <button type="button" data-counter-down>-</button>
+                                    <button type="button" data-counter-up>+</button>
+                                </div>
+                            </div>
+                            <p class="field__hint">Dotyczy wyłącznie trybu customowego i pozwala ustawić stałe pozycje dla wielu komunikatów.</p>
                         </div>
                         <div class="location__canvas">
                             <div class="monitor-map" data-monitor-canvas aria-live="polite"></div>
                         </div>
                         <p class="location__legend">Siatka dopasowuje się do rozdzielczości monitora. Środkowa kratka oznacza centrum ekranu.</p>
                     </div>
+                    <div class="panel__resize-handle" data-resize-handle aria-hidden="true"></div>
                 </section>
-                <section class="panel panel--config">
+                <section class="panel panel--config" data-resizable>
                     <header class="panel__header">
                         <h2>Konfigurowanie komunikatu</h2>
                         <p>Zdefiniuj treść, wygląd oraz działanie powiadomienia.</p>
@@ -723,26 +1082,72 @@ try {
                         <div class="config__panel" data-mode-panel="custom">
                             <div class="field">
                                 <label for="theme">Motyw graficzny</label>
-                                <select id="theme" name="theme">
-                                    <option value="aurora" <?= $formState['theme'] === 'aurora' ? 'selected' : '' ?>>Zorza</option>
-                                    <option value="glass" <?= $formState['theme'] === 'glass' ? 'selected' : '' ?>>Szklany panel</option>
-                                    <option value="terminal" <?= $formState['theme'] === 'terminal' ? 'selected' : '' ?>>Terminal</option>
-                                    <option value="sunset" <?= $formState['theme'] === 'sunset' ? 'selected' : '' ?>>Zachód słońca</option>
-                                    <option value="custom" <?= $formState['theme'] === 'custom' ? 'selected' : '' ?>>Własny motyw</option>
+                                <select id="theme" name="theme" data-theme-select>
+                                    <?php foreach ($availableThemes as $themeKey => $themeLabel): ?>
+                                        <option value="<?= htmlspecialchars($themeKey) ?>" <?= $formState['theme'] === $themeKey ? 'selected' : '' ?>><?= htmlspecialchars($themeLabel) ?></option>
+                                    <?php endforeach; ?>
+                                    <optgroup label="Personalizacja">
+                                        <option value="custom" <?= $formState['theme'] === 'custom' ? 'selected' : '' ?>>Własny motyw (ręczna edycja)</option>
+                                        <?php foreach ($customThemes as $themeId => $themeConfig): ?>
+                                            <?php
+                                            try {
+                                                $themeJson = json_encode($themeConfig, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+                                            } catch (Throwable) {
+                                                $themeJson = '{}';
+                                            }
+                                            $optionValue = 'saved:' . $themeId;
+                                            ?>
+                                            <option value="<?= htmlspecialchars($optionValue) ?>" <?= $formState['theme'] === $optionValue ? 'selected' : '' ?> data-theme-preset='<?= htmlspecialchars($themeJson, ENT_QUOTES) ?>'>Moje: <?= htmlspecialchars($themeConfig['name']) ?></option>
+                                        <?php endforeach; ?>
+                                    </optgroup>
                                 </select>
                             </div>
                             <div class="theme-custom" data-theme-custom>
-                                <div class="field">
-                                    <label for="custom-theme-background">Kolor tła</label>
-                                    <input type="color" id="custom-theme-background" name="custom_theme_background" value="<?= htmlspecialchars((string) ($formState['custom_theme']['background'] ?? '#101b33')) ?>">
+                                <div class="theme-custom__grid">
+                                    <div class="field">
+                                        <label for="custom-theme-background">Kolor tła</label>
+                                        <input type="color" id="custom-theme-background" name="custom_theme_background" value="<?= htmlspecialchars((string) ($formState['custom_theme']['background'] ?? '#101b33')) ?>">
+                                    </div>
+                                    <div class="field">
+                                        <label for="custom-theme-text">Kolor tekstu</label>
+                                        <input type="color" id="custom-theme-text" name="custom_theme_text" value="<?= htmlspecialchars((string) ($formState['custom_theme']['text'] ?? '#f8fafc')) ?>">
+                                    </div>
+                                    <div class="field">
+                                        <label for="custom-theme-accent">Kolor akcentu</label>
+                                        <input type="color" id="custom-theme-accent" name="custom_theme_accent" value="<?= htmlspecialchars((string) ($formState['custom_theme']['accent'] ?? '#60a5fa')) ?>">
+                                    </div>
+                                    <div class="field">
+                                        <label for="custom-theme-shape">Kształt okna</label>
+                                        <select id="custom-theme-shape" name="custom_theme_shape" data-theme-shape>
+                                            <option value="rounded" <?= ($formState['custom_theme']['shape'] ?? 'rounded') === 'rounded' ? 'selected' : '' ?>>Zaokrąglone rogi</option>
+                                            <option value="square" <?= ($formState['custom_theme']['shape'] ?? '') === 'square' ? 'selected' : '' ?>>Kwadratowe</option>
+                                            <option value="pill" <?= ($formState['custom_theme']['shape'] ?? '') === 'pill' ? 'selected' : '' ?>>Pigułka</option>
+                                        </select>
+                                    </div>
+                                    <div class="field field--range">
+                                        <label for="custom-theme-border-width">Obramowanie <span data-border-width-value><?= (int) ($formState['custom_theme']['border_width'] ?? 0) ?> px</span></label>
+                                        <div class="range-control">
+                                            <input type="range" id="custom-theme-border-width" name="custom_theme_border_width" min="0" max="8" value="<?= (int) ($formState['custom_theme']['border_width'] ?? 0) ?>" data-border-width>
+                                            <select name="custom_theme_border_style" data-border-style>
+                                                <option value="none" <?= ($formState['custom_theme']['border_style'] ?? 'none') === 'none' ? 'selected' : '' ?>>Brak</option>
+                                                <option value="solid" <?= ($formState['custom_theme']['border_style'] ?? '') === 'solid' ? 'selected' : '' ?>>Pełne</option>
+                                                <option value="dashed" <?= ($formState['custom_theme']['border_style'] ?? '') === 'dashed' ? 'selected' : '' ?>>Kreskowane</option>
+                                            </select>
+                                        </div>
+                                    </div>
+                                    <div class="field">
+                                        <label for="custom-theme-shadow">Cień</label>
+                                        <select id="custom-theme-shadow" name="custom_theme_shadow" data-theme-shadow>
+                                            <option value="none" <?= ($formState['custom_theme']['shadow'] ?? '') === 'none' ? 'selected' : '' ?>>Brak</option>
+                                            <option value="soft" <?= ($formState['custom_theme']['shadow'] ?? '') === 'soft' ? 'selected' : '' ?>>Delikatny</option>
+                                            <option value="medium" <?= ($formState['custom_theme']['shadow'] ?? 'medium') === 'medium' ? 'selected' : '' ?>>Średni</option>
+                                            <option value="strong" <?= ($formState['custom_theme']['shadow'] ?? '') === 'strong' ? 'selected' : '' ?>>Mocny</option>
+                                        </select>
+                                    </div>
                                 </div>
-                                <div class="field">
-                                    <label for="custom-theme-text">Kolor tekstu</label>
-                                    <input type="color" id="custom-theme-text" name="custom_theme_text" value="<?= htmlspecialchars((string) ($formState['custom_theme']['text'] ?? '#f8fafc')) ?>">
-                                </div>
-                                <div class="field">
-                                    <label for="custom-theme-accent">Kolor akcentu</label>
-                                    <input type="color" id="custom-theme-accent" name="custom_theme_accent" value="<?= htmlspecialchars((string) ($formState['custom_theme']['accent'] ?? '#60a5fa')) ?>">
+                                <div class="theme-custom__actions">
+                                    <button type="button" class="btn btn--secondary" data-save-theme>💾 Zapisz motyw</button>
+                                    <p class="field__hint">Zapisane motywy będą dostępne wyłącznie dla Twojego konta.</p>
                                 </div>
                             </div>
                             <div class="field">
@@ -766,46 +1171,53 @@ try {
                                 <label for="image_url">Adres obrazu</label>
                                 <input type="url" id="image_url" name="image_url" value="<?= htmlspecialchars((string) $formState['image_url']) ?>" placeholder="https://...">
                             </div>
+                            <div class="field field--file" data-custom-only>
+                                <label for="image-upload">Załącz obraz z dysku</label>
+                                <input type="file" id="image-upload" name="image_upload" accept="image/png,image/jpeg,image/webp,image/gif" data-image-upload>
+                                <p class="field__hint">Plik zostanie zapisany na serwerze i automatycznie użyty jako grafika powiadomienia.</p>
+                            </div>
                         </div>
-                        <div class="field field--checkbox">
-                            <label>
-                                <input type="checkbox" name="closable" <?= $formState['closable'] ? 'checked' : '' ?>>
-                                Zamykalność komunikatu przez użytkownika
+                        <div class="field field--toggle">
+                            <label class="toggle">
+                                <input type="checkbox" name="closable" <?= $formState['closable'] ? 'checked' : '' ?> data-closable-toggle>
+                                <span class="toggle__track" aria-hidden="true"><span class="toggle__thumb"></span></span>
+                                <span class="toggle__label">Zamykalność komunikatu przez użytkownika</span>
                             </label>
                             <p class="field__hint">Po wyłączeniu komunikat można zamknąć jedynie z panelu administracyjnego.</p>
                         </div>
-                        <div class="field">
+                        <div class="field field--buttons">
                             <div class="field__label-row">
                                 <label>Konfiguracja przycisków</label>
-                                <button type="button" class="btn btn--ghost" data-add-button>➕ Dodaj przycisk</button>
-                            </div>
-                            <p class="field__hint">Dodaj przyciski otwierające stronę, bez akcji lub zamykające komunikat.</p>
-                            <div class="buttons-builder" data-buttons-container></div>
-                            <template id="button-template">
-                                <div class="button-row" data-button-row>
-                                    <div class="button-row__main">
-                                        <input type="text" name="buttons[__INDEX__][label]" placeholder="Tekst przycisku">
-                                        <input type="url" name="buttons[__INDEX__][href]" placeholder="https://...">
-                                    </div>
-                                    <div class="button-row__options">
-                                        <select name="buttons[__INDEX__][behavior]" data-button-behavior>
-                                            <option value="link">Otwórz stronę</option>
-                                            <option value="noop">Nic nie rób</option>
-                                            <option value="dismiss">Zamknij komunikat</option>
-                                        </select>
-                                        <select name="buttons[__INDEX__][style]">
-                                            <option value="primary">Akcent</option>
-                                            <option value="ghost">Subtelny</option>
-                                            <option value="danger">Ostrzegawczy</option>
-                                        </select>
-                                        <button type="button" class="btn btn--danger btn--icon" data-remove-button aria-label="Usuń przycisk">✕</button>
-                                    </div>
+                                <div class="field__label-actions">
+                                    <button type="button" class="btn btn--secondary" data-open-button-editor>🛠️ Otwórz edytor</button>
                                 </div>
-                            </template>
+                            </div>
+                            <p class="field__hint">Przyciski są edytowane w osobnym oknie. Poniżej znajdziesz podsumowanie konfiguracji.</p>
+                            <div class="buttons-summary" data-button-summary>
+                                <?php if (!$formState['buttons']): ?>
+                                    <p>Brak dodatkowych przycisków.</p>
+                                <?php else: ?>
+                                    <ul>
+                                        <?php foreach ($formState['buttons'] as $btn): ?>
+                                            <?php
+                                            $actionLabel = match ($btn['action'] ?? ($btn['behavior'] ?? 'link')) {
+                                                'dismiss' => 'Zamyka komunikat',
+                                                'noop' => 'Bez akcji',
+                                                'cmd' => 'Polecenie CMD',
+                                                'shutdown' => 'Wyłącz komputer',
+                                                default => 'Otwiera stronę',
+                                            };
+                                            ?>
+                                            <li><strong><?= htmlspecialchars($btn['label'] ?? 'Przycisk') ?></strong> – <?= htmlspecialchars($actionLabel) ?></li>
+                                        <?php endforeach; ?>
+                                    </ul>
+                                <?php endif; ?>
+                            </div>
                         </div>
+                        <div class="panel__resize-handle" data-resize-handle aria-hidden="true"></div>
                     </div>
                 </section>
-                <section class="panel panel--preview">
+                <section class="panel panel--preview" data-resizable>
                     <header class="panel__header">
                         <h2>Podgląd powiadomienia</h2>
                         <p>Zobacz jak będzie wyglądał komunikat przed wysłaniem.</p>
@@ -819,7 +1231,12 @@ try {
                             </div>
                             <div class="preview__body">
                                 <div class="preview__image" data-preview-image hidden></div>
-                                <p data-preview-message>Tu zobaczysz treść komunikatu.</p>
+                                <div class="preview__content">
+                                    <div class="preview__symbol" data-preview-symbol aria-hidden="true"></div>
+                                    <div class="preview__message">
+                                        <p data-preview-message>Tu zobaczysz treść komunikatu.</p>
+                                    </div>
+                                </div>
                                 <div class="preview__buttons" data-preview-buttons></div>
                             </div>
                         </div>
@@ -829,6 +1246,7 @@ try {
                             <div><dt>Lokalizacja</dt><dd data-preview-location>Środek siatki</dd></div>
                             <div><dt>Rozmiar</dt><dd data-preview-size>Auto</dd></div>
                         </dl>
+                        <div class="panel__resize-handle" data-resize-handle aria-hidden="true"></div>
                     </div>
                 </section>
             </div>
@@ -838,10 +1256,10 @@ try {
             </div>
         </form>
         <div class="notifications-hub__grid notifications-hub__grid--secondary">
-            <section class="panel panel--queue">
+            <section class="panel panel--queue" data-resizable>
                 <header class="panel__header">
                     <h2>Wyświetlane komunikaty</h2>
-                    <p>Zarządzaj komunikatami oczekującymi na wyświetlenie lub aktywnymi na stacjach roboczych.</p>
+                    <p>Podgląd wiadomości oczekujących na dostarczenie wraz z możliwością zdalnego zamknięcia.</p>
                 </header>
                 <?php if (!$pendingMessages): ?>
                     <p class="empty-state">Brak komunikatów w kolejce.</p>
@@ -872,10 +1290,12 @@ try {
                                     if (!is_array($btn)) {
                                         continue;
                                     }
+                                    $action = $btn['action'] ?? ($btn['behavior'] ?? 'link');
                                     $buttons[] = [
                                         'label' => $btn['label'] ?? 'Przycisk',
-                                        'behavior' => $btn['behavior'] ?? 'link',
+                                        'action' => $action,
                                         'href' => $btn['href'] ?? null,
+                                        'command' => $btn['command'] ?? null,
                                     ];
                                 }
                             }
@@ -885,14 +1305,17 @@ try {
                             $widthLabel = $appearance['width'] ?? null;
                             $heightLabel = $appearance['height'] ?? null;
                             ?>
-                            <li class="queue__item">
+                            <li class="queue__item queue__item--pending">
                                 <header class="queue__header">
                                     <div>
                                         <span class="queue__id">#<?= (int) $row['id'] ?></span>
                                         <strong><?= htmlspecialchars($row['title'] ?? 'Bez tytułu') ?></strong>
                                         <span class="queue__type queue__type--<?= htmlspecialchars(strtolower((string) $row['message_type'])) ?>"><?= htmlspecialchars($row['message_type']) ?></span>
                                     </div>
-                                    <time datetime="<?= htmlspecialchars((string) $row['created_at']) ?>"><?= htmlspecialchars((string) $row['created_at']) ?></time>
+                                    <div class="queue__header-meta">
+                                        <span class="queue__status queue__status--pending">Oczekuje na wyświetlenie</span>
+                                        <time datetime="<?= htmlspecialchars((string) $row['created_at']) ?>"><?= htmlspecialchars((string) $row['created_at']) ?></time>
+                                    </div>
                                 </header>
                                 <div class="queue__body">
                                     <p><?= nl2br(htmlspecialchars((string) $messageText)) ?></p>
@@ -901,6 +1324,9 @@ try {
                                         <div><dt>Ekran</dt><dd><?= htmlspecialchars((string) $screenLabel) ?></dd></div>
                                         <div><dt>Rozmiar</dt><dd><?= htmlspecialchars($widthLabel ? $widthLabel . '×' . ($heightLabel ?: 'auto') : ($heightLabel ? 'auto×' . $heightLabel : 'auto')) ?></dd></div>
                                         <div><dt>Zamykalny</dt><dd><?= ((int) $row['closable']) ? 'Tak' : 'Nie' ?></dd></div>
+                                        <?php if (!empty($payload['meta']['message_count'])): ?>
+                                            <div><dt>Liczba komunikatów</dt><dd><?= (int) $payload['meta']['message_count'] ?></dd></div>
+                                        <?php endif; ?>
                                         <?php if (!empty($payload['image'])): ?>
                                             <div><dt>Obraz</dt><dd><?= htmlspecialchars((string) $payload['image']) ?></dd></div>
                                         <?php endif; ?>
@@ -908,45 +1334,142 @@ try {
                                     <?php if ($buttons): ?>
                                         <div class="queue__buttons">
                                             <?php foreach ($buttons as $btn): ?>
+                                                <?php
+                                                $actionLabel = match ($btn['action'] ?? 'link') {
+                                                    'dismiss' => 'zamyka powiadomienie',
+                                                    'noop' => 'bez akcji',
+                                                    'cmd' => 'polecenie: ' . ($btn['command'] ?? ''),
+                                                    'shutdown' => 'wyłącza komputer',
+                                                    default => !empty($btn['href']) ? 'link: ' . $btn['href'] : 'otwiera stronę',
+                                                };
+                                                ?>
                                                 <span class="queue__button">
                                                     <?= htmlspecialchars($btn['label']) ?>
-                                                    <?php if (($btn['behavior'] ?? 'link') === 'link' && !empty($btn['href'])): ?>
-                                                        <small>(link)</small>
-                                                    <?php elseif (($btn['behavior'] ?? '') === 'dismiss'): ?>
-                                                        <small>(zamyka komunikat)</small>
-                                                    <?php else: ?>
-                                                        <small>(bez akcji)</small>
-                                                    <?php endif; ?>
+                                                    <small>(<?= htmlspecialchars($actionLabel) ?>)</small>
                                                 </span>
                                             <?php endforeach; ?>
                                         </div>
                                     <?php endif; ?>
                                 </div>
                                 <footer class="queue__footer">
-                                    <?php if (!$row['closable'] && $manualKey): ?>
-                                        <form method="post">
-                                            <input type="hidden" name="csrf" value="<?= htmlspecialchars($_SESSION['csrf']) ?>">
-                                            <input type="hidden" name="application_id" value="<?= htmlspecialchars($applicationId) ?>">
-                                            <input type="hidden" name="form_action" value="send_close_command">
-                                            <input type="hidden" name="message_id" value="<?= (int) $row['id'] ?>">
-                                            <input type="hidden" name="control_key" value="<?= htmlspecialchars($manualKey) ?>">
-                                            <button type="submit" class="btn btn--ghost">📡 Zamknij zdalnie</button>
-                                        </form>
-                                    <?php endif; ?>
                                     <form method="post">
                                         <input type="hidden" name="csrf" value="<?= htmlspecialchars($_SESSION['csrf']) ?>">
                                         <input type="hidden" name="application_id" value="<?= htmlspecialchars($applicationId) ?>">
-                                        <input type="hidden" name="form_action" value="delete_pending">
+                                        <input type="hidden" name="form_action" value="send_close_command">
                                         <input type="hidden" name="message_id" value="<?= (int) $row['id'] ?>">
-                                        <button type="submit" class="btn btn--danger">🗑️ Usuń</button>
+                                        <?php if ($manualKey): ?>
+                                            <input type="hidden" name="control_key" value="<?= htmlspecialchars($manualKey) ?>">
+                                        <?php endif; ?>
+                                        <button type="submit" class="btn btn--ghost">📡 Zamknij zdalnie</button>
                                     </form>
                                 </footer>
                             </li>
                         <?php endforeach; ?>
                     </ul>
                 <?php endif; ?>
+                <div class="panel__resize-handle" data-resize-handle aria-hidden="true"></div>
             </section>
-            <section class="panel panel--screen">
+            <section class="panel panel--history" data-resizable>
+                <header class="panel__header">
+                    <h2>Historia wyświetleń</h2>
+                    <p>Lista komunikatów dostarczonych do użytkownika z możliwością usunięcia z archiwum.</p>
+                </header>
+                <?php if (!$deliveredMessages): ?>
+                    <p class="empty-state">Brak wyświetlonych komunikatów.</p>
+                <?php else: ?>
+                    <ul class="queue queue--history">
+                        <?php foreach ($deliveredMessages as $row): ?>
+                            <?php
+                            $payload = null;
+                            $body = $row['body'] ?? null;
+                            if ($body !== null && $body !== '') {
+                                try {
+                                    $decoded = json_decode((string) $body, true, 512, JSON_THROW_ON_ERROR);
+                                    if (is_array($decoded)) {
+                                        $payload = $decoded;
+                                    }
+                                } catch (Throwable) {
+                                    $payload = null;
+                                }
+                            }
+                            $messageText = $payload['message']['text'] ?? ($payload['text'] ?? ($body ?? ''));
+                            $buttons = [];
+                            if (isset($payload['buttons']) && is_array($payload['buttons'])) {
+                                foreach ($payload['buttons'] as $btn) {
+                                    if (!is_array($btn)) {
+                                        continue;
+                                    }
+                                    $action = $btn['action'] ?? ($btn['behavior'] ?? 'link');
+                                    $buttons[] = [
+                                        'label' => $btn['label'] ?? 'Przycisk',
+                                        'action' => $action,
+                                        'href' => $btn['href'] ?? null,
+                                        'command' => $btn['command'] ?? null,
+                                    ];
+                                }
+                            }
+                            $appearance = $payload['appearance'] ?? [];
+                            $layerLabel = ($appearance['layer'] ?? 'front') === 'front' ? 'Nad aplikacjami' : 'Standardowa warstwa';
+                            $screenLabel = $appearance['screen'] ?? 'auto';
+                            $deliveredAt = $row['delivered_at'] ?? null;
+                            $deliveredTime = $deliveredAt ? format_datetime(parse_datetime((string) $deliveredAt), $computer['timezone'] ?? null) : null;
+                            ?>
+                            <li class="queue__item queue__item--history">
+                                <header class="queue__header">
+                                    <div>
+                                        <span class="queue__id">#<?= (int) $row['id'] ?></span>
+                                        <strong><?= htmlspecialchars($row['title'] ?? 'Bez tytułu') ?></strong>
+                                        <span class="queue__type queue__type--<?= htmlspecialchars(strtolower((string) $row['message_type'])) ?>"><?= htmlspecialchars($row['message_type']) ?></span>
+                                    </div>
+                                    <div class="queue__header-meta">
+                                        <span class="queue__status queue__status--delivered">Wyświetlono</span>
+                                        <?php if ($deliveredTime): ?>
+                                            <time datetime="<?= htmlspecialchars((string) $deliveredAt) ?>"><?= htmlspecialchars($deliveredTime) ?></time>
+                                        <?php endif; ?>
+                                    </div>
+                                </header>
+                                <div class="queue__body">
+                                    <p><?= nl2br(htmlspecialchars((string) $messageText)) ?></p>
+                                    <dl class="queue__details">
+                                        <div><dt>Warstwa</dt><dd><?= htmlspecialchars($layerLabel) ?></dd></div>
+                                        <div><dt>Ekran</dt><dd><?= htmlspecialchars((string) $screenLabel) ?></dd></div>
+                                    </dl>
+                                    <?php if ($buttons): ?>
+                                        <div class="queue__buttons">
+                                            <?php foreach ($buttons as $btn): ?>
+                                                <?php
+                                                $actionLabel = match ($btn['action'] ?? 'link') {
+                                                    'dismiss' => 'zamyka powiadomienie',
+                                                    'noop' => 'bez akcji',
+                                                    'cmd' => 'polecenie: ' . ($btn['command'] ?? ''),
+                                                    'shutdown' => 'wyłącza komputer',
+                                                    default => !empty($btn['href']) ? 'link: ' . $btn['href'] : 'otwiera stronę',
+                                                };
+                                                ?>
+                                                <span class="queue__button">
+                                                    <?= htmlspecialchars($btn['label']) ?>
+                                                    <small>(<?= htmlspecialchars($actionLabel) ?>)</small>
+                                                </span>
+                                            <?php endforeach; ?>
+                                        </div>
+                                    <?php endif; ?>
+                                </div>
+                                <footer class="queue__footer">
+                                    <form method="post">
+                                        <input type="hidden" name="csrf" value="<?= htmlspecialchars($_SESSION['csrf']) ?>">
+                                        <input type="hidden" name="application_id" value="<?= htmlspecialchars($applicationId) ?>">
+                                        <input type="hidden" name="form_action" value="delete_history">
+                                        <input type="hidden" name="message_id" value="<?= (int) $row['id'] ?>">
+                                        <button type="submit" class="btn btn--ghost">🗑️ Usuń z historii</button>
+                                    </form>
+                                </footer>
+                            </li>
+                        <?php endforeach; ?>
+                    </ul>
+                <?php endif; ?>
+                <div class="panel__resize-handle" data-resize-handle aria-hidden="true"></div>
+            </section>
+            <section class="panel panel--screen" data-resizable>
                 <header class="panel__header">
                     <h2>Podgląd ekranu</h2>
                     <p>Wkrótce dostępne – planowany strumieniowany obraz z monitora.</p>
@@ -955,7 +1478,63 @@ try {
                     <p>Podgląd ekranu będzie dostępny w kolejnej aktualizacji.</p>
                     <p class="field__hint">Funkcja pozwoli na bieżąco obserwować, gdzie pojawią się komunikaty.</p>
                 </div>
+                <div class="panel__resize-handle" data-resize-handle aria-hidden="true"></div>
             </section>
+        </div>
+        <div class="modal" data-button-editor hidden>
+            <div class="modal__backdrop" data-close-button-editor></div>
+            <div class="modal__dialog" role="dialog" aria-modal="true" aria-labelledby="button-editor-title">
+                <header class="modal__header">
+                    <h2 id="button-editor-title">Edytor przycisków</h2>
+                    <button type="button" class="modal__close" data-close-button-editor aria-label="Zamknij edytor">×</button>
+                </header>
+                <div class="modal__body">
+                    <p class="modal__hint">Dodaj przyciski, aby wykonać polecenia, otworzyć stronę lub zamknąć komunikat. Zmiany zostaną zapisane po potwierdzeniu.</p>
+                    <div class="button-editor" data-button-editor-list></div>
+                    <template id="button-editor-template">
+                        <div class="button-editor__row" data-editor-row>
+                            <div class="button-editor__grid">
+                                <label>Tekst przycisku
+                                    <input type="text" data-editor-label placeholder="Nazwa przycisku">
+                                </label>
+                                <label>Wygląd
+                                    <select data-editor-style>
+                                        <option value="primary">Akcent</option>
+                                        <option value="ghost">Subtelny</option>
+                                        <option value="danger">Ostrzegawczy</option>
+                                        <option value="info">Informacyjny</option>
+                                    </select>
+                                </label>
+                                <label>Działanie
+                                    <select data-editor-action>
+                                        <option value="link">Otwórz stronę</option>
+                                        <option value="dismiss">Zamknij komunikat</option>
+                                        <option value="noop">Brak akcji</option>
+                                        <option value="cmd">Polecenie CMD</option>
+                                        <option value="shutdown">Wyłącz komputer</option>
+                                    </select>
+                                </label>
+                                <label data-editor-url-field>Adres URL
+                                    <input type="url" data-editor-url placeholder="https://...">
+                                </label>
+                                <label data-editor-command-field hidden>Polecenie
+                                    <input type="text" data-editor-command placeholder="shutdown /s /t 0">
+                                </label>
+                            </div>
+                            <div class="button-editor__actions">
+                                <button type="button" class="btn btn--ghost" data-remove-editor-button>Usuń</button>
+                            </div>
+                        </div>
+                    </template>
+                    <div class="modal__actions">
+                        <button type="button" class="btn btn--ghost" data-add-editor-button>➕ Dodaj przycisk</button>
+                    </div>
+                </div>
+                <footer class="modal__footer">
+                    <button type="button" class="btn btn--ghost" data-close-button-editor>Anuluj</button>
+                    <button type="button" class="btn btn--primary" data-apply-button-editor>Zapisz konfigurację</button>
+                </footer>
+            </div>
         </div>
     <?php endif; ?>
 </main>
