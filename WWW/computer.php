@@ -1063,42 +1063,33 @@ $pageCsrf = auth_generate_csrf();
             <div class="panel__body panel__body--compact">
                 <?php if ($mediaZoneAllowed && $canAccessHome): ?>
                     <?php
-                    $mediaStreamEndpoint = remoteaccesor_url('API/media_stream.php') . '?application_id=' . rawurlencode($computer['application_id']);
-                    $signalingEndpoint = remoteaccesor_url('API/webrtc_signaling.php') . '?application_id=' . rawurlencode($computer['application_id']);
+                    $streamPageUrl = remoteaccesor_url('Ekran/index.php') . '?application_id=' . rawurlencode($computer['application_id']);
                     ?>
-                    <div class="media-stream" data-media-stream data-media-stream-base="<?= htmlspecialchars($mediaStreamEndpoint, ENT_QUOTES) ?>" data-media-stream-signaling="<?= htmlspecialchars($signalingEndpoint, ENT_QUOTES) ?>" data-media-stream-offline="<?= $isOffline ? 'true' : 'false' ?>"<?php if (!empty($computer['token'])): ?> data-media-stream-token="<?= htmlspecialchars($computer['token'], ENT_QUOTES) ?>"<?php endif; ?>>
-                        <div class="media-stream__viewer" data-media-stream-viewer>
-                            <video data-media-stream-video playsinline muted autoplay></video>
-                            <button type="button" class="media-stream__expand" data-media-stream-expand aria-label="Powiększ podgląd" title="Powiększ podgląd">
-                                <span aria-hidden="true">&#x26F6;</span>
-                            </button>
-                            <div class="media-stream__status" data-media-stream-status aria-live="polite">Oczekiwanie na dane wideo…</div>
-                            <div class="media-stream__offline<?= $isOffline ? '' : ' is-hidden' ?>" data-media-stream-offline-indicator aria-hidden="<?= $isOffline ? 'false' : 'true' ?>" aria-live="assertive" role="status">
-                                <span class="media-stream__offline-icon" aria-hidden="true">&#9888;</span>
-                                <div class="media-stream__offline-text">
-                                    <strong>Komputer offline</strong>
-                                    <p>Podgląd zostanie wznowiony automatycznie, gdy urządzenie połączy się ponownie.</p>
-                                </div>
-                            </div>
+                    <div class="media-stream media-stream--embed">
+                        <div class="media-stream__viewer media-stream__viewer--iframe">
+                            <iframe
+                                class="media-stream__iframe"
+                                src="<?= htmlspecialchars($streamPageUrl, ENT_QUOTES) ?>"
+                                title="Podgląd ekranu"
+                                loading="lazy"
+                                allow="autoplay; fullscreen"
+                                allowfullscreen
+                                style="width: 100%; aspect-ratio: 16 / 9; border: 0;"
+                            ></iframe>
                         </div>
-                        <div class="media-stream__controls">
-                            <div class="media-stream__monitors" data-media-stream-monitors role="tablist" aria-label="Monitory"></div>
-                            <div class="media-stream__info">
-                                <span class="media-stream__info-item" data-media-stream-resolution></span>
-                                <span class="media-stream__info-item" data-media-stream-fps></span>
-                                <span class="media-stream__info-item media-stream__info-item--muted" data-media-stream-last-frame></span>
-                            </div>
+                        <div class="media-stream__caption">
+                            <?php if ($isOffline): ?>
+                                <strong>Komputer offline.</strong> Transmisja zostanie wznowiona automatycznie po ponownym połączeniu.
+                            <?php else: ?>
+                                Stream Full HD 60&nbsp;FPS z automatycznym doborem GPU. Kliknij, aby otworzyć pełny ekran.
+                            <?php endif; ?>
                         </div>
-                        <div class="media-stream__overlay" data-media-stream-overlay aria-hidden="true">
-                            <div class="media-stream__overlay-content" role="dialog" aria-modal="true" aria-label="Powiększony podgląd monitora">
-                                <button type="button" class="media-stream__overlay-close" data-media-stream-overlay-close aria-label="Zamknij powiększenie">&times;</button>
-                                <video data-media-stream-overlay-video playsinline muted autoplay></video>
-                            </div>
+                        <div class="media-stream__actions">
+                            <a class="btn btn--ghost btn--small" href="<?= htmlspecialchars($streamPageUrl, ENT_QUOTES) ?>" target="_blank" rel="noopener">
+                                Otwórz w nowej karcie
+                            </a>
                         </div>
                     </div>
-                    <noscript>
-                        <p class="muted">Podgląd wymaga włączonej obsługi JavaScript.</p>
-                    </noscript>
                 <?php else: ?>
                     <div class="media-stream media-stream--restricted">
                         <div class="media-stream__offline" aria-hidden="false" role="status">

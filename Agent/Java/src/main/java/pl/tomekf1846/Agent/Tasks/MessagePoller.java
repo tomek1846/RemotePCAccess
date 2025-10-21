@@ -7,7 +7,7 @@ import pl.tomekf1846.Agent.API.HttpUtil;
 import pl.tomekf1846.Agent.Logging.AgentLogger;
 import pl.tomekf1846.Agent.Logging.LogCategory;
 import pl.tomekf1846.Agent.Main;
-import pl.tomekf1846.Agent.Media.Stream.ScreenStreamer;
+import pl.tomekf1846.Agent.Streaming.DesktopStreamCoordinator;
 import pl.tomekf1846.Agent.Notifications.NotificationManager;
 import pl.tomekf1846.Agent.Notifications.NotificationPayload;
 import pl.tomekf1846.Agent.Runtime.AgentRuntimeInfo;
@@ -36,7 +36,7 @@ public final class MessagePoller implements Runnable, AutoCloseable {
     private volatile String applicationId;
     private volatile String token;
     private final AtomicBoolean running = new AtomicBoolean();
-    private ScreenStreamer screenStreamer;
+    private DesktopStreamCoordinator streamCoordinator;
 
     public MessagePoller(Path config, String baseUrl) {
         this.config = config;
@@ -89,9 +89,9 @@ public final class MessagePoller implements Runnable, AutoCloseable {
             }
             StatusReporter.sendOffline(baseUrl, applicationId, token);
         }
-        if (screenStreamer != null) {
-            screenStreamer.close();
-            screenStreamer = null;
+        if (streamCoordinator != null) {
+            streamCoordinator.close();
+            streamCoordinator = null;
         }
     }
 
@@ -145,16 +145,16 @@ public final class MessagePoller implements Runnable, AutoCloseable {
     private void startScreenStreamingIfEnabled() {
         if (!AgentRuntimeInfo.isScreenStreamingEnabled()) {
             AgentLogger.log(LogCategory.INFO,
-                    "WebRTC screen streaming is disabled by configuration. Skipping media initialisation.");
+                    "FFmpeg desktop streaming is disabled by configuration. Skipping media initialisation.");
             return;
         }
         try {
-            screenStreamer = new ScreenStreamer(baseUrl, applicationId, token);
-            screenStreamer.start();
+            streamCoordinator = new DesktopStreamCoordinator(baseUrl, applicationId);
+            streamCoordinator.start();
         } catch (Throwable error) {
-            screenStreamer = null;
+            streamCoordinator = null;
             AgentLogger.log(LogCategory.ERROR,
-                    "WebRTC screen streaming failed to start: " + error.getMessage(), error);
+                    "FFmpeg screen streaming failed to start: " + error.getMessage(), error);
         }
     }
 
