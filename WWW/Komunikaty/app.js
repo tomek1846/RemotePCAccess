@@ -43,6 +43,33 @@
         }
     });
 
+    function normalizeMonitorCounts(rawCounts, fallbackMonitorId, fallbackCount) {
+        const normalized = {};
+        if (rawCounts && typeof rawCounts === 'object') {
+            Object.entries(rawCounts).forEach(([monitorId, count]) => {
+                if (typeof monitorId !== 'string' || !monitorIndex.has(monitorId)) {
+                    return;
+                }
+                const numeric = Number.parseInt(count, 10);
+                if (Number.isNaN(numeric) || numeric < 1) {
+                    return;
+                }
+                normalized[monitorId] = Math.min(8, Math.max(1, numeric));
+            });
+        }
+
+        if (Object.keys(normalized).length === 0) {
+            const fallbackId = fallbackMonitorId && monitorIndex.has(fallbackMonitorId)
+                ? fallbackMonitorId
+                : (monitorLayouts[0]?.id || null);
+            if (fallbackId) {
+                normalized[fallbackId] = Math.min(8, Math.max(1, fallbackCount));
+            }
+        }
+
+        return normalized;
+    }
+
     let placementState = {};
     try {
         if (placementRaw) {
@@ -58,6 +85,7 @@
     const positionInput = form.querySelector('[data-position-input]');
     const screenInput = form.querySelector('[data-screen-input]');
     const placementInput = form.querySelector('[data-placement-input]');
+    const monitorCountsInput = form.querySelector('[data-monitor-counts-input]');
     const messageCountInput = form.querySelector('[data-message-count]');
 
     const locationPanel = form.querySelector('[data-location-panel]');
@@ -65,6 +93,8 @@
     const messageList = locationPanel?.querySelector('[data-message-list]');
     const monitorCanvas = locationPanel?.querySelector('[data-monitor-canvas]');
     const customCountWrapper = locationPanel?.querySelector('[data-custom-only]');
+    const messageCountLabel = locationPanel?.querySelector('label[for="message-count"]');
+    const messageCountMonitorHint = messageCountLabel?.querySelector('[data-monitor-hint]');
 
     const modeRadios = Array.from(form.querySelectorAll('input[name="notification_mode"]'));
     const modePanels = Array.from(form.querySelectorAll('[data-mode-panel]'));
@@ -75,6 +105,8 @@
     const typeSelect = form.querySelector('#type');
     const themeSelect = form.querySelector('#theme');
     const themeCustomWrapper = form.querySelector('[data-theme-custom]');
+    const gradientOptionsWrapper = form.querySelector('[data-gradient-options]');
+    const gradientAngleWrapper = form.querySelector('[data-gradient-angle-field]');
     const layerSelect = form.querySelector('#layer');
     const widthInput = form.querySelector('#width');
     const heightInput = form.querySelector('#height');
@@ -89,9 +121,14 @@
         borderWidth: form.querySelector('[data-border-width]'),
         borderStyle: form.querySelector('[data-border-style]'),
         shadow: form.querySelector('[data-theme-shadow]'),
+        gradientType: form.querySelector('[data-theme-gradient]'),
+        gradientStart: form.querySelector('[data-gradient-start]'),
+        gradientEnd: form.querySelector('[data-gradient-end]'),
+        gradientAngle: form.querySelector('[data-gradient-angle]'),
     };
 
     const borderWidthValue = form.querySelector('[data-border-width-value]');
+    const gradientAngleValue = form.querySelector('[data-gradient-angle-value]');
     const saveThemeButton = form.querySelector('[data-save-theme]');
     const savedThemeInput = form.querySelector('[data-saved-theme]');
     const buttonsInput = form.querySelector('[data-buttons-input]');
@@ -106,6 +143,14 @@
     const counterDown = form.querySelector('[data-counter-down]');
     const counterUp = form.querySelector('[data-counter-up]');
     const imageUploadInput = form.querySelector('[data-image-upload]');
+    const layoutToggleButton = root.querySelector('[data-layout-toggle]');
+    const layoutResetButton = root.querySelector('[data-layout-reset]');
+    const layoutHint = root.querySelector('[data-layout-hint]');
+    const layoutToast = root.querySelector('[data-layout-toast]');
+    const bodyElement = document.body;
+    const baseUrl = bodyElement?.dataset.baseUrl || '';
+    const csrfTokenInput = form.querySelector('input[name="csrf"]');
+    const csrfToken = csrfTokenInput?.value || '';
 
     const previewWindow = root.querySelector('[data-preview-window]');
     const previewTitle = root.querySelector('[data-preview-title]');
@@ -120,6 +165,23 @@
     const previewSymbol = root.querySelector('[data-preview-symbol]');
     const resizablePanels = Array.from(root.querySelectorAll('[data-resizable]'));
     let uploadPreviewUrl = null;
+
+    const layoutEndpoint = buildEndpoint('API/notifications_layout.php');
+    let savedLayoutConfig = { panels: {} };
+    let isEditingLayout = false;
+    let layoutSaveTimeout = null;
+    let layoutToastTimeout = null;
+    const layoutConfigRaw = root.getAttribute('data-layout-config');
+    if (layoutConfigRaw) {
+        try {
+            const parsedLayout = JSON.parse(layoutConfigRaw);
+            if (parsedLayout && typeof parsedLayout === 'object') {
+                savedLayoutConfig = parsedLayout;
+            }
+        } catch (error) {
+            console.warn('Nie udało się odczytać układu paneli:', error);
+        }
+    }
 
     const initialButtons = (() => {
         if (buttonsInput && typeof buttonsInput.value === 'string' && buttonsInput.value.trim() !== '') {
@@ -138,9 +200,19 @@
         return [];
     })();
 
+    const fallbackMonitorId = initialState.monitor && monitorIndex.has(initialState.monitor)
+        ? initialState.monitor
+        : (defaultMonitorId && monitorIndex.has(defaultMonitorId) ? defaultMonitorId : monitorLayouts[0]?.id || null);
+
+    const initialMonitorCounts = normalizeMonitorCounts(
+        initialState.monitor_counts && typeof initialState.monitor_counts === 'object' ? initialState.monitor_counts : {},
+        fallbackMonitorId,
+        typeof initialState.message_count === 'number' ? initialState.message_count : 1
+    );
+
     const state = {
         mode: initialState.mode === 'windows' ? 'windows' : 'custom',
-        activeMonitor: initialState.monitor && monitorIndex.has(initialState.monitor) ? initialState.monitor : (defaultMonitorId && monitorIndex.has(defaultMonitorId) ? defaultMonitorId : monitorLayouts[0]?.id || null),
+        activeMonitor: fallbackMonitorId,
         activeMessage: 1,
         placements: placementState && typeof placementState === 'object' ? structuredClone(placementState) : {},
         buttons: [],
@@ -152,8 +224,11 @@
             border_style: initialState.custom_theme?.border_style || 'none',
             border_width: typeof initialState.custom_theme?.border_width === 'number' ? initialState.custom_theme.border_width : 0,
             shadow: initialState.custom_theme?.shadow || 'medium',
+            gradient: initialState.custom_theme?.gradient || { type: 'none', start: '#101b33', end: '#60a5fa', angle: 135 },
         },
         customThemeId: typeof initialState.custom_theme_id === 'string' && initialState.custom_theme_id !== '' ? initialState.custom_theme_id : null,
+        monitorCounts: initialMonitorCounts,
+        previousCustomCounts: null,
     };
 
     function normalizeButton(raw) {
@@ -202,14 +277,53 @@
         if (customThemeInputs.borderWidth) {
             customThemeInputs.borderWidth.value = typeof theme.border_width === 'number' ? theme.border_width : 0;
         }
-        if (borderWidthValue && customThemeInputs.borderWidth) {
-            borderWidthValue.textContent = `${customThemeInputs.borderWidth.value} px`;
-        }
         if (customThemeInputs.borderStyle) {
             customThemeInputs.borderStyle.value = theme.border_style || 'none';
         }
         if (customThemeInputs.shadow) {
             customThemeInputs.shadow.value = theme.shadow || 'medium';
+        }
+        const gradient = theme.gradient && typeof theme.gradient === 'object'
+            ? {
+                type: theme.gradient.type || 'none',
+                start: theme.gradient.start || theme.background || '#101b33',
+                end: theme.gradient.end || theme.accent || '#60a5fa',
+                angle: typeof theme.gradient.angle === 'number' ? theme.gradient.angle : 135,
+            }
+            : {
+                type: 'none',
+                start: theme.background || '#101b33',
+                end: theme.accent || '#60a5fa',
+                angle: 135,
+            };
+        if (customThemeInputs.gradientType) {
+            customThemeInputs.gradientType.value = gradient.type;
+        }
+        if (customThemeInputs.gradientStart) {
+            customThemeInputs.gradientStart.value = gradient.start;
+        }
+        if (customThemeInputs.gradientEnd) {
+            customThemeInputs.gradientEnd.value = gradient.end;
+        }
+        if (customThemeInputs.gradientAngle) {
+            customThemeInputs.gradientAngle.value = gradient.angle;
+        }
+        if (gradientAngleValue) {
+            gradientAngleValue.textContent = `${gradient.angle}°`;
+        }
+        if (borderWidthValue && customThemeInputs.borderWidth) {
+            borderWidthValue.textContent = `${customThemeInputs.borderWidth.value} px`;
+        }
+        updateGradientVisibility(gradient.type);
+    }
+
+    function updateGradientVisibility(type) {
+        const gradientType = type || customThemeInputs.gradientType?.value || 'none';
+        if (gradientOptionsWrapper) {
+            gradientOptionsWrapper.style.display = gradientType === 'none' ? 'none' : '';
+        }
+        if (gradientAngleWrapper) {
+            gradientAngleWrapper.style.display = gradientType === 'linear' ? '' : 'none';
         }
     }
 
@@ -222,6 +336,12 @@
             border_style: customThemeInputs.borderStyle?.value || 'none',
             border_width: customThemeInputs.borderWidth ? Number.parseInt(customThemeInputs.borderWidth.value, 10) || 0 : 0,
             shadow: customThemeInputs.shadow?.value || 'medium',
+            gradient: {
+                type: customThemeInputs.gradientType?.value || 'none',
+                start: customThemeInputs.gradientStart?.value || customThemeInputs.background?.value || '#101b33',
+                end: customThemeInputs.gradientEnd?.value || customThemeInputs.accent?.value || '#60a5fa',
+                angle: customThemeInputs.gradientAngle ? Math.min(360, Math.max(0, Number.parseInt(customThemeInputs.gradientAngle.value, 10) || 135)) : 135,
+            },
         };
     }
 
@@ -277,8 +397,243 @@
         }
     }
 
+    function syncMonitorCountsInput() {
+        if (!monitorCountsInput) {
+            return;
+        }
+        try {
+            monitorCountsInput.value = JSON.stringify(state.monitorCounts);
+        } catch (error) {
+            console.warn('Nie udało się zserializować liczby komunikatów:', error);
+        }
+    }
+
+    function hasSavedLayout() {
+        return !!(savedLayoutConfig && savedLayoutConfig.panels && Object.keys(savedLayoutConfig.panels).length > 0);
+    }
+
+    function updateLayoutResetVisibility() {
+        if (!layoutResetButton) {
+            return;
+        }
+        layoutResetButton.hidden = !hasSavedLayout();
+    }
+
+    function applySavedLayout() {
+        if (!Array.isArray(resizablePanels) || resizablePanels.length === 0) {
+            return;
+        }
+        resizablePanels.forEach((panel) => {
+            const panelId = panel?.dataset?.panelId;
+            if (!panelId) {
+                return;
+            }
+            const saved = savedLayoutConfig?.panels?.[panelId];
+            const hasWidth = saved && typeof saved.width === 'number' && saved.width > 0;
+            const hasHeight = saved && typeof saved.height === 'number' && saved.height > 0;
+            if (hasWidth) {
+                panel.style.width = `${saved.width}px`;
+            } else {
+                panel.style.width = '';
+            }
+            if (hasHeight) {
+                panel.style.height = `${saved.height}px`;
+            } else {
+                panel.style.height = '';
+            }
+            panel.classList.toggle('is-resized', Boolean(hasWidth || hasHeight));
+        });
+    }
+
+    function clearPanelLayout() {
+        resizablePanels.forEach((panel) => {
+            panel.style.width = '';
+            panel.style.height = '';
+            panel.classList.remove('is-resized');
+        });
+    }
+
+    function collectCurrentLayout() {
+        const layout = { panels: {} };
+        resizablePanels.forEach((panel) => {
+            const panelId = panel?.dataset?.panelId;
+            if (!panelId) {
+                return;
+            }
+            const isResized = panel.classList.contains('is-resized');
+            const widthValue = panel.style.width ? Number.parseInt(panel.style.width, 10) : null;
+            const heightValue = panel.style.height ? Number.parseInt(panel.style.height, 10) : null;
+            if (!isResized || ((!widthValue || Number.isNaN(widthValue)) && (!heightValue || Number.isNaN(heightValue)))) {
+                return;
+            }
+            const entry = {};
+            if (widthValue && Number.isFinite(widthValue)) {
+                entry.width = Math.max(240, Math.min(1600, Math.round(widthValue)));
+            }
+            if (heightValue && Number.isFinite(heightValue)) {
+                entry.height = Math.max(160, Math.min(1200, Math.round(heightValue)));
+            }
+            if (Object.keys(entry).length > 0) {
+                layout.panels[panelId] = entry;
+            }
+        });
+        return layout;
+    }
+
+    function showLayoutToast(message, tone = 'success') {
+        if (!layoutToast) {
+            return;
+        }
+        layoutToast.textContent = message;
+        layoutToast.dataset.tone = tone;
+        layoutToast.hidden = false;
+        window.clearTimeout(layoutToastTimeout);
+        layoutToastTimeout = window.setTimeout(() => {
+            layoutToast.hidden = true;
+        }, tone === 'error' ? 6000 : 3500);
+    }
+
+    async function persistLayout(silent = false) {
+        if (!layoutEndpoint || !csrfToken) {
+            return;
+        }
+        const payload = collectCurrentLayout();
+        const previous = JSON.stringify(savedLayoutConfig);
+        const nextPayload = JSON.stringify(payload);
+        if (previous === nextPayload) {
+            if (!silent) {
+                showLayoutToast('Układ paneli nie został zmieniony.', 'info');
+            }
+            return;
+        }
+        try {
+            const response = await fetch(layoutEndpoint, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-Token': csrfToken,
+                },
+                credentials: 'same-origin',
+                body: nextPayload,
+            });
+            if (!response.ok) {
+                throw new Error(`HTTP ${response.status}`);
+            }
+            savedLayoutConfig = payload;
+            updateLayoutResetVisibility();
+            if (!silent) {
+                showLayoutToast('Zapisano nowy układ paneli.', 'success');
+            }
+        } catch (error) {
+            console.error('Nie udało się zapisać układu paneli:', error);
+            if (!silent) {
+                showLayoutToast('Nie udało się zapisać układu paneli.', 'error');
+            }
+        }
+    }
+
+    function scheduleLayoutSave() {
+        if (!isEditingLayout) {
+            return;
+        }
+        window.clearTimeout(layoutSaveTimeout);
+        layoutSaveTimeout = window.setTimeout(() => {
+            void persistLayout(true);
+        }, 400);
+    }
+
+    function updateLayoutEditingUI() {
+        if (layoutToggleButton) {
+            layoutToggleButton.dataset.editing = isEditingLayout ? 'true' : 'false';
+            layoutToggleButton.setAttribute('aria-pressed', isEditingLayout ? 'true' : 'false');
+            layoutToggleButton.textContent = isEditingLayout ? '✅ Zakończ edycję' : '✏️ Edytuj układ';
+        }
+        if (layoutHint) {
+            layoutHint.hidden = !isEditingLayout;
+        }
+        if (bodyElement) {
+            bodyElement.classList.toggle('is-editing-layout', isEditingLayout);
+        }
+        resizablePanels.forEach((panel) => {
+            panel.classList.toggle('is-editable', isEditingLayout);
+        });
+    }
+
+    function setEditingLayout(editing, { skipSave = false } = {}) {
+        if (isEditingLayout === editing) {
+            return;
+        }
+        isEditingLayout = editing;
+        updateLayoutEditingUI();
+        if (!isEditingLayout && !skipSave) {
+            void persistLayout(false);
+        }
+    }
+
+    async function resetLayout() {
+        if (!layoutEndpoint || !csrfToken) {
+            clearPanelLayout();
+            savedLayoutConfig = { panels: {} };
+            updateLayoutResetVisibility();
+            updateLayoutEditingUI();
+            showLayoutToast('Przywrócono domyślny układ paneli.', 'success');
+            return;
+        }
+        try {
+            const response = await fetch(layoutEndpoint, {
+                method: 'DELETE',
+                headers: {
+                    'X-CSRF-Token': csrfToken,
+                },
+                credentials: 'same-origin',
+            });
+            if (!response.ok && response.status !== 204) {
+                throw new Error(`HTTP ${response.status}`);
+            }
+            clearPanelLayout();
+            savedLayoutConfig = { panels: {} };
+            updateLayoutResetVisibility();
+            showLayoutToast('Przywrócono domyślny układ paneli.', 'success');
+        } catch (error) {
+            console.error('Nie udało się przywrócić układu paneli:', error);
+            showLayoutToast('Nie udało się przywrócić układu paneli.', 'error');
+            return;
+        }
+        setEditingLayout(false, { skipSave: true });
+    }
+
+    function syncImageInputs() {
+        const hasFile = Boolean(imageUploadInput && imageUploadInput.files && imageUploadInput.files.length > 0);
+        const hasUrl = Boolean(imageInput && typeof imageInput.value === 'string' && imageInput.value.trim() !== '');
+
+        if (imageInput) {
+            imageInput.disabled = hasFile;
+            imageInput.classList.toggle('is-disabled', hasFile);
+            if (hasFile) {
+                imageInput.setAttribute('aria-disabled', 'true');
+            } else {
+                imageInput.removeAttribute('aria-disabled');
+            }
+        }
+
+        if (imageUploadInput) {
+            if (hasUrl) {
+                imageUploadInput.value = '';
+            }
+            imageUploadInput.disabled = hasUrl;
+            imageUploadInput.classList.toggle('is-disabled', hasUrl);
+            if (hasUrl) {
+                imageUploadInput.setAttribute('aria-disabled', 'true');
+            } else {
+                imageUploadInput.removeAttribute('aria-disabled');
+            }
+        }
+    }
+
     renderButtonSummary();
     syncButtonsInput();
+    syncMonitorCountsInput();
+    updateMessageCountLabel();
 
     function initResizablePanels() {
         const MIN_WIDTH = 320;
@@ -308,6 +663,9 @@
             let onStop = () => {};
 
             handle.addEventListener('pointerdown', (event) => {
+                if (!isEditingLayout) {
+                    return;
+                }
                 event.preventDefault();
                 const pointerId = event.pointerId;
                 const rect = panel.getBoundingClientRect();
@@ -328,6 +686,7 @@
 
                 onStop = () => {
                     stopResize(pointerId, onMove);
+                    scheduleLayoutSave();
                 };
 
                 panel.classList.add('is-resizing');
@@ -343,9 +702,13 @@
             });
 
             handle.addEventListener('dblclick', () => {
+                if (!isEditingLayout) {
+                    return;
+                }
                 panel.style.width = '';
                 panel.style.height = '';
                 panel.classList.remove('is-resized');
+                scheduleLayoutSave();
             });
         });
     }
@@ -478,10 +841,32 @@
         closeButtonEditor();
     }
 
-    const messageCountInitial = typeof initialState.message_count === 'number' && initialState.message_count > 0 ? initialState.message_count : 1;
-
     function structuredClone(value) {
         return JSON.parse(JSON.stringify(value));
+    }
+
+    function buildEndpoint(path) {
+        const sanitized = typeof path === 'string' ? path.replace(/^\/+/, '') : '';
+        if (!sanitized) {
+            return '';
+        }
+        if (baseUrl && /^https?:/i.test(baseUrl)) {
+            try {
+                const normalized = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
+                return new URL(sanitized, normalized).toString();
+            } catch (error) {
+                console.warn('Nie udało się zbudować adresu API dla układu paneli:', error);
+            }
+        }
+        if (baseUrl && baseUrl.startsWith('/')) {
+            const normalized = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
+            return normalized + sanitized;
+        }
+        try {
+            return new URL(sanitized, window.location.origin).toString();
+        } catch (error) {
+            return `/${sanitized}`;
+        }
     }
 
     function getMonitorLayout(monitorId) {
@@ -494,64 +879,30 @@
         };
     }
 
-    function ensurePlacementIntegrity(messageCount) {
-        const count = Math.max(1, messageCount);
+    function ensurePlacementIntegrity() {
         monitorLayouts.forEach((monitor) => {
             if (!monitor || !monitor.id) {
                 return;
             }
             const layout = getMonitorLayout(monitor.id);
+            const count = state.monitorCounts[monitor.id] || 1;
             const entries = state.placements[monitor.id] && typeof state.placements[monitor.id] === 'object'
                 ? structuredClone(state.placements[monitor.id])
                 : {};
-            const centerRow = layout.center?.row || Math.ceil(layout.rows / 2);
-            const centerCol = layout.center?.col || Math.ceil(layout.cols / 2);
-            for (let index = 1; index <= count; index += 1) {
-                if (!entries[index]) {
-                    entries[index] = {
-                        row: centerRow,
-                        col: centerCol,
-                    };
-                }
-            }
-            if (count > 1) {
-                const fallbackOffsets = [
-                    { row: 0, col: 0 },
-                    { row: -2, col: 0 },
-                    { row: 2, col: 0 },
-                    { row: 0, col: -2 },
-                    { row: 0, col: 2 },
-                    { row: -2, col: -2 },
-                    { row: -2, col: 2 },
-                    { row: 2, col: -2 },
-                    { row: 2, col: 2 },
-                ];
-                const usedPositions = new Set();
-                for (let index = 1; index <= count; index += 1) {
-                    const key = String(index);
-                    let coords = entries[key];
-                    if (!coords || typeof coords.row !== 'number' || typeof coords.col !== 'number') {
-                        coords = { row: centerRow, col: centerCol };
-                    }
-                    let targetRow = Math.min(layout.rows, Math.max(1, coords.row));
-                    let targetCol = Math.min(layout.cols, Math.max(1, coords.col));
-                    let positionKey = `${targetRow}:${targetCol}`;
-                    if (usedPositions.has(positionKey)) {
-                        const fallback = fallbackOffsets[index - 1] || fallbackOffsets[fallbackOffsets.length - 1];
-                        targetRow = Math.min(layout.rows, Math.max(1, centerRow + fallback.row));
-                        targetCol = Math.min(layout.cols, Math.max(1, centerCol + fallback.col));
-                        positionKey = `${targetRow}:${targetCol}`;
-                    }
-                    usedPositions.add(positionKey);
-                    entries[key] = { row: targetRow, col: targetCol };
-                }
-            }
+
             Object.keys(entries).forEach((key) => {
                 const numeric = Number.parseInt(key, 10);
                 if (Number.isNaN(numeric) || numeric < 1 || numeric > count) {
                     delete entries[key];
                 }
             });
+
+            if (count === 1 && !entries['1']) {
+                const centerRow = layout.center?.row || Math.ceil(layout.rows / 2);
+                const centerCol = layout.center?.col || Math.ceil(layout.cols / 2);
+                entries['1'] = { row: centerRow, col: centerCol };
+            }
+
             state.placements[monitor.id] = entries;
         });
     }
@@ -582,6 +933,14 @@
     function labelForMonitor(monitorId) {
         const monitor = getMonitorLayout(monitorId);
         return monitor?.label || `Monitor ${monitorId}`;
+    }
+
+    function updateMessageCountLabel() {
+        if (!messageCountMonitorHint) {
+            return;
+        }
+        const monitorLabel = labelForMonitor(state.activeMonitor || fallbackMonitorId || defaultMonitorId || '');
+        messageCountMonitorHint.textContent = monitorLabel;
     }
 
     function updatePositionInputs() {
@@ -618,11 +977,16 @@
         });
     }
 
-    function renderMessageButtons(messageCount) {
+    function renderMessageButtons() {
         if (!messageList) {
             return;
         }
-        const count = Math.max(1, messageCount);
+        const monitorId = state.activeMonitor || fallbackMonitorId || defaultMonitorId;
+        const count = Math.max(1, state.monitorCounts[monitorId] || 1);
+        const placements = state.placements[monitorId] || {};
+        if (state.activeMessage > count) {
+            state.activeMessage = count;
+        }
         messageList.innerHTML = '';
         for (let index = 1; index <= count; index += 1) {
             const button = document.createElement('button');
@@ -630,9 +994,12 @@
             button.className = `location__message${index === state.activeMessage ? ' is-active' : ''}`;
             button.dataset.messageTarget = String(index);
             button.textContent = `Komunikat ${index}`;
+            if (!placements[String(index)] && state.mode === 'custom') {
+                button.classList.add('is-missing');
+            }
             button.addEventListener('click', () => {
                 state.activeMessage = index;
-                renderMessageButtons(count);
+                renderMessageButtons();
                 renderGrid();
                 updatePreview();
             });
@@ -644,9 +1011,11 @@
         if (!monitorCanvas) {
             return;
         }
-        const layout = getMonitorLayout(state.activeMonitor);
+        const monitorId = state.activeMonitor || fallbackMonitorId || defaultMonitorId;
+        const layout = getMonitorLayout(monitorId);
         const { rows = 5, cols = 7 } = layout;
-        const entries = state.placements[state.activeMonitor] || {};
+        const count = Math.max(1, state.monitorCounts[monitorId] || 1);
+        const entries = state.placements[monitorId] || {};
         monitorCanvas.innerHTML = '';
         monitorCanvas.style.setProperty('--cols', String(cols));
         monitorCanvas.style.setProperty('--rows', String(rows));
@@ -675,7 +1044,10 @@
                     cell.title = `${baseLabel} — Komunikat ${messageKey}`;
                 }
 
-                if (entries[String(state.activeMessage)] && entries[String(state.activeMessage)].row === row && entries[String(state.activeMessage)].col === col) {
+                if (state.activeMessage <= count
+                    && entries[String(state.activeMessage)]
+                    && entries[String(state.activeMessage)].row === row
+                    && entries[String(state.activeMessage)].col === col) {
                     cell.dataset.active = 'true';
                     cell.setAttribute('aria-pressed', 'true');
                 } else {
@@ -683,13 +1055,17 @@
                 }
 
                 cell.addEventListener('click', () => {
+                    if (state.mode !== 'custom') {
+                        return;
+                    }
                     const safeRow = Math.max(1, Math.min(rows, row));
                     const safeCol = Math.max(1, Math.min(cols, col));
-                    const monitorPlacements = state.placements[state.activeMonitor] || {};
+                    const monitorPlacements = state.placements[monitorId] || {};
                     monitorPlacements[String(state.activeMessage)] = { row: safeRow, col: safeCol };
-                    state.placements[state.activeMonitor] = monitorPlacements;
+                    state.placements[monitorId] = monitorPlacements;
                     updatePlacementInput();
                     updatePositionInputs();
+                    renderMessageButtons();
                     renderGrid();
                     updatePreview();
                 });
@@ -721,19 +1097,33 @@
             messageCountInput.disabled = mode !== 'custom';
         }
         if (mode === 'windows') {
+            if (!state.previousCustomCounts) {
+                state.previousCustomCounts = structuredClone(state.monitorCounts);
+            }
+            state.monitorCounts = normalizeMonitorCounts({}, state.activeMonitor, 1);
             state.activeMessage = 1;
             if (messageCountInput) {
                 messageCountInput.value = '1';
             }
-            ensurePlacementIntegrity(1);
-            renderMessageButtons(1);
+            ensurePlacementIntegrity();
+            renderMessageButtons();
             renderGrid();
         } else {
-            const count = messageCountInput ? Number.parseInt(messageCountInput.value, 10) || messageCountInitial : messageCountInitial;
-            ensurePlacementIntegrity(count);
-            renderMessageButtons(count);
+            if (state.previousCustomCounts) {
+                state.monitorCounts = structuredClone(state.previousCustomCounts);
+                state.previousCustomCounts = null;
+            }
+            const monitorId = state.activeMonitor || fallbackMonitorId || defaultMonitorId;
+            const currentCount = state.monitorCounts[monitorId] || 1;
+            if (messageCountInput) {
+                messageCountInput.value = String(currentCount);
+            }
+            ensurePlacementIntegrity();
+            renderMessageButtons();
             renderGrid();
         }
+        updateMessageCountLabel();
+        syncMonitorCountsInput();
         updatePlacementInput();
         updatePositionInputs();
         updateThemeUI();
@@ -766,6 +1156,19 @@
                             border_style: decoded.border_style || 'none',
                             border_width: typeof decoded.border_width === 'number' ? decoded.border_width : 0,
                             shadow: decoded.shadow || 'medium',
+                            gradient: decoded.gradient && typeof decoded.gradient === 'object'
+                                ? {
+                                    type: decoded.gradient.type || 'none',
+                                    start: decoded.gradient.start || decoded.background || '#101b33',
+                                    end: decoded.gradient.end || decoded.accent || '#60a5fa',
+                                    angle: typeof decoded.gradient.angle === 'number' ? decoded.gradient.angle : 135,
+                                }
+                                : {
+                                    type: 'none',
+                                    start: decoded.background || '#101b33',
+                                    end: decoded.accent || '#60a5fa',
+                                    angle: 135,
+                                },
                         };
                     }
                 } catch (error) {
@@ -783,6 +1186,7 @@
         } else {
             state.customThemeId = null;
         }
+        updateGradientVisibility(state.customTheme?.gradient?.type);
     }
 
     function normalizeSizeLabel(width, height) {
@@ -806,6 +1210,23 @@
         }
         const monitorLabel = labelForMonitor(primary.monitorId);
         return `${monitorLabel} – wiersz ${primary.row}, kolumna ${primary.col}`;
+    }
+
+    function buildGradientStyle(theme) {
+        if (!theme || !theme.gradient || theme.gradient.type === 'none') {
+            return null;
+        }
+        const start = theme.gradient.start || theme.background || '#101b33';
+        const end = theme.gradient.end || theme.accent || '#60a5fa';
+        const type = theme.gradient.type;
+        if (type === 'radial') {
+            return `radial-gradient(circle at 50% 50%, ${start}, ${end})`;
+        }
+        if (type === 'linear') {
+            const angle = typeof theme.gradient.angle === 'number' ? theme.gradient.angle : 135;
+            return `linear-gradient(${angle}deg, ${start}, ${end})`;
+        }
+        return null;
     }
 
     const THEME_CLASS_MAP = {
@@ -916,6 +1337,8 @@
             previewWindow.style.removeProperty('--preview-border');
             previewWindow.style.removeProperty('--preview-shadow');
             previewWindow.style.removeProperty('--preview-body-bg');
+            previewWindow.style.removeProperty('--preview-shell');
+            previewWindow.removeAttribute('data-preview-shape');
         } else {
             const themeClass = THEME_CLASS_MAP[theme] || THEME_CLASS_MAP.aurora;
             previewWindow.classList.add(themeClass);
@@ -928,15 +1351,33 @@
             }
             if (theme === 'custom') {
                 state.customTheme = readCustomThemeFromInputs();
-                previewWindow.style.setProperty('--preview-background', state.customTheme.background || '#101b33');
+                const backgroundColor = state.customTheme.background || '#101b33';
+                const accentColor = state.customTheme.accent || '#60a5fa';
+                previewWindow.style.setProperty('--preview-background', backgroundColor);
                 previewWindow.style.setProperty('--preview-text', state.customTheme.text || '#f8fafc');
-                previewWindow.style.setProperty('--preview-accent', state.customTheme.accent || '#60a5fa');
-                const radius = state.customTheme.shape === 'pill'
-                    ? '24px'
-                    : state.customTheme.shape === 'square'
-                        ? '6px'
-                        : '16px';
+                previewWindow.style.setProperty('--preview-accent', accentColor);
+                const shape = state.customTheme.shape || 'rounded';
+                let radius = '16px';
+                switch (shape) {
+                    case 'pill':
+                        radius = '999px';
+                        break;
+                    case 'square':
+                        radius = '6px';
+                        break;
+                    case 'circle':
+                        radius = '50%';
+                        break;
+                    default:
+                        radius = '16px';
+                        break;
+                }
                 previewWindow.style.setProperty('--preview-radius', radius);
+                if (shape === 'circle') {
+                    previewWindow.setAttribute('data-preview-shape', 'circle');
+                } else {
+                    previewWindow.removeAttribute('data-preview-shape');
+                }
                 const borderValue = state.customTheme.border_style !== 'none' && state.customTheme.border_width > 0
                     ? `${state.customTheme.border_width}px ${state.customTheme.border_style} var(--preview-accent)`
                     : 'none';
@@ -948,6 +1389,14 @@
                     strong: '0 28px 70px rgba(15, 23, 42, 0.45)',
                 }[state.customTheme.shadow] || '0 20px 48px rgba(15, 23, 42, 0.32)';
                 previewWindow.style.setProperty('--preview-shadow', shadowValue);
+                const gradientStyle = buildGradientStyle(state.customTheme);
+                if (gradientStyle) {
+                    previewWindow.style.setProperty('--preview-shell', gradientStyle);
+                    previewWindow.style.setProperty('--preview-body-bg', gradientStyle);
+                } else {
+                    previewWindow.style.setProperty('--preview-shell', backgroundColor);
+                    previewWindow.style.setProperty('--preview-body-bg', backgroundColor);
+                }
             } else {
                 previewWindow.style.removeProperty('--preview-background');
                 previewWindow.style.removeProperty('--preview-text');
@@ -956,6 +1405,8 @@
                 previewWindow.style.removeProperty('--preview-border');
                 previewWindow.style.removeProperty('--preview-shadow');
                 previewWindow.style.removeProperty('--preview-body-bg');
+                previewWindow.style.removeProperty('--preview-shell');
+                previewWindow.removeAttribute('data-preview-shape');
             }
         }
 
@@ -991,21 +1442,32 @@
         if (!messageCountInput) {
             return;
         }
+        const monitorId = state.activeMonitor || fallbackMonitorId || defaultMonitorId;
         let value = Number.parseInt(messageCountInput.value, 10);
         if (Number.isNaN(value) || value < 1) {
             value = 1;
         }
         value = Math.min(8, value);
         messageCountInput.value = String(value);
-        ensurePlacementIntegrity(value);
+        state.monitorCounts[monitorId] = value;
+        if (state.mode === 'windows') {
+            state.monitorCounts = normalizeMonitorCounts({}, monitorId, 1);
+            if (messageCountInput) {
+                messageCountInput.value = '1';
+            }
+            value = 1;
+        }
         if (state.activeMessage > value) {
             state.activeMessage = value;
         }
-        renderMessageButtons(value);
+        ensurePlacementIntegrity();
+        renderMessageButtons();
         renderGrid();
         updatePlacementInput();
         updatePositionInputs();
         updatePreview();
+        updateMessageCountLabel();
+        syncMonitorCountsInput();
     }
 
     function bindEvents() {
@@ -1035,6 +1497,12 @@
                 if (key === 'borderWidth' && borderWidthValue) {
                     borderWidthValue.textContent = `${input.value} px`;
                 }
+                if (key === 'gradientAngle' && gradientAngleValue) {
+                    gradientAngleValue.textContent = `${input.value}°`;
+                }
+                if (key === 'gradientType') {
+                    updateGradientVisibility(input.value);
+                }
                 updatePreview();
             });
         });
@@ -1044,7 +1512,12 @@
                 return;
             }
             const eventName = field.tagName === 'SELECT' || field.type === 'checkbox' ? 'change' : 'input';
-            field.addEventListener(eventName, updatePreview);
+            field.addEventListener(eventName, () => {
+                if (field === imageInput) {
+                    syncImageInputs();
+                }
+                updatePreview();
+            });
         });
 
         if (messageCountInput) {
@@ -1078,6 +1551,18 @@
             });
         }
 
+        if (layoutToggleButton) {
+            layoutToggleButton.addEventListener('click', () => {
+                setEditingLayout(!isEditingLayout);
+            });
+        }
+
+        if (layoutResetButton) {
+            layoutResetButton.addEventListener('click', () => {
+                void resetLayout();
+            });
+        }
+
         if (monitorButtonsContainer) {
             Array.from(monitorButtonsContainer.children).forEach((button) => {
                 button.addEventListener('click', () => {
@@ -1086,8 +1571,16 @@
                         return;
                     }
                     state.activeMonitor = monitorId;
+                    state.activeMessage = 1;
                     renderMonitorButtons();
+                    renderMessageButtons();
+                    if (messageCountInput) {
+                        messageCountInput.value = String(state.monitorCounts[monitorId] || 1);
+                    }
+                    ensurePlacementIntegrity();
                     renderGrid();
+                    updateMessageCountLabel();
+                    syncMonitorCountsInput();
                     updatePositionInputs();
                     updatePreview();
                 });
@@ -1130,6 +1623,7 @@
 
         if (imageUploadInput) {
             imageUploadInput.addEventListener('change', () => {
+                syncImageInputs();
                 updatePreview();
             });
         }
@@ -1165,6 +1659,12 @@
             if (imageUploadInput) {
                 imageUploadInput.value = '';
             }
+            if (imageInput) {
+                imageInput.disabled = false;
+                imageInput.classList.remove('is-disabled');
+                imageInput.removeAttribute('aria-disabled');
+            }
+            syncImageInputs();
             window.setTimeout(() => {
                 state.mode = initialState.mode === 'windows' ? 'windows' : 'custom';
                 state.buttons = initialNormalizedButtons.map((button) => ({ ...button }));
@@ -1178,31 +1678,49 @@
                 }
                 state.placements = placementState && typeof placementState === 'object' ? structuredClone(placementState) : {};
                 const initialCount = typeof initialState.message_count === 'number' ? initialState.message_count : 1;
-                ensurePlacementIntegrity(initialCount);
+                state.monitorCounts = normalizeMonitorCounts(
+                    initialState.monitor_counts && typeof initialState.monitor_counts === 'object' ? initialState.monitor_counts : {},
+                    state.activeMonitor,
+                    initialCount
+                );
+                ensurePlacementIntegrity();
                 state.activeMessage = 1;
+                state.customTheme = readCustomThemeFromInputs();
                 renderButtonSummary();
                 syncButtonsInput();
                 renderMonitorButtons();
-                renderMessageButtons(initialCount);
+                renderMessageButtons();
                 renderGrid();
                 updatePlacementInput();
                 updatePositionInputs();
                 updateThemeUI();
                 updateModeUI();
                 updatePreview();
+                if (messageCountInput) {
+                    const monitorId = state.activeMonitor || fallbackMonitorId || defaultMonitorId;
+                    messageCountInput.value = String(state.monitorCounts[monitorId] || 1);
+                }
+                syncMonitorCountsInput();
+                updateMessageCountLabel();
+                updateGradientVisibility(state.customTheme?.gradient?.type);
+                syncImageInputs();
             }, 60);
         });
     }
 
-    ensurePlacementIntegrity(messageCountInitial);
+    ensurePlacementIntegrity();
     renderMonitorButtons();
-    renderMessageButtons(messageCountInitial);
+    renderMessageButtons();
     renderGrid();
     updatePlacementInput();
     updatePositionInputs();
     updateThemeUI();
     updateModeUI();
     updatePreview();
+    applySavedLayout();
+    updateLayoutResetVisibility();
+    updateLayoutEditingUI();
+    syncImageInputs();
     initResizablePanels();
     bindEvents();
 })();
