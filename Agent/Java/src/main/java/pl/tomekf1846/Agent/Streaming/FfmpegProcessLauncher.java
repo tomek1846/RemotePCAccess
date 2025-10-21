@@ -24,10 +24,10 @@ public final class FfmpegProcessLauncher {
     private static final Map<StreamingBackend, String> EXECUTABLE_MAPPING = new EnumMap<>(StreamingBackend.class);
 
     static {
-        EXECUTABLE_MAPPING.put(StreamingBackend.NVIDIA, "ffmpeg_nv.exe");
-        EXECUTABLE_MAPPING.put(StreamingBackend.INTEL, "ffmpeg_qsv.exe");
-        EXECUTABLE_MAPPING.put(StreamingBackend.AMD, "ffmpeg_amf.exe");
-        EXECUTABLE_MAPPING.put(StreamingBackend.CPU_FALLBACK, "ffmpeg_cpu.exe");
+        EXECUTABLE_MAPPING.put(StreamingBackend.NVIDIA, "ffmpeg.exe");
+        EXECUTABLE_MAPPING.put(StreamingBackend.INTEL, "ffmpeg.exe");
+        EXECUTABLE_MAPPING.put(StreamingBackend.AMD, "ffmpeg.exe");
+        EXECUTABLE_MAPPING.put(StreamingBackend.CPU_FALLBACK, "ffmpeg.exe");
     }
 
     private final Path binariesDirectory;
