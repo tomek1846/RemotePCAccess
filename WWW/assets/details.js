@@ -1853,7 +1853,341 @@
             trueLabel: 'Autostart włączony',
             falseLabel: 'Autostart wyłączony',
         });
+        applyAutostartState(autostartValue, adminValue);
     };
+
+    function parseBooleanAttr(value) {
+        if (value === null || typeof value === 'undefined' || value === '') {
+            return null;
+        }
+        const normalized = String(value).trim().toLowerCase();
+        if (normalized === 'true' || normalized === '1' || normalized === 'yes') {
+            return true;
+        }
+        if (normalized === 'false' || normalized === '0' || normalized === 'no') {
+            return false;
+        }
+        return null;
+    }
+
+    function determineAutostartDescriptor(enabled, isAdmin) {
+        let state = 'unknown';
+        let label = 'Brak danych o autostarcie.';
+        let mode = null;
+
+        if (enabled === true && isAdmin === true) {
+            state = 'admin';
+            label = 'Tryb „Autostart Admin” jest włączony – agent uruchomi się z uprawnieniami administratora.';
+            mode = 'admin';
+        } else if (enabled === true) {
+            state = 'user';
+            label = 'Tryb „Autostart Non-Admin” jest włączony – agent uruchomi się po zalogowaniu standardowego użytkownika.';
+            mode = 'user';
+        } else if (enabled === false) {
+            state = 'disabled';
+            label = 'Agent nie jest dodany do autostartu. Wybierz preferowany tryb i zapisz ustawienia.';
+        }
+
+        return { state, label, mode };
+    }
+
+    function applyAutostartState(enabled, isAdmin) {
+        if (typeof enabled !== 'boolean') {
+            enabled = enabled === true ? true : (enabled === false ? false : null);
+        }
+        if (typeof isAdmin !== 'boolean') {
+            isAdmin = isAdmin === true ? true : (isAdmin === false ? false : null);
+        }
+
+        lastKnownAutostartEnabled = enabled;
+        lastKnownAutostartAdmin = isAdmin;
+
+        const descriptor = determineAutostartDescriptor(enabled, isAdmin);
+        lastKnownAutostartMode = descriptor.mode || 'user';
+        lastKnownAutostartState = descriptor.state || 'unknown';
+
+        if (autostartModal) {
+            autostartModal.setAttribute('data-autostart-enabled', enabled === null ? '' : (enabled ? 'true' : 'false'));
+            autostartModal.setAttribute('data-autostart-admin', isAdmin === null ? '' : (isAdmin ? 'true' : 'false'));
+            autostartModal.setAttribute('data-autostart-state', descriptor.state);
+        }
+
+        if (autostartStatusEl) {
+            autostartStatusEl.textContent = descriptor.label;
+            autostartStatusEl.setAttribute('data-autostart-status-state', descriptor.state);
+            autostartStatusEl.classList.remove('modal__feedback--success', 'modal__feedback--error', 'modal__feedback--info');
+            if (descriptor.state === 'admin' || descriptor.state === 'user') {
+                autostartStatusEl.classList.add('modal__feedback--success');
+            } else if (descriptor.state === 'disabled') {
+                autostartStatusEl.classList.add('modal__feedback--error');
+            } else {
+                autostartStatusEl.classList.add('modal__feedback--info');
+            }
+        }
+
+        syncAutostartRadios();
+        updateAutostartCardsState(descriptor.state);
+        updateAutostartControls();
+    }
+
+    function syncAutostartRadios() {
+        if (!autostartForm) {
+            return;
+        }
+        const inputs = autostartForm.querySelectorAll('input[name="autostart_mode"]');
+        const mode = lastKnownAutostartMode || 'user';
+        inputs.forEach((input) => {
+            input.checked = input.value === mode;
+        });
+    }
+
+    function updateAutostartCardsState(state) {
+        if (!autostartCards || autostartCards.size === 0) {
+            return;
+        }
+
+        const normalized = typeof state === 'string' ? state.toLowerCase() : 'unknown';
+        const knownStates = ['admin', 'user', 'disabled'];
+        const isKnown = knownStates.includes(normalized);
+
+        autostartCards.forEach((card, key) => {
+            const { element, chip } = card;
+            if (!element) {
+                return;
+            }
+
+            element.classList.remove('is-active', 'is-inactive', 'is-unknown');
+
+            if (!isKnown) {
+                element.classList.add('is-unknown');
+                if (chip) {
+                    chip.textContent = 'Brak danych';
+                }
+                return;
+            }
+
+            const isActive = key === normalized;
+            element.classList.add(isActive ? 'is-active' : 'is-inactive');
+            if (chip) {
+                chip.textContent = isActive ? 'Aktywny' : 'Nieaktywny';
+            }
+        });
+    }
+
+    function updateAutostartControls() {
+        if (!autostartModal) {
+            return;
+        }
+        if (!isAutostartSubmitting && autostartSubmitButton) {
+            autostartSubmitButton.disabled = remoteActionsDisabled;
+            autostartSubmitButton.textContent = AUTOSTART_SUBMIT_LABEL;
+        }
+        if (!isAutostartChecking && autostartCheckButton) {
+            autostartCheckButton.disabled = currentStatusState === 'offline';
+            autostartCheckButton.textContent = AUTOSTART_CHECK_LABEL;
+        }
+    }
+
+    function setAutostartFeedback(type, message) {
+        if (!autostartFeedbackEl) {
+            return;
+        }
+        autostartFeedbackEl.classList.remove('modal__feedback--success', 'modal__feedback--error', 'modal__feedback--info', 'is-hidden');
+        if (!message) {
+            autostartFeedbackEl.textContent = '';
+            autostartFeedbackEl.classList.add('is-hidden');
+            return;
+        }
+        const normalizedType = type === 'error' ? 'error' : (type === 'success' ? 'success' : 'info');
+        autostartFeedbackEl.classList.add(`modal__feedback--${normalizedType}`);
+        autostartFeedbackEl.textContent = message;
+    }
+
+    function setAutostartSubmitting(pending) {
+        isAutostartSubmitting = pending;
+        if (autostartSubmitButton) {
+            autostartSubmitButton.disabled = pending || remoteActionsDisabled;
+            autostartSubmitButton.textContent = pending ? AUTOSTART_SUBMIT_PENDING_LABEL : AUTOSTART_SUBMIT_LABEL;
+        }
+        if (autostartForm) {
+            autostartForm.querySelectorAll('input[name="autostart_mode"]').forEach((input) => {
+                input.disabled = pending;
+            });
+        }
+        if (!pending) {
+            updateAutostartControls();
+        }
+    }
+
+    function openAutostartModal() {
+        if (!autostartModal) {
+            return;
+        }
+        setAutostartFeedback(null, '');
+        syncAutostartRadios();
+        autostartModal.hidden = false;
+        window.requestAnimationFrame(() => {
+            autostartModal.classList.add('is-open');
+        });
+    }
+
+    function closeAutostartModal() {
+        if (!autostartModal) {
+            return;
+        }
+        autostartModal.classList.remove('is-open');
+        window.setTimeout(() => {
+            if (!autostartModal.classList.contains('is-open')) {
+                autostartModal.hidden = true;
+            }
+        }, 200);
+    }
+
+    async function configureAutostart() {
+        if (!autostartForm) {
+            return;
+        }
+        const body = document.body;
+        const url = body.getAttribute('data-autostart-url');
+        const applicationId = body.getAttribute('data-application-id');
+        if (!url || !applicationId) {
+            return;
+        }
+
+        const selected = autostartForm.querySelector('input[name="autostart_mode"]:checked');
+        const mode = selected ? selected.value : 'user';
+
+        setAutostartFeedback('info', 'Wysyłam polecenie do agenta...');
+        setAutostartSubmitting(true);
+
+        try {
+            const response = await fetch(url, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                },
+                body: JSON.stringify({
+                    application_id: applicationId,
+                    operation: 'configure',
+                    mode,
+                }),
+            });
+
+            let payload = null;
+            try {
+                payload = await response.json();
+            } catch (error) {
+                payload = null;
+            }
+
+            if (!response.ok) {
+                const message = payload && payload.message ? payload.message : 'Nie udało się wysłać polecenia.';
+                setAutostartFeedback('error', message);
+                showInlineAlert('error', message, { dedupeKey: 'autostart-configure' });
+                return;
+            }
+
+            const message = payload && payload.message ? payload.message : 'Polecenie zostało wysłane do agenta.';
+            setAutostartFeedback('success', message);
+            showInlineAlert('success', message, { dedupeKey: 'autostart-configure' });
+
+            isStatusRefreshing = true;
+            updateRefreshLocks();
+            await delay(1500);
+            await fetchAndUpdate({ allowMapUpdate: false, markOfflineOnFailure: true });
+        } catch (error) {
+            console.warn('Nie udało się wysłać polecenia autostartu:', error);
+            setAutostartFeedback('error', 'Nie udało się wysłać polecenia. Spróbuj ponownie.');
+            showInlineAlert('error', 'Nie udało się wysłać polecenia. Spróbuj ponownie.', { dedupeKey: 'autostart-configure' });
+        } finally {
+            isStatusRefreshing = false;
+            updateRefreshLocks();
+            setAutostartSubmitting(false);
+        }
+    }
+
+    async function refreshAutostartStatus() {
+        const body = document.body;
+        const url = body.getAttribute('data-autostart-url');
+        const applicationId = body.getAttribute('data-application-id');
+        if (!url || !applicationId) {
+            return;
+        }
+
+        if (currentStatusState === 'offline') {
+            const message = 'Agent jest offline. Nie można pobrać statusu autostartu.';
+            setAutostartFeedback('error', message);
+            showInlineAlert('error', message, { dedupeKey: 'autostart-offline' });
+            return;
+        }
+
+        if (autostartCheckButton) {
+            autostartCheckButton.disabled = true;
+            autostartCheckButton.textContent = AUTOSTART_CHECK_PENDING_LABEL;
+        }
+        isAutostartChecking = true;
+        setAutostartFeedback('info', 'Weryfikuję status autostartu...');
+        isStatusRefreshing = true;
+        updateRefreshLocks();
+
+        try {
+            const response = await fetch(url, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                },
+                body: JSON.stringify({
+                    application_id: applicationId,
+                    operation: 'status',
+                }),
+            });
+
+            let payload = null;
+            try {
+                payload = await response.json();
+            } catch (error) {
+                payload = null;
+            }
+
+            if (!response.ok) {
+                const message = payload && payload.message ? payload.message : 'Nie udało się pobrać statusu autostartu.';
+                setAutostartFeedback('error', message);
+                showInlineAlert('error', message, { dedupeKey: 'autostart-status' });
+            } else if (payload && payload.autostart) {
+                const info = payload.autostart;
+                const enabled = typeof info.enabled === 'boolean' ? info.enabled : null;
+                const admin = typeof info.is_admin === 'boolean' ? info.is_admin : null;
+                applyAutostartState(enabled, admin);
+                if (info.label) {
+                    setAutostartFeedback('success', info.label);
+                } else {
+                    setAutostartFeedback('success', 'Wysłano prośbę o aktualizację statusu.');
+                }
+            } else {
+                setAutostartFeedback('info', 'Wysłano prośbę o aktualizację statusu.');
+            }
+
+            await delay(1500);
+            const refreshed = await fetchAndUpdate({ allowMapUpdate: false, markOfflineOnFailure: true });
+            if (!refreshed) {
+                setAutostartFeedback('error', 'Nie udało się odświeżyć danych z agenta.');
+            }
+        } catch (error) {
+            console.warn('Nie można pobrać statusu autostartu:', error);
+            setAutostartFeedback('error', 'Nie udało się połączyć z serwerem.');
+            showInlineAlert('error', 'Nie udało się połączyć z serwerem.', { dedupeKey: 'autostart-status' });
+        } finally {
+            isStatusRefreshing = false;
+            isAutostartChecking = false;
+            updateRefreshLocks();
+            if (autostartCheckButton) {
+                autostartCheckButton.disabled = currentStatusState === 'offline';
+                autostartCheckButton.textContent = AUTOSTART_CHECK_LABEL;
+            }
+        }
+    }
 
     const updateHardware = (computer) => {
         const container = document.querySelector('[data-hardware-body]');
@@ -2169,6 +2503,25 @@
     const adminRestrictedButtons = new Map();
     let remoteActionsDisabled = false;
 
+    const AUTOSTART_SUBMIT_LABEL = 'Zapisz ustawienia';
+    const AUTOSTART_SUBMIT_PENDING_LABEL = 'Zapisywanie...';
+    const AUTOSTART_CHECK_LABEL = 'Sprawdź status';
+    const AUTOSTART_CHECK_PENDING_LABEL = 'Sprawdzanie...';
+
+    let autostartModal = null;
+    let autostartForm = null;
+    let autostartStatusEl = null;
+    let autostartFeedbackEl = null;
+    let autostartSubmitButton = null;
+    let autostartCheckButton = null;
+    let autostartCards = new Map();
+    let isAutostartSubmitting = false;
+    let isAutostartChecking = false;
+    let lastKnownAutostartEnabled = null;
+    let lastKnownAutostartAdmin = null;
+    let lastKnownAutostartMode = null;
+    let lastKnownAutostartState = 'unknown';
+
     const applyAdminRestriction = (button, meta) => {
         if (!button || !meta || meta.locked) {
             return;
@@ -2262,6 +2615,7 @@
         setButtonsDisabled(remoteActionButtons, shouldDisableRemoteActions);
         updateAdminControlState();
         updateAdminRestrictedButtons();
+        updateAutostartControls();
         remoteActionOverlays.forEach((entry) => {
             if (!entry || !entry.element) {
                 return;
@@ -2313,6 +2667,66 @@
         if (!body) {
             return;
         }
+
+        autostartModal = document.querySelector('[data-autostart-modal]');
+        if (autostartModal) {
+            autostartForm = autostartModal.querySelector('[data-autostart-form]');
+            autostartStatusEl = autostartModal.querySelector('[data-autostart-status]');
+            autostartFeedbackEl = autostartModal.querySelector('[data-autostart-feedback]');
+            autostartSubmitButton = autostartModal.querySelector('[data-autostart-submit]');
+            autostartCheckButton = autostartModal.querySelector('[data-autostart-check]');
+            autostartCards = new Map();
+            autostartModal.querySelectorAll('[data-autostart-card]').forEach((element) => {
+                const key = (element.getAttribute('data-autostart-card') || '').toLowerCase();
+                if (!key) {
+                    return;
+                }
+                const chip = element.querySelector('[data-autostart-card-status]');
+                autostartCards.set(key, { element, chip });
+            });
+            autostartModal.querySelectorAll('[data-autostart-close]').forEach((element) => {
+                element.addEventListener('click', () => {
+                    closeAutostartModal();
+                });
+            });
+            autostartModal.addEventListener('click', (event) => {
+                if (event.target === autostartModal) {
+                    closeAutostartModal();
+                }
+            });
+            updateAutostartCardsState(lastKnownAutostartState);
+        }
+
+        const autostartToggle = document.querySelector('[data-agent-autostart-toggle]');
+        if (autostartToggle && autostartModal) {
+            autostartToggle.addEventListener('click', () => {
+                if (autostartToggle.disabled || autostartToggle.classList.contains('is-disabled')) {
+                    return;
+                }
+                openAutostartModal();
+            });
+        }
+
+        if (autostartSubmitButton) {
+            autostartSubmitButton.addEventListener('click', () => {
+                if (!autostartSubmitButton.disabled) {
+                    configureAutostart();
+                }
+            });
+        }
+
+        if (autostartCheckButton) {
+            autostartCheckButton.addEventListener('click', () => {
+                if (!autostartCheckButton.disabled) {
+                    refreshAutostartStatus();
+                }
+            });
+        }
+
+        const initialAutostartEnabled = parseBooleanAttr(body.getAttribute('data-agent-autostart-enabled'));
+        const initialAutostartAdmin = parseBooleanAttr(body.getAttribute('data-agent-autostart-admin'));
+        applyAutostartState(initialAutostartEnabled, initialAutostartAdmin);
+
         const hasHomeAccessAttr = (body.getAttribute('data-home-access') || '').toLowerCase();
         const hasHomeAccess = hasHomeAccessAttr === 'true' || hasHomeAccessAttr === '';
         if (!hasHomeAccess) {

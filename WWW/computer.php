@@ -86,6 +86,40 @@ if (!function_exists('normalize_flag_bool')) {
     }
 }
 
+if (!function_exists('autostart_card_state_class')) {
+    function autostart_card_state_class(string $card, string $currentState): string
+    {
+        $cardNormalized = strtolower($card);
+        $currentNormalized = strtolower($currentState);
+        $validStates = ['admin', 'user', 'disabled'];
+
+        if (!in_array($cardNormalized, $validStates, true)) {
+            return '';
+        }
+
+        if (!in_array($currentNormalized, $validStates, true)) {
+            return 'is-unknown';
+        }
+
+        return $cardNormalized === $currentNormalized ? 'is-active' : 'is-inactive';
+    }
+}
+
+if (!function_exists('autostart_card_state_label')) {
+    function autostart_card_state_label(string $card, string $currentState): string
+    {
+        $cardNormalized = strtolower($card);
+        $currentNormalized = strtolower($currentState);
+        $validStates = ['admin', 'user', 'disabled'];
+
+        if (!in_array($cardNormalized, $validStates, true) || !in_array($currentNormalized, $validStates, true)) {
+            return 'Brak danych';
+        }
+
+        return $cardNormalized === $currentNormalized ? 'Aktywny' : 'Nieaktywny';
+    }
+}
+
 $applicationId = isset($_GET['application_id']) ? trim((string) $_GET['application_id']) : '';
 if ($applicationId === '') {
     remoteaccesor_render_error(
@@ -552,6 +586,25 @@ $agentInfo = [
     'autostart_enabled' => $agentAutostart,
 ];
 
+$agentAutostartMode = null;
+$agentAutostartState = 'unknown';
+$agentAutostartLabel = 'Brak danych o autostarcie.';
+
+if ($agentAutostart === true && $agentIsAdmin === true) {
+    $agentAutostartMode = 'admin';
+    $agentAutostartState = 'admin';
+    $agentAutostartLabel = 'Tryb „Autostart Admin” jest włączony – agent uruchomi się z uprawnieniami administratora.';
+} elseif ($agentAutostart === true) {
+    $agentAutostartMode = 'user';
+    $agentAutostartState = 'user';
+    $agentAutostartLabel = 'Tryb „Autostart Non-Admin” jest włączony – agent uruchomi się po zalogowaniu standardowego użytkownika.';
+} elseif ($agentAutostart === false) {
+    $agentAutostartState = 'disabled';
+    $agentAutostartLabel = 'Agent nie jest dodany do autostartu. Skorzystaj z poniższych opcji, aby go włączyć.';
+}
+
+$agentInfo['autostart_mode'] = $agentAutostartMode;
+
 if ($isOffline) {
     $agentInfo['is_admin'] = null;
 }
@@ -678,9 +731,12 @@ $pageCsrf = auth_generate_csrf();
       data-application-id="<?= htmlspecialchars($computer['application_id']) ?>"
       data-refresh-url="<?= htmlspecialchars(remoteaccesor_url('API/inventory.php'), ENT_QUOTES) ?>?application_id=<?= urlencode($computer['application_id']) ?>"
       data-admin-request-url="<?= htmlspecialchars(remoteaccesor_url('API/request_admin_privileges.php'), ENT_QUOTES) ?>"
+      data-autostart-url="<?= htmlspecialchars(remoteaccesor_url('API/autostart.php'), ENT_QUOTES) ?>"
       data-status-state="<?= htmlspecialchars(strtolower((string) ($status['state'] ?? 'unknown'))) ?>"
       data-home-access="<?= $canAccessHome ? 'true' : 'false' ?>"
-      data-can-manage="<?= $canManage ? 'true' : 'false' ?>">
+      data-can-manage="<?= $canManage ? 'true' : 'false' ?>"
+      data-agent-autostart-enabled="<?= $agentAutostart === null ? '' : ($agentAutostart ? 'true' : 'false') ?>"
+      data-agent-autostart-admin="<?= $agentIsAdmin === null ? '' : ($agentIsAdmin ? 'true' : 'false') ?>">
 <?php remoteaccesor_render_block_notice(); ?>
 <header class="topbar">
     <div class="topbar__brand">
@@ -1147,9 +1203,15 @@ $pageCsrf = auth_generate_csrf();
                                             <div class="drawer__value">
                                                 <span class="<?= htmlspecialchars($agentAutostartBadge['class']) ?>" data-agent-autostart-badge><?= htmlspecialchars($agentAutostartBadge['label']) ?></span>
                                                 <?php if ($canManageAutostart && !$isLockdown && $canAccessHome): ?>
-                                                    <button type="button" class="btn btn--ghost btn--small" data-agent-autostart-toggle disabled title="Funkcja w przygotowaniu">Zmień (wkrótce)</button>
+                                                    <button type="button"
+                                                            class="btn btn--ghost btn--small"
+                                                            data-agent-autostart-toggle
+                                                            title="Zarządzaj ustawieniami autostartu">Zarządzaj</button>
                                                 <?php else: ?>
-                                                    <button type="button" class="btn btn--ghost btn--small is-disabled" disabled title="Funkcja niedostępna w tych uprawnieniach">Zmień (wkrótce)</button>
+                                                    <button type="button"
+                                                            class="btn btn--ghost btn--small is-disabled"
+                                                            disabled
+                                                            title="Funkcja niedostępna w tych uprawnieniach">Zarządzaj</button>
                                                 <?php endif; ?>
                                             </div>
                                         </div>
@@ -1243,6 +1305,85 @@ $pageCsrf = auth_generate_csrf();
     </aside>
     <?php endif; ?>
 </main>
+<?php if ($showAutostartControl): ?>
+    <div class="modal" data-autostart-modal hidden
+         data-autostart-enabled="<?= $agentAutostart === null ? '' : ($agentAutostart ? 'true' : 'false') ?>"
+         data-autostart-admin="<?= $agentIsAdmin === null ? '' : ($agentIsAdmin ? 'true' : 'false') ?>"
+         data-autostart-state="<?= htmlspecialchars($agentAutostartState) ?>">
+        <div class="modal__overlay" data-autostart-close></div>
+        <div class="modal__dialog" role="dialog" aria-modal="true" aria-labelledby="autostart-modal-title">
+            <button type="button" class="modal__close" aria-label="Zamknij" data-autostart-close></button>
+            <header class="modal__header">
+                <h2 id="autostart-modal-title">Autostart agenta</h2>
+                <p>Zarządzaj sposobem uruchamiania aplikacji agenta po zalogowaniu do systemu Windows.</p>
+            </header>
+            <section class="modal__body" data-autostart-body>
+                <p class="modal__feedback modal__feedback--info"
+                   data-autostart-status
+                   data-autostart-status-state="<?= htmlspecialchars($agentAutostartState) ?>">
+                    <?= htmlspecialchars($agentAutostartLabel) ?>
+                </p>
+                <div class="modal__status-grid" data-autostart-status-grid>
+                    <article class="modal-status-card <?= htmlspecialchars(autostart_card_state_class('admin', $agentAutostartState)) ?>" data-autostart-card="admin">
+                        <div class="modal-status-card__header">
+                            <div>
+                                <h3 class="modal-status-card__title">Autostart (administrator)</h3>
+                                <p class="modal-status-card__subtitle">Tryb „Autostart Admin”</p>
+                            </div>
+                            <span class="modal-status-card__chip" data-autostart-card-status><?= htmlspecialchars(autostart_card_state_label('admin', $agentAutostartState)) ?></span>
+                        </div>
+                        <p class="modal-status-card__description">Tryb „Autostart Admin” uruchamia agenta automatycznie po zalogowaniu z uprawnieniami administratora.</p>
+                    </article>
+                    <article class="modal-status-card <?= htmlspecialchars(autostart_card_state_class('user', $agentAutostartState)) ?>" data-autostart-card="user">
+                        <div class="modal-status-card__header">
+                            <div>
+                                <h3 class="modal-status-card__title">Autostart standardowy</h3>
+                                <p class="modal-status-card__subtitle">Tryb „Autostart Non-Admin”</p>
+                            </div>
+                            <span class="modal-status-card__chip" data-autostart-card-status><?= htmlspecialchars(autostart_card_state_label('user', $agentAutostartState)) ?></span>
+                        </div>
+                        <p class="modal-status-card__description">Tryb „Autostart Non-Admin” pozwala uruchomić agenta po zalogowaniu użytkownika bez podwyższonych uprawnień.</p>
+                    </article>
+                    <article class="modal-status-card <?= htmlspecialchars(autostart_card_state_class('disabled', $agentAutostartState)) ?>" data-autostart-card="disabled">
+                        <div class="modal-status-card__header">
+                            <div>
+                                <h3 class="modal-status-card__title">Brak autostartu</h3>
+                                <p class="modal-status-card__subtitle">Agent poza autostartem</p>
+                            </div>
+                            <span class="modal-status-card__chip" data-autostart-card-status><?= htmlspecialchars(autostart_card_state_label('disabled', $agentAutostartState)) ?></span>
+                        </div>
+                        <p class="modal-status-card__description">Agent nie jest dodany do autostartu. Włącz wybrany tryb, aby aplikacja startowała automatycznie.</p>
+                    </article>
+                </div>
+                <form class="modal__form" data-autostart-form>
+                    <fieldset class="modal__fieldset">
+                        <legend>Wybierz tryb autostartu</legend>
+                        <label class="modal-option">
+                            <input type="radio" name="autostart_mode" value="user" <?= $agentAutostartMode === 'admin' ? '' : 'checked' ?>>
+                            <span>
+                                <span class="modal-option__title">Autostart standardowy</span>
+                                <span class="modal-option__description">Uruchamia agenta po zalogowaniu bez uprawnień administratora.</span>
+                            </span>
+                        </label>
+                        <label class="modal-option">
+                            <input type="radio" name="autostart_mode" value="admin" <?= $agentAutostartMode === 'admin' ? 'checked' : '' ?>>
+                            <span>
+                                <span class="modal-option__title">Autostart z uprawnieniami administratora</span>
+                                <span class="modal-option__description">Wymaga uruchomienia agenta jako administrator oraz jednorazowej zgody UAC podczas konfiguracji.</span>
+                            </span>
+                        </label>
+                    </fieldset>
+                </form>
+                <p class="modal__hint">Aby włączyć autostart z uprawnieniami administratora, agent musi być uruchomiony jako administrator na docelowym komputerze.</p>
+                <p class="modal__feedback is-hidden" data-autostart-feedback></p>
+                <div class="modal__actions">
+                    <button type="button" class="btn btn--ghost" data-autostart-check>Sprawdź status</button>
+                    <button type="button" class="btn btn--primary" data-autostart-submit>Zapisz ustawienia</button>
+                </div>
+            </section>
+        </div>
+    </div>
+<?php endif; ?>
 <footer class="footer">
     <small>&copy; <?= date('Y') ?> RemoteAccesor. Wszelkie prawa zastrzeżone.</small>
 </footer>

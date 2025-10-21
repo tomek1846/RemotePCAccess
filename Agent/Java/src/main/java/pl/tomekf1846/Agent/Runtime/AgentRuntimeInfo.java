@@ -14,8 +14,6 @@ import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 public final class AgentRuntimeInfo {
-    private static final String STARTUP_SHORTCUT_PRIMARY = "RemoteAccesor Agent.lnk";
-    private static final String STARTUP_SHORTCUT_FALLBACK = "SysInfo.lnk";
 
     private AgentRuntimeInfo() {
     }
@@ -72,25 +70,7 @@ public final class AgentRuntimeInfo {
     }
 
     public static boolean isAutostartEnabled() {
-        String appData = System.getenv().getOrDefault("APPDATA", "");
-        if (appData.isBlank()) {
-            return false;
-        }
-
-        try {
-            Path startupDir = Path.of(appData, "Microsoft", "Windows", "Start Menu", "Programs", "Startup");
-            if (!Files.isDirectory(startupDir)) {
-                return false;
-            }
-
-            if (Files.exists(startupDir.resolve(STARTUP_SHORTCUT_PRIMARY))) {
-                return true;
-            }
-
-            return Files.exists(startupDir.resolve(STARTUP_SHORTCUT_FALLBACK));
-        } catch (Exception e) {
-            return false;
-        }
+        return AutostartManager.detect().enabled();
     }
 
     public static boolean requestElevationPrompt() {
@@ -161,6 +141,10 @@ public final class AgentRuntimeInfo {
             }
             System.exit(0);
         }, "AgentElevationExit").start();
+    }
+
+    public static Path findJavaExecutable() {
+        return locateJavaExecutable();
     }
 
     private static Path locateJavaExecutable() {
