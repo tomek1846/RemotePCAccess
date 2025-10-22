@@ -12,17 +12,38 @@ $pdo = remoteaccesor_pdo();
 auth_ensure_user_id_column($pdo);
 account_profile_ensure_schema($pdo);
 
-$requestedId = isset($_GET['userid']) ? trim((string) $_GET['userid']) : '';
-if ($requestedId === '') {
-    remoteaccesor_render_error(
-        'Nie znaleziono użytkownika',
-        'Nie wskazano użytkownika do wyświetlenia.',
-        404,
-        null,
-        null,
-        null,
-        remoteaccesor_url('index.php')
-    );
+$requestedIdParamProvided = array_key_exists('userid', $_GET);
+$requestedId = $requestedIdParamProvided ? trim((string) $_GET['userid']) : '';
+
+if ($requestedIdParamProvided) {
+    if ($requestedId === '' || !ctype_digit($requestedId)) {
+        remoteaccesor_render_error(
+            'Nieprawidłowe żądanie',
+            'Podano nieprawidłowy identyfikator użytkownika.',
+            400,
+            null,
+            null,
+            null,
+            remoteaccesor_url('index.php')
+        );
+    }
+} else {
+    $requestedId = trim((string) ($currentUser['user_id'] ?? ''));
+    if ($requestedId === '') {
+        $requestedId = isset($currentUser['id']) ? (string) $currentUser['id'] : '';
+    }
+
+    if ($requestedId === '') {
+        remoteaccesor_render_error(
+            'Nie znaleziono użytkownika',
+            'Nie udało się ustalić profilu bieżącego użytkownika.',
+            404,
+            null,
+            null,
+            null,
+            remoteaccesor_url('index.php')
+        );
+    }
 }
 
 $account = null;
@@ -104,6 +125,106 @@ if ($websiteUrl !== '') {
         $websiteLabel = $parsedHost;
     }
 }
+
+$localTimezoneName = date_default_timezone_get() ?: 'UTC';
+try {
+    $localTimezone = new DateTimeZone($localTimezoneName);
+} catch (Throwable $exception) {
+    $localTimezone = new DateTimeZone('UTC');
+}
+
+$accessibleComputersRaw = account_profile_fetch_computers($pdo, (int) $account['id']);
+$accessibleComputers = [];
+foreach ($accessibleComputersRaw as $computer) {
+    $displayName = trim((string) ($computer['computer_name'] ?? ''));
+    if ($displayName === '') {
+        $displayName = trim((string) ($computer['hostname'] ?? ''));
+    }
+    if ($displayName === '') {
+        $displayName = trim((string) ($computer['application_id'] ?? ''));
+    }
+    if ($displayName === '') {
+        $displayName = 'Agent #' . ((int) ($computer['id'] ?? 0));
+    }
+
+    $cpuModel = trim((string) ($computer['cpu_model'] ?? '')) ?: null;
+    $ramValue = isset($computer['ram_mb']) ? (float) $computer['ram_mb'] : null;
+    $ramIsUnknown = $ramValue === null || $ramValue <= 0;
+    $ramFormatted = format_ram_mb($ramValue);
+
+    $monitorCount = isset($computer['monitor_count']) ? (int) $computer['monitor_count'] : null;
+    $monitorCountDisplay = null;
+    if ($monitorCount !== null) {
+        $monitorCountDisplay = $monitorCount === 0
+            ? 'Brak monitorów'
+            : sprintf('Liczba monitorów: %d', $monitorCount);
+    }
+
+    $monitorDetails = [];
+    $monitors = $computer['monitors'] ?? [];
+    if (is_array($monitors)) {
+        foreach ($monitors as $monitor) {
+            if (!is_array($monitor)) {
+                continue;
+            }
+
+            $label = trim((string) ($monitor['label'] ?? ''));
+            if ($label === '') {
+                continue;
+            }
+
+            $extra = [];
+            if (!empty($monitor['resolution'])) {
+                $extra[] = trim((string) $monitor['resolution']);
+            }
+            if (!empty($monitor['size'])) {
+                $extra[] = trim((string) $monitor['size']);
+            }
+
+            $monitorDetails[] = $extra ? ($label . ' (' . implode(', ', $extra) . ')') : $label;
+        }
+    }
+
+    $hostname = trim((string) ($computer['hostname'] ?? ''));
+    $identifier = trim((string) ($computer['application_id'] ?? ''));
+    $secondary = [];
+    if ($hostname !== '' && strcasecmp($hostname, $displayName) !== 0) {
+        $secondary[] = 'Host: ' . $hostname;
+    }
+    if ($identifier !== '') {
+        $secondary[] = 'ID agenta: ' . $identifier;
+    }
+
+    $createdAtIso = null;
+    $createdAtFormatted = null;
+    $createdAtRaw = $computer['created_at'] ?? null;
+    if (is_string($createdAtRaw) && $createdAtRaw !== '') {
+        try {
+            $createdAt = new DateTimeImmutable($createdAtRaw, new DateTimeZone('UTC'));
+            $createdAtIso = $createdAt->setTimezone(new DateTimeZone('UTC'))->format(DATE_ATOM);
+            $createdAtFormatted = $createdAt->setTimezone($localTimezone)->format('d.m.Y H:i');
+        } catch (Throwable $exception) {
+            $createdAtIso = null;
+            $createdAtFormatted = null;
+        }
+    }
+
+    $accessibleComputers[] = [
+        'id' => (int) ($computer['id'] ?? 0),
+        'display_name' => $displayName,
+        'secondary' => $secondary,
+        'cpu_model' => $cpuModel,
+        'ram_formatted' => $ramFormatted,
+        'ram_is_unknown' => $ramIsUnknown,
+        'monitor_count_display' => $monitorCountDisplay,
+        'monitor_details' => $monitorDetails,
+        'has_monitor_data' => $monitorCountDisplay !== null || $monitorDetails !== [],
+        'created_at_iso' => $createdAtIso,
+        'created_at_formatted' => $createdAtFormatted,
+    ];
+}
+unset($computer);
+$accessibleComputerCount = count($accessibleComputers);
 
 $joinedAtRaw = $account['created_at'] ?? null;
 $joinedAtFormatted = null;
@@ -288,6 +409,86 @@ $profileUrl = remoteaccesor_url('profile.php');
                 </div>
             </dl>
         </article>
+    </section>
+
+    <section class="profile-card profile-card--computers" aria-labelledby="profile-computers-heading">
+        <div class="profile-card__header">
+            <h3 id="profile-computers-heading">
+                Komputery z dostępem<?= $accessibleComputerCount ? ' (' . $accessibleComputerCount . ')' : '' ?>
+            </h3>
+        </div>
+        <?php if ($accessibleComputers): ?>
+            <div class="profile-computers__table-wrapper">
+                <table class="profile-computers__table">
+                    <thead>
+                        <tr>
+                            <th scope="col">Nazwa</th>
+                            <th scope="col">Procesor</th>
+                            <th scope="col">Pamięć RAM</th>
+                            <th scope="col">Monitory</th>
+                            <th scope="col">Data dodania</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($accessibleComputers as $computer): ?>
+                            <tr>
+                                <th scope="row">
+                                    <div class="profile-computers__name"><?= htmlspecialchars($computer['display_name'], ENT_QUOTES) ?></div>
+                                    <?php if (!empty($computer['secondary'])): ?>
+                                        <div class="profile-computers__meta">
+                                            <?php foreach ($computer['secondary'] as $meta): ?>
+                                                <span><?= htmlspecialchars($meta, ENT_QUOTES) ?></span>
+                                            <?php endforeach; ?>
+                                        </div>
+                                    <?php endif; ?>
+                                </th>
+                                <td data-label="Procesor">
+                                    <?php if ($computer['cpu_model']): ?>
+                                        <?= htmlspecialchars($computer['cpu_model'], ENT_QUOTES) ?>
+                                    <?php else: ?>
+                                        <span class="profile-card__muted">Brak danych</span>
+                                    <?php endif; ?>
+                                </td>
+                                <td data-label="Pamięć RAM">
+                                    <?php if ($computer['ram_is_unknown']): ?>
+                                        <span class="profile-card__muted"><?= htmlspecialchars($computer['ram_formatted'], ENT_QUOTES) ?></span>
+                                    <?php else: ?>
+                                        <?= htmlspecialchars($computer['ram_formatted'], ENT_QUOTES) ?>
+                                    <?php endif; ?>
+                                </td>
+                                <td data-label="Monitory">
+                                    <?php if ($computer['has_monitor_data']): ?>
+                                        <?php if ($computer['monitor_count_display'] !== null): ?>
+                                            <div><?= htmlspecialchars($computer['monitor_count_display'], ENT_QUOTES) ?></div>
+                                        <?php endif; ?>
+                                        <?php if (!empty($computer['monitor_details'])): ?>
+                                            <ul class="profile-computers__monitor-list">
+                                                <?php foreach ($computer['monitor_details'] as $monitorDetail): ?>
+                                                    <li><?= htmlspecialchars($monitorDetail, ENT_QUOTES) ?></li>
+                                                <?php endforeach; ?>
+                                            </ul>
+                                        <?php endif; ?>
+                                    <?php else: ?>
+                                        <span class="profile-card__muted">Brak danych</span>
+                                    <?php endif; ?>
+                                </td>
+                                <td data-label="Data dodania">
+                                    <?php if ($computer['created_at_formatted']): ?>
+                                        <time datetime="<?= htmlspecialchars((string) $computer['created_at_iso'], ENT_QUOTES) ?>" data-relative="<?= htmlspecialchars((string) $computer['created_at_iso'], ENT_QUOTES) ?>" data-relative-suffix=" temu">
+                                            <?= htmlspecialchars($computer['created_at_formatted'], ENT_QUOTES) ?>
+                                        </time>
+                                    <?php else: ?>
+                                        <span class="profile-card__muted">Brak danych</span>
+                                    <?php endif; ?>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        <?php else: ?>
+            <p class="profile-computers__empty">Użytkownik nie ma jeszcze przypisanych komputerów.</p>
+        <?php endif; ?>
     </section>
 </main>
 </body>
