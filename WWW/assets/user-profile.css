@@ -153,6 +153,17 @@ body.layout--user-profile {
     gap: 1.35rem;
 }
 
+.profile-card__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.profile-card--computers {
+    gap: clamp(1.5rem, 4vw, 2.25rem);
+}
+
 .profile-card h3 {
     margin: 0;
     font-size: 1.2rem;
@@ -200,6 +211,73 @@ body.layout--user-profile {
     font-weight: 500;
 }
 
+.profile-computers__table-wrapper {
+    overflow-x: auto;
+    border-radius: clamp(14px, 4vw, 18px);
+    border: 1px solid rgba(96, 165, 250, 0.18);
+    background: rgba(15, 23, 42, 0.55);
+}
+
+.profile-computers__table {
+    width: 100%;
+    border-collapse: collapse;
+    min-width: 540px;
+}
+
+.profile-computers__table thead th {
+    font-size: 0.78rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--profile-muted);
+    font-weight: 600;
+}
+
+.profile-computers__table th,
+.profile-computers__table td {
+    padding: 0.9rem 1.1rem;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+    text-align: left;
+    vertical-align: top;
+}
+
+.profile-computers__table tbody tr:last-child th,
+.profile-computers__table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.profile-computers__name {
+    font-size: 1.05rem;
+    font-weight: 600;
+    color: var(--text);
+}
+
+.profile-computers__meta {
+    margin-top: 0.35rem;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    font-size: 0.85rem;
+    color: var(--profile-muted);
+}
+
+.profile-computers__monitor-list {
+    margin: 0.35rem 0 0;
+    padding-left: 1.2rem;
+    display: grid;
+    gap: 0.3rem;
+    font-size: 0.9rem;
+}
+
+.profile-computers__monitor-list li {
+    color: var(--text);
+}
+
+.profile-computers__empty {
+    margin: 0;
+    color: var(--profile-muted);
+    font-weight: 500;
+}
+
 @media (max-width: 720px) {
     .profile-banner__content {
         justify-content: center;
@@ -224,5 +302,27 @@ body.layout--user-profile {
 
     .profile-card__row {
         text-align: center;
+    }
+
+    .profile-card__header {
+        justify-content: center;
+        text-align: center;
+    }
+
+    .profile-computers__table {
+        min-width: unset;
+    }
+
+    .profile-computers__table th,
+    .profile-computers__table td {
+        padding: 0.75rem 0.75rem;
+    }
+
+    .profile-computers__meta {
+        justify-content: center;
+    }
+
+    .profile-computers__monitor-list {
+        padding-left: 1.5rem;
     }
 }
