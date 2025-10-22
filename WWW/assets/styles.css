@@ -3482,6 +3482,19 @@ body.admin-layout {
     margin-top: 1.5rem;
 }
 
+.dashboard-window__section {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.dashboard-window__section-title {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 600;
+    color: #e2e8f0;
+}
+
 .dashboard-window__empty {
     margin: 0;
     font-size: 0.95rem;
