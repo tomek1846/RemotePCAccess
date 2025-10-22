@@ -72,7 +72,11 @@ if ($operation === 'configure') {
     if ($modeNormalized === 'administrator') {
         $modeNormalized = 'admin';
     }
-    if (!in_array($modeNormalized, ['admin', 'user', 'standard'], true)) {
+    if ($modeNormalized === 'off' || $modeNormalized === 'none') {
+        $modeNormalized = 'disabled';
+    }
+
+    if (!in_array($modeNormalized, ['admin', 'user', 'standard', 'disabled'], true)) {
         http_response_code(422);
         echo json_encode([
             'success' => false,
@@ -82,7 +86,11 @@ if ($operation === 'configure') {
         return;
     }
 
-    $mode = $modeNormalized === 'admin' ? 'admin' : 'user';
+    if ($modeNormalized === 'standard') {
+        $modeNormalized = 'user';
+    }
+
+    $mode = $modeNormalized;
 
     try {
         queue_remote_action(

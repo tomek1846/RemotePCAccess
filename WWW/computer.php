@@ -600,6 +600,7 @@ if ($agentAutostart === true && $agentIsAdmin === true) {
     $agentAutostartState = 'user';
     $agentAutostartLabel = 'Tryb „Autostart Non-Admin” jest włączony – agent uruchomi się po zalogowaniu standardowego użytkownika.';
 } elseif ($agentAutostart === false) {
+    $agentAutostartMode = 'disabled';
     $agentAutostartState = 'disabled';
     $agentAutostartLabel = 'Brak autostartu. Wybierz preferowany tryb i zapisz ustawienia.';
 }
@@ -1313,8 +1314,15 @@ $pageCsrf = auth_generate_csrf();
                 <form class="modal__form" data-autostart-form>
                     <fieldset class="modal__fieldset">
                         <legend>Wybierz tryb autostartu</legend>
+                        <label class="modal-option" data-autostart-option="disabled">
+                            <input type="radio" name="autostart_mode" value="disabled" <?= $agentAutostartMode === 'disabled' ? 'checked' : '' ?>>
+                            <span>
+                                <span class="modal-option__title">Autostart wyłączony</span>
+                                <span class="modal-option__description">Usuwa agenta z autostartu systemu Windows.</span>
+                            </span>
+                        </label>
                         <label class="modal-option" data-autostart-option="user">
-                            <input type="radio" name="autostart_mode" value="user" <?= $agentAutostartMode === 'admin' ? '' : 'checked' ?>>
+                            <input type="radio" name="autostart_mode" value="user" <?= $agentAutostartMode === 'user' || $agentAutostartMode === null ? 'checked' : '' ?>>
                             <span>
                                 <span class="modal-option__title">Autostart standardowy</span>
                                 <span class="modal-option__description">Uruchamia agenta po zalogowaniu bez uprawnień administratora.</span>

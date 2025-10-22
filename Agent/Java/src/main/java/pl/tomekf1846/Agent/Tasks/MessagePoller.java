@@ -283,6 +283,9 @@ public final class MessagePoller implements Runnable, AutoCloseable {
             String normalized = modeValue.trim().toLowerCase(Locale.ROOT);
             if (normalized.equals("admin") || normalized.equals("administrator")) {
                 mode = AutostartManager.Mode.ADMIN;
+            } else if (normalized.equals("disabled") || normalized.equals("off")
+                    || normalized.equals("none")) {
+                mode = AutostartManager.Mode.DISABLED;
             } else if (!normalized.equals("user") && !normalized.equals("standard")) {
                 acknowledgeAction(appId, tok, actionId, "failed", "Nieobsługiwany tryb autostartu: " + normalized);
                 reportLifecycleEvent(appId, tok, "CONFIGURE_AUTOSTART", false,
