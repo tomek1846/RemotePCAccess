@@ -140,6 +140,76 @@
         });
     }
 
+    const profileBannerInput = document.querySelector('[data-profile-banner-input]');
+    const profileBannerTargets = Array.from(document.querySelectorAll('[data-profile-banner-target]'));
+
+    if (profileBannerInput && profileBannerTargets.length) {
+        const applyBannerState = (target, url) => {
+            if (!target) {
+                return;
+            }
+            const image = target.querySelector('[data-banner-image]');
+            const placeholder = target.querySelector('[data-banner-placeholder]');
+            if (image) {
+                if (url) {
+                    image.src = url;
+                    image.removeAttribute('hidden');
+                } else {
+                    image.setAttribute('hidden', '');
+                }
+            }
+            if (placeholder) {
+                if (url) {
+                    placeholder.setAttribute('hidden', '');
+                } else {
+                    placeholder.removeAttribute('hidden');
+                }
+            }
+        };
+
+        const restoreOriginalBanner = () => {
+            profileBannerTargets.forEach((target) => {
+                const originalUrl = target.dataset?.bannerOriginalUrl || '';
+                applyBannerState(target, originalUrl);
+            });
+        };
+
+        profileBannerInput.addEventListener('change', () => {
+            const { files } = profileBannerInput;
+            if (!files || files.length === 0) {
+                restoreOriginalBanner();
+                return;
+            }
+
+            const [file] = files;
+            if (!file) {
+                restoreOriginalBanner();
+                return;
+            }
+
+            if (file.type && !file.type.startsWith('image/')) {
+                restoreOriginalBanner();
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.addEventListener('error', () => {
+                restoreOriginalBanner();
+            });
+            reader.addEventListener('load', () => {
+                const result = typeof reader.result === 'string' ? reader.result : '';
+                if (!result) {
+                    restoreOriginalBanner();
+                    return;
+                }
+                profileBannerTargets.forEach((target) => {
+                    applyBannerState(target, result);
+                });
+            });
+            reader.readAsDataURL(file);
+        });
+    }
+
     const sections = Array.from(document.querySelectorAll('[data-profile-section]'));
     const navButtons = Array.from(document.querySelectorAll('[data-profile-nav]'));
     const securityFeedbackNode = document.querySelector('[data-security-feedback]');

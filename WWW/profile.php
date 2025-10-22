@@ -253,6 +253,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $alerts[] = ['type' => 'success', 'message' => 'Avatar został usunięty.'];
                     break;
 
+                case 'upload_banner':
+                    $section = 'profile';
+                    if (!isset($_FILES['banner'])) {
+                        throw new AuthException('Nie przesłano pliku baneru.');
+                    }
+                    account_profile_save_banner($pdo, $account, $_FILES['banner']);
+                    $alerts[] = ['type' => 'success', 'message' => 'Baner został zaktualizowany.'];
+                    break;
+
+                case 'remove_banner':
+                    $section = 'profile';
+                    account_profile_remove_banner($pdo, $account);
+                    $alerts[] = ['type' => 'success', 'message' => 'Baner został usunięty.'];
+                    break;
+
                 case 'start_totp':
                     $section = 'security';
                     account_profile_require_verification($pdo, $account);
@@ -480,6 +495,7 @@ $identityLabel = $account['email'] ?: ($account['nickname'] ?: ('user-' . $accou
 $otpauthUri = $totpSecret !== '' ? totp_build_otpauth_uri($totpSecret, $identityLabel, $totpIssuer) : null;
 
 $avatarUrl = account_profile_avatar_url($account);
+$bannerUrl = account_profile_banner_url($account);
 $initialSource = $account['nickname'] ?: ($account['email'] ?: 'R');
 if (function_exists('mb_substr')) {
     $avatarInitial = mb_strtoupper(mb_substr($initialSource, 0, 1));
@@ -683,7 +699,7 @@ $identityVerificationTimer = gmdate('i:s', $isVerified ? $identityVerificationRe
                 <div class="profile-avatar-card">
                     <div>
                         <h3>Avatar</h3>
-                        <p class="profile-inline-hint">Zmień zdjęcie profilowe widoczne w panelu. Obsługujemy PNG, JPG oraz WebP do 2&nbsp;MB.</p>
+                        <p class="profile-inline-hint">Zmień zdjęcie profilowe widoczne w panelu. Obsługujemy PNG, JPG oraz WebP do 5&nbsp;MB.</p>
                     </div>
                     <div class="profile-avatar-upload">
                         <div
@@ -708,6 +724,41 @@ $identityVerificationTimer = gmdate('i:s', $isVerified ? $identityVerificationRe
                             <button type="submit" name="form_action" value="upload_avatar" class="profile-button profile-button--primary">Zapisz avatar</button>
                             <?php if ($avatarUrl): ?>
                                 <button type="submit" name="form_action" value="remove_avatar" class="profile-button profile-button--ghost">Usuń avatar</button>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+                </div>
+                <div class="profile-banner-card">
+                    <div>
+                        <h3>Baner profilu</h3>
+                        <p class="profile-inline-hint">Baner pojawia się na stronie Twojego profilu. Najlepiej 1920×480&nbsp;px, maks. 5&nbsp;MB.</p>
+                    </div>
+                    <div class="profile-banner-upload">
+                        <div
+                            class="profile-banner-preview"
+                            data-profile-banner-target
+                            data-banner-original-url="<?= htmlspecialchars((string) $bannerUrl, ENT_QUOTES) ?>"
+                        >
+                            <img
+                                data-banner-image
+                                src="<?= htmlspecialchars((string) $bannerUrl, ENT_QUOTES) ?>"
+                                alt="Aktualny baner profilu"
+                                <?= $bannerUrl ? '' : 'hidden' ?>
+                            />
+                            <div class="profile-banner-placeholder" data-banner-placeholder <?= $bannerUrl ? 'hidden' : '' ?>>
+                                <span aria-hidden="true">+</span>
+                                <p>Dodaj baner</p>
+                                <small>Podgląd przed zapisaniem</small>
+                            </div>
+                        </div>
+                        <div class="profile-banner-actions">
+                            <label class="profile-button profile-button--ghost profile-button--outline profile-button--upload">
+                                <input type="file" name="banner" accept="image/png,image/jpeg,image/webp" data-profile-banner-input />
+                                <span>Wybierz baner</span>
+                            </label>
+                            <button type="submit" name="form_action" value="upload_banner" class="profile-button profile-button--primary">Zapisz baner</button>
+                            <?php if ($bannerUrl): ?>
+                                <button type="submit" name="form_action" value="remove_banner" class="profile-button profile-button--ghost">Usuń baner</button>
                             <?php endif; ?>
                         </div>
                     </div>
