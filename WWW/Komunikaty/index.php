@@ -739,20 +739,22 @@ try {
 
 $statusSummary = $computer['status_summary'] ?? ['state' => 'unknown', 'label' => 'Brak danych'];
 $customDisplayName = trim((string) ($computer['custom_display_name'] ?? ''));
-$originalComputerName = trim((string) ($computer['computer_name'] ?? ''));
-$systemComputerName = trim((string) ($computer['hostname'] ?? ''));
-$hasCustomName = $customDisplayName !== '';
-if ($hasCustomName) {
-    $displayName = $customDisplayName;
-    $secondaryName = $originalComputerName !== '' ? $originalComputerName : ($systemComputerName !== '' ? $systemComputerName : null);
-    $topbarPrimaryLine = $secondaryName ? $customDisplayName . ' (' . $secondaryName . ')' : $customDisplayName;
-    $systemNameLine = $systemComputerName !== '' ? $systemComputerName : '';
-} else {
-    $displayName = $originalComputerName !== '' ? $originalComputerName : ($systemComputerName !== '' ? $systemComputerName : 'Nieznany komputer');
-    $topbarPrimaryLine = $displayName;
-    $systemNameLine = '';
+$baseComputerName = trim((string) ($computer['computer_name'] ?? ''));
+if ($baseComputerName === '') {
+    $baseComputerName = trim((string) ($computer['hostname'] ?? ''));
 }
-$statusState = $statusSummary['state'] ?? 'unknown';
+if ($baseComputerName === '') {
+    $baseComputerName = 'Komputer';
+}
+$hasCustomName = $customDisplayName !== '';
+$displayName = $hasCustomName ? $customDisplayName . ' (' . $baseComputerName . ')' : $baseComputerName;
+$systemNameLine = $hasCustomName ? $baseComputerName : '';
+$topbarPrimaryLine = $displayName;
+$statusState = strtolower((string) ($statusSummary['state'] ?? 'unknown'));
+$allowedStatusStates = ['online', 'offline', 'unknown', 'suspended', 'lockdown'];
+if (!in_array($statusState, $allowedStatusStates, true)) {
+    $statusState = 'unknown';
+}
 $statusLabel = $statusSummary['label'] ?? 'Brak danych';
 $heartbeat = $statusSummary['last_heartbeat'] ?? null;
 $lastHeartbeat = $heartbeat instanceof DateTimeImmutable ? format_datetime($heartbeat, $computer['timezone'] ?? null) : null;
@@ -808,31 +810,24 @@ $activeMonitorLabel = $monitorLabelsById[$formState['screen_target']] ?? $defaul
         <div class="topbar__logo topbar__logo--image" aria-hidden="true">
             <img src="<?= htmlspecialchars($logoUrl, ENT_QUOTES) ?>" alt="RemoteAccesor" loading="lazy">
         </div>
-        <div class="topbar__titles">
-            <h1>Panel komunikatów</h1>
+        <div>
+            <h1><?= htmlspecialchars($topbarPrimaryLine) ?></h1>
+            <p class="topbar__alias">ID: <?= htmlspecialchars($applicationId) ?></p>
+            <p class="topbar__alias<?= $hasCustomName && $systemNameLine !== '' ? '' : ' is-hidden' ?>" data-system-name>
+                <?= $hasCustomName && $systemNameLine !== '' ? 'Nazwa systemowa: ' . htmlspecialchars($systemNameLine) : '' ?>
+            </p>
         </div>
     </div>
     <div class="topbar__meta topbar__meta--center">
-        <time class="topbar__clock" datetime="<?= htmlspecialchars($now->format(DATE_ATOM)) ?>" data-live-clock><?= htmlspecialchars($now->format('d.m.Y H:i:s')) ?></time>
+        <span>Godzina i Data: <strong data-live-clock><?= htmlspecialchars($now->format('d.m.Y H:i:s')) ?></strong></span>
+        <?php if ($lastHeartbeat): ?>
+            <span>Ostatni kontakt: <strong><?= htmlspecialchars($lastHeartbeat) ?></strong></span>
+        <?php endif; ?>
     </div>
-    <div class="topbar__details">
-        <div class="topbar__info">
-            <strong><?= htmlspecialchars($topbarPrimaryLine) ?></strong>
-            <span>ID: <code><?= htmlspecialchars($applicationId ?: '–') ?></code></span>
-            <?php if ($systemNameLine !== ''): ?>
-                <span>Nazwa systemowa: <?= htmlspecialchars($systemNameLine) ?></span>
-            <?php endif; ?>
-            <?php if ($lastHeartbeat): ?>
-                <span>Ostatni kontakt: <?= htmlspecialchars($lastHeartbeat) ?></span>
-            <?php endif; ?>
-        </div>
-        <div class="topbar__actions">
-            <span class="status-badge status-badge--<?= htmlspecialchars($statusState) ?>"><?= htmlspecialchars($statusLabel) ?></span>
-            <button type="button" class="btn btn--ghost" data-layout-toggle data-editing="false">✏️ Edytuj układ</button>
-            <button type="button" class="btn btn--ghost" data-layout-reset hidden>Przywróć domyślny</button>
-            <a class="btn btn--ghost" href="<?= htmlspecialchars($backUrl, ENT_QUOTES) ?>">⟵ Powrót do komputera</a>
-        </div>
-    </div>
+    <nav class="topbar__actions" aria-label="Nawigacja panelu">
+        <span class="status-chip status-chip--<?= htmlspecialchars($statusState) ?>" data-status-chip><?= htmlspecialchars($statusLabel) ?></span>
+        <a class="btn btn--ghost" href="<?= htmlspecialchars($backUrl, ENT_QUOTES) ?>">&larr; Powrót do komputera</a>
+    </nav>
 </header>
 <main
     class="notifications-hub"
@@ -872,6 +867,16 @@ $activeMonitorLabel = $monitorLabelsById[$formState['screen_target']] ?? $defaul
             <input type="hidden" name="monitor_counts" value='<?= htmlspecialchars($monitorCountsJson, ENT_QUOTES) ?>' data-monitor-counts-input>
             <input type="hidden" name="buttons_payload" value='<?= htmlspecialchars(json_encode($formState['buttons'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), ENT_QUOTES) ?>' data-buttons-input>
             <input type="hidden" name="saved_theme_name" value="" data-saved-theme>
+            <div class="layout-toolbar">
+                <div class="layout-toolbar__info">
+                    <h2>Układ paneli</h2>
+                    <p>Dopasuj rozmieszczenie sekcji panelu komunikatów do własnych potrzeb.</p>
+                </div>
+                <div class="layout-toolbar__actions">
+                    <button type="button" class="btn btn--ghost" data-layout-toggle data-editing="false">✏️ Edytuj układ</button>
+                    <button type="button" class="btn btn--ghost" data-layout-reset hidden aria-disabled="true">↺ Domyślny układ</button>
+                </div>
+            </div>
             <div class="layout-hint" data-layout-hint hidden>
                 <strong>Tryb edycji układu:</strong>
                 <span>Przeciągnij narożniki paneli, aby dopasować ich rozmiar. Wybierz „Zakończ edycję”, by zapisać zmiany dla swojego konta.</span>
@@ -910,13 +915,13 @@ $activeMonitorLabel = $monitorLabelsById[$formState['screen_target']] ?? $defaul
                                 <span class="field__badge" data-monitor-hint><?= htmlspecialchars($activeMonitorLabel) ?></span>
                             </label>
                             <div class="counter-input">
-                                <input type="number" id="message-count" name="message_count" min="1" max="8" value="<?= (int) $formState['message_count'] ?>" data-message-count>
+                                <input type="number" id="message-count" name="message_count" min="0" max="8" step="1" value="<?= (int) $formState['message_count'] ?>" data-message-count>
                                 <div class="counter-input__buttons" aria-hidden="true">
-                                    <button type="button" data-counter-down>-</button>
-                                    <button type="button" data-counter-up>+</button>
+                                    <button type="button" data-counter-down aria-label="Zmniejsz liczbę komunikatów"><span aria-hidden="true">−</span></button>
+                                    <button type="button" data-counter-up aria-label="Zwiększ liczbę komunikatów"><span aria-hidden="true">+</span></button>
                                 </div>
                             </div>
-                            <p class="field__hint">Dla każdego monitora możesz wybrać inną liczbę komunikatów w trybie custom.</p>
+                            <p class="field__hint">Dla dodatkowych monitorów możesz ustawić 0, aby nie wyświetlać na nich komunikatów. W trybie Klasyczne Windows komunikat pojawi się zawsze na głównym ekranie.</p>
                         </div>
                         <div class="location__canvas">
                             <div class="monitor-map" data-monitor-canvas aria-live="polite"></div>
