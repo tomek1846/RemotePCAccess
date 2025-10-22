@@ -7,7 +7,15 @@ import pl.tomekf1846.Agent.Logging.LogCategory;
 import java.awt.Rectangle;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.JarURLConnection;
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.net.URL;
 import java.nio.file.Files;
+import java.nio.file.FileSystem;
+import java.nio.file.FileSystemAlreadyExistsException;
+import java.nio.file.FileSystemNotFoundException;
+import java.nio.file.FileSystems;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
@@ -15,6 +23,8 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.stream.Stream;
 
 /**
  * Responsible for deploying the correct FFmpeg executable and creating the streaming process.
@@ -75,7 +85,7 @@ public final class FfmpegProcessLauncher {
             return target;
         }
         Files.createDirectories(binariesDirectory);
-        try (InputStream in = getClass().getResourceAsStream("/ffmpeg/" + resourceName)) {
+        try (InputStream in = openExecutableStream(resourceName)) {
             if (in == null) {
                 throw new IOException("Missing embedded FFmpeg executable: " + resourceName);
             }
@@ -154,5 +164,93 @@ public final class FfmpegProcessLauncher {
         command.add("mpegts");
         command.add(config.udpTarget());
         return command;
+    }
+
+    private InputStream openExecutableStream(String resourceName) throws IOException {
+        List<String> defaultCandidates = List.of(
+                "ffmpeg/" + resourceName,
+                "ffmpeg/bin/" + resourceName
+        );
+        ClassLoader loader = getClass().getClassLoader();
+        for (String candidate : defaultCandidates) {
+            InputStream stream = loader.getResourceAsStream(candidate);
+            if (stream != null) {
+                return stream;
+            }
+        }
+
+        try {
+            return findExecutableInResourceTree(loader, resourceName);
+        } catch (URISyntaxException e) {
+            throw new IOException("Unable to resolve FFmpeg resources", e);
+        }
+    }
+
+    private InputStream findExecutableInResourceTree(ClassLoader loader, String resourceName)
+            throws IOException, URISyntaxException {
+        var resources = loader.getResources("ffmpeg");
+        while (resources.hasMoreElements()) {
+            URL url = resources.nextElement();
+            String protocol = url.getProtocol();
+            if ("file".equalsIgnoreCase(protocol)) {
+                Path directory = Path.of(url.toURI());
+                InputStream stream = locateExecutableInPath(loader, directory, resourceName, "ffmpeg");
+                if (stream != null) {
+                    return stream;
+                }
+            } else if ("jar".equalsIgnoreCase(protocol)) {
+                JarURLConnection connection = (JarURLConnection) url.openConnection();
+                URI jarUri = connection.getJarFileURL().toURI();
+                String entryName = Optional.ofNullable(connection.getEntryName()).orElse("");
+                boolean created = false;
+                FileSystem fs;
+                try {
+                    fs = FileSystems.newFileSystem(jarUri, Map.of());
+                    created = true;
+                } catch (FileSystemAlreadyExistsException e) {
+                    fs = FileSystems.getFileSystem(jarUri);
+                } catch (FileSystemNotFoundException e) {
+                    continue;
+                }
+                try {
+                    Path rootPath = entryName.isBlank() ? fs.getPath("ffmpeg") : fs.getPath(entryName);
+                    InputStream stream = locateExecutableInPath(loader, rootPath, resourceName, "ffmpeg");
+                    if (stream != null) {
+                        return stream;
+                    }
+                } finally {
+                    if (created) {
+                        fs.close();
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    private InputStream locateExecutableInPath(ClassLoader loader,
+                                               Path rootPath,
+                                               String resourceName,
+                                               String resourcePrefix) throws IOException {
+        Path match = findExecutablePath(rootPath, resourceName);
+        if (match == null) {
+            return null;
+        }
+        Path relative = rootPath.relativize(match);
+        String candidate = resourcePrefix + "/" + relative.toString().replace('\\', '/');
+        return loader.getResourceAsStream(candidate);
+    }
+
+    private Path findExecutablePath(Path rootPath, String resourceName) throws IOException {
+        if (!Files.exists(rootPath)) {
+            return null;
+        }
+        try (Stream<Path> paths = Files.walk(rootPath)) {
+            return paths
+                    .filter(Files::isRegularFile)
+                    .filter(path -> path.getFileName().toString().equalsIgnoreCase(resourceName))
+                    .findFirst()
+                    .orElse(null);
+        }
     }
 }
