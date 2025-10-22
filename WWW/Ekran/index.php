@@ -125,17 +125,6 @@ $embedMode = $viewMode === 'embed';
     data-stream-full-url="<?= htmlspecialchars($fullViewUrl, ENT_QUOTES) ?>"
     <?php if ($streamToken !== ''): ?>data-stream-token="<?= htmlspecialchars($streamToken, ENT_QUOTES) ?>"<?php endif; ?>
 >
-    <?php if ($streamAvailable): ?>
-        <div
-            class="screen-viewer__notice<?= $isOffline ? '' : ' is-hidden' ?>"
-            data-offline-banner
-            role="status"
-            aria-live="polite"
-        >
-            <strong>Agent jest offline.</strong>
-            <span>Podgląd zostanie wznowiony automatycznie po ponownym połączeniu urządzenia.</span>
-        </div>
-    <?php endif; ?>
     <?php if (!$streamAvailable): ?>
         <div class="screen-viewer__message screen-viewer__message--warning">
             <strong>Dostęp niedostępny.</strong>
@@ -143,7 +132,6 @@ $embedMode = $viewMode === 'embed';
         </div>
     <?php else: ?>
         <section class="screen-viewer__player" data-stream-player>
-            <div class="screen-viewer__status is-hidden" data-stream-status-message></div>
             <div class="screen-viewer__controls" data-stream-controls>
                 <label class="screen-viewer__control">
                     Monitor
@@ -171,12 +159,13 @@ $embedMode = $viewMode === 'embed';
                     decoding="async"
                 />
             </div>
-            <div class="screen-viewer__hint" data-stream-hint>
-                <?php if ($isOffline): ?>
-                    Komputer jest offline. Transmisja zostanie wznowiona automatycznie po ponownym połączeniu.
-                <?php else: ?>
-                    Transmisja w jakości Full HD 60 FPS z automatyczną akceleracją GPU.
-                <?php endif; ?>
+            <div
+                class="screen-viewer__hint"
+                data-stream-hint
+                data-hint-default="Transmisja w jakości Full HD 60 FPS z automatyczną akceleracją GPU."
+                data-hint-waiting="Oczekiwanie na strumień wideo…"
+            >
+                Transmisja w jakości Full HD 60 FPS z automatyczną akceleracją GPU.
             </div>
             <div class="screen-viewer__overlay is-hidden" data-stream-overlay role="status" aria-live="polite">
                 <div class="stream-error" data-error-card>

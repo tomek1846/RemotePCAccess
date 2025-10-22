@@ -220,7 +220,6 @@
         const overlayTitle = overlay ? overlay.querySelector('[data-error-title]') : null;
         const overlayDescription = overlay ? overlay.querySelector('[data-error-description]') : null;
         const overlayAction = overlay ? overlay.querySelector('[data-error-action]') : null;
-        const offlineBanner = container.querySelector('[data-offline-banner]');
 
         const overlayMessages = {
             'agent-offline': {
@@ -241,8 +240,14 @@
             },
         };
 
-        const defaultHint = hintElement ? hintElement.textContent.trim() : '';
-        const offlineHint = 'Komputer jest offline. Transmisja zostanie wznowiona automatycznie po ponownym połączeniu.';
+        const defaultHint = hintElement
+            ? hintElement.dataset.hintDefault
+                || hintElement.textContent.trim()
+                || 'Transmisja w jakości Full HD 60 FPS z automatyczną akceleracją GPU.'
+            : '';
+        const waitingHint = hintElement
+            ? hintElement.dataset.hintWaiting || 'Oczekiwanie na strumień wideo…'
+            : 'Oczekiwanie na strumień wideo…';
         const offlineStatusMessage = 'Agent jest offline. Podgląd zostanie wznowiony automatycznie po ponownym połączeniu urządzenia.';
 
         const state = {
@@ -306,28 +311,14 @@
             statusElement.classList.remove('is-hidden');
         };
 
-        const updateOfflineBanner = () => {
-            if (!offlineBanner) {
-                return;
-            }
-            if (state.isComputerOffline) {
-                offlineBanner.classList.remove('is-hidden');
-            } else {
-                offlineBanner.classList.add('is-hidden');
-            }
-        };
-
         const updateHint = () => {
             if (hintElement) {
-                if (state.isComputerOffline) {
-                    hintElement.textContent = offlineHint;
-                } else if (!state.isStreaming) {
-                    hintElement.textContent = 'Oczekiwanie na strumień wideo…';
+                if (!state.isStreaming) {
+                    hintElement.textContent = waitingHint;
                 } else {
-                    hintElement.textContent = defaultHint || 'Transmisja w jakości Full HD 60 FPS z automatyczną akceleracją GPU.';
+                    hintElement.textContent = defaultHint;
                 }
             }
-            updateOfflineBanner();
         };
 
         const setErrorState = (type = null, details = '') => {
