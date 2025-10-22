@@ -224,8 +224,8 @@
 
         const overlayMessages = {
             'agent-offline': {
-                title: 'Agent offline',
-                description: 'Agent jest offline. Spróbuj ponownie, gdy urządzenie wróci do sieci.',
+                title: 'Agent jest offline',
+                description: 'Agent nie udostępnia obecnie żadnych obrazu do podglądu.',
             },
             connection: {
                 title: 'Brak połączenia',
@@ -243,6 +243,7 @@
 
         const defaultHint = hintElement ? hintElement.textContent.trim() : '';
         const offlineHint = 'Komputer jest offline. Transmisja zostanie wznowiona automatycznie po ponownym połączeniu.';
+        const offlineStatusMessage = 'Agent jest offline. Podgląd zostanie wznowiony automatycznie po ponownym połączeniu urządzenia.';
 
         const state = {
             baseUrl,
@@ -725,8 +726,13 @@
             if (!monitorId) {
                 destroyPeerConnection();
                 stopFallbackUpdates();
-                setStatus('Brak dostępnych monitorów.', { tone: 'warning' });
-                setErrorState('no-monitors');
+                if (state.isComputerOffline) {
+                    setStatus(offlineStatusMessage, { tone: 'warning' });
+                    setErrorState('agent-offline');
+                } else {
+                    setStatus('Brak dostępnych monitorów.', { tone: 'warning' });
+                    setErrorState('no-monitors');
+                }
                 return;
             }
             if (!force && (state.connectingMonitor === monitorId || (state.peerConnection && state.currentMonitor === monitorId))) {
@@ -906,9 +912,16 @@
                 updateMonitorOptions();
 
                 if (!state.monitors.length) {
-                    setErrorState('no-monitors');
+                    if (state.isComputerOffline) {
+                        setStatus(offlineStatusMessage, { tone: 'warning' });
+                        setErrorState('agent-offline');
+                    } else {
+                        setStatus('Brak dostępnych monitorów.', { tone: 'warning' });
+                        setErrorState('no-monitors');
+                    }
                 } else if (!hasLiveMonitor) {
                     if (state.errorType !== 'connection' && state.errorType !== 'other') {
+                        setStatus(offlineStatusMessage, { tone: 'warning' });
                         setErrorState('agent-offline');
                     }
                 } else if (state.errorType === 'agent-offline' || state.errorType === 'no-monitors') {
@@ -940,6 +953,7 @@
                     } else {
                         destroyPeerConnection();
                         updateFallbackDisplay();
+                        setStatus(offlineStatusMessage, { tone: 'warning' });
                         if (state.errorType !== 'connection' && state.errorType !== 'other') {
                             setErrorState('agent-offline');
                         }
@@ -948,8 +962,13 @@
                     destroyPeerConnection();
                     updateMonitorMeta(null);
                     stopFallbackUpdates();
-                    setStatus('Brak dostępnych monitorów.', { tone: 'warning' });
-                    setErrorState('no-monitors');
+                    if (state.isComputerOffline) {
+                        setStatus(offlineStatusMessage, { tone: 'warning' });
+                        setErrorState('agent-offline');
+                    } else {
+                        setStatus('Brak dostępnych monitorów.', { tone: 'warning' });
+                        setErrorState('no-monitors');
+                    }
                 }
             } catch (error) {
                 console.warn('Nie można pobrać metadanych strumienia:', error);

@@ -182,10 +182,12 @@ $embedMode = $viewMode === 'embed';
                 <div class="stream-error" data-error-card>
                     <div class="stream-error__icon" aria-hidden="true">
                         <svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" focusable="false" aria-hidden="true">
-                            <rect x="8" y="12" width="48" height="32" rx="4" ry="4"></rect>
-                            <line x1="24" y1="52" x2="40" y2="52"></line>
-                            <line x1="32" y1="44" x2="32" y2="52"></line>
-                            <line x1="14" y1="18" x2="50" y2="38"></line>
+                            <rect x="10" y="18" width="30" height="24" rx="4" ry="4"></rect>
+                            <line x1="20" y1="42" x2="30" y2="42"></line>
+                            <line x1="24" y1="42" x2="24" y2="50"></line>
+                            <line x1="16" y1="50" x2="32" y2="50"></line>
+                            <circle cx="48" cy="22" r="10"></circle>
+                            <line x1="42" y1="16" x2="54" y2="28"></line>
                         </svg>
                     </div>
                     <h2 class="stream-error__title" data-error-title>Brak podglądu</h2>
