@@ -13,6 +13,18 @@ $errorBackUrl = remoteaccesor_url();
 $isAdmin = !empty($currentUser['is_admin']);
 $accessibleAgents = $currentUser['agents'] ?? [];
 $csrfToken = auth_generate_csrf();
+$pdo = null;
+$computers = [];
+$summary = [
+    'total' => 0,
+    'online' => 0,
+    'offline' => 0,
+    'unknown' => 0,
+];
+$onlineUsers = [];
+$onlineAdmins = [];
+$onlineWindow = new DateInterval('PT10M');
+$nowUtc = new DateTimeImmutable('now', new DateTimeZone('UTC'));
 try {
     $pdo = remoteaccesor_pdo();
     $computers = fetch_computers($pdo);
@@ -27,6 +39,70 @@ try {
         return ($computer['permissions']['is_visible'] ?? true) !== false;
     }));
     $summary = summarize_statuses($computers);
+    try {
+        $sql = <<<SQL
+            SELECT
+                a.id,
+                a.user_id,
+                a.nickname,
+                a.is_admin,
+                a.is_blocked,
+                MAX(s.last_seen_at) AS last_seen_at,
+                MAX(s.created_at) AS last_login_at
+            FROM accounts a
+            JOIN account_sessions s ON s.account_id = a.id AND s.is_active = 1
+            GROUP BY a.id, a.user_id, a.nickname, a.is_admin, a.is_blocked
+            ORDER BY (last_seen_at IS NULL), last_seen_at DESC, a.nickname ASC
+        SQL;
+        $stmt = $pdo->query($sql);
+        while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+            if (!empty($row['is_blocked'])) {
+                continue;
+            }
+            $lastSeenRaw = $row['last_seen_at'] ?? ($row['last_login_at'] ?? null);
+            $lastSeen = parse_datetime($lastSeenRaw);
+            if (!$lastSeen) {
+                continue;
+            }
+            if ($lastSeen->add($onlineWindow) <= $nowUtc) {
+                continue;
+            }
+            $userId = trim((string) ($row['user_id'] ?? ''));
+            if ($userId === '') {
+                $userId = (string) ($row['id'] ?? '');
+            }
+            if ($userId === '') {
+                continue;
+            }
+            $displayName = trim((string) ($row['nickname'] ?? ''));
+            if ($displayName === '') {
+                $displayName = 'ID ' . $userId;
+            }
+            $entry = [
+                'id' => (int) ($row['id'] ?? 0),
+                'user_id' => $userId,
+                'display_name' => $displayName,
+                'last_seen_label' => format_datetime($lastSeen),
+                'last_seen_relative' => diff_for_humans($lastSeen, $nowUtc),
+                'profile_url' => 'https://remoteaccesor.tomekf1846.pl/Profil/user.php?userid=' . rawurlencode($userId),
+                'last_seen_ts' => $lastSeen->getTimestamp(),
+            ];
+            if (!empty($row['is_admin'])) {
+                $onlineAdmins[] = $entry;
+            } else {
+                $onlineUsers[] = $entry;
+            }
+        }
+        $sortOnline = static function (array $a, array $b): int {
+            return $b['last_seen_ts'] <=> $a['last_seen_ts'];
+        };
+        usort($onlineUsers, $sortOnline);
+        usort($onlineAdmins, $sortOnline);
+    } catch (Throwable $exception) {
+        /* Ignore online list errors. */
+        $onlineUsers = [];
+        $onlineAdmins = [];
+    }
 } catch (Throwable $exception) {
     remoteaccesor_render_error(
         'Błąd bazy danych',
@@ -113,6 +189,84 @@ $basePath = remoteaccesor_base_path();
         <article class="summary__card summary__card--unknown">
             <span class="summary__label">Brak danych</span>
             <span class="summary__value" data-summary="unknown"><?= $summary['unknown'] ?></span>
+        </article>
+    </section>
+
+    <section class="online">
+        <article class="online-card">
+            <header class="online-card__header">
+                <div>
+                    <h2 class="online-card__title">Użytkownicy online</h2>
+                    <p class="online-card__subtitle">Ostatnie aktywności w ciągu 10 minut</p>
+                </div>
+                <span class="online-card__badge" aria-label="Liczba użytkowników online"><?= count($onlineUsers) ?></span>
+            </header>
+            <?php if ($onlineUsers): ?>
+                <ul class="online-card__list">
+                    <?php foreach ($onlineUsers as $user): ?>
+                        <li class="online-card__item">
+                            <div class="online-card__details">
+                                <span class="online-card__name"><?= htmlspecialchars($user['display_name'], ENT_QUOTES) ?></span>
+                                <?php
+                                    $relative = $user['last_seen_relative'] ?? '';
+                                    $label = $user['last_seen_label'] ?? '';
+                                ?>
+                                <?php if ($relative !== '' || $label !== ''): ?>
+                                    <span class="online-card__meta">
+                                        Ostatnio widziany<?php if ($relative !== ''): ?> <?= htmlspecialchars($relative, ENT_QUOTES) ?> temu<?php endif; ?>
+                                        <?php if ($label !== ''): ?>
+                                            <span class="online-card__meta-time">(<?= htmlspecialchars($label, ENT_QUOTES) ?>)</span>
+                                        <?php endif; ?>
+                                    </span>
+                                <?php endif; ?>
+                            </div>
+                            <a class="btn btn--ghost" href="<?= htmlspecialchars($user['profile_url'], ENT_QUOTES) ?>">
+                                Profil
+                            </a>
+                        </li>
+                    <?php endforeach; ?>
+                </ul>
+            <?php else: ?>
+                <p class="online-card__empty">Brak aktywnych użytkowników.</p>
+            <?php endif; ?>
+        </article>
+
+        <article class="online-card">
+            <header class="online-card__header">
+                <div>
+                    <h2 class="online-card__title">Administratorzy online</h2>
+                    <p class="online-card__subtitle">Ostatnie aktywności w ciągu 10 minut</p>
+                </div>
+                <span class="online-card__badge" aria-label="Liczba administratorów online"><?= count($onlineAdmins) ?></span>
+            </header>
+            <?php if ($onlineAdmins): ?>
+                <ul class="online-card__list">
+                    <?php foreach ($onlineAdmins as $admin): ?>
+                        <li class="online-card__item">
+                            <div class="online-card__details">
+                                <span class="online-card__name"><?= htmlspecialchars($admin['display_name'], ENT_QUOTES) ?></span>
+                                <?php
+                                    $relative = $admin['last_seen_relative'] ?? '';
+                                    $label = $admin['last_seen_label'] ?? '';
+                                ?>
+                                <?php if ($relative !== '' || $label !== ''): ?>
+                                    <span class="online-card__meta">
+                                        Ostatnio widziany<?php if ($relative !== ''): ?> <?= htmlspecialchars($relative, ENT_QUOTES) ?> temu<?php endif; ?>
+                                        <?php if ($label !== ''): ?>
+                                            <span class="online-card__meta-time">(<?= htmlspecialchars($label, ENT_QUOTES) ?>)</span>
+                                        <?php endif; ?>
+                                    </span>
+                                <?php endif; ?>
+                            </div>
+                            <a class="btn btn--ghost" href="<?= htmlspecialchars($admin['profile_url'], ENT_QUOTES) ?>">
+                                Profil
+                            </a>
+                        </li>
+                    <?php endforeach; ?>
+                </ul>
+            <?php else: ?>
+                <p class="online-card__empty">Brak aktywnych administratorów.</p>
+            <?php endif; ?>
         </article>
     </section>
 

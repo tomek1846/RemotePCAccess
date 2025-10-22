@@ -408,7 +408,6 @@ admin_page_start(
     $currentUser,
     'dashboard',
     [
-        'subtitle' => 'Podsumowanie infrastruktury i bezpieczeństwa',
         'page_id' => 'admin-dashboard',
     ]
 );
