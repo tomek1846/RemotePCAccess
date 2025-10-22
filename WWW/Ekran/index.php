@@ -86,6 +86,10 @@ $stylesVersion = @filemtime(__DIR__ . '/styles.css') ?: time();
 $scriptsVersion = @filemtime(__DIR__ . '/viewer.js') ?: time();
 $appScriptsVersion = @filemtime(__DIR__ . '/../assets/app.js') ?: time();
 $backUrl = remoteaccesor_url('computer.php') . '?application_id=' . urlencode($applicationId);
+$viewerQuery = http_build_query(['application_id' => $applicationId], '', '&', PHP_QUERY_RFC3986);
+$fullViewUrl = remoteaccesor_url('Ekran/index.php') . '?' . $viewerQuery;
+$viewMode = isset($_GET['view']) ? strtolower(trim((string) $_GET['view'])) : '';
+$embedMode = $viewMode === 'embed';
 ?>
 <!DOCTYPE html>
 <html lang="pl">
@@ -101,7 +105,7 @@ $backUrl = remoteaccesor_url('computer.php') . '?application_id=' . urlencode($a
     <script defer src="<?= htmlspecialchars(remoteaccesor_asset('app.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $appScriptsVersion) ?>"></script>
     <script defer src="<?= htmlspecialchars(remoteaccesor_url('Ekran/viewer.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $scriptsVersion) ?>"></script>
 </head>
-<body class="screen-viewer" data-stream-available="<?= $streamAvailable ? 'true' : 'false' ?>">
+<body class="screen-viewer<?= $embedMode ? ' screen-viewer--embed' : '' ?>" data-stream-available="<?= $streamAvailable ? 'true' : 'false' ?>">
 <header class="screen-viewer__topbar">
     <div>
         <h1><?= htmlspecialchars($displayName) ?></h1>
@@ -118,6 +122,7 @@ $backUrl = remoteaccesor_url('computer.php') . '?application_id=' . urlencode($a
     data-stream-base="<?= htmlspecialchars($mediaEndpoint, ENT_QUOTES) ?>"
     data-stream-signaling="<?= htmlspecialchars($signalingEndpoint, ENT_QUOTES) ?>"
     data-stream-application="<?= htmlspecialchars($applicationId, ENT_QUOTES) ?>"
+    data-stream-full-url="<?= htmlspecialchars($fullViewUrl, ENT_QUOTES) ?>"
     <?php if ($streamToken !== ''): ?>data-stream-token="<?= htmlspecialchars($streamToken, ENT_QUOTES) ?>"<?php endif; ?>
 >
     <?php if (!$streamAvailable): ?>
@@ -126,7 +131,7 @@ $backUrl = remoteaccesor_url('computer.php') . '?application_id=' . urlencode($a
             <p>Administrator wyłączył strefę multimediów lub komputer znajduje się w blokadzie.</p>
         </div>
     <?php else: ?>
-        <section class="screen-viewer__player">
+        <section class="screen-viewer__player" data-stream-player>
             <div class="screen-viewer__status is-hidden" data-stream-status-message></div>
             <div class="screen-viewer__controls" data-stream-controls>
                 <label class="screen-viewer__control">
@@ -161,6 +166,29 @@ $backUrl = remoteaccesor_url('computer.php') . '?application_id=' . urlencode($a
                 <?php else: ?>
                     Transmisja w jakości Full HD 60 FPS z automatyczną akceleracją GPU.
                 <?php endif; ?>
+            </div>
+            <div class="screen-viewer__overlay is-hidden" data-stream-overlay role="status" aria-live="polite">
+                <div class="stream-error" data-error-card>
+                    <div class="stream-error__icon" aria-hidden="true">
+                        <svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" focusable="false" aria-hidden="true">
+                            <rect x="8" y="12" width="48" height="32" rx="4" ry="4"></rect>
+                            <line x1="24" y1="52" x2="40" y2="52"></line>
+                            <line x1="32" y1="44" x2="32" y2="52"></line>
+                            <line x1="14" y1="18" x2="50" y2="38"></line>
+                        </svg>
+                    </div>
+                    <h2 class="stream-error__title" data-error-title>Brak podglądu</h2>
+                    <p class="stream-error__description" data-error-description>Trwa przygotowywanie informacji o stanie ekranu.</p>
+                    <a
+                        class="stream-error__action<?= $embedMode ? '' : ' is-hidden' ?>"
+                        data-error-action
+                        href="<?= htmlspecialchars($fullViewUrl, ENT_QUOTES) ?>"
+                        target="_top"
+                        rel="noopener"
+                    >
+                        Otwórz pełny podgląd
+                    </a>
+                </div>
             </div>
         </section>
     <?php endif; ?>

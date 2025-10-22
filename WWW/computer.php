@@ -1065,25 +1065,19 @@ $pageCsrf = auth_generate_csrf();
                 <?php if ($mediaZoneAllowed && $canAccessHome): ?>
                     <?php
                     $streamPageUrl = remoteaccesor_url('Ekran/index.php') . '?application_id=' . rawurlencode($computer['application_id']);
+                    $streamEmbedUrl = $streamPageUrl . '&view=embed';
                     ?>
                     <div class="media-stream media-stream--embed">
                         <div class="media-stream__viewer media-stream__viewer--iframe">
                             <iframe
                                 class="media-stream__iframe"
-                                src="<?= htmlspecialchars($streamPageUrl, ENT_QUOTES) ?>"
+                                src="<?= htmlspecialchars($streamEmbedUrl, ENT_QUOTES) ?>"
                                 title="Podgląd ekranu"
                                 loading="lazy"
                                 allow="autoplay; fullscreen"
                                 allowfullscreen
                                 style="width: 100%; aspect-ratio: 16 / 9; border: 0;"
                             ></iframe>
-                        </div>
-                        <div class="media-stream__caption">
-                            <?php if ($isOffline): ?>
-                                <strong>Komputer offline.</strong> Transmisja zostanie wznowiona automatycznie po ponownym połączeniu.
-                            <?php else: ?>
-                                Stream Full HD 60&nbsp;FPS z automatycznym doborem GPU. Kliknij, aby otworzyć pełny ekran.
-                            <?php endif; ?>
                         </div>
                         <div class="media-stream__actions">
                             <a class="btn btn--ghost btn--small" href="<?= htmlspecialchars($streamPageUrl, ENT_QUOTES) ?>" target="_blank" rel="noopener">
