@@ -156,15 +156,99 @@ function account_profile_avatar_url(array $account, bool $cacheBust = true): ?st
     return remoteaccesor_url('avatar.php' . $queryString);
 }
 
+function account_profile_normalize_monitors($monitors): array
+{
+    if (is_string($monitors)) {
+        try {
+            $decoded = json_decode($monitors, true, 512, JSON_THROW_ON_ERROR);
+            $monitors = is_array($decoded) ? $decoded : [];
+        } catch (Throwable) {
+            $monitors = [];
+        }
+    }
+
+    if (!is_array($monitors)) {
+        return [];
+    }
+
+    $normalized = [];
+    foreach ($monitors as $monitor) {
+        if (is_array($monitor)) {
+            $label = trim((string) ($monitor['label'] ?? $monitor['name'] ?? ''));
+            if ($label === '') {
+                continue;
+            }
+
+            $entry = ['label' => $label];
+            if (!empty($monitor['resolution'])) {
+                $entry['resolution'] = trim((string) $monitor['resolution']);
+            }
+            if (!empty($monitor['size'])) {
+                $entry['size'] = trim((string) $monitor['size']);
+            }
+
+            $normalized[] = $entry;
+            continue;
+        }
+
+        if (is_string($monitor)) {
+            $label = trim($monitor);
+            if ($label !== '') {
+                $normalized[] = ['label' => $label];
+            }
+        }
+    }
+
+    return $normalized;
+}
+
 function account_profile_fetch_computers(PDO $pdo, int $accountId): array
 {
-    $stmt = $pdo->prepare('SELECT a.id, a.application_id, a.computer_name, a.hostname FROM account_agent_access aaa JOIN agents a ON a.id = aaa.agent_id WHERE aaa.account_id = :account ORDER BY a.computer_name');
+    $sql = <<<SQL
+        SELECT
+            a.id,
+            a.application_id,
+            a.computer_name,
+            a.hostname,
+            a.created_at,
+            hw.cpu_model,
+            hw.ram_mb,
+            hw.monitor_count,
+            hw.monitors
+        FROM account_agent_access aaa
+        JOIN agents a ON a.id = aaa.agent_id
+        LEFT JOIN agent_hardware hw ON hw.agent_id = a.id
+        WHERE aaa.account_id = :account
+        ORDER BY a.computer_name, a.application_id
+    SQL;
+
+    $stmt = $pdo->prepare($sql);
     $stmt->execute([':account' => $accountId]);
     $rows = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+
     foreach ($rows as &$row) {
         $row['application_id'] = (string) ($row['application_id'] ?? '');
         $row['computer_name'] = $row['computer_name'] ?: null;
         $row['hostname'] = $row['hostname'] ?: null;
+        $row['cpu_model'] = $row['cpu_model'] ?: null;
+        $row['created_at'] = $row['created_at'] ?: null;
+
+        if (isset($row['ram_mb']) && $row['ram_mb'] !== null && $row['ram_mb'] !== '') {
+            $row['ram_mb'] = (float) $row['ram_mb'];
+        } else {
+            $row['ram_mb'] = null;
+        }
+
+        if (isset($row['monitor_count']) && $row['monitor_count'] !== null && $row['monitor_count'] !== '') {
+            $row['monitor_count'] = (int) $row['monitor_count'];
+        } else {
+            $row['monitor_count'] = null;
+        }
+
+        $row['monitors'] = account_profile_normalize_monitors($row['monitors'] ?? []);
+        if ($row['monitor_count'] === null && $row['monitors']) {
+            $row['monitor_count'] = count($row['monitors']);
+        }
     }
     unset($row);
 

@@ -7,6 +7,76 @@ require_once __DIR__ . '/auth_guard.php';
 require_once __DIR__ . '/lib/account_profile.php';
 require_once __DIR__ . '/lib/auth.php';
 require_once __DIR__ . '/lib/totp.php';
+require_once __DIR__ . '/lib/utils.php';
+
+if (!function_exists('profile_format_monitor_label')) {
+    function profile_format_monitor_label(?int $count): string
+    {
+        if ($count === null) {
+            return 'Brak danych';
+        }
+
+        if ($count <= 0) {
+            return 'Brak monitorów';
+        }
+
+        if ($count === 1) {
+            return '1 monitor';
+        }
+
+        $lastTwo = $count % 100;
+        $last = $count % 10;
+
+        if ($lastTwo >= 12 && $lastTwo <= 14) {
+            return $count . ' monitorów';
+        }
+
+        if (in_array($last, [2, 3, 4], true)) {
+            return $count . ' monitory';
+        }
+
+        return $count . ' monitorów';
+    }
+}
+
+if (!function_exists('profile_format_monitor_details')) {
+    function profile_format_monitor_details(array $monitors): ?string
+    {
+        $details = [];
+
+        foreach ($monitors as $monitor) {
+            if (!is_array($monitor)) {
+                continue;
+            }
+
+            $label = trim((string) ($monitor['label'] ?? ''));
+            if ($label === '') {
+                continue;
+            }
+
+            $parts = [$label];
+            $meta = [];
+            if (!empty($monitor['resolution'])) {
+                $meta[] = trim((string) $monitor['resolution']);
+            }
+            if (!empty($monitor['size'])) {
+                $meta[] = trim((string) $monitor['size']);
+            }
+
+            if ($meta) {
+                $parts[] = '(' . implode(', ', $meta) . ')';
+            }
+
+            $details[] = implode(' ', $parts);
+        }
+
+        if (!$details) {
+            return null;
+        }
+
+        return implode('; ', $details);
+    }
+}
 
 $pdo = remoteaccesor_pdo();
 account_profile_ensure_schema($pdo);
@@ -332,6 +402,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $computers = account_profile_fetch_computers($pdo, $accountId);
+foreach ($computers as &$computer) {
+    $monitors = [];
+    if (!empty($computer['monitors']) && is_array($computer['monitors'])) {
+        $monitors = $computer['monitors'];
+    }
+
+    $monitorCount = isset($computer['monitor_count']) ? $computer['monitor_count'] : null;
+    if ($monitorCount === null && $monitors) {
+        $monitorCount = count($monitors);
+    }
+
+    $computer['monitors'] = $monitors;
+    $computer['monitor_count'] = $monitorCount;
+    $computer['monitor_label'] = profile_format_monitor_label($monitorCount);
+    $computer['monitor_details'] = profile_format_monitor_details($monitors);
+    $computer['cpu_label'] = isset($computer['cpu_model']) && $computer['cpu_model'] !== '' ? (string) $computer['cpu_model'] : null;
+    $computer['formatted_ram'] = format_ram_mb($computer['ram_mb'] ?? null);
+    $computer['display_name'] = $computer['computer_name'] ?: ($computer['hostname'] ?: $computer['application_id']);
+
+    $createdAt = isset($computer['created_at']) ? parse_datetime((string) $computer['created_at']) : null;
+    $computer['created_at_dt'] = $createdAt;
+    $computer['created_at_label'] = $createdAt instanceof DateTimeImmutable ? format_datetime($createdAt) : '—';
+}
+unset($computer);
 $webauthnCredentials = account_profile_webauthn_credentials($pdo, $accountId);
 $recoverySession = account_profile_take_recovery_session();
 $recoveryCodes = $recoverySession['codes'];
@@ -841,17 +935,35 @@ $identityVerificationTimer = gmdate('i:s', $isVerified ? $identityVerificationRe
                         <thead>
                             <tr>
                                 <th>Nazwa</th>
-                                <th>ID aplikacji</th>
-                                <th>Host</th>
+                                <th>Procesor</th>
+                                <th>Pamięć RAM</th>
+                                <th>Monitory</th>
+                                <th>Dodano</th>
                                 <th></th>
                             </tr>
                         </thead>
                         <tbody>
                             <?php foreach ($computers as $computer): ?>
                                 <tr>
-                                    <td><?= htmlspecialchars($computer['computer_name'] ?: 'Nieznany komputer') ?></td>
-                                    <td><?= htmlspecialchars($computer['application_id']) ?></td>
-                                    <td><?= htmlspecialchars($computer['hostname'] ?: '—') ?></td>
+                                    <td>
+                                        <div><?= htmlspecialchars($computer['display_name'] ?? 'Nieznany komputer') ?></div>
+                                        <div class="profile-secondary">
+                                            ID: <?= htmlspecialchars($computer['application_id']) ?>
+                                            <?php if (!empty($computer['hostname'])): ?>
+                                                • Host: <?= htmlspecialchars($computer['hostname']) ?>
+                                            <?php endif; ?>
+                                        </div>
+                                    </td>
+                                    <td><?= $computer['cpu_label'] ? htmlspecialchars($computer['cpu_label']) : 'Brak danych' ?></td>
+                                    <td><?= htmlspecialchars($computer['formatted_ram'] ?? 'Nieokreślono') ?></td>
+                                    <td>
+                                        <?php if (!empty($computer['monitor_details'])): ?>
+                                            <span title="<?= htmlspecialchars($computer['monitor_details'], ENT_QUOTES) ?>"><?= htmlspecialchars($computer['monitor_label']) ?></span>
+                                        <?php else: ?>
+                                            <?= htmlspecialchars($computer['monitor_label']) ?>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td><?= htmlspecialchars($computer['created_at_label']) ?></td>
                                     <td>
                                         <form method="post" class="profile-list-actions">
                                             <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>" />
