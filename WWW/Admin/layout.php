@@ -162,4 +162,3 @@ function admin_page_end(array $options = []): void
     </html>
 <?php
 }
-
