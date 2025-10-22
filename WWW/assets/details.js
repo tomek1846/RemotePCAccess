@@ -7,7 +7,9 @@
     const ADMIN_ERROR_MESSAGE = 'Nie udało się wysłać polecenia podniesienia uprawnień.';
     const ADMIN_REQUIRED_MESSAGE_DEFAULT = 'Aby wykonać tę akcję, agent musi działać z uprawnieniami administratora.';
     const AUTOSTART_ADMIN_REQUIRED_MESSAGE =
-        'Wymagane są uprawnienia administratora, aby włączyć autostart w tym trybie.';
+        'Wymagane są uprawnienia administratora, aby włączyć autostart w tym trybie. Okno zostało zamknięte.';
+    const AUTOSTART_ADMIN_UNAVAILABLE_MESSAGE =
+        'Autostart z uprawnieniami administratora będzie dostępny w przyszłości. Okno zostało zamknięte.';
 
     let adminButton = null;
     let adminActionState = 'ready';
@@ -1888,6 +1890,7 @@
         } else if (enabled === false) {
             state = 'disabled';
             label = 'Brak autostartu. Wybierz preferowany tryb i zapisz ustawienia.';
+            mode = 'disabled';
         }
 
         return { state, label, mode };
@@ -1911,7 +1914,11 @@
         }
 
         const descriptor = determineAutostartDescriptor(enabled, isAdmin);
-        lastKnownAutostartMode = descriptor.mode || 'user';
+        let inferredMode = descriptor.mode;
+        if (!inferredMode) {
+            inferredMode = descriptor.state === 'disabled' ? 'disabled' : 'user';
+        }
+        lastKnownAutostartMode = inferredMode;
         lastKnownAutostartState = descriptor.state || 'unknown';
 
         if (autostartModal) {
@@ -1944,13 +1951,31 @@
             return;
         }
         const inputs = autostartForm.querySelectorAll('input[name="autostart_mode"]');
-        let mode = lastKnownAutostartMode || 'user';
-        if (mode === 'admin' && autostartAdminOption && autostartAdminOption.disabled) {
-            mode = 'user';
+        let mode = lastKnownAutostartMode;
+        if (!mode) {
+            mode = lastKnownAutostartState === 'disabled' ? 'disabled' : 'user';
         }
+        if (mode === 'admin' && autostartAdminOption && autostartAdminOption.disabled) {
+            mode = lastKnownAutostartState === 'disabled' ? 'disabled' : 'user';
+        }
+
+        let matched = false;
         inputs.forEach((input) => {
-            input.checked = input.value === mode;
+            const isMatch = input.value === mode;
+            input.checked = isMatch;
+            if (isMatch) {
+                matched = true;
+            }
         });
+
+        if (!matched) {
+            const preferred = lastKnownAutostartState === 'disabled' ? 'disabled' : 'user';
+            const fallback = autostartForm.querySelector(`input[name="autostart_mode"][value="${preferred}"]`)
+                || autostartForm.querySelector('input[name="autostart_mode"][value="user"]');
+            if (fallback && !fallback.checked) {
+                fallback.checked = true;
+            }
+        }
     }
 
     function updateAutostartCardsState(state) {
@@ -1999,11 +2024,21 @@
             autostartAdminOptionWrapper.setAttribute('aria-disabled', 'true');
             autostartAdminOptionWrapper.tabIndex = 0;
             autostartAdminOption.checked = false;
-            const fallback = autostartForm
-                ? autostartForm.querySelector('input[name="autostart_mode"][value="user"]')
+            const alreadyChecked = autostartForm
+                ? autostartForm.querySelector('input[name="autostart_mode"]:checked')
                 : null;
-            if (fallback && !fallback.checked) {
-                fallback.checked = true;
+            if (!alreadyChecked || alreadyChecked.value === 'admin') {
+                const preferred = lastKnownAutostartState === 'disabled' ? 'disabled' : 'user';
+                const preferredFallback = autostartForm
+                    ? autostartForm.querySelector(`input[name="autostart_mode"][value="${preferred}"]`)
+                    : null;
+                const defaultFallback = autostartForm
+                    ? autostartForm.querySelector('input[name="autostart_mode"][value="user"]')
+                    : null;
+                const target = preferredFallback || defaultFallback;
+                if (target && !target.checked) {
+                    target.checked = true;
+                }
             }
         } else {
             autostartAdminOptionWrapper.removeAttribute('aria-disabled');
@@ -2095,11 +2130,17 @@
         const selected = autostartForm.querySelector('input[name="autostart_mode"]:checked');
         const mode = selected ? selected.value : 'user';
 
-        if (mode === 'admin' && lastKnownAdminValue !== true) {
+        if (mode === 'admin') {
             closeAutostartModal();
-            showInlineAlert('error', AUTOSTART_ADMIN_REQUIRED_MESSAGE, {
-                dedupeKey: 'autostart-admin-required',
-            });
+            if (lastKnownAdminValue === true) {
+                showInlineAlert('info', AUTOSTART_ADMIN_UNAVAILABLE_MESSAGE, {
+                    dedupeKey: 'autostart-admin-unavailable',
+                });
+            } else {
+                showInlineAlert('error', AUTOSTART_ADMIN_REQUIRED_MESSAGE, {
+                    dedupeKey: 'autostart-admin-required',
+                });
+            }
             return;
         }
 

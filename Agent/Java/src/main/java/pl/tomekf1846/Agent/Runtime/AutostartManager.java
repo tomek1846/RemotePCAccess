@@ -19,7 +19,8 @@ public final class AutostartManager {
 
     public enum Mode {
         USER,
-        ADMIN
+        ADMIN,
+        DISABLED
     }
 
     public record Status(boolean enabled, Mode mode) {
@@ -33,16 +34,13 @@ public final class AutostartManager {
 
     public static Status detect() {
         try {
-            if (hasScheduledTask()) {
-                return new Status(true, Mode.ADMIN);
-            }
             if (hasStartupShortcut()) {
                 return new Status(true, Mode.USER);
             }
         } catch (Exception e) {
             AgentLogger.log(LogCategory.WARNING, "Autostart detection failed: " + e.getMessage(), e);
         }
-        return new Status(false, null);
+        return new Status(false, Mode.DISABLED);
     }
 
     public static Result configure(Mode mode) {
@@ -50,12 +48,18 @@ public final class AutostartManager {
             return new Result(false, "Nie wybrano trybu autostartu.");
         }
 
-        if (mode == Mode.ADMIN && !AgentRuntimeInfo.isRunningAsAdmin()) {
-            return new Result(false, "Agent nie posiada uprawnień administratora.");
+        if (mode == Mode.ADMIN) {
+            if (!AgentRuntimeInfo.isRunningAsAdmin()) {
+                return new Result(false, "Agent nie posiada uprawnień administratora.");
+            }
+            return new Result(false, "Autostart z uprawnieniami administratora będzie dostępny w przyszłości.");
         }
 
         try {
-            return mode == Mode.ADMIN ? enableAdminMode() : enableUserMode();
+            if (mode == Mode.DISABLED) {
+                return disableAutostart();
+            }
+            return enableUserMode();
         } catch (IOException e) {
             AgentLogger.log(LogCategory.ERROR, "Autostart configuration I/O error: " + e.getMessage(), e);
             return new Result(false, "Błąd operacji na plikach autostartu.");
@@ -63,6 +67,17 @@ public final class AutostartManager {
             Thread.currentThread().interrupt();
             return new Result(false, "Operacja została przerwana.");
         }
+    }
+
+    private static Result disableAutostart() {
+        cleanupScheduledTask();
+        removeStartupShortcuts();
+
+        Status status = detect();
+        if (!status.enabled()) {
+            return new Result(true, "Autostart został wyłączony.");
+        }
+        return new Result(false, "Nie udało się potwierdzić wyłączenia autostartu.");
     }
 
     private static Result enableUserMode() throws IOException, InterruptedException {
@@ -95,32 +110,6 @@ public final class AutostartManager {
             return new Result(true, "Autostart został ustawiony dla bieżącego użytkownika.");
         }
         return new Result(false, "Nie udało się potwierdzić konfiguracji autostartu.");
-    }
-
-    private static Result enableAdminMode() throws IOException, InterruptedException {
-        Path javaExecutable = AgentRuntimeInfo.findJavaExecutable();
-        if (javaExecutable == null) {
-            return new Result(false, "Nie odnaleziono środowiska Java.");
-        }
-
-        Path agentJar = AgentRuntimeInfo.findAgentBinary();
-        if (agentJar == null) {
-            return new Result(false, "Nie odnaleziono pliku agenta.");
-        }
-
-        removeStartupShortcuts();
-
-        String command = buildScheduledTaskCommand(javaExecutable, agentJar);
-        PowershellRunner.Result result = PowershellRunner.runCommand(command);
-        if (!result.isSuccess()) {
-            return new Result(false, extractMessage(result.output()));
-        }
-
-        Status status = detect();
-        if (status.enabled() && status.mode() == Mode.ADMIN) {
-            return new Result(true, "Zarejestrowano zadanie autostartu z uprawnieniami administratora.");
-        }
-        return new Result(false, "Nie udało się potwierdzić utworzenia zadania autostartu.");
     }
 
     private static void cleanupScheduledTask() {
@@ -156,11 +145,6 @@ public final class AutostartManager {
                 || Files.exists(startupDir.resolve(SHORTCUT_FALLBACK));
     }
 
-    private static boolean hasScheduledTask() {
-        Path tasksPath = resolveTaskPath();
-        return tasksPath != null && Files.exists(tasksPath);
-    }
-
     private static Path resolveStartupDirectory() {
         String appData = System.getenv().getOrDefault("APPDATA", "");
         if (appData.isBlank()) {
@@ -171,19 +155,6 @@ public final class AutostartManager {
             return Files.isDirectory(path) ? path : null;
         } catch (Exception e) {
             AgentLogger.log(LogCategory.WARNING, "Failed to resolve startup directory: " + e.getMessage(), e);
-            return null;
-        }
-    }
-
-    private static Path resolveTaskPath() {
-        String systemRoot = System.getenv().getOrDefault("SystemRoot", "");
-        if (systemRoot.isBlank()) {
-            systemRoot = System.getenv().getOrDefault("WINDIR", "C:\\Windows");
-        }
-        try {
-            return Path.of(systemRoot, "System32", "Tasks", TASK_NAME);
-        } catch (Exception e) {
-            AgentLogger.log(LogCategory.WARNING, "Failed to resolve task path: " + e.getMessage(), e);
             return null;
         }
     }
@@ -209,35 +180,6 @@ public final class AutostartManager {
                 escape("-jar \"" + agentJar + "\""),
                 escape(workingDir),
                 escape(iconLocation));
-    }
-
-    private static String buildScheduledTaskCommand(Path javaExecutable, Path agentJar) {
-        String workingDir = agentJar.getParent() != null ? agentJar.getParent().toString() : agentJar.toString();
-        String arguments = "-jar \"" + agentJar + "\"";
-
-        return String.format(Locale.ROOT,
-                "try { " +
-                        "Import-Module ScheduledTasks -ErrorAction SilentlyContinue | Out-Null; " +
-                        "Unregister-ScheduledTask -TaskName '%s' -Confirm:$false -ErrorAction SilentlyContinue | Out-Null; " +
-                        "$startup = [Environment]::GetFolderPath('Startup'); " +
-                        "if (-not [string]::IsNullOrWhiteSpace($startup)) { " +
-                        "$primary = Join-Path $startup '%s'; " +
-                        "$legacy = Join-Path $startup '%s'; " +
-                        "Remove-Item -Path $primary -ErrorAction SilentlyContinue; " +
-                        "Remove-Item -Path $legacy -ErrorAction SilentlyContinue; } " +
-                        "$action = New-ScheduledTaskAction -Execute '%s' -Argument '%s' -WorkingDirectory '%s'; " +
-                        "$trigger = New-ScheduledTaskTrigger -AtLogOn; " +
-                        "$principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType Interactive -RunLevel Highest; " +
-                        "$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable; " +
-                        "Register-ScheduledTask -TaskName '%s' -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null; " +
-                        "exit 0; } catch { Write-Error $_.Exception.Message; exit 1 }",
-                escape(TASK_NAME),
-                escape(SHORTCUT_PRIMARY),
-                escape(SHORTCUT_FALLBACK),
-                escape(javaExecutable.toString()),
-                escape(arguments),
-                escape(workingDir),
-                escape(TASK_NAME));
     }
 
     private static void runSilently(String script) {
