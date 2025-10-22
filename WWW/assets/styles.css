@@ -766,6 +766,10 @@ body.layout--auth {
     gap: 1rem;
 }
 
+.computer-group--collapsed .computer-group__body {
+    display: none;
+}
+
 .computer-group__cards {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));

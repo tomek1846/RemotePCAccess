@@ -72,17 +72,7 @@ try {
         ];
     }
 
-    if (!isset($groupsByKey[$uncategorizedKey])) {
-        $groupsByKey[$uncategorizedKey] = [
-            'id' => null,
-            'name' => 'Bez kategorii',
-            'key' => $uncategorizedKey,
-            'sort_order' => PHP_INT_MAX,
-            'expanded' => $categoryData['states'][$uncategorizedKey] ?? true,
-            'computers' => [],
-        ];
-    }
-
+    $uncategorizedHasComputers = false;
     foreach ($computers as $computer) {
         $key = $computer['category_key'] ?? $uncategorizedKey;
         if (!isset($groupsByKey[$key])) {
@@ -90,12 +80,23 @@ try {
                 'id' => $computer['category_id'] ?? null,
                 'name' => $computer['category_name'] ?? 'Bez kategorii',
                 'key' => $key,
-                'sort_order' => PHP_INT_MAX - 1,
+                'sort_order' => isset($computer['category_sort_order'])
+                    ? (int) $computer['category_sort_order']
+                    : ($key === $uncategorizedKey ? PHP_INT_MAX : PHP_INT_MAX - 1),
                 'expanded' => $categoryData['states'][$key] ?? true,
                 'computers' => [],
             ];
         }
+        if ($key === $uncategorizedKey) {
+            $uncategorizedHasComputers = true;
+            $groupsByKey[$key]['name'] = 'Bez kategorii';
+            $groupsByKey[$key]['sort_order'] = PHP_INT_MAX;
+        }
         $groupsByKey[$key]['computers'][] = $computer;
+    }
+
+    if (!$uncategorizedHasComputers) {
+        unset($groupsByKey[$uncategorizedKey]);
     }
 
     $computerGroups = array_values($groupsByKey);
@@ -258,8 +259,11 @@ $basePath = remoteaccesor_base_path();
                 </div>
             <?php endif; ?>
             <?php foreach ($computerGroups as $group): ?>
-                <?php $groupBodyId = remoteaccesor_group_body_id((string) ($group['key'] ?? '')); ?>
-                <section class="computer-group" data-group data-group-key="<?= htmlspecialchars($group['key'], ENT_QUOTES) ?>" data-group-name="<?= htmlspecialchars($group['name'], ENT_QUOTES) ?>" data-group-expanded="<?= $group['expanded'] ? 'true' : 'false' ?>" data-group-sort="<?= (int) ($group['sort_order'] ?? 0) ?>"<?= $group['id'] !== null ? ' data-group-id="' . (int) $group['id'] . '"' : '' ?>>
+                <?php
+                $groupBodyId = remoteaccesor_group_body_id((string) ($group['key'] ?? ''));
+                $groupClasses = 'computer-group' . ($group['expanded'] ? '' : ' computer-group--collapsed');
+                ?>
+                <section class="<?= htmlspecialchars($groupClasses, ENT_QUOTES) ?>" data-group data-group-key="<?= htmlspecialchars($group['key'], ENT_QUOTES) ?>" data-group-name="<?= htmlspecialchars($group['name'], ENT_QUOTES) ?>" data-group-expanded="<?= $group['expanded'] ? 'true' : 'false' ?>" data-group-sort="<?= (int) ($group['sort_order'] ?? 0) ?>"<?= $group['id'] !== null ? ' data-group-id="' . (int) $group['id'] . '"' : '' ?>>
                     <header class="computer-group__header" data-group-header>
                         <button type="button" class="computer-group__toggle" data-group-toggle aria-expanded="<?= $group['expanded'] ? 'true' : 'false' ?>" aria-controls="<?= htmlspecialchars($groupBodyId, ENT_QUOTES) ?>">
                             <span class="computer-group__label">

@@ -365,6 +365,7 @@
         const boardGrid = document.querySelector('[data-grid]');
         const UNCATEGORIZED_KEY = 'uncategorized';
         const groupMap = new Map();
+        const groupStateMap = new Map();
 
         const sanitizeGroupKeyForId = (key) => {
             const normalized = (key ?? '').toString().toLowerCase();
@@ -407,6 +408,7 @@
                 return;
             }
             group.expanded = normalized;
+            groupStateMap.set(group.key, normalized);
             if (group.body) {
                 group.body.hidden = !normalized;
                 group.body.setAttribute('aria-hidden', normalized ? 'false' : 'true');
@@ -543,6 +545,7 @@
             };
 
             groupMap.set(key, group);
+            groupStateMap.set(key, expanded);
 
             if (body) {
                 const targetId = body.id || getGroupBodyId(key);
@@ -615,6 +618,7 @@
                 return null;
             }
             const key = category.key || (category.id ? `cat:${category.id}` : UNCATEGORIZED_KEY);
+            const savedExpanded = groupStateMap.has(key) ? groupStateMap.get(key) : expanded;
             let group = groupMap.get(key);
             if (!group) {
                 const element = createGroupElement({
@@ -622,7 +626,7 @@
                     key,
                     name: category.name || 'Bez kategorii',
                     sort_order: category.sort_order ?? 0,
-                }, expanded);
+                }, savedExpanded);
                 if (boardGrid) {
                     const uncategorizedElement = groupMap.get(UNCATEGORIZED_KEY)?.element;
                     if (uncategorizedElement && uncategorizedElement.parentElement === boardGrid) {
@@ -686,6 +690,21 @@
             if (currentGroup && currentGroup.cards && currentGroup.cards.contains(card)) {
                 currentGroup.cards.removeChild(card);
                 updateGroupMetadata(currentGroup);
+                if (currentGroup.key === UNCATEGORIZED_KEY) {
+                    const remaining = currentGroup.cards
+                        ? currentGroup.cards.querySelectorAll('.computer-card').length
+                        : 0;
+                    if (remaining === 0) {
+                        if (currentGroup.element && currentGroup.element.parentElement) {
+                            currentGroup.element.parentElement.removeChild(currentGroup.element);
+                        }
+                        groupMap.delete(currentKey);
+                        categoryItems = gatherCategoryItems();
+                        if (categoryModalOpen) {
+                            refreshCategoryViews();
+                        }
+                    }
+                }
             }
             targetGroup.cards.appendChild(card);
             updateGroupMetadata(targetGroup);
@@ -840,7 +859,14 @@
                 saveButton.className = 'btn btn--small';
                 saveButton.textContent = 'Zapisz';
 
+                const deleteButton = document.createElement('button');
+                deleteButton.type = 'button';
+                deleteButton.className = 'btn btn--small btn--danger';
+                deleteButton.setAttribute('data-category-delete', '');
+                deleteButton.textContent = 'Usuń';
+
                 actions.appendChild(saveButton);
+                actions.appendChild(deleteButton);
                 form.appendChild(input);
                 form.appendChild(actions);
                 categoryList.appendChild(form);
@@ -956,6 +982,62 @@
             } catch (error) {
                 showCategoryStatus(error?.message || 'Nie udało się zapisać kategorii.', 'error');
             } finally {
+                form.classList.remove('is-busy');
+            }
+        });
+
+        categoryList?.addEventListener('click', async (event) => {
+            const button = event.target.closest('[data-category-delete]');
+            if (!button) {
+                return;
+            }
+            event.preventDefault();
+            const form = button.closest('[data-category-edit]');
+            if (!form || form.classList.contains('is-busy')) {
+                return;
+            }
+            const categoryId = Number.parseInt(form.dataset.categoryId || '', 10);
+            if (!categoryId) {
+                showCategoryStatus('Nie można usunąć tej kategorii.', 'error');
+                return;
+            }
+            const confirmed = window.confirm('Czy na pewno chcesz usunąć tę kategorię? Wszystkie komputery przypisane do tej kategorii zostaną przeniesione do "Bez kategorii".');
+            if (!confirmed) {
+                return;
+            }
+            try {
+                form.classList.add('is-busy');
+                button.disabled = true;
+                const response = await postCategoryAction('delete', {
+                    category_id: categoryId,
+                });
+                const deleted = response?.category;
+                if (deleted) {
+                    const key = deleted.key || (deleted.id ? `cat:${deleted.id}` : null);
+                    if (key) {
+                        const group = groupMap.get(key);
+                        if (group && group.cards) {
+                            const cards = Array.from(group.cards.querySelectorAll('.computer-card'));
+                            cards.forEach((card) => {
+                                moveCardToGroup(card, UNCATEGORIZED_KEY);
+                            });
+                        }
+                        if (group?.element && group.element.parentElement) {
+                            group.element.parentElement.removeChild(group.element);
+                        }
+                        groupMap.delete(key);
+                        groupStateMap.delete(key);
+                    }
+                }
+                categoryItems = gatherCategoryItems();
+                refreshCategoryViews();
+                applyFilters();
+                showCategoryStatus('Usunięto kategorię.', 'success');
+            } catch (error) {
+                console.error('Nie można usunąć kategorii:', error);
+                showCategoryStatus(error?.message || 'Nie udało się usunąć kategorii.', 'error');
+            } finally {
+                button.disabled = false;
                 form.classList.remove('is-busy');
             }
         });
