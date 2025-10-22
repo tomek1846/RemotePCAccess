@@ -593,7 +593,7 @@ $identityVerificationTimer = gmdate('i:s', $isVerified ? $identityVerificationRe
             <?php if (!empty($currentUser['is_admin'])): ?>
                 <a href="<?= htmlspecialchars(remoteaccesor_url('Admin/index.php'), ENT_QUOTES) ?>">Panel admina</a>
             <?php endif; ?>
-            <button type="button" data-profile-nav="profile" class="<?= $section === 'profile' ? 'is-active' : '' ?>">Mój profil</button>
+            <button type="button" data-profile-nav="profile" class="<?= $section === 'profile' ? 'is-active' : '' ?>">Zarządzanie profilem</button>
             <button type="button" data-profile-nav="security" class="<?= $section === 'security' ? 'is-active' : '' ?>">Zabezpieczenia</button>
             <button type="button" data-profile-nav="computers" class="<?= $section === 'computers' ? 'is-active' : '' ?>">Dodawanie Komputera</button>
         </nav>
