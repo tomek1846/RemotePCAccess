@@ -124,9 +124,7 @@ function admin_page_start(string $title, array $currentUser, string $activeNav =
                         <span class="topbar__caret" aria-hidden="true"></span>
                     </button>
                     <div class="topbar__dropdown" data-account-menu>
-                        <?php if ($hasAdminAccess): ?>
-                            <a href="<?= htmlspecialchars(remoteaccesor_url('Admin/index.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Panel Admina</a>
-                        <?php endif; ?>
+                        <a href="<?= htmlspecialchars(remoteaccesor_url('../index.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Panel Główny</a>
                         <?php if ($profileUserUrl !== null): ?>
                             <a href="<?= htmlspecialchars($profileUserUrl, ENT_QUOTES) ?>" class="topbar__dropdown-item">Mój Profil</a>
                         <?php endif; ?>
