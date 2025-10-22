@@ -158,13 +158,34 @@ function account_profile_avatar_url(array $account, bool $cacheBust = true): ?st
 
 function account_profile_fetch_computers(PDO $pdo, int $accountId): array
 {
-    $stmt = $pdo->prepare('SELECT a.id, a.application_id, a.computer_name, a.hostname FROM account_agent_access aaa JOIN agents a ON a.id = aaa.agent_id WHERE aaa.account_id = :account ORDER BY a.computer_name');
+    $stmt = $pdo->prepare(
+        'SELECT a.id, a.application_id, a.computer_name, a.hostname, a.created_at, a.display_timezone, '
+        . 'hw.cpu_model, hw.ram_mb, hw.monitor_count '
+        . 'FROM account_agent_access aaa '
+        . 'JOIN agents a ON a.id = aaa.agent_id '
+        . 'LEFT JOIN agent_hardware hw ON hw.agent_id = a.id '
+        . 'WHERE aaa.account_id = :account '
+        . 'ORDER BY a.computer_name'
+    );
     $stmt->execute([':account' => $accountId]);
     $rows = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
     foreach ($rows as &$row) {
         $row['application_id'] = (string) ($row['application_id'] ?? '');
         $row['computer_name'] = $row['computer_name'] ?: null;
         $row['hostname'] = $row['hostname'] ?: null;
+        $row['created_at'] = isset($row['created_at']) && $row['created_at'] !== '' ? (string) $row['created_at'] : null;
+        $row['display_timezone'] = isset($row['display_timezone']) && $row['display_timezone'] !== '' ? (string) $row['display_timezone'] : null;
+        $row['cpu_model'] = isset($row['cpu_model']) && $row['cpu_model'] !== '' ? (string) $row['cpu_model'] : null;
+        if (!isset($row['ram_mb']) || $row['ram_mb'] === '' || $row['ram_mb'] === null) {
+            $row['ram_mb'] = null;
+        } else {
+            $row['ram_mb'] = (float) $row['ram_mb'];
+        }
+        if (!isset($row['monitor_count']) || $row['monitor_count'] === '' || $row['monitor_count'] === null) {
+            $row['monitor_count'] = null;
+        } else {
+            $row['monitor_count'] = (int) $row['monitor_count'];
+        }
     }
     unset($row);
 

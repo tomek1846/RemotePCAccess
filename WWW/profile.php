@@ -7,6 +7,37 @@ require_once __DIR__ . '/auth_guard.php';
 require_once __DIR__ . '/lib/account_profile.php';
 require_once __DIR__ . '/lib/auth.php';
 require_once __DIR__ . '/lib/totp.php';
+require_once __DIR__ . '/lib/utils.php';
+
+if (!function_exists('profile_format_monitor_label')) {
+    function profile_format_monitor_label(?int $count): string
+    {
+        if ($count === null) {
+            return 'Nieokreślono';
+        }
+
+        if ($count <= 0) {
+            return 'Brak monitorów';
+        }
+
+        if ($count === 1) {
+            return '1 monitor';
+        }
+
+        $lastTwo = $count % 100;
+        $last = $count % 10;
+
+        if ($lastTwo >= 12 && $lastTwo <= 14) {
+            return $count . ' monitorów';
+        }
+
+        if (in_array($last, [2, 3, 4], true)) {
+            return $count . ' monitory';
+        }
+
+        return $count . ' monitorów';
+    }
+}
 
 $pdo = remoteaccesor_pdo();
 account_profile_ensure_schema($pdo);
@@ -841,6 +872,10 @@ $identityVerificationTimer = gmdate('i:s', $isVerified ? $identityVerificationRe
                         <thead>
                             <tr>
                                 <th>Nazwa</th>
+                                <th>Procesor</th>
+                                <th>Pamięć RAM</th>
+                                <th>Monitory</th>
+                                <th>Dodano</th>
                                 <th>ID aplikacji</th>
                                 <th>Host</th>
                                 <th></th>
@@ -848,8 +883,19 @@ $identityVerificationTimer = gmdate('i:s', $isVerified ? $identityVerificationRe
                         </thead>
                         <tbody>
                             <?php foreach ($computers as $computer): ?>
+                                <?php
+                                    $processorLabel = $computer['cpu_model'] ? (string) $computer['cpu_model'] : 'Nieokreślono';
+                                    $ramLabel = format_ram_mb($computer['ram_mb'] ?? null);
+                                    $monitorLabel = profile_format_monitor_label($computer['monitor_count'] ?? null);
+                                    $createdAt = parse_datetime($computer['created_at'] ?? null);
+                                    $createdAtLabel = $createdAt ? format_datetime($createdAt, $computer['display_timezone'] ?? null, 'd.m.Y H:i') : 'Nieokreślono';
+                                ?>
                                 <tr>
                                     <td><?= htmlspecialchars($computer['computer_name'] ?: 'Nieznany komputer') ?></td>
+                                    <td><?= htmlspecialchars($processorLabel) ?></td>
+                                    <td><?= htmlspecialchars($ramLabel) ?></td>
+                                    <td><?= htmlspecialchars($monitorLabel) ?></td>
+                                    <td><?= htmlspecialchars($createdAtLabel) ?></td>
                                     <td><?= htmlspecialchars($computer['application_id']) ?></td>
                                     <td><?= htmlspecialchars($computer['hostname'] ?: '—') ?></td>
                                     <td>
