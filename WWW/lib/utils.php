@@ -125,6 +125,52 @@ function remoteaccesor_base_path(): string
     return $resolved;
 }
 
+function remoteaccesor_absolute_url(string $path = ''): string
+{
+    $raw = is_string($path) ? trim($path) : '';
+    if ($raw !== '' && preg_match('~^[a-z][a-z0-9+.-]*://~i', $raw)) {
+        return $raw;
+    }
+
+    $candidate = remoteaccesor_url($path);
+    if ($candidate !== '' && preg_match('~^[a-z][a-z0-9+.-]*://~i', $candidate)) {
+        return $candidate;
+    }
+
+    $configuredBase = getenv('REMOTEACCESOR_PUBLIC_URL');
+    if (is_string($configuredBase) && $configuredBase !== '') {
+        $normalizedBase = rtrim($configuredBase, '/');
+        if ($candidate === '' || $candidate === '/') {
+            return $normalizedBase . '/';
+        }
+
+        return $normalizedBase . $candidate;
+    }
+
+    $scheme = 'http';
+    $forwarded = $_SERVER['HTTP_X_FORWARDED_PROTO']
+        ?? $_SERVER['HTTP_X_FORWARDED_SCHEME']
+        ?? null;
+    if (is_string($forwarded) && $forwarded !== '') {
+        $parts = explode(',', $forwarded);
+        $proto = strtolower(trim($parts[0]));
+        if ($proto === 'https' || $proto === 'http') {
+            $scheme = $proto;
+        }
+    } elseif (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
+        $scheme = 'https';
+    } elseif (!empty($_SERVER['REQUEST_SCHEME'])) {
+        $scheme = strtolower((string) $_SERVER['REQUEST_SCHEME']) === 'https' ? 'https' : 'http';
+    }
+
+    $host = $_SERVER['HTTP_HOST'] ?? ($_SERVER['SERVER_NAME'] ?? '');
+    if (!is_string($host) || $host === '') {
+        return $candidate;
+    }
+
+    return $scheme . '://' . $host . $candidate;
+}
+
 function remoteaccesor_url(string $path = ''): string
 {
     $base = remoteaccesor_base_path();

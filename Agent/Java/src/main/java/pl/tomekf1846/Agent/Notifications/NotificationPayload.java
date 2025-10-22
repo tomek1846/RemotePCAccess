@@ -3,6 +3,7 @@ package pl.tomekf1846.Agent.Notifications;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -201,6 +202,90 @@ public record NotificationPayload(
                 safeMonitorCounts,
                 declaredMessageCount > 0 ? declaredMessageCount : 1
         );
+    }
+
+    public NotificationPayload withBaseUrl(String baseUrl) {
+        if (baseUrl == null || baseUrl.isBlank()) {
+            return this;
+        }
+
+        String resolvedImage = resolveAbsoluteUrl(baseUrl, imageUrl);
+        List<NotificationButton> resolvedButtons = buttons;
+        boolean buttonsChanged = false;
+        if (!buttons.isEmpty()) {
+            List<NotificationButton> remapped = new ArrayList<>(buttons.size());
+            for (NotificationButton button : buttons) {
+                String originalHref = button.href();
+                String resolvedHref = resolveAbsoluteUrl(baseUrl, originalHref);
+                if (!Objects.equals(originalHref, resolvedHref)) {
+                    remapped.add(new NotificationButton(
+                            button.label(),
+                            resolvedHref,
+                            button.action(),
+                            button.style(),
+                            button.command()
+                    ));
+                    buttonsChanged = true;
+                } else {
+                    remapped.add(button);
+                }
+            }
+            if (buttonsChanged) {
+                resolvedButtons = List.copyOf(remapped);
+            }
+        }
+
+        if (!buttonsChanged && Objects.equals(resolvedImage, imageUrl)) {
+            return this;
+        }
+
+        return new NotificationPayload(
+                id,
+                mode,
+                type,
+                title,
+                message,
+                closable,
+                theme,
+                position,
+                alwaysOnTop,
+                width,
+                height,
+                screenTarget,
+                resolvedImage,
+                controlKey,
+                resolvedButtons,
+                placements,
+                customTheme,
+                monitorMessageCounts,
+                messageCount
+        );
+    }
+
+    private static String resolveAbsoluteUrl(String baseUrl, String candidate) {
+        if (candidate == null) {
+            return null;
+        }
+        String trimmed = candidate.trim();
+        if (trimmed.isEmpty()) {
+            return candidate;
+        }
+        try {
+            URI candidateUri = URI.create(trimmed);
+            if (candidateUri.isAbsolute()) {
+                return trimmed;
+            }
+        } catch (Exception ignored) {
+            // Try to resolve using the base URL even if the raw value is not a valid absolute URI.
+        }
+        try {
+            URI base = URI.create(baseUrl);
+            URI root = base.resolve("/");
+            URI resolved = root.resolve(trimmed);
+            return resolved.toString();
+        } catch (Exception ignored) {
+            return candidate;
+        }
     }
 
     private static String resolveTheme(String theme, String type) {
