@@ -43,6 +43,19 @@
         }
     });
 
+    function resolvePrimaryMonitorId() {
+        if (defaultMonitorId && monitorIndex.has(defaultMonitorId)) {
+            return defaultMonitorId;
+        }
+        const firstMonitor = monitorLayouts[0];
+        if (firstMonitor && typeof firstMonitor.id === 'string') {
+            return firstMonitor.id;
+        }
+        return null;
+    }
+
+    const primaryMonitorId = resolvePrimaryMonitorId();
+
     function normalizeMonitorCounts(rawCounts, fallbackMonitorId, fallbackCount) {
         const normalized = {};
         if (rawCounts && typeof rawCounts === 'object') {
@@ -229,7 +242,37 @@
         customThemeId: typeof initialState.custom_theme_id === 'string' && initialState.custom_theme_id !== '' ? initialState.custom_theme_id : null,
         monitorCounts: initialMonitorCounts,
         previousCustomCounts: null,
+        previousPlacements: null,
+        previousActiveMonitor: null,
     };
+
+    function getActiveMonitorId() {
+        return state.activeMonitor || fallbackMonitorId || primaryMonitorId || (monitorLayouts[0]?.id ?? null);
+    }
+
+    function getMonitorCountValue(monitorId) {
+        if (!monitorId) {
+            return 0;
+        }
+        const raw = state.monitorCounts[monitorId];
+        if (typeof raw === 'number' && !Number.isNaN(raw)) {
+            return Math.max(0, Math.min(8, raw));
+        }
+        if (monitorId === primaryMonitorId) {
+            return 1;
+        }
+        return 0;
+    }
+
+    function getMonitorMinCount(monitorId) {
+        if (!monitorId) {
+            return 0;
+        }
+        if (state.mode === 'windows') {
+            return monitorId === primaryMonitorId ? 1 : 0;
+        }
+        return monitorId === primaryMonitorId ? 1 : 0;
+    }
 
     function normalizeButton(raw) {
         if (!raw || typeof raw !== 'object') {
@@ -416,7 +459,18 @@
         if (!layoutResetButton) {
             return;
         }
-        layoutResetButton.hidden = !hasSavedLayout();
+        const hasLayout = hasSavedLayout();
+        if (!isEditingLayout) {
+            layoutResetButton.hidden = true;
+            layoutResetButton.disabled = true;
+            layoutResetButton.setAttribute('aria-disabled', 'true');
+            layoutResetButton.dataset.hasLayout = hasLayout ? 'true' : 'false';
+            return;
+        }
+        layoutResetButton.hidden = false;
+        layoutResetButton.disabled = false;
+        layoutResetButton.setAttribute('aria-disabled', 'false');
+        layoutResetButton.dataset.hasLayout = hasLayout ? 'true' : 'false';
     }
 
     function applySavedLayout() {
@@ -557,6 +611,7 @@
         resizablePanels.forEach((panel) => {
             panel.classList.toggle('is-editable', isEditingLayout);
         });
+        updateLayoutResetVisibility();
     }
 
     function setEditingLayout(editing, { skipSave = false } = {}) {
@@ -884,10 +939,31 @@
             if (!monitor || !monitor.id) {
                 return;
             }
-            const layout = getMonitorLayout(monitor.id);
-            const count = state.monitorCounts[monitor.id] || 1;
-            const entries = state.placements[monitor.id] && typeof state.placements[monitor.id] === 'object'
-                ? structuredClone(state.placements[monitor.id])
+            const monitorId = monitor.id;
+            const isPrimary = monitorId === primaryMonitorId;
+            let count = state.monitorCounts[monitorId];
+            if (typeof count !== 'number' || Number.isNaN(count)) {
+                count = isPrimary ? 1 : 0;
+                if (isPrimary) {
+                    state.monitorCounts[monitorId] = 1;
+                }
+            }
+            if (state.mode === 'windows') {
+                if (!isPrimary) {
+                    delete state.monitorCounts[monitorId];
+                    delete state.placements[monitorId];
+                    return;
+                }
+                count = 1;
+                state.monitorCounts[monitorId] = 1;
+            }
+            if (count <= 0) {
+                delete state.placements[monitorId];
+                return;
+            }
+            const layout = getMonitorLayout(monitorId);
+            const entries = state.placements[monitorId] && typeof state.placements[monitorId] === 'object'
+                ? structuredClone(state.placements[monitorId])
                 : {};
 
             Object.keys(entries).forEach((key) => {
@@ -903,7 +979,7 @@
                 entries['1'] = { row: centerRow, col: centerCol };
             }
 
-            state.placements[monitor.id] = entries;
+            state.placements[monitorId] = entries;
         });
     }
 
@@ -939,8 +1015,31 @@
         if (!messageCountMonitorHint) {
             return;
         }
-        const monitorLabel = labelForMonitor(state.activeMonitor || fallbackMonitorId || defaultMonitorId || '');
+        const monitorLabel = labelForMonitor(getActiveMonitorId() || '');
         messageCountMonitorHint.textContent = monitorLabel;
+    }
+
+    function updateCounterControls() {
+        if (!messageCountInput) {
+            return;
+        }
+        const monitorId = getActiveMonitorId();
+        const minCount = getMonitorMinCount(monitorId);
+        const currentValue = getMonitorCountValue(monitorId);
+        messageCountInput.min = String(minCount);
+        messageCountInput.value = String(currentValue);
+        const disableControls = state.mode !== 'custom';
+        messageCountInput.disabled = disableControls;
+        if (counterDown) {
+            const disableDown = disableControls || currentValue <= minCount;
+            counterDown.disabled = disableDown;
+            counterDown.setAttribute('aria-disabled', disableDown ? 'true' : 'false');
+        }
+        if (counterUp) {
+            const disableUp = disableControls || currentValue >= 8;
+            counterUp.disabled = disableUp;
+            counterUp.setAttribute('aria-disabled', disableUp ? 'true' : 'false');
+        }
     }
 
     function updatePositionInputs() {
@@ -969,10 +1068,20 @@
         }
         Array.from(monitorButtonsContainer.children).forEach((child) => {
             const id = child.getAttribute('data-monitor-button');
-            if (id === state.activeMonitor) {
-                child.classList.add('is-active');
+            if (!id) {
+                return;
+            }
+            const isActive = id === getActiveMonitorId();
+            child.classList.toggle('is-active', isActive);
+            const shouldDisable = state.mode === 'windows' && id !== getActiveMonitorId();
+            if (shouldDisable) {
+                child.classList.add('is-disabled');
+                child.setAttribute('aria-disabled', 'true');
+                child.disabled = true;
             } else {
-                child.classList.remove('is-active');
+                child.classList.remove('is-disabled');
+                child.removeAttribute('aria-disabled');
+                child.disabled = false;
             }
         });
     }
@@ -981,13 +1090,24 @@
         if (!messageList) {
             return;
         }
-        const monitorId = state.activeMonitor || fallbackMonitorId || defaultMonitorId;
-        const count = Math.max(1, state.monitorCounts[monitorId] || 1);
+        const monitorId = getActiveMonitorId();
+        const count = getMonitorCountValue(monitorId);
         const placements = state.placements[monitorId] || {};
+        messageList.innerHTML = '';
+        if (count < 1) {
+            state.activeMessage = 1;
+            const emptyMessage = document.createElement('p');
+            emptyMessage.className = 'location__empty';
+            emptyMessage.textContent = state.mode === 'custom'
+                ? 'Brak komunikatów dla tego monitora. Użyj przycisku „+”, aby dodać nowe.'
+                : 'Komunikaty systemowe są dostępne tylko na głównym monitorze.';
+            messageList.appendChild(emptyMessage);
+            updateCounterControls();
+            return;
+        }
         if (state.activeMessage > count) {
             state.activeMessage = count;
         }
-        messageList.innerHTML = '';
         for (let index = 1; index <= count; index += 1) {
             const button = document.createElement('button');
             button.type = 'button';
@@ -1005,21 +1125,32 @@
             });
             messageList.appendChild(button);
         }
+        updateCounterControls();
     }
 
     function renderGrid() {
         if (!monitorCanvas) {
             return;
         }
-        const monitorId = state.activeMonitor || fallbackMonitorId || defaultMonitorId;
+        const monitorId = getActiveMonitorId();
         const layout = getMonitorLayout(monitorId);
         const { rows = 5, cols = 7 } = layout;
-        const count = Math.max(1, state.monitorCounts[monitorId] || 1);
+        const count = getMonitorCountValue(monitorId);
         const entries = state.placements[monitorId] || {};
         monitorCanvas.innerHTML = '';
         monitorCanvas.style.setProperty('--cols', String(cols));
         monitorCanvas.style.setProperty('--rows', String(rows));
         monitorCanvas.style.setProperty('--aspect', `${cols} / ${rows}`);
+
+        if (count < 1) {
+            const emptyNotice = document.createElement('p');
+            emptyNotice.className = 'monitor-map__empty';
+            emptyNotice.textContent = state.mode === 'custom'
+                ? 'Zwiększ liczbę komunikatów, aby wybrać położenie na siatce.'
+                : 'Tryb Klasyczne Windows wyświetla komunikat na głównym monitorze.';
+            monitorCanvas.appendChild(emptyNotice);
+            return;
+        }
 
         for (let row = 1; row <= rows; row += 1) {
             for (let col = 1; col <= cols; col += 1) {
@@ -1082,6 +1213,7 @@
 
     function updateModeUI() {
         const mode = getSelectedMode();
+        const previousMode = state.mode;
         state.mode = mode;
         modePanels.forEach((panel) => {
             const panelMode = panel.getAttribute('data-mode-panel');
@@ -1093,41 +1225,59 @@
         customOnlyElements.forEach((element) => {
             element.classList.toggle('is-hidden', mode !== 'custom');
         });
-        if (messageCountInput) {
-            messageCountInput.disabled = mode !== 'custom';
-        }
+        const currentActive = getActiveMonitorId();
         if (mode === 'windows') {
             if (!state.previousCustomCounts) {
                 state.previousCustomCounts = structuredClone(state.monitorCounts);
             }
-            state.monitorCounts = normalizeMonitorCounts({}, state.activeMonitor, 1);
-            state.activeMessage = 1;
-            if (messageCountInput) {
-                messageCountInput.value = '1';
+            if (!state.previousPlacements) {
+                state.previousPlacements = structuredClone(state.placements);
             }
+            if (!state.previousActiveMonitor) {
+                state.previousActiveMonitor = currentActive;
+            }
+            const preferredMonitor = primaryMonitorId
+                || currentActive
+                || fallbackMonitorId
+                || defaultMonitorId
+                || (monitorLayouts[0]?.id ?? null);
+            state.activeMonitor = preferredMonitor;
+            const fallbackTarget = preferredMonitor || primaryMonitorId || fallbackMonitorId || defaultMonitorId || (monitorLayouts[0]?.id ?? 'display-1');
+            state.monitorCounts = normalizeMonitorCounts({}, fallbackTarget, 1);
+            state.placements = {};
+            state.activeMessage = 1;
             ensurePlacementIntegrity();
-            renderMessageButtons();
-            renderGrid();
         } else {
             if (state.previousCustomCounts) {
                 state.monitorCounts = structuredClone(state.previousCustomCounts);
-                state.previousCustomCounts = null;
             }
-            const monitorId = state.activeMonitor || fallbackMonitorId || defaultMonitorId;
-            const currentCount = state.monitorCounts[monitorId] || 1;
-            if (messageCountInput) {
-                messageCountInput.value = String(currentCount);
+            if (state.previousPlacements) {
+                state.placements = structuredClone(state.previousPlacements);
             }
+            const restoredMonitor = state.previousActiveMonitor && state.monitorCounts[state.previousActiveMonitor] !== undefined
+                ? state.previousActiveMonitor
+                : (state.activeMonitor && state.monitorCounts[state.activeMonitor] !== undefined
+                    ? state.activeMonitor
+                    : (fallbackMonitorId || primaryMonitorId || state.activeMonitor));
+            state.activeMonitor = restoredMonitor;
+            state.previousCustomCounts = null;
+            state.previousPlacements = null;
+            state.previousActiveMonitor = null;
             ensurePlacementIntegrity();
-            renderMessageButtons();
-            renderGrid();
         }
+        renderMonitorButtons();
+        renderMessageButtons();
+        renderGrid();
         updateMessageCountLabel();
         syncMonitorCountsInput();
         updatePlacementInput();
         updatePositionInputs();
         updateThemeUI();
         updatePreview();
+        if (previousMode !== state.mode) {
+            state.activeMessage = 1;
+        }
+        updateCounterControls();
     }
 
     function updateThemeUI() {
@@ -1442,23 +1592,32 @@
         if (!messageCountInput) {
             return;
         }
-        const monitorId = state.activeMonitor || fallbackMonitorId || defaultMonitorId;
+        const monitorId = getActiveMonitorId();
+        if (!monitorId) {
+            return;
+        }
+        const minCount = getMonitorMinCount(monitorId);
         let value = Number.parseInt(messageCountInput.value, 10);
-        if (Number.isNaN(value) || value < 1) {
-            value = 1;
+        if (Number.isNaN(value) || value < minCount) {
+            value = minCount;
         }
         value = Math.min(8, value);
         messageCountInput.value = String(value);
-        state.monitorCounts[monitorId] = value;
+        if (value <= 0) {
+            delete state.monitorCounts[monitorId];
+        } else {
+            state.monitorCounts[monitorId] = value;
+        }
         if (state.mode === 'windows') {
             state.monitorCounts = normalizeMonitorCounts({}, monitorId, 1);
-            if (messageCountInput) {
-                messageCountInput.value = '1';
-            }
+            state.activeMonitor = monitorId;
+            messageCountInput.value = '1';
             value = 1;
         }
-        if (state.activeMessage > value) {
+        if (value > 0 && state.activeMessage > value) {
             state.activeMessage = value;
+        } else if (value === 0) {
+            state.activeMessage = 1;
         }
         ensurePlacementIntegrity();
         renderMessageButtons();
@@ -1468,6 +1627,7 @@
         updatePreview();
         updateMessageCountLabel();
         syncMonitorCountsInput();
+        updateCounterControls();
     }
 
     function bindEvents() {
@@ -1530,8 +1690,15 @@
                 if (!messageCountInput) {
                     return;
                 }
-                const current = Number.parseInt(messageCountInput.value, 10) || 1;
-                if (current > 1) {
+                const monitorId = getActiveMonitorId();
+                const minCount = getMonitorMinCount(monitorId);
+                const current = Number.parseInt(messageCountInput.value, 10);
+                if (Number.isNaN(current)) {
+                    messageCountInput.value = String(minCount);
+                    handleMessageCountChange();
+                    return;
+                }
+                if (current > minCount) {
                     messageCountInput.value = String(current - 1);
                     handleMessageCountChange();
                 }
@@ -1543,7 +1710,7 @@
                 if (!messageCountInput) {
                     return;
                 }
-                const current = Number.parseInt(messageCountInput.value, 10) || 1;
+                const current = Number.parseInt(messageCountInput.value, 10) || 0;
                 if (current < 8) {
                     messageCountInput.value = String(current + 1);
                     handleMessageCountChange();
@@ -1566,6 +1733,9 @@
         if (monitorButtonsContainer) {
             Array.from(monitorButtonsContainer.children).forEach((button) => {
                 button.addEventListener('click', () => {
+                    if (button.disabled || button.getAttribute('aria-disabled') === 'true') {
+                        return;
+                    }
                     const monitorId = button.getAttribute('data-monitor-button');
                     if (!monitorId || !monitorIndex.has(monitorId)) {
                         return;
@@ -1575,7 +1745,7 @@
                     renderMonitorButtons();
                     renderMessageButtons();
                     if (messageCountInput) {
-                        messageCountInput.value = String(state.monitorCounts[monitorId] || 1);
+                        messageCountInput.value = String(getMonitorCountValue(monitorId));
                     }
                     ensurePlacementIntegrity();
                     renderGrid();
@@ -1583,6 +1753,7 @@
                     syncMonitorCountsInput();
                     updatePositionInputs();
                     updatePreview();
+                    updateCounterControls();
                 });
             });
         }
@@ -1686,6 +1857,9 @@
                 ensurePlacementIntegrity();
                 state.activeMessage = 1;
                 state.customTheme = readCustomThemeFromInputs();
+                state.previousCustomCounts = null;
+                state.previousPlacements = null;
+                state.previousActiveMonitor = null;
                 renderButtonSummary();
                 syncButtonsInput();
                 renderMonitorButtons();
@@ -1697,8 +1871,8 @@
                 updateModeUI();
                 updatePreview();
                 if (messageCountInput) {
-                    const monitorId = state.activeMonitor || fallbackMonitorId || defaultMonitorId;
-                    messageCountInput.value = String(state.monitorCounts[monitorId] || 1);
+                    const monitorId = getActiveMonitorId();
+                    messageCountInput.value = String(getMonitorCountValue(monitorId));
                 }
                 syncMonitorCountsInput();
                 updateMessageCountLabel();
