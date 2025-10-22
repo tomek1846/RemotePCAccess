@@ -79,7 +79,9 @@ $baseName = $computer['computer_name'] ?? $computer['hostname'] ?? 'Komputer';
 $displayName = $customName ? $customName . ' (' . $baseName . ')' : $baseName;
 
 $streamAvailable = $mediaZoneAllowed && $canAccessHome && !$isLockdown;
-$streamSource = remoteaccesor_url('storage/streams/' . rawurlencode($applicationId) . '.m3u8');
+$mediaEndpoint = remoteaccesor_url('API/media_stream.php');
+$signalingEndpoint = remoteaccesor_url('API/webrtc_signaling.php');
+$streamToken = isset($computer['token']) ? (string) $computer['token'] : '';
 $stylesVersion = @filemtime(__DIR__ . '/styles.css') ?: time();
 $scriptsVersion = @filemtime(__DIR__ . '/viewer.js') ?: time();
 $appScriptsVersion = @filemtime(__DIR__ . '/../assets/app.js') ?: time();
@@ -96,7 +98,6 @@ $backUrl = remoteaccesor_url('computer.php') . '?application_id=' . urlencode($a
     <link rel="icon" type="image/png" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.png'), ENT_QUOTES) ?>">
     <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_asset('styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $appScriptsVersion) ?>">
     <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_url('Ekran/styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
-    <script defer src="https://cdn.jsdelivr.net/npm/hls.js@1.5.7"></script>
     <script defer src="<?= htmlspecialchars(remoteaccesor_asset('app.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $appScriptsVersion) ?>"></script>
     <script defer src="<?= htmlspecialchars(remoteaccesor_url('Ekran/viewer.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $scriptsVersion) ?>"></script>
 </head>
@@ -110,7 +111,15 @@ $backUrl = remoteaccesor_url('computer.php') . '?application_id=' . urlencode($a
         <a class="btn btn--ghost" href="<?= htmlspecialchars($backUrl, ENT_QUOTES) ?>">&larr; Powrót do panelu</a>
     </nav>
 </header>
-<main class="screen-viewer__content" data-stream-container data-stream-status="<?= htmlspecialchars($statusState, ENT_QUOTES) ?>">
+<main
+    class="screen-viewer__content"
+    data-stream-container
+    data-stream-status="<?= htmlspecialchars($statusState, ENT_QUOTES) ?>"
+    data-stream-base="<?= htmlspecialchars($mediaEndpoint, ENT_QUOTES) ?>"
+    data-stream-signaling="<?= htmlspecialchars($signalingEndpoint, ENT_QUOTES) ?>"
+    data-stream-application="<?= htmlspecialchars($applicationId, ENT_QUOTES) ?>"
+    <?php if ($streamToken !== ''): ?>data-stream-token="<?= htmlspecialchars($streamToken, ENT_QUOTES) ?>"<?php endif; ?>
+>
     <?php if (!$streamAvailable): ?>
         <div class="screen-viewer__message screen-viewer__message--warning">
             <strong>Dostęp niedostępny.</strong>
@@ -118,15 +127,34 @@ $backUrl = remoteaccesor_url('computer.php') . '?application_id=' . urlencode($a
         </div>
     <?php else: ?>
         <section class="screen-viewer__player">
-            <video
-                class="screen-viewer__video"
-                data-stream-video
-                data-stream-src="<?= htmlspecialchars($streamSource, ENT_QUOTES) ?>"
-                playsinline
-                autoplay
-                muted
-                controls
-            ></video>
+            <div class="screen-viewer__status is-hidden" data-stream-status-message></div>
+            <div class="screen-viewer__controls" data-stream-controls>
+                <label class="screen-viewer__control">
+                    Monitor
+                    <select class="screen-viewer__select" data-stream-monitor aria-label="Wybierz monitor"></select>
+                </label>
+                <div class="screen-viewer__meta">
+                    <span class="screen-viewer__meta-item" data-stream-resolution aria-live="polite"></span>
+                    <span class="screen-viewer__meta-item" data-stream-fps aria-live="polite"></span>
+                    <span class="screen-viewer__meta-item" data-stream-timestamp aria-live="polite"></span>
+                </div>
+            </div>
+            <div class="screen-viewer__canvas">
+                <video
+                    class="screen-viewer__video"
+                    data-stream-video
+                    playsinline
+                    autoplay
+                    muted
+                    controls
+                ></video>
+                <img
+                    class="screen-viewer__fallback is-hidden"
+                    data-stream-fallback
+                    alt="Podgląd ekranu"
+                    decoding="async"
+                />
+            </div>
             <div class="screen-viewer__hint" data-stream-hint>
                 <?php if ($isOffline): ?>
                     Komputer jest offline. Transmisja zostanie wznowiona automatycznie po ponownym połączeniu.
