@@ -71,6 +71,14 @@ function admin_page_start(string $title, array $currentUser, string $activeNav =
     $initialClock = $now->format('d.m.Y H:i:s');
     $initialClockIso = $now->format(DATE_ATOM);
     $navItems = admin_nav_items();
+    $profileUserIdentifier = trim((string) ($currentUser['user_id'] ?? ''));
+    if ($profileUserIdentifier === '' && isset($currentUser['id'])) {
+        $profileUserIdentifier = (string) $currentUser['id'];
+    }
+    $profileUserUrl = $profileUserIdentifier !== ''
+        ? remoteaccesor_url('Profil/user.php') . '?userid=' . rawurlencode($profileUserIdentifier)
+        : null;
+    $hasAdminAccess = !empty($currentUser['is_admin']);
     ?>
     <!DOCTYPE html>
     <html lang="pl">
@@ -116,9 +124,15 @@ function admin_page_start(string $title, array $currentUser, string $activeNav =
                         <span class="topbar__caret" aria-hidden="true"></span>
                     </button>
                     <div class="topbar__dropdown" data-account-menu>
-                        <a href="<?= htmlspecialchars(remoteaccesor_url('index.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Panel główny</a>
-                        <a href="<?= htmlspecialchars(remoteaccesor_url('profile.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Mój profil</a>
+                        <?php if ($hasAdminAccess): ?>
+                            <a href="<?= htmlspecialchars(remoteaccesor_url('Admin/index.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Panel Admina</a>
+                        <?php endif; ?>
+                        <?php if ($profileUserUrl !== null): ?>
+                            <a href="<?= htmlspecialchars($profileUserUrl, ENT_QUOTES) ?>" class="topbar__dropdown-item">Mój Profil</a>
+                        <?php endif; ?>
+                        <a href="<?= htmlspecialchars(remoteaccesor_url('profile.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Zarządzanie Profilem</a>
                         <a href="<?= htmlspecialchars(remoteaccesor_url('profile.php#security'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Zabezpieczenia</a>
+                        <a href="<?= htmlspecialchars(remoteaccesor_url('profile.php#computers'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Dodawanie Komputera</a>
                         <a href="<?= htmlspecialchars(remoteaccesor_url('logout.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Wyloguj się</a>
                     </div>
                 </div>

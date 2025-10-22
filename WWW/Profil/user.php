@@ -62,6 +62,13 @@ if (!$account) {
 }
 
 $isAdmin = !empty($currentUser['is_admin']);
+$profileUserIdentifier = trim((string) ($currentUser['user_id'] ?? ''));
+if ($profileUserIdentifier === '' && isset($currentUser['id'])) {
+    $profileUserIdentifier = (string) $currentUser['id'];
+}
+$profileUserUrl = $profileUserIdentifier !== ''
+    ? remoteaccesor_url('Profil/user.php') . '?userid=' . rawurlencode($profileUserIdentifier)
+    : null;
 $isOwnProfile = ((int) $account['id']) === ((int) ($currentUser['id'] ?? 0));
 $now = new DateTimeImmutable('now');
 $stylesVersion = @filemtime(__DIR__ . '/../assets/styles.css') ?: time();
@@ -172,9 +179,12 @@ $profileUrl = remoteaccesor_url('profile.php');
             </button>
             <div class="topbar__dropdown" data-account-menu>
                 <?php if ($isAdmin): ?>
-                    <a href="<?= htmlspecialchars(remoteaccesor_url('Admin/index.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Panel admina</a>
+                    <a href="<?= htmlspecialchars(remoteaccesor_url('Admin/index.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Panel Admina</a>
                 <?php endif; ?>
-                <a href="<?= htmlspecialchars(remoteaccesor_url('profile.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Mój profil</a>
+                <?php if ($profileUserUrl !== null): ?>
+                    <a href="<?= htmlspecialchars($profileUserUrl, ENT_QUOTES) ?>" class="topbar__dropdown-item">Mój Profil</a>
+                <?php endif; ?>
+                <a href="<?= htmlspecialchars(remoteaccesor_url('profile.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Zarządzanie Profilem</a>
                 <a href="<?= htmlspecialchars(remoteaccesor_url('profile.php#security'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Zabezpieczenia</a>
                 <?php if ($isAdmin): ?>
                     <a href="<?= htmlspecialchars(remoteaccesor_url('profile.php#computers'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Dodawanie Komputera</a>

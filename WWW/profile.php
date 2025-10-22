@@ -12,6 +12,13 @@ $pdo = remoteaccesor_pdo();
 account_profile_ensure_schema($pdo);
 
 $accountId = (int) $currentUser['id'];
+$profileUserIdentifier = trim((string) ($currentUser['user_id'] ?? ''));
+if ($profileUserIdentifier === '' && isset($currentUser['id'])) {
+    $profileUserIdentifier = (string) $currentUser['id'];
+}
+$profileUserUrl = $profileUserIdentifier !== ''
+    ? remoteaccesor_url('Profil/user.php') . '?userid=' . rawurlencode($profileUserIdentifier)
+    : null;
 $account = account_profile_fetch_account($pdo, $accountId);
 if (!$account) {
     http_response_code(500);
@@ -453,9 +460,12 @@ $identityVerificationTimer = gmdate('i:s', $isVerified ? $identityVerificationRe
             </button>
             <div class="topbar__dropdown" data-account-menu>
                 <?php if (!empty($currentUser['is_admin'])): ?>
-                    <a href="<?= htmlspecialchars(remoteaccesor_url('Admin/index.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Panel admina</a>
+                    <a href="<?= htmlspecialchars(remoteaccesor_url('Admin/index.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Panel Admina</a>
                 <?php endif; ?>
-                <a href="<?= htmlspecialchars(remoteaccesor_url('profile.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Mój profil</a>
+                <?php if ($profileUserUrl !== null): ?>
+                    <a href="<?= htmlspecialchars($profileUserUrl, ENT_QUOTES) ?>" class="topbar__dropdown-item">Mój Profil</a>
+                <?php endif; ?>
+                <a href="<?= htmlspecialchars(remoteaccesor_url('profile.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Zarządzanie Profilem</a>
                 <a href="<?= htmlspecialchars(remoteaccesor_url('profile.php#security'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Zabezpieczenia</a>
                 <a href="<?= htmlspecialchars(remoteaccesor_url('profile.php#computers'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Dodawanie Komputera</a>
                 <a href="<?= htmlspecialchars(remoteaccesor_url('logout.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Wyloguj się</a>
