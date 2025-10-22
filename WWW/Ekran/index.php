@@ -125,6 +125,17 @@ $embedMode = $viewMode === 'embed';
     data-stream-full-url="<?= htmlspecialchars($fullViewUrl, ENT_QUOTES) ?>"
     <?php if ($streamToken !== ''): ?>data-stream-token="<?= htmlspecialchars($streamToken, ENT_QUOTES) ?>"<?php endif; ?>
 >
+    <?php if ($streamAvailable): ?>
+        <div
+            class="screen-viewer__notice<?= $isOffline ? '' : ' is-hidden' ?>"
+            data-offline-banner
+            role="status"
+            aria-live="polite"
+        >
+            <strong>Agent jest offline.</strong>
+            <span>Podgląd zostanie wznowiony automatycznie po ponownym połączeniu urządzenia.</span>
+        </div>
+    <?php endif; ?>
     <?php if (!$streamAvailable): ?>
         <div class="screen-viewer__message screen-viewer__message--warning">
             <strong>Dostęp niedostępny.</strong>
