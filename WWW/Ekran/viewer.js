@@ -215,6 +215,30 @@
         const resolutionElement = container.querySelector('[data-stream-resolution]');
         const fpsElement = container.querySelector('[data-stream-fps]');
         const timestampElement = container.querySelector('[data-stream-timestamp]');
+        const player = container.querySelector('[data-stream-player]');
+        const overlay = container.querySelector('[data-stream-overlay]');
+        const overlayTitle = overlay ? overlay.querySelector('[data-error-title]') : null;
+        const overlayDescription = overlay ? overlay.querySelector('[data-error-description]') : null;
+        const overlayAction = overlay ? overlay.querySelector('[data-error-action]') : null;
+
+        const overlayMessages = {
+            'agent-offline': {
+                title: 'Agent offline',
+                description: 'Agent jest offline. Spróbuj ponownie, gdy urządzenie wróci do sieci.',
+            },
+            connection: {
+                title: 'Brak połączenia',
+                description: 'Nie udało się nawiązać połączenia ze strumieniem wideo.',
+            },
+            'no-monitors': {
+                title: 'Brak dostępnych monitorów',
+                description: 'Agent nie udostępnia obecnie żadnych monitorów do podglądu.',
+            },
+            other: {
+                title: 'Błąd podglądu',
+                description: 'Wystąpił nieoczekiwany problem z podglądem ekranu.',
+            },
+        };
 
         const defaultHint = hintElement ? hintElement.textContent.trim() : '';
         const offlineHint = 'Komputer jest offline. Transmisja zostanie wznowiona automatycznie po ponownym połączeniu.';
@@ -241,7 +265,12 @@
             timestampTimer: null,
             isComputerOffline: (container.getAttribute('data-stream-status') || '').toLowerCase() !== 'online',
             isStreaming: false,
+            hasLiveMonitor: false,
+            errorType: null,
+            errorDetails: '',
         };
+
+        const isEmbedView = document.body.classList.contains('screen-viewer--embed');
 
         const clearTimeoutSafe = (handle) => {
             if (handle) {
@@ -287,6 +316,45 @@
                 return;
             }
             hintElement.textContent = defaultHint || 'Transmisja w jakości Full HD 60 FPS z automatyczną akceleracją GPU.';
+        };
+
+        const setErrorState = (type = null, details = '') => {
+            state.errorType = type;
+            state.errorDetails = details;
+            if (!overlay || !player) {
+                return;
+            }
+            if (!type) {
+                overlay.classList.add('is-hidden');
+                player.classList.remove('screen-viewer__player--has-overlay');
+                return;
+            }
+
+            const preset = overlayMessages[type] || overlayMessages.other;
+            let descriptionText = preset.description;
+            if (type === 'other' && details) {
+                descriptionText = details;
+            }
+
+            if (overlayTitle) {
+                overlayTitle.textContent = preset.title;
+            }
+            if (overlayDescription) {
+                overlayDescription.textContent = descriptionText;
+            }
+
+            if (overlayAction) {
+                const fullViewUrl = (container.getAttribute('data-stream-full-url') || '').trim();
+                if (isEmbedView && fullViewUrl) {
+                    overlayAction.href = fullViewUrl;
+                    overlayAction.classList.remove('is-hidden');
+                } else {
+                    overlayAction.classList.add('is-hidden');
+                }
+            }
+
+            overlay.classList.remove('is-hidden');
+            player.classList.add('screen-viewer__player--has-overlay');
         };
 
         const stopVideoStream = () => {
@@ -372,6 +440,8 @@
             state.peerConnection = null;
             state.peerConnectionConfig = null;
             stopVideoStream();
+            state.isStreaming = false;
+            updateHint();
         };
 
         const scheduleReconnect = () => {
@@ -637,6 +707,7 @@
             setStatus('');
             updateHint();
             stopFallbackUpdates();
+            setErrorState(null);
         };
 
         const connectToMonitor = async (monitorId, { force = false } = {}) => {
@@ -644,6 +715,7 @@
                 destroyPeerConnection();
                 stopFallbackUpdates();
                 setStatus('Brak dostępnych monitorów.', { tone: 'warning' });
+                setErrorState('no-monitors');
                 return;
             }
             if (!force && (state.connectingMonitor === monitorId || (state.peerConnection && state.currentMonitor === monitorId))) {
@@ -654,12 +726,14 @@
                 destroyPeerConnection();
                 stopFallbackUpdates();
                 setStatus('Wybrany monitor nie jest dostępny.', { tone: 'warning' });
+                setErrorState('no-monitors');
                 return;
             }
             if (typeof window.RTCPeerConnection !== 'function') {
                 destroyPeerConnection();
                 setStatus('Twoja przeglądarka nie obsługuje WebRTC. Wyświetlam ostatnią zapisaną klatkę.', { tone: 'warning' });
                 updateFallbackDisplay();
+                setErrorState('other', 'Twoja przeglądarka nie obsługuje WebRTC.');
                 return;
             }
 
@@ -667,6 +741,9 @@
             stopFallbackUpdates();
             state.connectingMonitor = monitorId;
             setStatus('Łączenie z monitorem…');
+            if (state.errorType === 'agent-offline' || state.errorType === 'no-monitors') {
+                setErrorState(null);
+            }
 
             try {
                 const payload = await fetchOffer(monitorId);
@@ -701,10 +778,15 @@
                     const { connectionState } = peerConnection;
                     if (connectionState === 'connected') {
                         setStatus('');
+                        setErrorState(null);
                     } else if (connectionState === 'connecting') {
                         setStatus('Trwa łączenie z monitorem…');
+                        if (state.errorType === 'agent-offline' || state.errorType === 'no-monitors') {
+                            setErrorState(null);
+                        }
                     } else if (['disconnected', 'failed'].includes(connectionState)) {
                         setStatus('Połączenie utracone – ponawianie…', { tone: 'warning' });
+                        setErrorState('connection');
                         scheduleReconnect();
                     }
                 });
@@ -748,6 +830,7 @@
                 console.warn('Nie można nawiązać połączenia WebRTC:', error);
                 destroyPeerConnection();
                 setStatus(error.message || 'Transmisja jest chwilowo niedostępna.', { tone: 'warning' });
+                setErrorState('connection', error.message || 'Transmisja jest chwilowo niedostępna.');
                 updateFallbackDisplay();
                 scheduleReconnect();
             } finally {
@@ -804,12 +887,22 @@
                     })
                     .filter(Boolean);
 
-                const liveMonitor = state.monitors.find((monitor) => monitor.is_live);
-                state.isComputerOffline = !liveMonitor;
-                state.isStreaming = !!liveMonitor;
-                container.setAttribute('data-stream-status', state.isStreaming ? 'online' : 'offline');
+                const hasLiveMonitor = state.monitors.some((monitor) => monitor.is_live);
+                state.hasLiveMonitor = hasLiveMonitor;
+                state.isComputerOffline = !hasLiveMonitor;
+                container.setAttribute('data-stream-status', hasLiveMonitor ? 'online' : 'offline');
                 updateHint();
                 updateMonitorOptions();
+
+                if (!state.monitors.length) {
+                    setErrorState('no-monitors');
+                } else if (!hasLiveMonitor) {
+                    if (state.errorType !== 'connection' && state.errorType !== 'other') {
+                        setErrorState('agent-offline');
+                    }
+                } else if (state.errorType === 'agent-offline' || state.errorType === 'no-monitors') {
+                    setErrorState(null);
+                }
 
                 const defaultMonitorId = (payload.default_monitor && state.monitors.some((monitor) => monitor.id === payload.default_monitor))
                     ? payload.default_monitor
@@ -836,16 +929,21 @@
                     } else {
                         destroyPeerConnection();
                         updateFallbackDisplay();
+                        if (state.errorType !== 'connection' && state.errorType !== 'other') {
+                            setErrorState('agent-offline');
+                        }
                     }
                 } else {
                     destroyPeerConnection();
                     updateMonitorMeta(null);
                     stopFallbackUpdates();
                     setStatus('Brak dostępnych monitorów.', { tone: 'warning' });
+                    setErrorState('no-monitors');
                 }
             } catch (error) {
                 console.warn('Nie można pobrać metadanych strumienia:', error);
                 setStatus('Nie udało się pobrać metadanych podglądu.', { tone: 'warning' });
+                setErrorState('connection', 'Nie udało się pobrać metadanych podglądu.');
                 scheduleMetadata(METADATA_INTERVAL * 2);
                 state.metadataInFlight = false;
                 return;
@@ -869,6 +967,9 @@
                 } else {
                     destroyPeerConnection();
                     updateFallbackDisplay();
+                    if (state.errorType !== 'connection' && state.errorType !== 'other') {
+                        setErrorState('agent-offline');
+                    }
                 }
             });
         }

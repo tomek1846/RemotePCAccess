@@ -49,6 +49,7 @@
     border: 1px solid rgba(255, 255, 255, 0.05);
     display: flex;
     flex-direction: column;
+    position: relative;
 }
 
 .screen-viewer__status {
@@ -147,6 +148,103 @@
     background: rgba(9, 14, 24, 0.65);
 }
 
+.screen-viewer__overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 2rem;
+    background: rgba(9, 14, 24, 0.92);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.3s ease;
+}
+
+.screen-viewer__player--has-overlay .screen-viewer__overlay {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.screen-viewer__player--has-overlay .screen-viewer__status,
+.screen-viewer__player--has-overlay .screen-viewer__controls,
+.screen-viewer__player--has-overlay .screen-viewer__canvas,
+.screen-viewer__player--has-overlay .screen-viewer__hint {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+}
+
+.stream-error {
+    max-width: 420px;
+    text-align: center;
+    padding: 2.5rem 2rem;
+    background: rgba(17, 25, 40, 0.85);
+    border-radius: 24px;
+    border: 1px solid rgba(99, 179, 237, 0.35);
+    box-shadow: 0 24px 48px rgba(0, 0, 0, 0.45);
+}
+
+.stream-error__icon {
+    width: 88px;
+    height: 88px;
+    margin: 0 auto 1.5rem;
+    color: #9bbcff;
+}
+
+.stream-error__icon svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    stroke: currentColor;
+    stroke-width: 4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    fill: none;
+}
+
+.stream-error__title {
+    margin: 0 0 0.75rem;
+    font-size: 1.5rem;
+    font-weight: 700;
+}
+
+.stream-error__description {
+    margin: 0 0 1.75rem;
+    font-size: 1rem;
+    opacity: 0.85;
+}
+
+.stream-error__action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    padding: 0.75rem 1.75rem;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #63b3ed, #5e60ce);
+    color: #fff;
+    font-size: 0.95rem;
+    font-weight: 600;
+    text-decoration: none;
+    box-shadow: 0 12px 24px rgba(94, 96, 206, 0.35);
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.stream-error__action:hover,
+.stream-error__action:focus-visible {
+    transform: translateY(-2px);
+    box-shadow: 0 16px 32px rgba(94, 96, 206, 0.45);
+}
+
+.stream-error__action.is-hidden {
+    display: none;
+}
+
+.is-hidden {
+    display: none !important;
+}
+
 .screen-viewer__message {
     max-width: 640px;
     text-align: center;
@@ -186,4 +284,52 @@
         width: 100%;
         justify-content: space-between;
     }
+}
+
+.screen-viewer--embed {
+    min-height: 100%;
+    background: transparent;
+}
+
+.screen-viewer--embed .screen-viewer__topbar {
+    display: none;
+}
+
+.screen-viewer--embed .screen-viewer__content {
+    padding: 0;
+    align-items: stretch;
+}
+
+.screen-viewer--embed .screen-viewer__player {
+    width: 100%;
+    max-width: none;
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+}
+
+.screen-viewer--embed .screen-viewer__canvas {
+    background: transparent;
+}
+
+.screen-viewer--embed .screen-viewer__canvas video,
+.screen-viewer--embed .screen-viewer__canvas img {
+    border-radius: 12px;
+    aspect-ratio: 16 / 9;
+}
+
+.screen-viewer--embed .screen-viewer__overlay {
+    border-radius: 12px;
+    background: rgba(9, 14, 24, 0.95);
+}
+
+.screen-viewer--embed .screen-viewer__status,
+.screen-viewer--embed .screen-viewer__controls,
+.screen-viewer--embed .screen-viewer__hint {
+    display: none;
+}
+
+.screen-viewer--embed .stream-error {
+    max-width: 360px;
+    padding: 2rem 1.75rem;
 }
