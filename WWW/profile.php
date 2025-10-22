@@ -258,13 +258,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     if (!isset($_FILES['banner'])) {
                         throw new AuthException('Nie przesłano pliku baneru.');
                     }
-                    account_profile_save_banner($pdo, $account, $_FILES['banner']);
+                    $newBannerPath = account_profile_save_banner($pdo, $account, $_FILES['banner']);
+                    $account['banner_path'] = $newBannerPath;
                     $alerts[] = ['type' => 'success', 'message' => 'Baner został zaktualizowany.'];
                     break;
 
                 case 'remove_banner':
                     $section = 'profile';
                     account_profile_remove_banner($pdo, $account);
+                    $account['banner_path'] = null;
                     $alerts[] = ['type' => 'success', 'message' => 'Baner został usunięty.'];
                     break;
 
@@ -606,6 +608,9 @@ $identityVerificationTimer = gmdate('i:s', $isVerified ? $identityVerificationRe
             </div>
         </div>
         <nav class="profile-nav">
+            <?php if ($profileUserUrl): ?>
+                <a href="<?= htmlspecialchars($profileUserUrl, ENT_QUOTES) ?>" target="_blank" rel="noopener noreferrer">Mój profil</a>
+            <?php endif; ?>
             <?php if (!empty($currentUser['is_admin'])): ?>
                 <a href="<?= htmlspecialchars(remoteaccesor_url('Admin/index.php'), ENT_QUOTES) ?>">Panel admina</a>
             <?php endif; ?>
@@ -735,7 +740,7 @@ $identityVerificationTimer = gmdate('i:s', $isVerified ? $identityVerificationRe
                     </div>
                     <div class="profile-banner-upload">
                         <div
-                            class="profile-banner-preview"
+                            class="profile-banner-preview<?= $bannerUrl ? ' has-preview' : '' ?>"
                             data-profile-banner-target
                             data-banner-original-url="<?= htmlspecialchars((string) $bannerUrl, ENT_QUOTES) ?>"
                         >

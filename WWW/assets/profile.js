@@ -150,8 +150,9 @@
             }
             const image = target.querySelector('[data-banner-image]');
             const placeholder = target.querySelector('[data-banner-placeholder]');
+            const hasUrl = Boolean(url);
             if (image) {
-                if (url) {
+                if (hasUrl) {
                     image.src = url;
                     image.removeAttribute('hidden');
                 } else {
@@ -159,20 +160,26 @@
                 }
             }
             if (placeholder) {
-                if (url) {
+                if (hasUrl) {
                     placeholder.setAttribute('hidden', '');
                 } else {
                     placeholder.removeAttribute('hidden');
                 }
             }
+            target.classList.toggle('has-preview', hasUrl);
         };
+
+        const getOriginalBannerUrl = (target) => target?.dataset?.bannerOriginalUrl || '';
 
         const restoreOriginalBanner = () => {
             profileBannerTargets.forEach((target) => {
-                const originalUrl = target.dataset?.bannerOriginalUrl || '';
-                applyBannerState(target, originalUrl);
+                applyBannerState(target, getOriginalBannerUrl(target));
             });
         };
+
+        profileBannerTargets.forEach((target) => {
+            applyBannerState(target, getOriginalBannerUrl(target));
+        });
 
         profileBannerInput.addEventListener('change', () => {
             const { files } = profileBannerInput;
