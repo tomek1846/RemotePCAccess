@@ -7,7 +7,7 @@ import pl.tomekf1846.Agent.API.HttpUtil;
 import pl.tomekf1846.Agent.Logging.AgentLogger;
 import pl.tomekf1846.Agent.Logging.LogCategory;
 import pl.tomekf1846.Agent.Main;
-import pl.tomekf1846.Agent.Streaming.DesktopStreamCoordinator;
+import pl.tomekf1846.Agent.Media.Stream.ScreenStreamer;
 import pl.tomekf1846.Agent.Notifications.NotificationManager;
 import pl.tomekf1846.Agent.Notifications.NotificationPayload;
 import pl.tomekf1846.Agent.Runtime.AgentRuntimeInfo;
@@ -36,7 +36,7 @@ public final class MessagePoller implements Runnable, AutoCloseable {
     private volatile String applicationId;
     private volatile String token;
     private final AtomicBoolean running = new AtomicBoolean();
-    private DesktopStreamCoordinator streamCoordinator;
+    private ScreenStreamer screenStreamer;
 
     public MessagePoller(Path config, String baseUrl) {
         this.config = config;
@@ -89,9 +89,9 @@ public final class MessagePoller implements Runnable, AutoCloseable {
             }
             StatusReporter.sendOffline(baseUrl, applicationId, token);
         }
-        if (streamCoordinator != null) {
-            streamCoordinator.close();
-            streamCoordinator = null;
+        if (screenStreamer != null) {
+            screenStreamer.close();
+            screenStreamer = null;
         }
     }
 
@@ -145,16 +145,21 @@ public final class MessagePoller implements Runnable, AutoCloseable {
     private void startScreenStreamingIfEnabled() {
         if (!AgentRuntimeInfo.isScreenStreamingEnabled()) {
             AgentLogger.log(LogCategory.INFO,
-                    "FFmpeg desktop streaming is disabled by configuration. Skipping media initialisation.");
+                    "Screen streaming is disabled by configuration. Skipping media initialisation.");
+            return;
+        }
+        if (!hasCredentials()) {
+            AgentLogger.log(LogCategory.WARNING,
+                    "Screen streaming skipped – missing credentials.");
             return;
         }
         try {
-            streamCoordinator = new DesktopStreamCoordinator(baseUrl, applicationId);
-            streamCoordinator.start();
+            screenStreamer = new ScreenStreamer(baseUrl, applicationId, token);
+            screenStreamer.start();
         } catch (Throwable error) {
-            streamCoordinator = null;
+            screenStreamer = null;
             AgentLogger.log(LogCategory.ERROR,
-                    "FFmpeg screen streaming failed to start: " + error.getMessage(), error);
+                    "Screen streaming failed to start: " + error.getMessage(), error);
         }
     }
 
