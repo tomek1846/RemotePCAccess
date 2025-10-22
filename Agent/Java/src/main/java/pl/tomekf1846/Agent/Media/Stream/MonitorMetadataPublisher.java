@@ -38,9 +38,10 @@ final class MonitorMetadataPublisher {
         this.token = Objects.requireNonNull(token, "token");
     }
 
-    void send(Collection<MonitorInfo> monitors, boolean streaming, boolean force) {
+    void send(Collection<MonitorInfo> monitors, Collection<String> activeMonitors,
+              boolean streaming, boolean force) {
         long now = System.currentTimeMillis();
-        String signature = computeSignature(monitors, streaming);
+        String signature = computeSignature(monitors, activeMonitors, streaming);
         if (!force && signature.equals(lastSignature)
                 && (now - lastSentAt) < config.metadataRefreshInterval().toMillis()) {
             return;
@@ -48,6 +49,7 @@ final class MonitorMetadataPublisher {
         lastSignature = signature;
         lastSentAt = now;
 
+        Collection<String> active = activeMonitors == null ? List.of() : activeMonitors;
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("streaming", streaming);
         payload.put("target_fps", config.targetFps());
@@ -62,9 +64,13 @@ final class MonitorMetadataPublisher {
             descriptor.put("height", monitor.height());
             descriptor.put("refresh_hz", monitor.refreshRate());
             descriptor.put("primary", monitor.primary());
+            descriptor.put("streaming", active.contains(monitor.id()));
             monitorPayload.add(descriptor);
         }
         payload.put("monitors", monitorPayload);
+        if (!active.isEmpty()) {
+            payload.put("active_monitors", List.copyOf(active));
+        }
         postJson(payload);
     }
 
@@ -94,7 +100,10 @@ final class MonitorMetadataPublisher {
         }
     }
 
-    private String computeSignature(Collection<MonitorInfo> monitors, boolean streaming) {
+    private String computeSignature(Collection<MonitorInfo> monitors,
+                                    Collection<String> activeMonitors,
+                                    boolean streaming) {
+        Collection<String> active = activeMonitors == null ? List.of() : activeMonitors;
         StringBuilder builder = new StringBuilder(streaming ? '1' : '0');
         builder.append('|').append(WebRtcLibraryInfo.version());
         for (MonitorInfo monitor : monitors) {
@@ -102,6 +111,9 @@ final class MonitorMetadataPublisher {
                     .append(':').append(monitor.width())
                     .append('x').append(monitor.height())
                     .append('@').append(monitor.refreshRate());
+            if (active.contains(monitor.id())) {
+                builder.append('*');
+            }
         }
         return builder.toString();
     }
