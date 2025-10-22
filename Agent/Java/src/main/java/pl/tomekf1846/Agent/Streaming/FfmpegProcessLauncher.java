@@ -167,6 +167,10 @@ public final class FfmpegProcessLauncher {
     }
 
     private InputStream openExecutableStream(String resourceName) throws IOException {
+        InputStream direct = getClass().getResourceAsStream("/" + resourceName);
+        if (direct != null) {
+            return direct;
+        }
         List<String> defaultCandidates = List.of(
                 "ffmpeg/" + resourceName,
                 "ffmpeg/bin/" + resourceName
