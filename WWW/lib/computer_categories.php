@@ -303,15 +303,23 @@ function account_categories_load(PDO $pdo, int $accountId): array
 {
     $categories = account_categories_fetch_all($pdo, $accountId);
     $map = [];
-    foreach ($categories as $category) {
+    $states = account_categories_fetch_states($pdo, $accountId);
+    $uncategorizedKey = account_categories_uncategorized_key();
+    if (!array_key_exists($uncategorizedKey, $states)) {
+        $states[$uncategorizedKey] = true;
+    }
+    foreach ($categories as &$category) {
+        $key = (string) ($category['key'] ?? '');
+        $category['expanded'] = $key !== '' ? ($states[$key] ?? true) : true;
         $map[(int) $category['id']] = $category;
     }
+    unset($category);
 
     return [
         'items' => $categories,
         'map' => $map,
         'assignments' => account_categories_fetch_assignments($pdo, $accountId),
-        'states' => account_categories_fetch_states($pdo, $accountId),
+        'states' => $states,
     ];
 }
 

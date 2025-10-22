@@ -60,7 +60,7 @@ try {
             'name' => $category['name'],
             'key' => $key,
             'sort_order' => (int) ($category['sort_order'] ?? 0),
-            'expanded' => $categoryData['states'][$key] ?? true,
+            'expanded' => isset($category['expanded']) ? (bool) $category['expanded'] : ($categoryData['states'][$key] ?? true),
             'computers' => [],
         ];
     }
@@ -107,6 +107,19 @@ try {
         $group['is_uncategorized'] = $group['key'] === $uncategorizedKey;
     }
     unset($group);
+
+    if (!function_exists('remoteaccesor_group_body_id')) {
+        function remoteaccesor_group_body_id(string $key): string
+        {
+            $normalized = preg_replace('/[^a-z0-9_-]+/i', '-', strtolower($key));
+            $normalized = $normalized !== null ? trim($normalized, '-') : '';
+            if ($normalized === '') {
+                $normalized = 'uncategorized';
+            }
+
+            return 'group-body-' . $normalized;
+        }
+    }
 } catch (Throwable $exception) {
     remoteaccesor_render_error(
         'Błąd bazy danych',
@@ -235,14 +248,18 @@ $basePath = remoteaccesor_base_path();
                 </div>
             <?php endif; ?>
             <?php foreach ($computerGroups as $group): ?>
+                <?php $groupBodyId = remoteaccesor_group_body_id((string) ($group['key'] ?? '')); ?>
                 <section class="computer-group" data-group data-group-key="<?= htmlspecialchars($group['key'], ENT_QUOTES) ?>" data-group-name="<?= htmlspecialchars($group['name'], ENT_QUOTES) ?>" data-group-expanded="<?= $group['expanded'] ? 'true' : 'false' ?>" data-group-sort="<?= (int) ($group['sort_order'] ?? 0) ?>"<?= $group['id'] !== null ? ' data-group-id="' . (int) $group['id'] . '"' : '' ?>>
-                    <header class="computer-group__header">
-                        <button type="button" class="computer-group__toggle" data-group-toggle aria-expanded="<?= $group['expanded'] ? 'true' : 'false' ?>">
-                            <span class="computer-group__title" data-group-title><?= htmlspecialchars($group['name']) ?></span>
+                    <header class="computer-group__header" data-group-header>
+                        <button type="button" class="computer-group__toggle" data-group-toggle aria-expanded="<?= $group['expanded'] ? 'true' : 'false' ?>" aria-controls="<?= htmlspecialchars($groupBodyId, ENT_QUOTES) ?>">
+                            <span class="computer-group__label">
+                                <span class="computer-group__chevron" aria-hidden="true"></span>
+                                <span class="computer-group__title" data-group-title><?= htmlspecialchars($group['name']) ?></span>
+                            </span>
                             <span class="computer-group__count" data-group-count><?= (int) $group['count'] ?></span>
                         </button>
                     </header>
-                    <div class="computer-group__body" data-group-body<?= $group['expanded'] ? '' : ' hidden' ?>>
+                    <div class="computer-group__body" id="<?= htmlspecialchars($groupBodyId, ENT_QUOTES) ?>" data-group-body aria-hidden="<?= $group['expanded'] ? 'false' : 'true' ?>"<?= $group['expanded'] ? '' : ' hidden' ?>>
                         <div class="computer-group__cards" data-group-cards>
                             <?php foreach ($group['computers'] as $computer): ?>
                                 <?php

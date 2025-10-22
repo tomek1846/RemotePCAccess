@@ -716,6 +716,27 @@ body.layout--auth {
     cursor: pointer;
 }
 
+.computer-group__label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.65rem;
+}
+
+.computer-group__chevron {
+    width: 0.75rem;
+    height: 0.75rem;
+    border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    transform: rotate(45deg);
+    transition: transform 0.2s ease;
+    opacity: 0.8;
+    flex-shrink: 0;
+}
+
+.computer-group__toggle[aria-expanded="false"] .computer-group__chevron {
+    transform: rotate(-45deg);
+}
+
 .computer-group__toggle:focus-visible {
     outline: 2px solid rgba(96, 165, 250, 0.6);
     outline-offset: 4px;
