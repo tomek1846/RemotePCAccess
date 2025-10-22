@@ -1,6 +1,7 @@
 package pl.tomekf1846.Agent.System;
 
 import com.sun.jna.Native;
+import com.sun.jna.platform.win32.WinDef;
 import com.sun.jna.win32.W32APIOptions;
 
 public class WinAPI {
@@ -11,8 +12,11 @@ public class WinAPI {
         int MB_ICONERROR = 0x00000010;
         int MB_ICONWARNING = 0x00000030;
         int MB_ICONINFORMATION = 0x00000040;
+        int WM_CLOSE = 0x0010;
 
         int MessageBoxW(int hWnd, String text, String caption, int type);
+        WinDef.HWND FindWindowW(String lpClassName, String lpWindowName);
+        boolean PostMessageW(WinDef.HWND hWnd, int msg, WinDef.WPARAM wParam, WinDef.LPARAM lParam);
     }
 
     public static void showError(String title, String msg, boolean closable) {
@@ -30,17 +34,29 @@ public class WinAPI {
     private static void showMessageBox(String title, String msg, int flags, boolean closable) {
         if (closable) {
             User32.INSTANCE.MessageBoxW(0, msg, title, flags);
-        } else {
-            new Thread(() -> {
-                while (true) {
-                    User32.INSTANCE.MessageBoxW(0, msg, title, flags);
-                    try {
-                        Thread.sleep(100);
-                    } catch (InterruptedException e) {
-                        break;
-                    }
-                }
-            }, "UnclosableMessageBox").start();
+            return;
+        }
+        while (!Thread.currentThread().isInterrupted()) {
+            User32.INSTANCE.MessageBoxW(0, msg, title, flags);
+            if (Thread.currentThread().isInterrupted()) {
+                break;
+            }
+            try {
+                Thread.sleep(100);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+        }
+    }
+
+    public static void forceCloseWindow(String title) {
+        if (title == null || title.isBlank()) {
+            return;
+        }
+        WinDef.HWND handle = User32.INSTANCE.FindWindowW(null, title);
+        if (handle != null) {
+            User32.INSTANCE.PostMessageW(handle, User32.WM_CLOSE, new WinDef.WPARAM(0), new WinDef.LPARAM(0));
         }
     }
 
