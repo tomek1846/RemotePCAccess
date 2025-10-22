@@ -949,6 +949,10 @@
     color: rgba(226, 232, 240, 0.92);
 }
 
+.profile-banner-placeholder[hidden] {
+    display: none !important;
+}
+
 .profile-banner-placeholder span {
     display: inline-flex;
     width: 56px;
