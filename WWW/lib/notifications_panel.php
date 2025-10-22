@@ -158,7 +158,7 @@ function notifications_store_uploaded_image(?int $accountId, array $file): ?stri
 
     $relative = 'storage/notifications/' . $owner . '/images/' . $filename;
 
-    return remoteaccesor_url($relative);
+    return remoteaccesor_absolute_url($relative);
 }
 
 function notifications_parse_custom_theme(array $input, array $defaults = []): array

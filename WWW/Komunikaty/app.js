@@ -203,6 +203,7 @@
         activeMessage: 1,
         placements: placementState && typeof placementState === 'object' ? structuredClone(placementState) : {},
         buttons: [],
+        previousButtons: null,
         customTheme: {
             background: initialState.custom_theme?.background || '#101b33',
             text: initialState.custom_theme?.text || '#f8fafc',
@@ -521,6 +522,12 @@
             return;
         }
         buttonSummary.innerHTML = '';
+        if (state.mode !== 'custom') {
+            const paragraph = document.createElement('p');
+            paragraph.textContent = 'Przyciski są dostępne tylko w trybie niestandardowym.';
+            buttonSummary.appendChild(paragraph);
+            return;
+        }
         if (!state.buttons || state.buttons.length === 0) {
             const paragraph = document.createElement('p');
             paragraph.textContent = 'Brak dodatkowych przycisków.';
@@ -1041,6 +1048,15 @@
         const mode = getSelectedMode();
         const previousMode = state.mode;
         state.mode = mode;
+        if (mode === 'windows') {
+            if (!state.previousButtons) {
+                state.previousButtons = structuredClone(state.buttons);
+            }
+            state.buttons = [];
+        } else if (state.previousButtons) {
+            state.buttons = structuredClone(state.previousButtons);
+            state.previousButtons = null;
+        }
         modePanels.forEach((panel) => {
             const panelMode = panel.getAttribute('data-mode-panel');
             if (!panelMode) {
@@ -1051,6 +1067,16 @@
         customOnlyElements.forEach((element) => {
             element.classList.toggle('is-hidden', mode !== 'custom');
         });
+        if (openButtonEditorButton) {
+            const disableEditor = mode !== 'custom';
+            openButtonEditorButton.disabled = disableEditor;
+            openButtonEditorButton.setAttribute('aria-disabled', disableEditor ? 'true' : 'false');
+            if (disableEditor && buttonEditorModal && !buttonEditorModal.hidden) {
+                closeButtonEditor();
+            }
+        }
+        renderButtonSummary();
+        syncButtonsInput();
         const currentActive = getActiveMonitorId();
         if (mode === 'windows') {
             if (!state.previousCustomCounts) {
@@ -1574,6 +1600,9 @@
 
         if (openButtonEditorButton) {
             openButtonEditorButton.addEventListener('click', () => {
+                if (openButtonEditorButton.disabled || openButtonEditorButton.getAttribute('aria-disabled') === 'true') {
+                    return;
+                }
                 openButtonEditor();
             });
         }
@@ -1653,6 +1682,7 @@
             window.setTimeout(() => {
                 state.mode = initialState.mode === 'windows' ? 'windows' : 'custom';
                 state.buttons = initialNormalizedButtons.map((button) => ({ ...button }));
+                state.previousButtons = null;
                 state.activeMonitor = initialState.monitor && monitorIndex.has(initialState.monitor)
                     ? initialState.monitor
                     : (defaultMonitorId && monitorIndex.has(defaultMonitorId) ? defaultMonitorId : monitorLayouts[0]?.id || null);

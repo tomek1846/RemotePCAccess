@@ -177,7 +177,8 @@ public final class MessagePoller implements Runnable, AutoCloseable {
                 for (Map<String, Object> message : messages) {
                     int messageId = ((Number) message.get("id")).intValue();
                     try {
-                        NotificationPayload payload = NotificationPayload.fromMap(MAPPER, message);
+                        NotificationPayload payload = NotificationPayload.fromMap(MAPPER, message)
+                                .withBaseUrl(baseUrl);
                         NotificationManager.show(payload);
                     } catch (Exception parseError) {
                         AgentLogger.log(LogCategory.ERROR, "Failed to render notification: " + parseError.getMessage(), parseError);
@@ -398,10 +399,24 @@ public final class MessagePoller implements Runnable, AutoCloseable {
             return false;
         }
         Object idValue = payload.get("id");
+        if (idValue == null || String.valueOf(idValue).trim().isEmpty()) {
+            Object messageId = payload.get("message_id");
+            if (messageId != null && !String.valueOf(messageId).trim().isEmpty()) {
+                idValue = messageId;
+            } else {
+                Object controlKey = payload.get("control_key");
+                if (controlKey != null && !String.valueOf(controlKey).trim().isEmpty()) {
+                    idValue = controlKey;
+                }
+            }
+        }
         if (idValue == null) {
             return false;
         }
-        String text = String.valueOf(idValue);
+        String text = String.valueOf(idValue).trim();
+        if (text.isEmpty()) {
+            return false;
+        }
         try {
             return NotificationManager.closeById(Integer.parseInt(text));
         } catch (NumberFormatException ignored) {
@@ -464,11 +479,22 @@ public final class MessagePoller implements Runnable, AutoCloseable {
             Map<String, Object> payload = new HashMap<>();
             payload.put("application_id", appId);
             payload.put("token", tok);
-            payload.put("message_id", messageId);
+            payload.put("kind", "message");
+            payload.put("id", messageId);
             String json = MAPPER.writeValueAsString(payload);
-            HttpUtil.postJson(baseUrl + "/ack.php", json);
-        } catch (Exception e) {
-            AgentLogger.log(LogCategory.ERROR, "Failed to acknowledge message: " + e.getMessage(), e);
+            HttpUtil.postJson(baseUrl + "/acknowledge.php", json);
+        } catch (Exception primaryError) {
+            AgentLogger.log(LogCategory.ERROR, "Failed to acknowledge message: " + primaryError.getMessage(), primaryError);
+            try {
+                Map<String, Object> fallbackPayload = new HashMap<>();
+                fallbackPayload.put("application_id", appId);
+                fallbackPayload.put("token", tok);
+                fallbackPayload.put("message_id", messageId);
+                String legacyJson = MAPPER.writeValueAsString(fallbackPayload);
+                HttpUtil.postJson(baseUrl + "/ack.php", legacyJson);
+            } catch (Exception ignored) {
+                // Already logged the primary failure.
+            }
         }
     }
 

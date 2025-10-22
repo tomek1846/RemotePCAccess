@@ -408,6 +408,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
 
+            if ($mode === 'windows') {
+                $buttonsPayload = [];
+            }
+
             $formState = [
                 'mode' => $mode,
                 'type' => $type,
@@ -599,14 +603,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             if (!$errors) {
                 try {
+                    $closePayload = [];
+                    if ($messageId > 0) {
+                        $closePayload['id'] = $messageId;
+                    } elseif ($controlKey !== '') {
+                        $closePayload['id'] = $controlKey;
+                    }
+
                     queue_remote_action(
                         $pdo,
                         $applicationId,
                         'CLOSE_NOTIFICATION',
-                        array_filter([
-                            'message_id' => $messageId > 0 ? $messageId : null,
-                            'control_key' => $controlKey !== '' ? $controlKey : null,
-                        ]),
+                        $closePayload,
                         'panel'
                     );
                     $_SESSION['flash'] = '📡 Wysłano polecenie zamknięcia powiadomienia.';
@@ -1118,7 +1126,7 @@ $activeMonitorLabel = $monitorLabelsById[$formState['screen_target']] ?? $defaul
                             </label>
                             <p class="field__hint">Po wyłączeniu komunikat można zamknąć jedynie z panelu administracyjnego.</p>
                         </div>
-                        <div class="field field--buttons">
+                        <div class="field field--buttons" data-custom-only>
                             <div class="field__label-row">
                                 <label>Konfiguracja przycisków</label>
                                 <div class="field__label-actions">
