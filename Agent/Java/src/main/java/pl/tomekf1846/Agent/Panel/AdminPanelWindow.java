@@ -31,6 +31,7 @@ import javax.swing.OverlayLayout;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
+import javax.swing.UIManager;
 import javax.swing.WindowConstants;
 import java.awt.AWTException;
 import java.awt.AlphaComposite;
@@ -70,9 +71,11 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.net.URLEncoder;
 import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -111,6 +114,7 @@ public final class AdminPanelWindow {
     private final CountDownLatch closedLatch = new CountDownLatch(1);
     private final MouseAdapter windowDragHandler = new WindowDragHandler();
     private final AtomicReference<Rectangle> restoreBounds = new AtomicReference<>();
+    private final boolean systemDecorationsEnabled = true;
 
     private JFrame frame;
     private JPanel chromePanel;
@@ -160,6 +164,7 @@ public final class AdminPanelWindow {
     private CefBrowser cefBrowser;
     private java.awt.Component browserComponent;
     private volatile boolean browserReady;
+    private volatile boolean showingOfflineFallback;
 
     private String lastSuccessfulUrl;
 
@@ -170,6 +175,22 @@ public final class AdminPanelWindow {
         PanelSplashScreen splash = new PanelSplashScreen(createAppIcon(180, false));
         CountDownLatch splashLatch = new CountDownLatch(2);
         SwingUtilities.invokeLater(() -> splash.show(1400, splashLatch::countDown));
+        if (!checkConnectivity(1)) {
+            SwingUtilities.invokeLater(() -> splash.showOfflineMessage(
+                    "Brak połączenia z internetem",
+                    "RemoteAccesor wymaga aktywnego dostępu do sieci. Sprawdź ustawienia i uruchom ponownie."
+            ));
+            new Thread(() -> {
+                try {
+                    Thread.sleep(4200);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                SwingUtilities.invokeLater(() -> splash.fadeOut(260, () -> closedLatch.countDown()));
+            }, "PanelStartupConnectivityGuard").start();
+            await(closedLatch);
+            return;
+        }
         SwingUtilities.invokeLater(() -> createAndShow(splash, splashLatch));
         await(closedLatch);
     }
@@ -180,32 +201,50 @@ public final class AdminPanelWindow {
             currentTheme = SystemThemeDetector.detectTheme();
             themePalette = ThemePalette.forTheme(currentTheme);
 
+            try {
+                UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
+            } catch (Exception ignored) {
+            }
+            JFrame.setDefaultLookAndFeelDecorated(true);
+
             frame = new JFrame();
             frame.setTitle("RemoteAccesor");
-            frame.setUndecorated(true);
-            frame.setBackground(new Color(0, 0, 0, 0));
+            if (systemDecorationsEnabled) {
+                frame.setUndecorated(false);
+            } else {
+                frame.setUndecorated(true);
+                frame.setBackground(new Color(0, 0, 0, 0));
+            }
             frame.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
             frame.setMinimumSize(new Dimension(960, 620));
             frame.setLayout(new BorderLayout());
-            frame.getRootPane().setBorder(BorderFactory.createEmptyBorder());
+            if (!systemDecorationsEnabled) {
+                frame.getRootPane().setBorder(BorderFactory.createEmptyBorder());
+            }
 
             createIcons();
             frame.setIconImages(List.of(appIconLarge, appIconSmall));
 
-            windowResizer = new WindowResizer(frame);
-            windowResizer.setResizeEnabledSupplier(() -> !maximized);
-            windowResizer.setMinimumSize(frame.getMinimumSize());
-            windowResizer.setMaximumSize(frame.getMaximumSize());
+            if (!systemDecorationsEnabled) {
+                windowResizer = new WindowResizer(frame);
+                windowResizer.setResizeEnabledSupplier(() -> !maximized);
+                windowResizer.setMinimumSize(frame.getMinimumSize());
+                windowResizer.setMaximumSize(frame.getMaximumSize());
+            } else {
+                windowResizer = null;
+            }
 
             JPanel chrome = buildChrome();
             frame.setContentPane(chrome);
 
-            windowResizer.install(frame);
-            windowResizer.install(chrome);
-            windowResizer.install(headerPanel);
-            windowResizer.install(contentWrapperPanel);
-            windowResizer.install(browserContainer);
-            windowResizer.install(frame.getRootPane());
+            if (windowResizer != null) {
+                windowResizer.install(frame);
+                windowResizer.install(chrome);
+                windowResizer.install(headerPanel);
+                windowResizer.install(contentWrapperPanel);
+                windowResizer.install(browserContainer);
+                windowResizer.install(frame.getRootPane());
+            }
 
             frame.addWindowListener(new WindowAdapter() {
                 @Override
@@ -329,6 +368,7 @@ public final class AdminPanelWindow {
                 SwingUtilities.invokeLater(() -> {
                     attachBrowserComponent();
                     if (cefBrowser != null) {
+                        showingOfflineFallback = false;
                         cefBrowser.loadURL(panelUrl);
                     }
                 });
@@ -399,8 +439,12 @@ public final class AdminPanelWindow {
         chromePanel.setOpaque(true);
         chromePanel.setBackground(themePalette.windowBackgroundBottom);
 
-        headerPanel = buildHeader();
-        chromePanel.add(headerPanel, BorderLayout.NORTH);
+        if (!systemDecorationsEnabled) {
+            headerPanel = buildHeader();
+            chromePanel.add(headerPanel, BorderLayout.NORTH);
+        } else {
+            headerPanel = null;
+        }
 
         contentWrapperPanel = new JPanel(new BorderLayout());
         contentWrapperPanel.setOpaque(true);
@@ -422,7 +466,9 @@ public final class AdminPanelWindow {
         contentWrapperPanel.add(browserContainer, BorderLayout.CENTER);
         chromePanel.add(contentWrapperPanel, BorderLayout.CENTER);
 
-        installWindowDragSupport(headerPanel);
+        if (!systemDecorationsEnabled) {
+            installWindowDragSupport(headerPanel);
+        }
         return chromePanel;
     }
 
@@ -489,15 +535,15 @@ public final class AdminPanelWindow {
         JLabel iconLabel = new JLabel(new javax.swing.ImageIcon(createAppIcon(160, true)));
         iconLabel.setAlignmentX(java.awt.Component.CENTER_ALIGNMENT);
 
-        offlineTitle = new JLabel("Brak połączenia z internetem", SwingConstants.CENTER);
+        offlineTitle = new JLabel("Utracono połączenie z siecią", SwingConstants.CENTER);
         offlineTitle.setFont(new Font("Segoe UI Semibold", Font.PLAIN, 20));
         offlineTitle.setAlignmentX(java.awt.Component.CENTER_ALIGNMENT);
 
-        offlineSubtitle = new JLabel("Sprawdź połączenie i spróbuj ponownie.", SwingConstants.CENTER);
+        offlineSubtitle = new JLabel("RemoteAccesor spróbuje automatycznie wznowić połączenie.", SwingConstants.CENTER);
         offlineSubtitle.setFont(new Font("Segoe UI", Font.PLAIN, 15));
         offlineSubtitle.setAlignmentX(java.awt.Component.CENTER_ALIGNMENT);
 
-        offlineRetryButton = new JButton("Odśwież");
+        offlineRetryButton = new JButton("Połącz ponownie");
         offlineRetryButton.setFont(new Font("Segoe UI Semibold", Font.PLAIN, 15));
         offlineRetryButton.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         offlineRetryButton.setAlignmentX(java.awt.Component.CENTER_ALIGNMENT);
@@ -528,6 +574,7 @@ public final class AdminPanelWindow {
         startConnectivityWatcher();
         SwingUtilities.invokeLater(() -> {
             if (cefBrowser != null) {
+                showingOfflineFallback = false;
                 cefBrowser.reload();
             }
         });
@@ -562,6 +609,55 @@ public final class AdminPanelWindow {
         }
     }
 
+    private String buildOfflineFallbackPage() {
+        return String.join("\n",
+                "<html>",
+                "  <head>",
+                "    <meta charset=\"utf-8\"/>",
+                "    <title>RemoteAccesor</title>",
+                "    <style>",
+                "      body {",
+                "        background: linear-gradient(180deg, #0f1526, #070a12);",
+                "        margin: 0;",
+                "        font-family: 'Segoe UI', sans-serif;",
+                "        color: #e6ecff;",
+                "        display: flex;",
+                "        align-items: center;",
+                "        justify-content: center;",
+                "        height: 100vh;",
+                "      }",
+                "      .card {",
+                "        background: rgba(18, 26, 44, 0.86);",
+                "        border-radius: 18px;",
+                "        box-shadow: 0 20px 60px rgba(4, 8, 20, 0.55);",
+                "        padding: 48px 56px;",
+                "        text-align: center;",
+                "        max-width: 520px;",
+                "      }",
+                "      h1 {",
+                "        font-weight: 600;",
+                "        font-size: 26px;",
+                "        margin-bottom: 16px;",
+                "      }",
+                "      p {",
+                "        font-size: 16px;",
+                "        line-height: 1.5;",
+                "        color: #b7c3e8;",
+                "        margin-bottom: 0;",
+                "      }",
+                "    </style>",
+                "  </head>",
+                "  <body>",
+                "    <div class=\"card\">",
+                "      <h1>Brak dostępu do internetu</h1>",
+                "      <p>Wygląda na to, że połączenie zostało przerwane. " +
+                        "RemoteAccesor spróbuje wznowić sesję automatycznie, gdy tylko sieć będzie dostępna." +
+                        "</p>",
+                "    </div>",
+                "  </body>",
+                "</html>");
+    }
+
     private void showOfflineOverlay() {
         offlineMode = true;
         startConnectivityWatcher();
@@ -571,11 +667,18 @@ public final class AdminPanelWindow {
                 offlineOverlay.revalidate();
                 offlineOverlay.repaint();
             }
+            if (cefBrowser != null) {
+                showingOfflineFallback = true;
+                cefBrowser.stopLoad();
+                String encoded = URLEncoder.encode(buildOfflineFallbackPage(), StandardCharsets.UTF_8).replace("+", "%20");
+                cefBrowser.loadURL("data:text/html;charset=utf-8," + encoded);
+            }
         });
     }
 
     private void hideOfflineOverlay() {
         offlineMode = false;
+        showingOfflineFallback = false;
         SwingUtilities.invokeLater(() -> {
             if (offlineOverlay != null) {
                 offlineOverlay.setVisible(false);
@@ -699,6 +802,7 @@ public final class AdminPanelWindow {
             if (checkConnectivity()) {
                 hideOfflineOverlay();
                 SwingUtilities.invokeLater(() -> {
+                    showingOfflineFallback = false;
                     if (cefBrowser != null) {
                         if (lastSuccessfulUrl != null && !lastSuccessfulUrl.isBlank()) {
                             cefBrowser.loadURL(lastSuccessfulUrl);
@@ -719,9 +823,14 @@ public final class AdminPanelWindow {
     }
 
     private boolean checkConnectivity() {
+        return checkConnectivity(4);
+    }
+
+    private boolean checkConnectivity(int maxAttempts) {
         try {
             URL current = new URL(panelUrl);
-            for (int attempt = 0; attempt < 4; attempt++) {
+            int attempts = Math.max(1, maxAttempts);
+            for (int attempt = 0; attempt < attempts; attempt++) {
                 HttpURLConnection connection = openConnection(current, "HEAD");
                 int status;
                 String location;
@@ -816,6 +925,9 @@ public final class AdminPanelWindow {
 
     private void applyRoundedCorners() {
         if (frame == null) {
+            return;
+        }
+        if (systemDecorationsEnabled) {
             return;
         }
         if (maximized) {
@@ -1319,7 +1431,7 @@ public final class AdminPanelWindow {
     private final class PanelLoadHandler extends CefLoadHandlerAdapter {
         @Override
         public void onLoadingStateChange(CefBrowser browser, boolean isLoading, boolean canGoBack, boolean canGoForward) {
-            if (!isLoading && browser == cefBrowser) {
+            if (!isLoading && browser == cefBrowser && !showingOfflineFallback) {
                 hideOfflineOverlay();
             }
         }
@@ -1327,8 +1439,10 @@ public final class AdminPanelWindow {
         @Override
         public void onLoadEnd(CefBrowser browser, CefFrame frame, int httpStatusCode) {
             if (browser == cefBrowser && frame.isMain()) {
-                lastSuccessfulUrl = browser.getURL();
-                hideOfflineOverlay();
+                if (!showingOfflineFallback) {
+                    lastSuccessfulUrl = browser.getURL();
+                    hideOfflineOverlay();
+                }
             }
         }
 

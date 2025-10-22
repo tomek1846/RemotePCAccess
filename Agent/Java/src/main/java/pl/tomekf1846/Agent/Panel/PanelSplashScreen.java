@@ -109,6 +109,13 @@ final class PanelSplashScreen {
         SwingUtilities.invokeLater(() -> splashComponent.setStatus(status, progress));
     }
 
+    void showOfflineMessage(String title, String details) {
+        if (closed.get()) {
+            return;
+        }
+        SwingUtilities.invokeLater(() -> splashComponent.setErrorStatus(title, details));
+    }
+
     private double easeInOut(double t) {
         return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
     }
@@ -120,7 +127,9 @@ final class PanelSplashScreen {
         private double scale = 0.9;
         private float glowStrength = 0f;
         private String statusText = "Uruchamianie aplikacji";
+        private String secondaryStatusText;
         private double progressValue = -1.0;
+        private boolean errorStatus;
 
         SplashComponent(BufferedImage logo) {
             this.logo = logo;
@@ -154,6 +163,24 @@ final class PanelSplashScreen {
                     this.progressValue = Math.max(0.0, Math.min(1.0, progress));
                 }
             }
+            this.secondaryStatusText = null;
+            this.errorStatus = false;
+            repaint();
+        }
+
+        void setErrorStatus(String primary, String secondary) {
+            if (primary != null && !primary.isBlank()) {
+                this.statusText = primary;
+            } else {
+                this.statusText = "Brak połączenia z internetem";
+            }
+            if (secondary != null && !secondary.isBlank()) {
+                this.secondaryStatusText = secondary;
+            } else {
+                this.secondaryStatusText = null;
+            }
+            this.progressValue = -1.0;
+            this.errorStatus = true;
             repaint();
         }
 
@@ -202,17 +229,30 @@ final class PanelSplashScreen {
             int titleY = getHeight() - 72;
             g2.drawString(title, titleX, titleY);
 
-            g2.setColor(new Color(138, 156, 200));
-            g2.setFont(getFont().deriveFont(16f));
-            int subtitleWidth = g2.getFontMetrics().stringWidth(statusText);
-            int subtitleX = (getWidth() - subtitleWidth) / 2;
-            g2.drawString(statusText, subtitleX, titleY + 26);
+            g2.setFont(getFont().deriveFont(errorStatus ? 17f : 16f));
+            Color primaryStatusColor = errorStatus ? new Color(252, 208, 162) : new Color(138, 156, 200);
+            g2.setColor(primaryStatusColor);
+            int primaryWidth = g2.getFontMetrics().stringWidth(statusText);
+            int primaryX = (getWidth() - primaryWidth) / 2;
+            int primaryY = titleY + 26;
+            g2.drawString(statusText, primaryX, primaryY);
 
-            if (progressValue >= 0) {
+            int contentBottom = primaryY;
+            if (secondaryStatusText != null) {
+                g2.setFont(getFont().deriveFont(14f));
+                g2.setColor(errorStatus ? new Color(242, 186, 150) : new Color(120, 140, 196));
+                int secondaryWidth = g2.getFontMetrics().stringWidth(secondaryStatusText);
+                int secondaryX = (getWidth() - secondaryWidth) / 2;
+                int secondaryY = primaryY + 22;
+                g2.drawString(secondaryStatusText, secondaryX, secondaryY);
+                contentBottom = secondaryY;
+            }
+
+            if (!errorStatus && progressValue >= 0) {
                 int barWidth = Math.min(getWidth() - 120, 260);
                 int barHeight = 8;
                 int barX = (getWidth() - barWidth) / 2;
-                int barY = titleY + 36;
+                int barY = contentBottom + 12;
                 g2.setColor(new Color(34, 46, 74, 220));
                 g2.fillRoundRect(barX, barY, barWidth, barHeight, barHeight, barHeight);
                 int fillWidth = (int) Math.round(barWidth * progressValue);
