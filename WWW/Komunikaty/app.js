@@ -156,14 +156,6 @@
     const counterDown = form.querySelector('[data-counter-down]');
     const counterUp = form.querySelector('[data-counter-up]');
     const imageUploadInput = form.querySelector('[data-image-upload]');
-    const layoutToggleButton = root.querySelector('[data-layout-toggle]');
-    const layoutResetButton = root.querySelector('[data-layout-reset]');
-    const layoutHint = root.querySelector('[data-layout-hint]');
-    const layoutToast = root.querySelector('[data-layout-toast]');
-    const bodyElement = document.body;
-    const baseUrl = bodyElement?.dataset.baseUrl || '';
-    const csrfTokenInput = form.querySelector('input[name="csrf"]');
-    const csrfToken = csrfTokenInput?.value || '';
 
     const previewWindow = root.querySelector('[data-preview-window]');
     const previewTitle = root.querySelector('[data-preview-title]');
@@ -176,25 +168,7 @@
     const previewImage = root.querySelector('[data-preview-image]');
     const previewIcon = root.querySelector('.preview__icon');
     const previewSymbol = root.querySelector('[data-preview-symbol]');
-    const resizablePanels = Array.from(root.querySelectorAll('[data-resizable]'));
     let uploadPreviewUrl = null;
-
-    const layoutEndpoint = buildEndpoint('API/notifications_layout.php');
-    let savedLayoutConfig = { panels: {} };
-    let isEditingLayout = false;
-    let layoutSaveTimeout = null;
-    let layoutToastTimeout = null;
-    const layoutConfigRaw = root.getAttribute('data-layout-config');
-    if (layoutConfigRaw) {
-        try {
-            const parsedLayout = JSON.parse(layoutConfigRaw);
-            if (parsedLayout && typeof parsedLayout === 'object') {
-                savedLayoutConfig = parsedLayout;
-            }
-        } catch (error) {
-            console.warn('Nie udało się odczytać układu paneli:', error);
-        }
-    }
 
     const initialButtons = (() => {
         if (buttonsInput && typeof buttonsInput.value === 'string' && buttonsInput.value.trim() !== '') {
@@ -245,6 +219,142 @@
         previousPlacements: null,
         previousActiveMonitor: null,
     };
+
+    const placementDragState = {
+        active: false,
+        pointerId: null,
+        messageId: null,
+        monitorId: null,
+        originCell: null,
+        currentCell: null,
+        hasMoved: false,
+        rows: 0,
+        cols: 0,
+    };
+
+    let suppressNextGridClick = false;
+
+    function clearPlacementDragHighlights() {
+        if (placementDragState.originCell) {
+            placementDragState.originCell.removeAttribute('data-dragging');
+            placementDragState.originCell.removeAttribute('data-drop-target');
+        }
+        if (placementDragState.currentCell && placementDragState.currentCell !== placementDragState.originCell) {
+            placementDragState.currentCell.removeAttribute('data-drop-target');
+        }
+    }
+
+    function resetPlacementDragState() {
+        placementDragState.active = false;
+        placementDragState.pointerId = null;
+        placementDragState.messageId = null;
+        placementDragState.monitorId = null;
+        placementDragState.originCell = null;
+        placementDragState.currentCell = null;
+        placementDragState.hasMoved = false;
+        placementDragState.rows = 0;
+        placementDragState.cols = 0;
+    }
+
+    function endPlacementDrag({ apply }) {
+        const dropCell = placementDragState.currentCell;
+        const monitorId = placementDragState.monitorId;
+        const messageId = placementDragState.messageId;
+        const rows = placementDragState.rows;
+        const cols = placementDragState.cols;
+
+        clearPlacementDragHighlights();
+        window.removeEventListener('pointermove', handlePlacementPointerMove);
+        window.removeEventListener('pointerup', handlePlacementPointerUp);
+        window.removeEventListener('pointercancel', handlePlacementPointerCancel);
+
+        suppressNextGridClick = placementDragState.hasMoved;
+        resetPlacementDragState();
+
+        if (!apply || !dropCell || !monitorId || !messageId) {
+            return;
+        }
+
+        const row = Number.parseInt(dropCell.dataset.row || '', 10);
+        const col = Number.parseInt(dropCell.dataset.col || '', 10);
+        if (Number.isNaN(row) || Number.isNaN(col)) {
+            return;
+        }
+
+        const safeRow = Math.max(1, Math.min(rows, row));
+        const safeCol = Math.max(1, Math.min(cols, col));
+        const monitorPlacements = state.placements[monitorId] || {};
+        monitorPlacements[String(messageId)] = { row: safeRow, col: safeCol };
+        state.placements[monitorId] = monitorPlacements;
+        state.activeMessage = Number.parseInt(String(messageId), 10) || state.activeMessage;
+        updatePlacementInput();
+        updatePositionInputs();
+        renderMessageButtons();
+        renderGrid();
+        updatePreview();
+    }
+
+    function updatePlacementDragTarget(cell) {
+        if (!placementDragState.active || !monitorCanvas) {
+            return;
+        }
+        if (placementDragState.currentCell) {
+            placementDragState.currentCell.removeAttribute('data-drop-target');
+        }
+        const nextCell = cell && cell.closest?.('[data-monitor-canvas]') === monitorCanvas
+            ? cell
+            : placementDragState.originCell;
+        if (nextCell) {
+            nextCell.dataset.dropTarget = 'true';
+        }
+        placementDragState.currentCell = nextCell || placementDragState.originCell;
+        if (nextCell && nextCell !== placementDragState.originCell) {
+            placementDragState.hasMoved = true;
+        }
+    }
+
+    function handlePlacementPointerMove(event) {
+        if (!placementDragState.active || event.pointerId !== placementDragState.pointerId || !monitorCanvas) {
+            return;
+        }
+        const target = document.elementFromPoint(event.clientX, event.clientY);
+        const cell = target?.closest?.('.monitor-map__cell') || null;
+        updatePlacementDragTarget(cell);
+    }
+
+    function handlePlacementPointerUp(event) {
+        if (!placementDragState.active || event.pointerId !== placementDragState.pointerId) {
+            return;
+        }
+        endPlacementDrag({ apply: placementDragState.hasMoved && !!placementDragState.currentCell });
+    }
+
+    function handlePlacementPointerCancel(event) {
+        if (!placementDragState.active || event.pointerId !== placementDragState.pointerId) {
+            return;
+        }
+        endPlacementDrag({ apply: false });
+    }
+
+    function startPlacementDrag(cell, pointerId, monitorId, rows, cols, messageId) {
+        if (placementDragState.active) {
+            return;
+        }
+        placementDragState.active = true;
+        placementDragState.pointerId = pointerId;
+        placementDragState.messageId = messageId;
+        placementDragState.monitorId = monitorId;
+        placementDragState.originCell = cell;
+        placementDragState.currentCell = cell;
+        placementDragState.hasMoved = false;
+        placementDragState.rows = rows;
+        placementDragState.cols = cols;
+        cell.dataset.dragging = 'true';
+        cell.dataset.dropTarget = 'true';
+        window.addEventListener('pointermove', handlePlacementPointerMove);
+        window.addEventListener('pointerup', handlePlacementPointerUp);
+        window.addEventListener('pointercancel', handlePlacementPointerCancel);
+    }
 
     function getActiveMonitorId() {
         return state.activeMonitor || fallbackMonitorId || primaryMonitorId || (monitorLayouts[0]?.id ?? null);
@@ -451,212 +561,6 @@
         }
     }
 
-    function hasSavedLayout() {
-        return !!(savedLayoutConfig && savedLayoutConfig.panels && Object.keys(savedLayoutConfig.panels).length > 0);
-    }
-
-    function updateLayoutResetVisibility() {
-        if (!layoutResetButton) {
-            return;
-        }
-        const hasLayout = hasSavedLayout();
-        if (!isEditingLayout) {
-            layoutResetButton.hidden = true;
-            layoutResetButton.disabled = true;
-            layoutResetButton.setAttribute('aria-disabled', 'true');
-            layoutResetButton.dataset.hasLayout = hasLayout ? 'true' : 'false';
-            return;
-        }
-        layoutResetButton.hidden = false;
-        layoutResetButton.disabled = false;
-        layoutResetButton.setAttribute('aria-disabled', 'false');
-        layoutResetButton.dataset.hasLayout = hasLayout ? 'true' : 'false';
-    }
-
-    function applySavedLayout() {
-        if (!Array.isArray(resizablePanels) || resizablePanels.length === 0) {
-            return;
-        }
-        resizablePanels.forEach((panel) => {
-            const panelId = panel?.dataset?.panelId;
-            if (!panelId) {
-                return;
-            }
-            const saved = savedLayoutConfig?.panels?.[panelId];
-            const hasWidth = saved && typeof saved.width === 'number' && saved.width > 0;
-            const hasHeight = saved && typeof saved.height === 'number' && saved.height > 0;
-            if (hasWidth) {
-                panel.style.width = `${saved.width}px`;
-            } else {
-                panel.style.width = '';
-            }
-            if (hasHeight) {
-                panel.style.height = `${saved.height}px`;
-            } else {
-                panel.style.height = '';
-            }
-            panel.classList.toggle('is-resized', Boolean(hasWidth || hasHeight));
-        });
-    }
-
-    function clearPanelLayout() {
-        resizablePanels.forEach((panel) => {
-            panel.style.width = '';
-            panel.style.height = '';
-            panel.classList.remove('is-resized');
-        });
-    }
-
-    function collectCurrentLayout() {
-        const layout = { panels: {} };
-        resizablePanels.forEach((panel) => {
-            const panelId = panel?.dataset?.panelId;
-            if (!panelId) {
-                return;
-            }
-            const isResized = panel.classList.contains('is-resized');
-            const widthValue = panel.style.width ? Number.parseInt(panel.style.width, 10) : null;
-            const heightValue = panel.style.height ? Number.parseInt(panel.style.height, 10) : null;
-            if (!isResized || ((!widthValue || Number.isNaN(widthValue)) && (!heightValue || Number.isNaN(heightValue)))) {
-                return;
-            }
-            const entry = {};
-            if (widthValue && Number.isFinite(widthValue)) {
-                entry.width = Math.max(240, Math.min(1600, Math.round(widthValue)));
-            }
-            if (heightValue && Number.isFinite(heightValue)) {
-                entry.height = Math.max(160, Math.min(1200, Math.round(heightValue)));
-            }
-            if (Object.keys(entry).length > 0) {
-                layout.panels[panelId] = entry;
-            }
-        });
-        return layout;
-    }
-
-    function showLayoutToast(message, tone = 'success') {
-        if (!layoutToast) {
-            return;
-        }
-        layoutToast.textContent = message;
-        layoutToast.dataset.tone = tone;
-        layoutToast.hidden = false;
-        window.clearTimeout(layoutToastTimeout);
-        layoutToastTimeout = window.setTimeout(() => {
-            layoutToast.hidden = true;
-        }, tone === 'error' ? 6000 : 3500);
-    }
-
-    async function persistLayout(silent = false) {
-        if (!layoutEndpoint || !csrfToken) {
-            return;
-        }
-        const payload = collectCurrentLayout();
-        const previous = JSON.stringify(savedLayoutConfig);
-        const nextPayload = JSON.stringify(payload);
-        if (previous === nextPayload) {
-            if (!silent) {
-                showLayoutToast('Układ paneli nie został zmieniony.', 'info');
-            }
-            return;
-        }
-        try {
-            const response = await fetch(layoutEndpoint, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRF-Token': csrfToken,
-                },
-                credentials: 'same-origin',
-                body: nextPayload,
-            });
-            if (!response.ok) {
-                throw new Error(`HTTP ${response.status}`);
-            }
-            savedLayoutConfig = payload;
-            updateLayoutResetVisibility();
-            if (!silent) {
-                showLayoutToast('Zapisano nowy układ paneli.', 'success');
-            }
-        } catch (error) {
-            console.error('Nie udało się zapisać układu paneli:', error);
-            if (!silent) {
-                showLayoutToast('Nie udało się zapisać układu paneli.', 'error');
-            }
-        }
-    }
-
-    function scheduleLayoutSave() {
-        if (!isEditingLayout) {
-            return;
-        }
-        window.clearTimeout(layoutSaveTimeout);
-        layoutSaveTimeout = window.setTimeout(() => {
-            void persistLayout(true);
-        }, 400);
-    }
-
-    function updateLayoutEditingUI() {
-        if (layoutToggleButton) {
-            layoutToggleButton.dataset.editing = isEditingLayout ? 'true' : 'false';
-            layoutToggleButton.setAttribute('aria-pressed', isEditingLayout ? 'true' : 'false');
-            layoutToggleButton.textContent = isEditingLayout ? '✅ Zakończ edycję' : '✏️ Edytuj układ';
-        }
-        if (layoutHint) {
-            layoutHint.hidden = !isEditingLayout;
-        }
-        if (bodyElement) {
-            bodyElement.classList.toggle('is-editing-layout', isEditingLayout);
-        }
-        resizablePanels.forEach((panel) => {
-            panel.classList.toggle('is-editable', isEditingLayout);
-        });
-        updateLayoutResetVisibility();
-    }
-
-    function setEditingLayout(editing, { skipSave = false } = {}) {
-        if (isEditingLayout === editing) {
-            return;
-        }
-        isEditingLayout = editing;
-        updateLayoutEditingUI();
-        if (!isEditingLayout && !skipSave) {
-            void persistLayout(false);
-        }
-    }
-
-    async function resetLayout() {
-        if (!layoutEndpoint || !csrfToken) {
-            clearPanelLayout();
-            savedLayoutConfig = { panels: {} };
-            updateLayoutResetVisibility();
-            updateLayoutEditingUI();
-            showLayoutToast('Przywrócono domyślny układ paneli.', 'success');
-            return;
-        }
-        try {
-            const response = await fetch(layoutEndpoint, {
-                method: 'DELETE',
-                headers: {
-                    'X-CSRF-Token': csrfToken,
-                },
-                credentials: 'same-origin',
-            });
-            if (!response.ok && response.status !== 204) {
-                throw new Error(`HTTP ${response.status}`);
-            }
-            clearPanelLayout();
-            savedLayoutConfig = { panels: {} };
-            updateLayoutResetVisibility();
-            showLayoutToast('Przywrócono domyślny układ paneli.', 'success');
-        } catch (error) {
-            console.error('Nie udało się przywrócić układu paneli:', error);
-            showLayoutToast('Nie udało się przywrócić układu paneli.', 'error');
-            return;
-        }
-        setEditingLayout(false, { skipSave: true });
-    }
-
     function syncImageInputs() {
         const hasFile = Boolean(imageUploadInput && imageUploadInput.files && imageUploadInput.files.length > 0);
         const hasUrl = Boolean(imageInput && typeof imageInput.value === 'string' && imageInput.value.trim() !== '');
@@ -689,84 +593,6 @@
     syncButtonsInput();
     syncMonitorCountsInput();
     updateMessageCountLabel();
-
-    function initResizablePanels() {
-        const MIN_WIDTH = 320;
-        const MIN_HEIGHT = 220;
-        const MAX_WIDTH = 1200;
-        const MAX_HEIGHT = 900;
-
-        resizablePanels.forEach((panel) => {
-            const handle = panel.querySelector('[data-resize-handle]');
-            if (!handle || handle.dataset.resizeBound === 'true') {
-                return;
-            }
-            handle.dataset.resizeBound = 'true';
-
-            const stopResize = (pointerId, onMove) => {
-                panel.classList.remove('is-resizing');
-                try {
-                    handle.releasePointerCapture(pointerId);
-                } catch (error) {
-                    // ignore release errors
-                }
-                document.removeEventListener('pointermove', onMove);
-                document.removeEventListener('pointerup', onStop);
-                document.removeEventListener('pointercancel', onStop);
-            };
-
-            let onStop = () => {};
-
-            handle.addEventListener('pointerdown', (event) => {
-                if (!isEditingLayout) {
-                    return;
-                }
-                event.preventDefault();
-                const pointerId = event.pointerId;
-                const rect = panel.getBoundingClientRect();
-                const startWidth = rect.width;
-                const startHeight = rect.height;
-                const startX = event.clientX;
-                const startY = event.clientY;
-
-                const onMove = (moveEvent) => {
-                    const deltaX = moveEvent.clientX - startX;
-                    const deltaY = moveEvent.clientY - startY;
-                    const newWidth = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, startWidth + deltaX));
-                    const newHeight = Math.max(MIN_HEIGHT, Math.min(MAX_HEIGHT, startHeight + deltaY));
-                    panel.style.width = `${newWidth}px`;
-                    panel.style.height = `${newHeight}px`;
-                    panel.classList.add('is-resized');
-                };
-
-                onStop = () => {
-                    stopResize(pointerId, onMove);
-                    scheduleLayoutSave();
-                };
-
-                panel.classList.add('is-resizing');
-                try {
-                    handle.setPointerCapture(pointerId);
-                } catch (error) {
-                    // ignore capture errors
-                }
-
-                document.addEventListener('pointermove', onMove);
-                document.addEventListener('pointerup', onStop);
-                document.addEventListener('pointercancel', onStop);
-            });
-
-            handle.addEventListener('dblclick', () => {
-                if (!isEditingLayout) {
-                    return;
-                }
-                panel.style.width = '';
-                panel.style.height = '';
-                panel.classList.remove('is-resized');
-                scheduleLayoutSave();
-            });
-        });
-    }
 
     function updateEditorRowVisibility(row) {
         if (!row) {
@@ -898,30 +724,6 @@
 
     function structuredClone(value) {
         return JSON.parse(JSON.stringify(value));
-    }
-
-    function buildEndpoint(path) {
-        const sanitized = typeof path === 'string' ? path.replace(/^\/+/, '') : '';
-        if (!sanitized) {
-            return '';
-        }
-        if (baseUrl && /^https?:/i.test(baseUrl)) {
-            try {
-                const normalized = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
-                return new URL(sanitized, normalized).toString();
-            } catch (error) {
-                console.warn('Nie udało się zbudować adresu API dla układu paneli:', error);
-            }
-        }
-        if (baseUrl && baseUrl.startsWith('/')) {
-            const normalized = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
-            return normalized + sanitized;
-        }
-        try {
-            return new URL(sanitized, window.location.origin).toString();
-        } catch (error) {
-            return `/${sanitized}`;
-        }
     }
 
     function getMonitorLayout(monitorId) {
@@ -1168,8 +970,10 @@
                 cell.title = baseLabel;
 
                 const assignedEntry = Object.entries(entries).find(([, coords]) => coords && coords.row === row && coords.col === col);
+                let assignedMessageKey = null;
                 if (assignedEntry) {
                     const [messageKey] = assignedEntry;
+                    assignedMessageKey = messageKey;
                     cell.dataset.assignment = messageKey;
                     cell.dataset.label = messageKey;
                     cell.title = `${baseLabel} — Komunikat ${messageKey}`;
@@ -1185,8 +989,30 @@
                     cell.setAttribute('aria-pressed', 'false');
                 }
 
-                cell.addEventListener('click', () => {
+                cell.addEventListener('pointerdown', (event) => {
                     if (state.mode !== 'custom') {
+                        return;
+                    }
+                    if (!assignedMessageKey) {
+                        return;
+                    }
+                    if (event.pointerType === 'mouse' && event.button !== 0) {
+                        return;
+                    }
+                    if (Number.parseInt(assignedMessageKey, 10) !== state.activeMessage) {
+                        return;
+                    }
+                    suppressNextGridClick = false;
+                    startPlacementDrag(cell, event.pointerId, monitorId, rows, cols, assignedMessageKey);
+                });
+
+                cell.addEventListener('click', (event) => {
+                    if (state.mode !== 'custom') {
+                        return;
+                    }
+                    if (suppressNextGridClick) {
+                        suppressNextGridClick = false;
+                        event.preventDefault();
                         return;
                     }
                     const safeRow = Math.max(1, Math.min(rows, row));
@@ -1718,18 +1544,6 @@
             });
         }
 
-        if (layoutToggleButton) {
-            layoutToggleButton.addEventListener('click', () => {
-                setEditingLayout(!isEditingLayout);
-            });
-        }
-
-        if (layoutResetButton) {
-            layoutResetButton.addEventListener('click', () => {
-                void resetLayout();
-            });
-        }
-
         if (monitorButtonsContainer) {
             Array.from(monitorButtonsContainer.children).forEach((button) => {
                 button.addEventListener('click', () => {
@@ -1891,10 +1705,6 @@
     updateThemeUI();
     updateModeUI();
     updatePreview();
-    applySavedLayout();
-    updateLayoutResetVisibility();
-    updateLayoutEditingUI();
     syncImageInputs();
-    initResizablePanels();
     bindEvents();
 })();

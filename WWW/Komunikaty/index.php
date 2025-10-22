@@ -708,14 +708,6 @@ if ($primaryPlacement) {
     $formState['position'] = $formState['position'] !== '' ? $formState['position'] : ('grid:' . $activeMonitorForPosition . ':r' . $defaultMonitorLayout['center']['row'] . ':c' . $defaultMonitorLayout['center']['col']);
 }
 
-$panelLayoutConfig = notifications_load_user_layout(isset($currentUser['id']) ? (int) $currentUser['id'] : null);
-$panelLayoutJson = '{}';
-try {
-    $panelLayoutJson = json_encode($panelLayoutConfig, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
-} catch (Throwable) {
-    $panelLayoutJson = '{}';
-}
-
 $monitorLayoutsJson = '[]';
 try {
     $monitorLayoutsJson = json_encode(array_values($monitorLayouts), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
@@ -820,9 +812,6 @@ $activeMonitorLabel = $monitorLabelsById[$formState['screen_target']] ?? $defaul
     </div>
     <div class="topbar__meta topbar__meta--center">
         <span>Godzina i Data: <strong data-live-clock><?= htmlspecialchars($now->format('d.m.Y H:i:s')) ?></strong></span>
-        <?php if ($lastHeartbeat): ?>
-            <span>Ostatni kontakt: <strong><?= htmlspecialchars($lastHeartbeat) ?></strong></span>
-        <?php endif; ?>
     </div>
     <nav class="topbar__actions" aria-label="Nawigacja panelu">
         <span class="status-chip status-chip--<?= htmlspecialchars($statusState) ?>" data-status-chip><?= htmlspecialchars($statusLabel) ?></span>
@@ -836,7 +825,6 @@ $activeMonitorLabel = $monitorLabelsById[$formState['screen_target']] ?? $defaul
     data-monitors='<?= htmlspecialchars($monitorLayoutsJson, ENT_QUOTES) ?>'
     data-placement='<?= htmlspecialchars($placementConfigJson, ENT_QUOTES) ?>'
     data-default-monitor="<?= htmlspecialchars($defaultMonitorId) ?>"
-    data-layout-config='<?= htmlspecialchars($panelLayoutJson, ENT_QUOTES) ?>'
 >
     <?php if ($flash): ?>
         <div class="notice notice--success"><?= htmlspecialchars($flash) ?></div>
@@ -867,23 +855,8 @@ $activeMonitorLabel = $monitorLabelsById[$formState['screen_target']] ?? $defaul
             <input type="hidden" name="monitor_counts" value='<?= htmlspecialchars($monitorCountsJson, ENT_QUOTES) ?>' data-monitor-counts-input>
             <input type="hidden" name="buttons_payload" value='<?= htmlspecialchars(json_encode($formState['buttons'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), ENT_QUOTES) ?>' data-buttons-input>
             <input type="hidden" name="saved_theme_name" value="" data-saved-theme>
-            <div class="layout-toolbar">
-                <div class="layout-toolbar__info">
-                    <h2>Układ paneli</h2>
-                    <p>Dopasuj rozmieszczenie sekcji panelu komunikatów do własnych potrzeb.</p>
-                </div>
-                <div class="layout-toolbar__actions">
-                    <button type="button" class="btn btn--ghost" data-layout-toggle data-editing="false">✏️ Edytuj układ</button>
-                    <button type="button" class="btn btn--ghost" data-layout-reset hidden aria-disabled="true">↺ Domyślny układ</button>
-                </div>
-            </div>
-            <div class="layout-hint" data-layout-hint hidden>
-                <strong>Tryb edycji układu:</strong>
-                <span>Przeciągnij narożniki paneli, aby dopasować ich rozmiar. Wybierz „Zakończ edycję”, by zapisać zmiany dla swojego konta.</span>
-            </div>
-            <div class="layout-toast" data-layout-toast hidden role="status" aria-live="polite"></div>
             <div class="notifications-hub__grid notifications-hub__grid--main">
-                <section class="panel panel--location" data-location-panel data-resizable data-panel-id="location">
+                <section class="panel panel--location" data-location-panel data-panel-id="location">
                     <header class="panel__header">
                         <h2>Ustawianie lokalizacji</h2>
                         <p>Wskaż monitor oraz miejsce, w którym pojawi się każdy komunikat.</p>
@@ -928,9 +901,8 @@ $activeMonitorLabel = $monitorLabelsById[$formState['screen_target']] ?? $defaul
                         </div>
                         <p class="location__legend">Siatka dopasowuje się do rozdzielczości monitora. Środkowa kratka oznacza centrum ekranu.</p>
                     </div>
-                    <div class="panel__resize-handle" data-resize-handle aria-hidden="true"></div>
                 </section>
-                <section class="panel panel--config" data-resizable data-panel-id="config">
+                <section class="panel panel--config" data-panel-id="config">
                     <header class="panel__header">
                         <h2>Konfigurowanie komunikatu</h2>
                         <p>Zdefiniuj treść, wygląd oraz działanie powiadomienia.</p>
@@ -1137,10 +1109,9 @@ $activeMonitorLabel = $monitorLabelsById[$formState['screen_target']] ?? $defaul
                                 <?php endif; ?>
                             </div>
                         </div>
-                        <div class="panel__resize-handle" data-resize-handle aria-hidden="true"></div>
                     </div>
                 </section>
-                <section class="panel panel--preview" data-resizable data-panel-id="preview">
+                <section class="panel panel--preview" data-panel-id="preview">
                     <header class="panel__header">
                         <h2>Podgląd powiadomienia</h2>
                         <p>Zobacz jak będzie wyglądał komunikat przed wysłaniem.</p>
@@ -1169,7 +1140,6 @@ $activeMonitorLabel = $monitorLabelsById[$formState['screen_target']] ?? $defaul
                             <div><dt>Lokalizacja</dt><dd data-preview-location>Środek siatki</dd></div>
                             <div><dt>Rozmiar</dt><dd data-preview-size>Auto</dd></div>
                         </dl>
-                        <div class="panel__resize-handle" data-resize-handle aria-hidden="true"></div>
                     </div>
                 </section>
             </div>
@@ -1179,7 +1149,7 @@ $activeMonitorLabel = $monitorLabelsById[$formState['screen_target']] ?? $defaul
             </div>
         </form>
         <div class="notifications-hub__grid notifications-hub__grid--secondary">
-            <section class="panel panel--queue" data-resizable data-panel-id="queue">
+            <section class="panel panel--queue" data-panel-id="queue">
                 <header class="panel__header">
                     <h2>Wyświetlane komunikaty</h2>
                     <p>Podgląd wiadomości oczekujących na dostarczenie wraz z możliwością zdalnego zamknięcia.</p>
