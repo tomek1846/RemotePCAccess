@@ -7,7 +7,7 @@ import pl.tomekf1846.Agent.API.HttpUtil;
 import pl.tomekf1846.Agent.Logging.AgentLogger;
 import pl.tomekf1846.Agent.Logging.LogCategory;
 import pl.tomekf1846.Agent.Main;
-import pl.tomekf1846.Agent.Streaming.DesktopStreamCoordinator;
+import pl.tomekf1846.Agent.Media.Stream.ScreenStreamer;
 import pl.tomekf1846.Agent.Notifications.NotificationManager;
 import pl.tomekf1846.Agent.Notifications.NotificationPayload;
 import pl.tomekf1846.Agent.Runtime.AgentRuntimeInfo;
@@ -36,7 +36,7 @@ public final class MessagePoller implements Runnable, AutoCloseable {
     private volatile String applicationId;
     private volatile String token;
     private final AtomicBoolean running = new AtomicBoolean();
-    private DesktopStreamCoordinator streamCoordinator;
+    private ScreenStreamer screenStreamer;
 
     public MessagePoller(Path config, String baseUrl) {
         this.config = config;
@@ -89,9 +89,9 @@ public final class MessagePoller implements Runnable, AutoCloseable {
             }
             StatusReporter.sendOffline(baseUrl, applicationId, token);
         }
-        if (streamCoordinator != null) {
-            streamCoordinator.close();
-            streamCoordinator = null;
+        if (screenStreamer != null) {
+            screenStreamer.close();
+            screenStreamer = null;
         }
     }
 
@@ -145,16 +145,21 @@ public final class MessagePoller implements Runnable, AutoCloseable {
     private void startScreenStreamingIfEnabled() {
         if (!AgentRuntimeInfo.isScreenStreamingEnabled()) {
             AgentLogger.log(LogCategory.INFO,
-                    "FFmpeg desktop streaming is disabled by configuration. Skipping media initialisation.");
+                    "Screen streaming is disabled by configuration. Skipping media initialisation.");
+            return;
+        }
+        if (!hasCredentials()) {
+            AgentLogger.log(LogCategory.WARNING,
+                    "Screen streaming skipped – missing credentials.");
             return;
         }
         try {
-            streamCoordinator = new DesktopStreamCoordinator(baseUrl, applicationId);
-            streamCoordinator.start();
+            screenStreamer = new ScreenStreamer(baseUrl, applicationId, token);
+            screenStreamer.start();
         } catch (Throwable error) {
-            streamCoordinator = null;
+            screenStreamer = null;
             AgentLogger.log(LogCategory.ERROR,
-                    "FFmpeg screen streaming failed to start: " + error.getMessage(), error);
+                    "Screen streaming failed to start: " + error.getMessage(), error);
         }
     }
 
@@ -177,7 +182,8 @@ public final class MessagePoller implements Runnable, AutoCloseable {
                 for (Map<String, Object> message : messages) {
                     int messageId = ((Number) message.get("id")).intValue();
                     try {
-                        NotificationPayload payload = NotificationPayload.fromMap(MAPPER, message);
+                        NotificationPayload payload = NotificationPayload.fromMap(MAPPER, message)
+                                .withBaseUrl(baseUrl);
                         NotificationManager.show(payload);
                     } catch (Exception parseError) {
                         AgentLogger.log(LogCategory.ERROR, "Failed to render notification: " + parseError.getMessage(), parseError);
@@ -398,10 +404,24 @@ public final class MessagePoller implements Runnable, AutoCloseable {
             return false;
         }
         Object idValue = payload.get("id");
+        if (idValue == null || String.valueOf(idValue).trim().isEmpty()) {
+            Object messageId = payload.get("message_id");
+            if (messageId != null && !String.valueOf(messageId).trim().isEmpty()) {
+                idValue = messageId;
+            } else {
+                Object controlKey = payload.get("control_key");
+                if (controlKey != null && !String.valueOf(controlKey).trim().isEmpty()) {
+                    idValue = controlKey;
+                }
+            }
+        }
         if (idValue == null) {
             return false;
         }
-        String text = String.valueOf(idValue);
+        String text = String.valueOf(idValue).trim();
+        if (text.isEmpty()) {
+            return false;
+        }
         try {
             return NotificationManager.closeById(Integer.parseInt(text));
         } catch (NumberFormatException ignored) {
@@ -464,11 +484,22 @@ public final class MessagePoller implements Runnable, AutoCloseable {
             Map<String, Object> payload = new HashMap<>();
             payload.put("application_id", appId);
             payload.put("token", tok);
-            payload.put("message_id", messageId);
+            payload.put("kind", "message");
+            payload.put("id", messageId);
             String json = MAPPER.writeValueAsString(payload);
-            HttpUtil.postJson(baseUrl + "/ack.php", json);
-        } catch (Exception e) {
-            AgentLogger.log(LogCategory.ERROR, "Failed to acknowledge message: " + e.getMessage(), e);
+            HttpUtil.postJson(baseUrl + "/acknowledge.php", json);
+        } catch (Exception primaryError) {
+            AgentLogger.log(LogCategory.ERROR, "Failed to acknowledge message: " + primaryError.getMessage(), primaryError);
+            try {
+                Map<String, Object> fallbackPayload = new HashMap<>();
+                fallbackPayload.put("application_id", appId);
+                fallbackPayload.put("token", tok);
+                fallbackPayload.put("message_id", messageId);
+                String legacyJson = MAPPER.writeValueAsString(fallbackPayload);
+                HttpUtil.postJson(baseUrl + "/ack.php", legacyJson);
+            } catch (Exception ignored) {
+                // Already logged the primary failure.
+            }
         }
     }
 

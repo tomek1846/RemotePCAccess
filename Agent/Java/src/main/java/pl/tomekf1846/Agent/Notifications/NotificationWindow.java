@@ -169,8 +169,10 @@ public final class NotificationWindow {
         header.setOpaque(false);
         header.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-        BadgeLabel badge = new BadgeLabel(payload.type(), theme.badgeBackground(), theme.badgeBorder(), theme.textPrimary(), true);
-        header.add(badge, BorderLayout.WEST);
+        if (!"custom".equalsIgnoreCase(payload.mode())) {
+            BadgeLabel badge = new BadgeLabel(payload.type(), theme.badgeBackground(), theme.badgeBorder(), theme.textPrimary(), true);
+            header.add(badge, BorderLayout.WEST);
+        }
 
         JLabel titleLabel = new JLabel(payload.title());
         titleLabel.setOpaque(false);
