@@ -49,6 +49,35 @@ if ($applicationId !== '') {
     }
 }
 
+if ($applicationId !== '' && !$computer) {
+    $computer = [
+        'application_id' => $applicationId,
+        'computer_name' => 'Nieznany komputer',
+        'status_summary' => [
+            'state' => 'unknown',
+            'label' => 'Brak danych',
+        ],
+        'permissions' => default_computer_permissions(),
+    ];
+}
+
+$permissions = $computer['permissions'] ?? default_computer_permissions();
+$mediaZoneAllowed = (bool) ($permissions['home_media_zone'] ?? true);
+$canAccessHome = (bool) ($permissions['home_access'] ?? true);
+$isLockdown = !empty($permissions['global_lockdown']);
+$streamAvailable = $mediaZoneAllowed && $canAccessHome && !$isLockdown;
+$streamToken = isset($computer['token']) ? (string) $computer['token'] : '';
+$mediaEndpoint = remoteaccesor_url('API/media_stream.php');
+$signalingEndpoint = remoteaccesor_url('API/webrtc_signaling.php');
+$viewerQuery = $applicationId !== ''
+    ? http_build_query(['application_id' => $applicationId], '', '&', PHP_QUERY_RFC3986)
+    : '';
+$fullViewUrl = remoteaccesor_url('Ekran/index.php');
+if ($viewerQuery !== '') {
+    $fullViewUrl .= '?' . $viewerQuery;
+}
+$isStreamEmbeddable = $applicationId !== '' && $streamAvailable;
+
 $monitorLayouts = [];
 $rawMonitors = $computer['monitors'] ?? null;
 $knownMonitors = [];
@@ -747,16 +776,20 @@ $allowedStatusStates = ['online', 'offline', 'unknown', 'suspended', 'lockdown']
 if (!in_array($statusState, $allowedStatusStates, true)) {
     $statusState = 'unknown';
 }
+$viewerStatusState = in_array($statusState, ['online', 'offline'], true) ? $statusState : 'unknown';
+$isStreamOffline = $viewerStatusState !== 'online';
 $statusLabel = $statusSummary['label'] ?? 'Brak danych';
 $heartbeat = $statusSummary['last_heartbeat'] ?? null;
 $lastHeartbeat = $heartbeat instanceof DateTimeImmutable ? format_datetime($heartbeat, $computer['timezone'] ?? null) : null;
 
 $stylesVersion = @filemtime(__DIR__ . '/../assets/styles.css') ?: time();
 $localStylesVersion = @filemtime(__DIR__ . '/styles.css') ?: time();
+$screenStylesVersion = @filemtime(__DIR__ . '/../Ekran/styles.css') ?: time();
 $basePath = remoteaccesor_base_path();
 $backUrl = remoteaccesor_url('computer.php') . '?application_id=' . urlencode($applicationId);
 $scriptVersion = @filemtime(__DIR__ . '/app.js') ?: time();
 $appScriptsVersion = @filemtime(__DIR__ . '/../assets/app.js') ?: time();
+$screenScriptsVersion = @filemtime(__DIR__ . '/../Ekran/viewer.js') ?: time();
 $now = new DateTimeImmutable('now');
 $logoUrl = remoteaccesor_asset('img/logo.png');
 
@@ -794,8 +827,13 @@ $activeMonitorLabel = $monitorLabelsById[$formState['screen_target']] ?? $defaul
     <title>Panel komunikatów – <?= htmlspecialchars($displayName) ?></title>
     <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_asset('styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
     <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_url('Komunikaty/styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $localStylesVersion) ?>">
+    <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_url('Ekran/styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $screenStylesVersion) ?>">
 </head>
-<body class="layout layout--notifications" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>">
+<body
+    class="layout layout--notifications"
+    data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>"
+    data-stream-available="<?= $isStreamEmbeddable ? 'true' : 'false' ?>"
+>
 <?php remoteaccesor_render_block_notice(); ?>
 <header class="topbar">
     <div class="topbar__brand">
@@ -1363,14 +1401,113 @@ $activeMonitorLabel = $monitorLabelsById[$formState['screen_target']] ?? $defaul
                 <div class="panel__resize-handle" data-resize-handle aria-hidden="true"></div>
             </section>
             <section class="panel panel--screen" data-resizable data-panel-id="screen">
-                <header class="panel__header">
-                    <h2>Podgląd ekranu</h2>
-                    <p>Wkrótce dostępne – planowany strumieniowany obraz z monitora.</p>
+                <header class="panel__header panel__header--with-action">
+                    <div>
+                        <h2>Podgląd ekranu</h2>
+                        <p>Obserwuj aktualny widok monitora, aby precyzyjnie ustawić komunikaty.</p>
+                    </div>
+                    <div class="panel__header-actions">
+                        <a
+                            class="btn btn--ghost"
+                            href="<?= htmlspecialchars($fullViewUrl, ENT_QUOTES) ?>"
+                            target="_blank"
+                            rel="noopener"
+                        >
+                            🔍 Otwórz w nowej karcie
+                        </a>
+                    </div>
                 </header>
-                <div class="screen-placeholder">
-                    <p>Podgląd ekranu będzie dostępny w kolejnej aktualizacji.</p>
-                    <p class="field__hint">Funkcja pozwoli na bieżąco obserwować, gdzie pojawią się komunikaty.</p>
-                </div>
+                <?php if (!$streamAvailable): ?>
+                    <div class="screen-placeholder">
+                        <p>Strumień ekranu nie jest dostępny dla tego komputera.</p>
+                        <p class="field__hint">Administrator wyłączył strefę multimediów lub komputer znajduje się w blokadzie.</p>
+                    </div>
+                <?php else: ?>
+                    <div class="screen-preview">
+                        <div class="screen-preview__viewer screen-viewer screen-viewer--embed">
+                            <div
+                                class="screen-viewer__content"
+                                data-stream-container
+                                data-stream-status="<?= htmlspecialchars($viewerStatusState, ENT_QUOTES) ?>"
+                                data-stream-base="<?= htmlspecialchars($mediaEndpoint, ENT_QUOTES) ?>"
+                                data-stream-signaling="<?= htmlspecialchars($signalingEndpoint, ENT_QUOTES) ?>"
+                                data-stream-application="<?= htmlspecialchars($applicationId, ENT_QUOTES) ?>"
+                                data-stream-full-url="<?= htmlspecialchars($fullViewUrl, ENT_QUOTES) ?>"
+                                <?php if ($streamToken !== ''): ?>data-stream-token="<?= htmlspecialchars($streamToken, ENT_QUOTES) ?>"<?php endif; ?>
+                            >
+                                <div
+                                    class="screen-viewer__notice<?= $isStreamOffline ? '' : ' is-hidden' ?>"
+                                    data-offline-banner
+                                    role="status"
+                                    aria-live="polite"
+                                >
+                                    <strong>Agent jest offline.</strong>
+                                    <span>Podgląd zostanie wznowiony automatycznie po ponownym połączeniu urządzenia.</span>
+                                </div>
+                                <section class="screen-viewer__player" data-stream-player>
+                                    <div class="screen-viewer__status is-hidden" data-stream-status-message></div>
+                                    <div class="screen-viewer__controls" data-stream-controls>
+                                        <label class="screen-viewer__control">
+                                            Monitor
+                                            <select class="screen-viewer__select" data-stream-monitor aria-label="Wybierz monitor"></select>
+                                        </label>
+                                        <div class="screen-viewer__meta">
+                                            <span class="screen-viewer__meta-item" data-stream-resolution aria-live="polite"></span>
+                                            <span class="screen-viewer__meta-item" data-stream-fps aria-live="polite"></span>
+                                            <span class="screen-viewer__meta-item" data-stream-timestamp aria-live="polite"></span>
+                                        </div>
+                                    </div>
+                                    <div class="screen-viewer__canvas">
+                                        <video
+                                            class="screen-viewer__video"
+                                            data-stream-video
+                                            playsinline
+                                            autoplay
+                                            muted
+                                            controls
+                                        ></video>
+                                        <img
+                                            class="screen-viewer__fallback is-hidden"
+                                            data-stream-fallback
+                                            alt="Podgląd ekranu"
+                                            decoding="async"
+                                        />
+                                    </div>
+                                    <div class="screen-viewer__hint" data-stream-hint>
+                                        <?php if ($isStreamOffline): ?>
+                                            Komputer jest offline. Transmisja zostanie wznowiona automatycznie po ponownym połączeniu.
+                                        <?php else: ?>
+                                            Transmisja w jakości Full HD 60 FPS z automatyczną akceleracją GPU.
+                                        <?php endif; ?>
+                                    </div>
+                                    <div class="screen-viewer__overlay is-hidden" data-stream-overlay role="status" aria-live="polite">
+                                        <div class="stream-error" data-error-card>
+                                            <div class="stream-error__icon" aria-hidden="true">
+                                                <svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" focusable="false" aria-hidden="true">
+                                                    <rect x="8" y="12" width="48" height="32" rx="4" ry="4"></rect>
+                                                    <line x1="24" y1="52" x2="40" y2="52"></line>
+                                                    <line x1="32" y1="44" x2="32" y2="52"></line>
+                                                    <line x1="14" y1="18" x2="50" y2="38"></line>
+                                                </svg>
+                                            </div>
+                                            <h2 class="stream-error__title" data-error-title>Brak podglądu</h2>
+                                            <p class="stream-error__description" data-error-description>Trwa przygotowywanie informacji o stanie ekranu.</p>
+                                            <a
+                                                class="stream-error__action"
+                                                data-error-action
+                                                href="<?= htmlspecialchars($fullViewUrl, ENT_QUOTES) ?>"
+                                                target="_blank"
+                                                rel="noopener"
+                                            >
+                                                Otwórz pełny podgląd
+                                            </a>
+                                        </div>
+                                    </div>
+                                </section>
+                            </div>
+                        </div>
+                    </div>
+                <?php endif; ?>
                 <div class="panel__resize-handle" data-resize-handle aria-hidden="true"></div>
             </section>
         </div>
@@ -1435,6 +1572,7 @@ $activeMonitorLabel = $monitorLabelsById[$formState['screen_target']] ?? $defaul
     <small>&copy; <?= date('Y') ?> RemoteAccesor. Wszelkie prawa zastrzeżone.</small>
 </footer>
 <script defer src="<?= htmlspecialchars(remoteaccesor_asset('app.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $appScriptsVersion) ?>"></script>
+<script defer src="<?= htmlspecialchars(remoteaccesor_url('Ekran/viewer.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $screenScriptsVersion) ?>"></script>
 <script defer src="app.js?v=<?= urlencode((string) $scriptVersion) ?>"></script>
 </body>
 </html>
