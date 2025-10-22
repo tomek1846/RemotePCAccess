@@ -9,10 +9,13 @@ import pl.tomekf1846.Agent.Logging.LogCategory;
 import pl.tomekf1846.Agent.Media.WebRtcSignalingClient;
 
 import java.net.http.HttpClient;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
@@ -78,7 +81,7 @@ public final class ScreenStreamer implements AutoCloseable {
                     "Unable to start WebRTC screen streamer: " + error.getMessage(), error);
             running.set(false);
             cleanupExecutor();
-            metadataPublisher.send(List.of(), false, true);
+            metadataPublisher.send(List.of(), Set.of(), false, true);
         }
     }
 
@@ -90,8 +93,12 @@ public final class ScreenStreamer implements AutoCloseable {
             MonitorDiscovery.Result result = monitorDiscovery.discover(screenCapturer);
             desktopSources = result.desktopSources();
             Map<String, MonitorInfo> discovered = result.monitors();
-            updateStreams(discovered);
-            metadataPublisher.send(discovered.values(), running.get(), false);
+            Set<String> activeStreamIds;
+            synchronized (monitorLock) {
+                updateStreamsLocked(discovered);
+                activeStreamIds = Set.copyOf(streams.keySet());
+            }
+            metadataPublisher.send(discovered.values(), activeStreamIds, running.get(), false);
         } catch (Throwable error) {
             AgentLogger.log(LogCategory.ERROR,
                     "Failed to refresh monitors: " + error.getMessage(), error);
@@ -109,27 +116,30 @@ public final class ScreenStreamer implements AutoCloseable {
         return exec;
     }
 
-    private void updateStreams(Map<String, MonitorInfo> discovered) {
-        synchronized (monitorLock) {
-            streams.entrySet().removeIf(entry -> {
-                if (!discovered.containsKey(entry.getKey())) {
-                    entry.getValue().close();
-                    return true;
-                }
-                return false;
-            });
-            discovered.forEach((id, info) -> {
-                MonitorStream existing = streams.get(id);
-                if (existing != null) {
-                    existing.update(info, lookupDesktopSource(info));
-                    return;
-                }
-                MonitorStream stream = instantiateStream(info);
-                if (stream != null) {
-                    streams.put(id, stream);
-                    stream.start();
-                }
-            });
+    private void updateStreamsLocked(Map<String, MonitorInfo> discovered) {
+        Set<String> allowed = selectAllowedMonitors(discovered);
+        streams.entrySet().removeIf(entry -> {
+            if (!discovered.containsKey(entry.getKey()) || !allowed.contains(entry.getKey())) {
+                entry.getValue().close();
+                return true;
+            }
+            return false;
+        });
+        for (String id : allowed) {
+            MonitorInfo info = discovered.get(id);
+            if (info == null) {
+                continue;
+            }
+            MonitorStream existing = streams.get(id);
+            if (existing != null) {
+                existing.update(info, lookupDesktopSource(info));
+                continue;
+            }
+            MonitorStream stream = instantiateStream(info);
+            if (stream != null) {
+                streams.put(id, stream);
+                stream.start();
+            }
         }
     }
 
@@ -153,6 +163,41 @@ public final class ScreenStreamer implements AutoCloseable {
         }
         return new MonitorStream(config, signalingClient, executor, peerConnectionFactory,
                 running::get, info, source);
+    }
+
+    private Set<String> selectAllowedMonitors(Map<String, MonitorInfo> discovered) {
+        if (discovered.isEmpty()) {
+            return Set.of();
+        }
+        List<MonitorInfo> ordered = new ArrayList<>(discovered.values());
+        ordered.sort((a, b) -> {
+            int primaryCompare = Boolean.compare(!a.primary(), !b.primary());
+            if (primaryCompare != 0) {
+                return primaryCompare;
+            }
+            return Integer.compare(parseMonitorIndex(a.id()), parseMonitorIndex(b.id()));
+        });
+        Set<String> allowed = new LinkedHashSet<>();
+        for (MonitorInfo info : ordered) {
+            if (allowed.size() >= config.maxSimultaneousStreams()) {
+                break;
+            }
+            if (lookupDesktopSource(info) != null) {
+                allowed.add(info.id());
+            }
+        }
+        return allowed;
+    }
+
+    private static int parseMonitorIndex(String id) {
+        if (id == null) {
+            return Integer.MAX_VALUE;
+        }
+        try {
+            return Integer.parseInt(id);
+        } catch (NumberFormatException e) {
+            return Integer.MAX_VALUE;
+        }
     }
 
     @Override
@@ -180,7 +225,7 @@ public final class ScreenStreamer implements AutoCloseable {
             }
             peerConnectionFactory = null;
         }
-        metadataPublisher.send(List.of(), false, true);
+        metadataPublisher.send(List.of(), Set.of(), false, true);
     }
 
     private void cleanupExecutor() {

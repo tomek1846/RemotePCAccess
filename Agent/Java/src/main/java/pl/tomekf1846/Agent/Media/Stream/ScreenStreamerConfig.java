@@ -13,7 +13,8 @@ public record ScreenStreamerConfig(
         Duration iceSilenceTimeout,
         int targetFps,
         int maxFrameWidth,
-        int maxFrameHeight
+        int maxFrameHeight,
+        int maxSimultaneousStreams
 ) {
 
     public static ScreenStreamerConfig defaults() {
@@ -27,7 +28,8 @@ public record ScreenStreamerConfig(
                 Duration.ofSeconds(3),
                 60,
                 2560,
-                1440
+                1440,
+                1
         );
     }
 
@@ -44,6 +46,9 @@ public record ScreenStreamerConfig(
         }
         if (maxFrameWidth <= 0 || maxFrameHeight <= 0) {
             throw new IllegalArgumentException("Frame dimensions must be positive");
+        }
+        if (maxSimultaneousStreams <= 0) {
+            throw new IllegalArgumentException("maxSimultaneousStreams must be positive");
         }
     }
 }
