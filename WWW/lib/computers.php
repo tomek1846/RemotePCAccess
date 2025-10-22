@@ -964,6 +964,10 @@ function serialize_computer_payload(array $computer, ?string $preferredTimezone 
         'display_name' => $displayName,
         'base_name' => $baseName,
         'custom_display_name' => $customName,
+        'category_id' => isset($computer['category_id']) ? (int) $computer['category_id'] : null,
+        'category_key' => $computer['category_key'] ?? null,
+        'category_name' => $computer['category_name'] ?? null,
+        'category_sort_order' => isset($computer['category_sort_order']) ? (int) $computer['category_sort_order'] : null,
         'hostname' => $computer['hostname'] ?? null,
         'agent_version' => $computer['agent_version'] ?? null,
         'status' => [
@@ -977,7 +981,7 @@ function serialize_computer_payload(array $computer, ?string $preferredTimezone 
                 : null,
             'offline_reason' => $summary['offline_reason'] ?? null,
         ],
-       'timezone' => $timezone,
+        'timezone' => $timezone,
         'location' => [
             'label' => $ipLocation['label'],
             'city' => $ipLocation['city'],

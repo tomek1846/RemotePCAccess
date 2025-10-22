@@ -314,8 +314,304 @@
                 openTokenModal();
             });
         });
-        const searchInput = document.querySelector('[data-search-input]');
-        const filterButtons = document.querySelectorAll('[data-filter]');
+        const categoriesEndpoint = toAbsoluteUrl('API/categories.php');
+
+        const postCategoryAction = async (action, payload = {}) => {
+            let response;
+            try {
+                response = await fetch(categoriesEndpoint, {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        action,
+                        csrf: currentCsrf,
+                        ...payload,
+                    }),
+                });
+            } catch (error) {
+                throw new Error('Nie udało się połączyć z serwerem.');
+            }
+
+            if (response.status === 401) {
+                window.location.href = toAbsoluteUrl('login.php');
+                throw new Error('Brak autoryzacji.');
+            }
+
+            let data = null;
+            try {
+                data = await response.json();
+            } catch (error) {
+                data = null;
+            }
+
+            if (data && data.csrf) {
+                updateCsrfToken(data.csrf);
+            }
+
+            if (!response.ok || !data || data.success === false) {
+                const errorMessage = data?.message || 'Nie udało się wykonać operacji.';
+                const error = new Error(errorMessage);
+                error.payload = data;
+                throw error;
+            }
+
+            return data;
+        };
+
+        const boardGrid = document.querySelector('[data-grid]');
+        const UNCATEGORIZED_KEY = 'uncategorized';
+        const groupMap = new Map();
+
+        const updateGroupMetadata = (group) => {
+            if (!group) {
+                return;
+            }
+            const cards = group.cards ? Array.from(group.cards.querySelectorAll('.computer-card')) : [];
+            if (group.count) {
+                group.count.textContent = String(cards.length);
+            }
+            if (group.empty) {
+                group.empty.classList.toggle('is-hidden', cards.length > 0);
+            }
+            group.element.classList.toggle('computer-group--has-cards', cards.length > 0);
+        };
+
+        const persistGroupState = (key, expanded) => {
+            postCategoryAction('state', {
+                category_key: key,
+                expanded: !!expanded,
+            }).catch((error) => {
+                console.warn('Nie można zapisać stanu sekcji kategorii:', error);
+            });
+        };
+
+        const setGroupExpanded = (group, expanded, { persist = true } = {}) => {
+            if (!group) {
+                return;
+            }
+            const normalized = !!expanded;
+            if (group.expanded === normalized) {
+                return;
+            }
+            group.expanded = normalized;
+            if (group.body) {
+                group.body.hidden = !normalized;
+            }
+            if (group.toggle) {
+                group.toggle.setAttribute('aria-expanded', normalized ? 'true' : 'false');
+            }
+            if (group.element) {
+                group.element.setAttribute('data-group-expanded', normalized ? 'true' : 'false');
+            }
+            if (persist) {
+                persistGroupState(group.key, normalized);
+            }
+        };
+
+        const toggleGroup = (key) => {
+            const group = groupMap.get(key);
+            if (!group) {
+                return;
+            }
+            setGroupExpanded(group, !group.expanded);
+        };
+
+        const createGroupElement = (category, expanded = true) => {
+            const element = document.createElement('section');
+            element.className = 'computer-group';
+            element.setAttribute('data-group', '');
+            element.setAttribute('data-group-key', category.key);
+            element.setAttribute('data-group-name', category.name || 'Bez kategorii');
+            element.setAttribute('data-group-expanded', expanded ? 'true' : 'false');
+            if (typeof category.sort_order === 'number') {
+                element.setAttribute('data-group-sort', String(category.sort_order));
+            }
+            if (category.id) {
+                element.setAttribute('data-group-id', String(category.id));
+            }
+
+            const header = document.createElement('header');
+            header.className = 'computer-group__header';
+
+            const toggle = document.createElement('button');
+            toggle.type = 'button';
+            toggle.className = 'computer-group__toggle';
+            toggle.setAttribute('data-group-toggle', '');
+            toggle.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+
+            const title = document.createElement('span');
+            title.className = 'computer-group__title';
+            title.setAttribute('data-group-title', '');
+            title.textContent = category.name || 'Bez kategorii';
+
+            const count = document.createElement('span');
+            count.className = 'computer-group__count';
+            count.setAttribute('data-group-count', '');
+            count.textContent = '0';
+
+            toggle.appendChild(title);
+            toggle.appendChild(count);
+            header.appendChild(toggle);
+            element.appendChild(header);
+
+            const body = document.createElement('div');
+            body.className = 'computer-group__body';
+            body.setAttribute('data-group-body', '');
+            if (!expanded) {
+                body.hidden = true;
+            }
+
+            const cards = document.createElement('div');
+            cards.className = 'computer-group__cards';
+            cards.setAttribute('data-group-cards', '');
+
+            const empty = document.createElement('p');
+            empty.className = 'computer-group__empty is-hidden';
+            empty.setAttribute('data-group-empty', '');
+            empty.textContent = 'Brak komputerów w tej kategorii.';
+
+            body.appendChild(cards);
+            body.appendChild(empty);
+            element.appendChild(body);
+
+            return element;
+        };
+
+        const registerGroupElement = (element) => {
+            if (!element) {
+                return null;
+            }
+            const key = element.getAttribute('data-group-key');
+            if (!key) {
+                return null;
+            }
+            const toggleElement = element.querySelector('[data-group-toggle]');
+            const body = element.querySelector('[data-group-body]');
+            const cards = element.querySelector('[data-group-cards]');
+            const count = element.querySelector('[data-group-count]');
+            const empty = element.querySelector('[data-group-empty]');
+            const title = element.querySelector('[data-group-title]');
+            const idAttr = element.getAttribute('data-group-id');
+            const sortAttr = element.getAttribute('data-group-sort');
+            const expandedAttr = element.getAttribute('data-group-expanded');
+            const expanded = expandedAttr !== 'false';
+
+            const group = {
+                key,
+                element,
+                toggle: toggleElement,
+                body,
+                cards,
+                count,
+                empty,
+                nameEl: title,
+                id: idAttr ? Number.parseInt(idAttr, 10) || null : null,
+                sort: sortAttr ? Number.parseInt(sortAttr, 10) || 0 : 0,
+                expanded,
+            };
+
+            groupMap.set(key, group);
+
+            if (body) {
+                body.hidden = !expanded;
+            }
+            if (toggleElement) {
+                toggleElement.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+                toggleElement.addEventListener('click', () => {
+                    toggleGroup(key);
+                });
+            }
+
+            updateGroupMetadata(group);
+
+            return group;
+        };
+
+        document.querySelectorAll('[data-group]').forEach((element) => {
+            registerGroupElement(element);
+        });
+
+        const gatherCategoryItems = () => {
+            const items = [];
+            document.querySelectorAll('[data-group]').forEach((group) => {
+                const key = group.getAttribute('data-group-key') || '';
+                if (!key || key === UNCATEGORIZED_KEY) {
+                    return;
+                }
+                const idAttr = group.getAttribute('data-group-id');
+                const id = idAttr ? Number.parseInt(idAttr, 10) : null;
+                if (!id) {
+                    return;
+                }
+                const name = group.getAttribute('data-group-name') || group.querySelector('[data-group-title]')?.textContent?.trim() || '';
+                const sortAttr = group.getAttribute('data-group-sort');
+                const sortOrder = sortAttr ? Number.parseInt(sortAttr, 10) : 0;
+                items.push({ id, key, name, sort_order: sortOrder });
+            });
+            items.sort((a, b) => {
+                const order = (a.sort_order ?? 0) - (b.sort_order ?? 0);
+                if (order !== 0) {
+                    return order;
+                }
+                return a.name.localeCompare(b.name, 'pl', { sensitivity: 'base' });
+            });
+            return items;
+        };
+
+        let categoryItems = gatherCategoryItems();
+
+        const ensureGroupForCategory = (category, { expanded = true } = {}) => {
+            if (!category) {
+                return null;
+            }
+            const key = category.key || (category.id ? `cat:${category.id}` : UNCATEGORIZED_KEY);
+            let group = groupMap.get(key);
+            if (!group) {
+                const element = createGroupElement({
+                    id: category.id ?? null,
+                    key,
+                    name: category.name || 'Bez kategorii',
+                    sort_order: category.sort_order ?? 0,
+                }, expanded);
+                if (boardGrid) {
+                    const uncategorizedElement = groupMap.get(UNCATEGORIZED_KEY)?.element;
+                    if (uncategorizedElement && uncategorizedElement.parentElement === boardGrid) {
+                        boardGrid.insertBefore(element, uncategorizedElement);
+                    } else {
+                        boardGrid.appendChild(element);
+                    }
+                }
+                group = registerGroupElement(element);
+            } else {
+                if (typeof category.id === 'number' && category.id > 0) {
+                    group.id = category.id;
+                    group.element.setAttribute('data-group-id', String(category.id));
+                }
+                if (typeof category.sort_order === 'number') {
+                    group.sort = category.sort_order;
+                    group.element.setAttribute('data-group-sort', String(category.sort_order));
+                }
+                if (category.name) {
+                    group.element.setAttribute('data-group-name', category.name);
+                    if (group.nameEl) {
+                        group.nameEl.textContent = category.name;
+                    }
+                }
+                if (expanded) {
+                    setGroupExpanded(group, true, { persist: false });
+                }
+            }
+
+            updateGroupMetadata(group);
+            categoryItems = gatherCategoryItems();
+
+            return group;
+        };
+
         const cardMap = new Map();
         document.querySelectorAll('.computer-card').forEach((card) => {
             const appId = card.getAttribute('data-app-id');
@@ -324,6 +620,44 @@
             }
         });
 
+        const moveCardToGroup = (card, key) => {
+            if (!card) {
+                return;
+            }
+            const targetKey = key || UNCATEGORIZED_KEY;
+            const currentKey = card.getAttribute('data-category-key') || UNCATEGORIZED_KEY;
+            if (currentKey === targetKey) {
+                return;
+            }
+            const currentGroup = groupMap.get(currentKey);
+            let targetGroup = groupMap.get(targetKey);
+            if (!targetGroup) {
+                targetGroup = ensureGroupForCategory({ key: targetKey }, { expanded: true });
+            }
+            if (!targetGroup || !targetGroup.cards) {
+                return;
+            }
+            if (currentGroup && currentGroup.cards && currentGroup.cards.contains(card)) {
+                currentGroup.cards.removeChild(card);
+                updateGroupMetadata(currentGroup);
+            }
+            targetGroup.cards.appendChild(card);
+            updateGroupMetadata(targetGroup);
+            card.setAttribute('data-category-key', targetKey);
+            if (targetGroup.id) {
+                card.setAttribute('data-category-id', String(targetGroup.id));
+            } else {
+                card.removeAttribute('data-category-id');
+            }
+        };
+
+        groupMap.forEach((group) => {
+            updateGroupMetadata(group);
+        });
+
+        const searchInput = document.querySelector('[data-search-input]');
+        const filterButtons = document.querySelectorAll('[data-filter]');
+
         const applyFilters = () => {
             const cards = Array.from(cardMap.values());
             const query = (searchInput?.value || '').toLowerCase().trim();
@@ -331,6 +665,8 @@
             const activeFilter = activeButton ? activeButton.getAttribute('data-filter') : 'all';
 
             let visibleCount = 0;
+            const visiblePerGroup = new Map();
+
             cards.forEach((card) => {
                 const haystack = card.getAttribute('data-search') || '';
                 const matchesSearch = !query || haystack.includes(query);
@@ -340,6 +676,16 @@
                 card.style.display = shouldShow ? '' : 'none';
                 if (shouldShow) {
                     visibleCount += 1;
+                    const key = card.getAttribute('data-category-key') || UNCATEGORIZED_KEY;
+                    visiblePerGroup.set(key, (visiblePerGroup.get(key) || 0) + 1);
+                }
+            });
+
+            groupMap.forEach((group, key) => {
+                const visibleInGroup = visiblePerGroup.get(key) || 0;
+                group.element.classList.toggle('computer-group--filter-empty', visibleInGroup === 0);
+                if (group.body) {
+                    group.body.classList.toggle('is-filter-empty', visibleInGroup === 0);
                 }
             });
 
@@ -359,6 +705,328 @@
         });
 
         applyFilters();
+
+        const categoryModal = document.querySelector('[data-category-modal]');
+        const categoryList = categoryModal?.querySelector('[data-category-list]');
+        const categoryAssignments = categoryModal?.querySelector('[data-category-assignments]');
+        const categoryStatus = categoryModal?.querySelector('[data-category-status]');
+        const categoryCreateForm = categoryModal?.querySelector('[data-category-create]');
+        const categoryCreateInput = categoryModal?.querySelector('[data-category-create-name]');
+        let categoryModalOpen = false;
+
+        const showCategoryStatus = (message, type = 'info') => {
+            if (!categoryStatus) {
+                return;
+            }
+            categoryStatus.textContent = message || '';
+            categoryStatus.classList.remove('is-success', 'is-error', 'is-info');
+            if (!message) {
+                categoryStatus.classList.add('is-hidden');
+                return;
+            }
+            categoryStatus.classList.remove('is-hidden');
+            if (type === 'success') {
+                categoryStatus.classList.add('is-success');
+            } else if (type === 'error') {
+                categoryStatus.classList.add('is-error');
+            } else {
+                categoryStatus.classList.add('is-info');
+            }
+        };
+
+        const populateCategorySelect = (select, selectedId = null) => {
+            if (!select) {
+                return;
+            }
+            while (select.firstChild) {
+                select.removeChild(select.firstChild);
+            }
+            const noneOption = document.createElement('option');
+            noneOption.value = '';
+            noneOption.textContent = 'Bez kategorii';
+            select.appendChild(noneOption);
+            categoryItems.forEach((category) => {
+                const option = document.createElement('option');
+                option.value = String(category.id);
+                option.textContent = category.name;
+                if (category.id === selectedId) {
+                    option.selected = true;
+                }
+                select.appendChild(option);
+            });
+            if (selectedId === null || !categoryItems.some((item) => item.id === selectedId)) {
+                noneOption.selected = true;
+            }
+        };
+
+        const renderCategoriesList = () => {
+            if (!categoryList) {
+                return;
+            }
+            categoryList.innerHTML = '';
+            if (!categoryItems.length) {
+                const empty = document.createElement('p');
+                empty.className = 'category-empty';
+                empty.textContent = 'Brak kategorii. Dodaj pierwszą kategorię powyżej.';
+                categoryList.appendChild(empty);
+                return;
+            }
+            categoryItems.forEach((category) => {
+                const form = document.createElement('form');
+                form.className = 'category-edit';
+                form.setAttribute('data-category-edit', '');
+                form.dataset.categoryId = String(category.id);
+
+                const input = document.createElement('input');
+                input.type = 'text';
+                input.className = 'category-edit__input';
+                input.setAttribute('data-category-edit-input', '');
+                input.value = category.name;
+                input.maxLength = 180;
+                input.required = true;
+                input.setAttribute('aria-label', 'Nazwa kategorii');
+
+                const actions = document.createElement('div');
+                actions.className = 'category-edit__actions';
+
+                const saveButton = document.createElement('button');
+                saveButton.type = 'submit';
+                saveButton.className = 'btn btn--small';
+                saveButton.textContent = 'Zapisz';
+
+                actions.appendChild(saveButton);
+                form.appendChild(input);
+                form.appendChild(actions);
+                categoryList.appendChild(form);
+            });
+        };
+
+        const renderAssignmentsList = () => {
+            if (!categoryAssignments) {
+                return;
+            }
+            const computers = [];
+            cardMap.forEach((card, appId) => {
+                const name = (card.querySelector('[data-display-name]')?.textContent || appId).trim() || appId;
+                const categoryIdAttr = card.getAttribute('data-category-id');
+                const categoryId = categoryIdAttr ? Number.parseInt(categoryIdAttr, 10) : null;
+                computers.push({
+                    appId,
+                    name,
+                    categoryId,
+                });
+            });
+            computers.sort((a, b) => a.name.localeCompare(b.name, 'pl', { sensitivity: 'base' }));
+
+            categoryAssignments.innerHTML = '';
+            if (!computers.length) {
+                const empty = document.createElement('p');
+                empty.className = 'category-empty';
+                empty.textContent = 'Brak komputerów do przypisania.';
+                categoryAssignments.appendChild(empty);
+                return;
+            }
+
+            computers.forEach((computer) => {
+                const row = document.createElement('div');
+                row.className = 'category-assignment';
+
+                const label = document.createElement('span');
+                label.className = 'category-assignment__label';
+                label.textContent = computer.name;
+
+                const select = document.createElement('select');
+                select.className = 'category-assignment__select';
+                select.setAttribute('data-category-select', '');
+                select.setAttribute('data-app-id', computer.appId);
+                populateCategorySelect(select, computer.categoryId);
+                select.setAttribute('data-prev-value', select.value);
+
+                row.appendChild(label);
+                row.appendChild(select);
+                categoryAssignments.appendChild(row);
+            });
+        };
+
+        const refreshCategoryViews = () => {
+            categoryItems = gatherCategoryItems();
+            renderCategoriesList();
+            renderAssignmentsList();
+        };
+
+        if (categoryCreateForm) {
+            categoryCreateForm.addEventListener('submit', async (event) => {
+                event.preventDefault();
+                const value = (categoryCreateInput?.value || '').trim();
+                if (!value) {
+                    showCategoryStatus('Podaj nazwę kategorii.', 'error');
+                    return;
+                }
+                try {
+                    categoryCreateForm.classList.add('is-busy');
+                    const response = await postCategoryAction('create', { name: value });
+                    const category = response?.category;
+                    if (category) {
+                        ensureGroupForCategory(category, { expanded: true });
+                    }
+                    categoryCreateInput.value = '';
+                    refreshCategoryViews();
+                    showCategoryStatus('Dodano kategorię.', 'success');
+                    applyFilters();
+                } catch (error) {
+                    showCategoryStatus(error?.message || 'Nie udało się dodać kategorii.', 'error');
+                } finally {
+                    categoryCreateForm.classList.remove('is-busy');
+                }
+            });
+        }
+
+        categoryList?.addEventListener('submit', async (event) => {
+            const form = event.target.closest('[data-category-edit]');
+            if (!form) {
+                return;
+            }
+            event.preventDefault();
+            const categoryId = Number.parseInt(form.dataset.categoryId || '', 10);
+            const input = form.querySelector('[data-category-edit-input]');
+            const name = (input?.value || '').trim();
+            if (!name) {
+                showCategoryStatus('Podaj nazwę kategorii.', 'error');
+                return;
+            }
+            try {
+                form.classList.add('is-busy');
+                const response = await postCategoryAction('rename', {
+                    category_id: categoryId,
+                    name,
+                });
+                const category = response?.category;
+                if (category) {
+                    ensureGroupForCategory(category, { expanded: true });
+                }
+                refreshCategoryViews();
+                showCategoryStatus('Zmieniono nazwę kategorii.', 'success');
+                applyFilters();
+            } catch (error) {
+                showCategoryStatus(error?.message || 'Nie udało się zapisać kategorii.', 'error');
+            } finally {
+                form.classList.remove('is-busy');
+            }
+        });
+
+        categoryAssignments?.addEventListener('change', async (event) => {
+            const select = event.target.closest('[data-category-select]');
+            if (!select) {
+                return;
+            }
+            const applicationId = select.getAttribute('data-app-id') || '';
+            if (!applicationId) {
+                return;
+            }
+            const previousValue = select.getAttribute('data-prev-value') || '';
+            const value = select.value;
+            const categoryId = value ? Number.parseInt(value, 10) : null;
+
+            try {
+                select.disabled = true;
+                const response = await postCategoryAction('assign', {
+                    application_id: applicationId,
+                    category_id: categoryId,
+                });
+                const assignment = response?.assignment || {};
+                if (assignment.category) {
+                    ensureGroupForCategory(assignment.category, { expanded: true });
+                } else if (assignment.category_id && assignment.category_name) {
+                    ensureGroupForCategory({
+                        id: assignment.category_id,
+                        key: assignment.category_key || (assignment.category_id ? `cat:${assignment.category_id}` : UNCATEGORIZED_KEY),
+                        name: assignment.category_name,
+                        sort_order: assignment.category_sort_order ?? 0,
+                    }, { expanded: true });
+                }
+                const targetKey = assignment.category_key || (categoryId ? `cat:${categoryId}` : UNCATEGORIZED_KEY);
+                const card = cardMap.get(applicationId);
+                if (card) {
+                    moveCardToGroup(card, targetKey);
+                }
+                refreshCategoryViews();
+                showCategoryStatus('Zapisano przypisanie komputera.', 'success');
+                applyFilters();
+            } catch (error) {
+                console.error('Nie można zapisać przypisania kategorii:', error);
+                showCategoryStatus(error?.message || 'Nie udało się zapisać przypisania.', 'error');
+                select.value = previousValue;
+            } finally {
+                select.disabled = false;
+            }
+        });
+
+        const setCategoryModalState = (open) => {
+            if (!categoryModal) {
+                return;
+            }
+            categoryModalOpen = open;
+            if (open) {
+                categoryModal.hidden = false;
+                requestAnimationFrame(() => {
+                    categoryModal.classList.add('is-open');
+                });
+                refreshCategoryViews();
+                showCategoryStatus('', 'info');
+            } else {
+                categoryModal.classList.remove('is-open');
+                window.setTimeout(() => {
+                    if (!categoryModalOpen) {
+                        categoryModal.hidden = true;
+                    }
+                }, 200);
+            }
+        };
+
+        const openCategoryModal = () => {
+            if (!categoryModal) {
+                return;
+            }
+            setCategoryModalState(true);
+            closeAccountMenu?.();
+            const focusTarget = categoryCreateInput || categoryModal.querySelector('[data-category-edit-input]');
+            if (focusTarget) {
+                window.setTimeout(() => {
+                    focusTarget.focus();
+                }, 150);
+            }
+        };
+
+        const closeCategoryModal = () => {
+            setCategoryModalState(false);
+        };
+
+        if (categoryModal) {
+            categoryModal.querySelectorAll('[data-category-modal-close]').forEach((element) => {
+                element.addEventListener('click', (event) => {
+                    event.preventDefault();
+                    closeCategoryModal();
+                });
+            });
+            categoryModal.addEventListener('click', (event) => {
+                if (event.target === categoryModal) {
+                    closeCategoryModal();
+                }
+            });
+            document.addEventListener('keydown', (event) => {
+                if (event.key === 'Escape' && categoryModalOpen) {
+                    closeCategoryModal();
+                }
+            });
+        }
+
+        document.querySelectorAll('[data-category-modal-open]').forEach((button) => {
+            button.addEventListener('click', (event) => {
+                event.preventDefault();
+                openCategoryModal();
+            });
+        });
+
         const RELATIVE_UPDATE_INTERVAL = 1_000;
         let relativeTimerId = null;
         const startRelativeClock = () => {
@@ -501,6 +1169,21 @@
             const gpuValue = normalizeHardwareValue(hardware.gpu || computer.gpu_name || computer.gpu || null);
             updateMetaItem('cpu', cpuValue);
             updateMetaItem('gpu', gpuValue);
+
+            if (Object.prototype.hasOwnProperty.call(computer, 'category_key') || Object.prototype.hasOwnProperty.call(computer, 'category_id')) {
+                const categoryId = typeof computer.category_id === 'number' ? computer.category_id : null;
+                const categoryKey = computer.category_key || (categoryId ? `cat:${categoryId}` : UNCATEGORIZED_KEY);
+                const categoryName = computer.category_name || null;
+                if (categoryId && categoryName) {
+                    ensureGroupForCategory({
+                        id: categoryId,
+                        key: categoryKey,
+                        name: categoryName,
+                        sort_order: computer.category_sort_order ?? 0,
+                    }, { expanded: true });
+                }
+                moveCardToGroup(card, categoryKey);
+            }
         };
 
         const updateTimestamp = (generatedAt) => {

@@ -7,6 +7,7 @@ error_reporting(E_ALL);
 require_once __DIR__ . '/bootstrap.php';
 require_once __DIR__ . '/auth_guard.php';
 require_once __DIR__ . '/lib/computers.php';
+require_once __DIR__ . '/lib/computer_categories.php';
 require_once __DIR__ . '/lib/utils.php';
 
 $errorBackUrl = remoteaccesor_url();
@@ -27,6 +28,85 @@ try {
         return ($computer['permissions']['is_visible'] ?? true) !== false;
     }));
     $summary = summarize_statuses($computers);
+    $accountId = (int) ($currentUser['id'] ?? 0);
+    $categoryData = [
+        'items' => [],
+        'map' => [],
+        'assignments' => [],
+        'states' => [],
+    ];
+
+    if ($accountId > 0) {
+        try {
+            $categoryData = account_categories_load($pdo, $accountId);
+        } catch (Throwable $ignored) {
+            $categoryData = [
+                'items' => [],
+                'map' => [],
+                'assignments' => [],
+                'states' => [],
+            ];
+        }
+    }
+
+    account_categories_assign_computers($computers, $categoryData);
+
+    $uncategorizedKey = account_categories_uncategorized_key();
+    $groupsByKey = [];
+    foreach ($categoryData['items'] as $category) {
+        $key = $category['key'];
+        $groupsByKey[$key] = [
+            'id' => (int) $category['id'],
+            'name' => $category['name'],
+            'key' => $key,
+            'sort_order' => (int) ($category['sort_order'] ?? 0),
+            'expanded' => $categoryData['states'][$key] ?? true,
+            'computers' => [],
+        ];
+    }
+
+    if (!isset($groupsByKey[$uncategorizedKey])) {
+        $groupsByKey[$uncategorizedKey] = [
+            'id' => null,
+            'name' => 'Bez kategorii',
+            'key' => $uncategorizedKey,
+            'sort_order' => PHP_INT_MAX,
+            'expanded' => $categoryData['states'][$uncategorizedKey] ?? true,
+            'computers' => [],
+        ];
+    }
+
+    foreach ($computers as $computer) {
+        $key = $computer['category_key'] ?? $uncategorizedKey;
+        if (!isset($groupsByKey[$key])) {
+            $groupsByKey[$key] = [
+                'id' => $computer['category_id'] ?? null,
+                'name' => $computer['category_name'] ?? 'Bez kategorii',
+                'key' => $key,
+                'sort_order' => PHP_INT_MAX - 1,
+                'expanded' => $categoryData['states'][$key] ?? true,
+                'computers' => [],
+            ];
+        }
+        $groupsByKey[$key]['computers'][] = $computer;
+    }
+
+    $computerGroups = array_values($groupsByKey);
+    usort($computerGroups, static function (array $a, array $b): int {
+        $orderA = $a['sort_order'] ?? 0;
+        $orderB = $b['sort_order'] ?? 0;
+        if ($orderA === $orderB) {
+            return strcmp((string) ($a['name'] ?? ''), (string) ($b['name'] ?? ''));
+        }
+
+        return $orderA <=> $orderB;
+    });
+
+    foreach ($computerGroups as &$group) {
+        $group['count'] = count($group['computers']);
+        $group['is_uncategorized'] = $group['key'] === $uncategorizedKey;
+    }
+    unset($group);
 } catch (Throwable $exception) {
     remoteaccesor_render_error(
         'Błąd bazy danych',
@@ -128,9 +208,12 @@ $basePath = remoteaccesor_base_path();
                 <button type="button" data-filter="offline">Offline</button>
                 <button type="button" data-filter="unknown">Brak danych</button>
             </div>
-            <?php if (!$isAdmin): ?>
-                <button type="button" class="btn btn--primary board__add-computer" data-token-modal-open>Dodaj komputer</button>
-            <?php endif; ?>
+            <div class="board__actions">
+                <?php if (!$isAdmin): ?>
+                    <button type="button" class="btn btn--primary board__add-computer" data-token-modal-open>Dodaj komputer</button>
+                <?php endif; ?>
+                <button type="button" class="btn btn--ghost board__manage-categories" data-category-modal-open>Zarządzaj kategoriami</button>
+            </div>
         </div>
         <div class="board__grid" data-grid>
             <?php if (!$computers): ?>
@@ -151,85 +234,132 @@ $basePath = remoteaccesor_base_path();
                     </div>
                 </div>
             <?php endif; ?>
-            <?php foreach ($computers as $computer): ?>
-                <?php
-                $status = $computer['status_summary'];
-                $timezone = $computer['timezone'] ?? null;
-                $lastHeartbeatDt = $status['last_heartbeat'] ?? null;
-                $lastHeartbeat = format_datetime($lastHeartbeatDt, $timezone);
-                $lastHeartbeatDiff = diff_for_humans($lastHeartbeatDt);
-                $lastHeartbeatIso = $lastHeartbeatDt instanceof DateTimeImmutable
-                    ? $lastHeartbeatDt->setTimezone(new DateTimeZone('UTC'))->format(DATE_ATOM)
-                    : null;
-                [$lat, $lng] = explode_loc($computer['loc'] ?? $computer['location'] ?? null);
-                $locationParts = array_filter([
-                    $computer['city'] ?? null,
-                    $computer['region'] ?? null,
-                    $computer['country'] ?? null,
-                ]);
-                $location = $locationParts ? implode(', ', $locationParts) : null;
-                $state = $status['state'];
-                $baseName = $computer['computer_name'] ?? $computer['hostname'] ?? 'Nieznany komputer';
-                $customName = $computer['custom_display_name'] ?? null;
-                $displayName = $customName ? $customName . ' (' . $baseName . ')' : $baseName;
-                $canAccessHome = (bool) ($computer['permissions']['home_access'] ?? true);
-                ?>
-                <article class="computer-card computer-card--<?= htmlspecialchars($state) ?>" data-status="<?= htmlspecialchars($state) ?>" data-app-id="<?= htmlspecialchars($computer['application_id']) ?>" data-search="<?= htmlspecialchars($computer['search_index']) ?>">
-                    <header class="computer-card__header">
-                        <div>
-                            <span class="status-dot status-dot--<?= htmlspecialchars($state) ?>" aria-hidden="true" data-status-dot></span>
-                            <h2 data-display-name><?= htmlspecialchars($displayName) ?></h2>
-                            <p class="computer-card__subtitle">ID: <?= htmlspecialchars($computer['application_id'] ?? 'brak') ?></p>
-                        </div>
-                        <span class="computer-card__hostname<?= empty($computer['hostname']) ? ' is-hidden' : '' ?>" data-hostname><?= !empty($computer['hostname']) ? htmlspecialchars($computer['hostname']) : '' ?></span>
+            <?php foreach ($computerGroups as $group): ?>
+                <section class="computer-group" data-group data-group-key="<?= htmlspecialchars($group['key'], ENT_QUOTES) ?>" data-group-name="<?= htmlspecialchars($group['name'], ENT_QUOTES) ?>" data-group-expanded="<?= $group['expanded'] ? 'true' : 'false' ?>" data-group-sort="<?= (int) ($group['sort_order'] ?? 0) ?>"<?= $group['id'] !== null ? ' data-group-id="' . (int) $group['id'] . '"' : '' ?>>
+                    <header class="computer-group__header">
+                        <button type="button" class="computer-group__toggle" data-group-toggle aria-expanded="<?= $group['expanded'] ? 'true' : 'false' ?>">
+                            <span class="computer-group__title" data-group-title><?= htmlspecialchars($group['name']) ?></span>
+                            <span class="computer-group__count" data-group-count><?= (int) $group['count'] ?></span>
+                        </button>
                     </header>
-                    <dl class="computer-card__meta">
-                        <div>
-                            <dt>Status</dt>
-                            <dd data-status-label><?= htmlspecialchars($status['label']) ?></dd>
+                    <div class="computer-group__body" data-group-body<?= $group['expanded'] ? '' : ' hidden' ?>>
+                        <div class="computer-group__cards" data-group-cards>
+                            <?php foreach ($group['computers'] as $computer): ?>
+                                <?php
+                                $status = $computer['status_summary'];
+                                $timezone = $computer['timezone'] ?? null;
+                                $lastHeartbeatDt = $status['last_heartbeat'] ?? null;
+                                $lastHeartbeat = format_datetime($lastHeartbeatDt, $timezone);
+                                $lastHeartbeatDiff = diff_for_humans($lastHeartbeatDt);
+                                $lastHeartbeatIso = $lastHeartbeatDt instanceof DateTimeImmutable
+                                    ? $lastHeartbeatDt->setTimezone(new DateTimeZone('UTC'))->format(DATE_ATOM)
+                                    : null;
+                                [$lat, $lng] = explode_loc($computer['loc'] ?? $computer['location'] ?? null);
+                                $locationParts = array_filter([
+                                    $computer['city'] ?? null,
+                                    $computer['region'] ?? null,
+                                    $computer['country'] ?? null,
+                                ]);
+                                $location = $locationParts ? implode(', ', $locationParts) : null;
+                                $state = $status['state'];
+                                $baseName = $computer['computer_name'] ?? $computer['hostname'] ?? 'Nieznany komputer';
+                                $customName = $computer['custom_display_name'] ?? null;
+                                $displayName = $customName ? $customName . ' (' . $baseName . ')' : $baseName;
+                                $canAccessHome = (bool) ($computer['permissions']['home_access'] ?? true);
+                                $categoryKey = $computer['category_key'] ?? $uncategorizedKey;
+                                $categoryIdAttr = isset($computer['category_id']) && $computer['category_id'] !== null
+                                    ? ' data-category-id="' . (int) $computer['category_id'] . '"'
+                                    : '';
+                                ?>
+                                <article class="computer-card computer-card--<?= htmlspecialchars($state) ?>" data-status="<?= htmlspecialchars($state) ?>" data-app-id="<?= htmlspecialchars($computer['application_id']) ?>" data-search="<?= htmlspecialchars($computer['search_index']) ?>" data-category-key="<?= htmlspecialchars($categoryKey, ENT_QUOTES) ?>"<?= $categoryIdAttr ?>>
+                                    <header class="computer-card__header">
+                                        <div>
+                                            <span class="status-dot status-dot--<?= htmlspecialchars($state) ?>" aria-hidden="true" data-status-dot></span>
+                                            <h2 data-display-name><?= htmlspecialchars($displayName) ?></h2>
+                                            <p class="computer-card__subtitle">ID: <?= htmlspecialchars($computer['application_id'] ?? 'brak') ?></p>
+                                        </div>
+                                        <span class="computer-card__hostname<?= empty($computer['hostname']) ? ' is-hidden' : '' ?>" data-hostname><?= !empty($computer['hostname']) ? htmlspecialchars($computer['hostname']) : '' ?></span>
+                                    </header>
+                                    <dl class="computer-card__meta">
+                                        <div>
+                                            <dt>Status</dt>
+                                            <dd data-status-label><?= htmlspecialchars($status['label']) ?></dd>
+                                        </div>
+                                        <div>
+                                            <dt>Ostatni heartbeat</dt>
+                                            <dd data-heartbeat>
+                                                <span data-heartbeat-value class="<?= $lastHeartbeat ? '' : 'is-hidden' ?>"><?= $lastHeartbeat ? htmlspecialchars($lastHeartbeat) : '' ?></span>
+                                                <span class="muted <?= ($lastHeartbeat && $lastHeartbeatDiff) ? '' : 'is-hidden' ?>" data-heartbeat-diff<?= $lastHeartbeatIso ? ' data-relative="' . htmlspecialchars($lastHeartbeatIso) . '" data-relative-prefix=" " data-relative-suffix=" temu"' : '' ?>><?= ($lastHeartbeat && $lastHeartbeatDiff) ? htmlspecialchars($lastHeartbeatDiff) . ' temu' : '' ?></span>
+                                                <span class="muted <?= $lastHeartbeat ? 'is-hidden' : '' ?>" data-heartbeat-empty>brak danych</span>
+                                            </dd>
+                                        </div>
+                                        <div>
+                                            <dt>Lokalizacja</dt>
+                                            <dd data-location>
+                                                <span data-location-value class="<?= $location ? '' : 'is-hidden' ?>"><?= $location ? htmlspecialchars($location) : '' ?></span>
+                                                <span class="muted <?= $location ? 'is-hidden' : '' ?>" data-location-empty>brak danych</span>
+                                                <span class="muted<?= ($lat && $lng) ? '' : ' is-hidden' ?>" data-location-coords><?= ($lat && $lng) ? htmlspecialchars($lat) . ', ' . htmlspecialchars($lng) : '' ?></span>
+                                            </dd>
+                                        </div>
+                                        <?php if (!empty($computer['cpu_name'] ?? $computer['cpu'])): ?>
+                                            <div>
+                                                <dt>CPU</dt>
+                                                <dd><?= htmlspecialchars($computer['cpu_name'] ?? $computer['cpu']) ?></dd>
+                                            </div>
+                                        <?php endif; ?>
+                                        <?php if (!empty($computer['gpu_name'] ?? $computer['gpu'])): ?>
+                                            <div>
+                                                <dt>GPU</dt>
+                                                <dd><?= htmlspecialchars($computer['gpu_name'] ?? $computer['gpu']) ?></dd>
+                                            </div>
+                                        <?php endif; ?>
+                                    </dl>
+                                    <footer class="computer-card__footer">
+                                        <?php if ($canAccessHome): ?>
+                                            <a class="btn" href="computer.php?application_id=<?= urlencode($computer['application_id']) ?>">Szczegóły</a>
+                                        <?php else: ?>
+                                            <span class="btn is-disabled" aria-disabled="true">Szczegóły</span>
+                                        <?php endif; ?>
+                                        <a class="btn btn--ghost" href="Komunikaty/?application_id=<?= urlencode($computer['application_id']) ?>" target="_blank" rel="noopener">Komunikaty</a>
+                                    </footer>
+                                </article>
+                            <?php endforeach; ?>
                         </div>
-                        <div>
-                            <dt>Ostatni heartbeat</dt>
-                            <dd data-heartbeat>
-                                <span data-heartbeat-value class="<?= $lastHeartbeat ? '' : 'is-hidden' ?>"><?= $lastHeartbeat ? htmlspecialchars($lastHeartbeat) : '' ?></span>
-                                <span class="muted <?= ($lastHeartbeat && $lastHeartbeatDiff) ? '' : 'is-hidden' ?>" data-heartbeat-diff<?= $lastHeartbeatIso ? ' data-relative="' . htmlspecialchars($lastHeartbeatIso) . '" data-relative-prefix=" " data-relative-suffix=" temu"' : '' ?>><?= ($lastHeartbeat && $lastHeartbeatDiff) ? htmlspecialchars($lastHeartbeatDiff) . ' temu' : '' ?></span>
-                                <span class="muted <?= $lastHeartbeat ? 'is-hidden' : '' ?>" data-heartbeat-empty>brak danych</span>
-                            </dd>
-                        </div>
-                        <div>
-                            <dt>Lokalizacja</dt>
-                            <dd data-location>
-                                <span data-location-value class="<?= $location ? '' : 'is-hidden' ?>"><?= $location ? htmlspecialchars($location) : '' ?></span>
-                                <span class="muted <?= $location ? 'is-hidden' : '' ?>" data-location-empty>brak danych</span>
-                                <span class="muted<?= ($lat && $lng) ? '' : ' is-hidden' ?>" data-location-coords><?= ($lat && $lng) ? htmlspecialchars($lat) . ', ' . htmlspecialchars($lng) : '' ?></span>
-                            </dd>
-                        </div>
-                        <?php if (!empty($computer['cpu_name'] ?? $computer['cpu'])): ?>
-                            <div>
-                                <dt>CPU</dt>
-                                <dd><?= htmlspecialchars($computer['cpu_name'] ?? $computer['cpu']) ?></dd>
-                            </div>
-                        <?php endif; ?>
-                        <?php if (!empty($computer['gpu_name'] ?? $computer['gpu'])): ?>
-                            <div>
-                                <dt>GPU</dt>
-                                <dd><?= htmlspecialchars($computer['gpu_name'] ?? $computer['gpu']) ?></dd>
-                            </div>
-                        <?php endif; ?>
-                    </dl>
-                    <footer class="computer-card__footer">
-                        <?php if ($canAccessHome): ?>
-                            <a class="btn" href="computer.php?application_id=<?= urlencode($computer['application_id']) ?>">Szczegóły</a>
-                        <?php else: ?>
-                            <span class="btn is-disabled" aria-disabled="true">Szczegóły</span>
-                        <?php endif; ?>
-                        <a class="btn btn--ghost" href="Komunikaty/?application_id=<?= urlencode($computer['application_id']) ?>" target="_blank" rel="noopener">Komunikaty</a>
-                    </footer>
-                </article>
+                        <p class="computer-group__empty<?= $group['count'] > 0 ? ' is-hidden' : '' ?>" data-group-empty>Brak komputerów do wyświetlenia.</p>
+                    </div>
+                </section>
             <?php endforeach; ?>
         </div>
     </section>
 </main>
+<div class="modal" data-category-modal hidden>
+    <div class="modal__overlay" data-category-modal-close></div>
+    <div class="modal__dialog" role="dialog" aria-modal="true" aria-labelledby="category-modal-title">
+        <button type="button" class="modal__close" aria-label="Zamknij" data-category-modal-close></button>
+        <header class="modal__header">
+            <h2 id="category-modal-title">Kategorie komputerów</h2>
+            <p>Zarządzaj kategoriami i przypisaniami komputerów do sekcji.</p>
+        </header>
+        <section class="modal__body" data-category-manager>
+            <form class="category-create" data-category-create>
+                <label for="category-create-name" class="sr-only">Nazwa kategorii</label>
+                <input type="text" id="category-create-name" name="name" placeholder="Nowa kategoria" autocomplete="off" maxlength="180" data-category-create-name />
+                <button type="submit" class="btn btn--primary btn--small" data-category-create-submit>Dodaj</button>
+            </form>
+            <div class="category-sections">
+                <section class="category-section">
+                    <h3>Kategorie</h3>
+                    <div class="category-list" data-category-list></div>
+                </section>
+                <section class="category-section">
+                    <h3>Przypisania komputerów</h3>
+                    <div class="category-assignments" data-category-assignments></div>
+                </section>
+            </div>
+            <div class="category-status" data-category-status aria-live="polite"></div>
+        </section>
+    </div>
+</div>
 <?php if (!$isAdmin): ?>
     <div class="modal" data-token-modal hidden>
         <div class="modal__overlay" data-token-modal-close></div>
