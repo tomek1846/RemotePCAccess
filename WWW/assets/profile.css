@@ -410,7 +410,7 @@
     opacity: 0.85;
 }
 
-.profile-avatar-actions input[type="file"] {
+.profile-button--upload input[type="file"] {
     position: absolute;
     inset: 0;
     width: 100%;
@@ -930,6 +930,10 @@
     z-index: 1;
 }
 
+.profile-banner-preview--has-image::before {
+    opacity: 0;
+}
+
 .profile-banner-preview img {
     position: absolute;
     inset: 0;
@@ -947,6 +951,10 @@
     text-align: center;
     gap: 0.35rem;
     color: rgba(226, 232, 240, 0.92);
+}
+
+.profile-banner-preview--has-image .profile-banner-placeholder {
+    display: none;
 }
 
 .profile-banner-placeholder span {

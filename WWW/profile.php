@@ -734,8 +734,14 @@ $identityVerificationTimer = gmdate('i:s', $isVerified ? $identityVerificationRe
                         <p class="profile-inline-hint">Baner pojawia się na stronie Twojego profilu. Najlepiej 1920×480&nbsp;px, maks. 5&nbsp;MB.</p>
                     </div>
                     <div class="profile-banner-upload">
+                        <?php
+                        $bannerPreviewClasses = 'profile-banner-preview';
+                        $bannerPreviewClasses .= $bannerUrl
+                            ? ' profile-banner-preview--has-image'
+                            : ' profile-banner-preview--empty';
+                        ?>
                         <div
-                            class="profile-banner-preview"
+                            class="<?= $bannerPreviewClasses ?>"
                             data-profile-banner-target
                             data-banner-original-url="<?= htmlspecialchars((string) $bannerUrl, ENT_QUOTES) ?>"
                         >

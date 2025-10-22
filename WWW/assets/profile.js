@@ -150,6 +150,13 @@
             }
             const image = target.querySelector('[data-banner-image]');
             const placeholder = target.querySelector('[data-banner-placeholder]');
+            if (url) {
+                target.classList.add('profile-banner-preview--has-image');
+                target.classList.remove('profile-banner-preview--empty');
+            } else {
+                target.classList.add('profile-banner-preview--empty');
+                target.classList.remove('profile-banner-preview--has-image');
+            }
             if (image) {
                 if (url) {
                     image.src = url;
