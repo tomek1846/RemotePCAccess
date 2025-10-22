@@ -366,6 +366,15 @@
         const UNCATEGORIZED_KEY = 'uncategorized';
         const groupMap = new Map();
 
+        const sanitizeGroupKeyForId = (key) => {
+            const normalized = (key ?? '').toString().toLowerCase();
+            const replaced = normalized.replace(/[^a-z0-9_-]+/g, '-');
+            const trimmed = replaced.replace(/^-+|-+$/g, '');
+            return trimmed || 'uncategorized';
+        };
+
+        const getGroupBodyId = (key) => `group-body-${sanitizeGroupKeyForId(key)}`;
+
         const updateGroupMetadata = (group) => {
             if (!group) {
                 return;
@@ -400,12 +409,14 @@
             group.expanded = normalized;
             if (group.body) {
                 group.body.hidden = !normalized;
+                group.body.setAttribute('aria-hidden', normalized ? 'false' : 'true');
             }
             if (group.toggle) {
                 group.toggle.setAttribute('aria-expanded', normalized ? 'true' : 'false');
             }
             if (group.element) {
                 group.element.setAttribute('data-group-expanded', normalized ? 'true' : 'false');
+                group.element.classList.toggle('computer-group--collapsed', !normalized);
             }
             if (persist) {
                 persistGroupState(group.key, normalized);
@@ -436,6 +447,7 @@
 
             const header = document.createElement('header');
             header.className = 'computer-group__header';
+            header.setAttribute('data-group-header', '');
 
             const toggle = document.createElement('button');
             toggle.type = 'button';
@@ -448,12 +460,22 @@
             title.setAttribute('data-group-title', '');
             title.textContent = category.name || 'Bez kategorii';
 
+            const label = document.createElement('span');
+            label.className = 'computer-group__label';
+
+            const chevron = document.createElement('span');
+            chevron.className = 'computer-group__chevron';
+            chevron.setAttribute('aria-hidden', 'true');
+
+            label.appendChild(chevron);
+            label.appendChild(title);
+
             const count = document.createElement('span');
             count.className = 'computer-group__count';
             count.setAttribute('data-group-count', '');
             count.textContent = '0';
 
-            toggle.appendChild(title);
+            toggle.appendChild(label);
             toggle.appendChild(count);
             header.appendChild(toggle);
             element.appendChild(header);
@@ -461,8 +483,13 @@
             const body = document.createElement('div');
             body.className = 'computer-group__body';
             body.setAttribute('data-group-body', '');
+            const bodyId = getGroupBodyId(category.key);
+            body.id = bodyId;
+            body.setAttribute('aria-hidden', expanded ? 'false' : 'true');
+            toggle.setAttribute('aria-controls', bodyId);
             if (!expanded) {
                 body.hidden = true;
+                element.classList.add('computer-group--collapsed');
             }
 
             const cards = document.createElement('div');
@@ -491,6 +518,7 @@
             }
             const toggleElement = element.querySelector('[data-group-toggle]');
             const body = element.querySelector('[data-group-body]');
+            const headerElement = element.querySelector('[data-group-header]');
             const cards = element.querySelector('[data-group-cards]');
             const count = element.querySelector('[data-group-count]');
             const empty = element.querySelector('[data-group-empty]');
@@ -517,13 +545,31 @@
             groupMap.set(key, group);
 
             if (body) {
+                const targetId = body.id || getGroupBodyId(key);
+                body.id = targetId;
                 body.hidden = !expanded;
+                body.setAttribute('aria-hidden', expanded ? 'false' : 'true');
+                if (toggleElement && !toggleElement.getAttribute('aria-controls')) {
+                    toggleElement.setAttribute('aria-controls', targetId);
+                }
             }
             if (toggleElement) {
                 toggleElement.setAttribute('aria-expanded', expanded ? 'true' : 'false');
                 toggleElement.addEventListener('click', () => {
                     toggleGroup(key);
                 });
+            }
+            if (headerElement) {
+                headerElement.addEventListener('click', (event) => {
+                    if (event.target.closest('[data-group-toggle]')) {
+                        return;
+                    }
+                    toggleGroup(key);
+                });
+            }
+
+            if (group.element) {
+                group.element.classList.toggle('computer-group--collapsed', !expanded);
             }
 
             updateGroupMetadata(group);
