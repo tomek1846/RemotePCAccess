@@ -43,6 +43,9 @@ $sessionStats = [
 $adminRows = [];
 $auditEntries = admin_recent_audit_entries(6);
 $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
+$activeWindow = new DateInterval('PT10M');
+$onlineAdmins = [];
+$onlineUsers = [];
 
 try {
     $pdo = remoteaccesor_pdo();
@@ -177,6 +180,43 @@ if ($pdo) {
     } catch (Throwable $exception) {
         /* Ignore admin list errors. */
     }
+
+    try {
+        $onlineThreshold = $now->sub($activeWindow);
+        $stmt = $pdo->prepare('SELECT
+                a.id,
+                a.user_id,
+                a.nickname,
+                a.email,
+                a.is_admin,
+                MAX(s.last_seen_at) AS last_seen_at,
+                SUM(CASE WHEN s.is_active = 1 THEN 1 ELSE 0 END) AS active_sessions
+            FROM account_sessions s
+            JOIN accounts a ON a.id = s.account_id
+            WHERE s.is_active = 1
+                AND s.last_seen_at IS NOT NULL
+                AND s.last_seen_at >= :threshold
+            GROUP BY a.id, a.user_id, a.nickname, a.email, a.is_admin
+            ORDER BY last_seen_at DESC, a.nickname ASC');
+        $stmt->execute([
+            ':threshold' => $onlineThreshold->format('Y-m-d H:i:s'),
+        ]);
+
+        while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+            $row['last_seen_at'] = parse_datetime($row['last_seen_at'] ?? null);
+            $row['active_sessions'] = (int) ($row['active_sessions'] ?? 0);
+            $row['is_admin'] = !empty($row['is_admin']);
+            $row['profile_url'] = admin_external_profile_url($row['user_id'] ?? null);
+
+            if ($row['is_admin']) {
+                $onlineAdmins[] = $row;
+            } else {
+                $onlineUsers[] = $row;
+            }
+        }
+    } catch (Throwable $exception) {
+        /* Ignore online activity errors. */
+    }
 }
 
 function admin_dashboard_top(array $counts, int $limit = 3): array
@@ -199,6 +239,24 @@ function admin_dashboard_percent(int $value, int $total): ?float
     return ($value / $total) * 100;
 }
 
+function admin_external_profile_url($userId): ?string
+{
+    if ($userId === null) {
+        return null;
+    }
+
+    if (is_resource($userId)) {
+        $userId = stream_get_contents($userId);
+    }
+
+    $userId = trim((string) $userId);
+    if ($userId === '') {
+        return null;
+    }
+
+    return 'https://remoteaccesor.tomekf1846.pl/Profil/user.php?userid=' . rawurlencode($userId);
+}
+
 function admin_dashboard_chart(array $data, int $total): array
 {
     $chart = [];
@@ -217,7 +275,6 @@ function admin_dashboard_chart(array $data, int $total): array
 $avgRamMb = $ramSamples > 0 ? ($totalRamMb / $ramSamples) : null;
 $avgMonitors = $monitorSamples > 0 ? ($monitorTotal / $monitorSamples) : null;
 $activeAdminCount = 0;
-$activeWindow = new DateInterval('PT10M');
 
 foreach ($adminRows as &$adminRow) {
     $lastSeen = $adminRow['last_seen_at'];
@@ -233,6 +290,7 @@ foreach ($adminRows as &$adminRow) {
         $status = 'blocked';
     }
     $adminRow['status'] = $status;
+    $adminRow['profile_url'] = admin_external_profile_url($adminRow['user_id'] ?? null);
 }
 unset($adminRow);
 
@@ -408,7 +466,6 @@ admin_page_start(
     $currentUser,
     'dashboard',
     [
-        'subtitle' => 'Podsumowanie infrastruktury i bezpieczeństwa',
         'page_id' => 'admin-dashboard',
     ]
 );
@@ -426,6 +483,10 @@ $windowCounter = 0;
             <dd><?= $activeAdminCount ?></dd>
         </div>
         <div>
+            <dt>Użytkownicy online</dt>
+            <dd><?= count($onlineUsers) ?></dd>
+        </div>
+        <div>
             <dt>Agenci online</dt>
             <dd><?= (int) ($computerSummary['online'] ?? 0) ?></dd>
         </div>
@@ -436,6 +497,125 @@ $windowCounter = 0;
     </dl>
 </section>
 <section class="dashboard-windows">
+    <?php $windowId = 'dashboard-window-' . (++$windowCounter); ?>
+    <article class="dashboard-window" data-window>
+        <header class="dashboard-window__header">
+            <div>
+                <h2 class="dashboard-window__title">Aktywność użytkowników</h2>
+                <p class="dashboard-window__subtitle">Monitoruj kto jest aktualnie zalogowany i przejdź bezpośrednio do profilu.</p>
+            </div>
+            <button type="button" class="dashboard-window__toggle" data-window-toggle data-window-label-open="Zwiń" data-window-label-closed="Pokaż" aria-expanded="true" aria-controls="<?= htmlspecialchars($windowId) ?>">
+                <span class="dashboard-window__toggle-text">Zwiń</span>
+                <span class="dashboard-window__chevron" aria-hidden="true"></span>
+            </button>
+        </header>
+        <div class="dashboard-window__body" data-window-body id="<?= htmlspecialchars($windowId) ?>">
+            <div class="dashboard-window__grid dashboard-window__grid--support">
+                <section class="dashboard-window__section">
+                    <h3 class="dashboard-window__section-title">Użytkownicy online (<?= count($onlineUsers) ?>)</h3>
+                    <?php if (!$onlineUsers): ?>
+                        <p class="dashboard-window__empty">Brak użytkowników online w tym momencie.</p>
+                    <?php else: ?>
+                        <div class="dashboard-window__table-wrapper">
+                            <table class="dashboard-table dashboard-table--compact">
+                                <thead>
+                                    <tr>
+                                        <th>Użytkownik</th>
+                                        <th>Ostatnia aktywność</th>
+                                        <th>Aktywne sesje</th>
+                                        <th>Profil</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <?php foreach ($onlineUsers as $user): ?>
+                                        <?php
+                                        $lastSeen = $user['last_seen_at'] instanceof DateTimeImmutable ? $user['last_seen_at'] : null;
+                                        $lastSeenDisplay = $lastSeen ? format_datetime($lastSeen, null, 'd.m.Y H:i') : 'brak danych';
+                                        $lastSeenRelative = $lastSeen ? diff_for_humans($lastSeen, $now) : null;
+                                        $profileUrl = $user['profile_url'] ?? null;
+                                        ?>
+                                        <tr>
+                                            <td>
+                                                <strong><?= htmlspecialchars(admin_format_account_label($user)) ?></strong>
+                                                <?php if (!empty($user['email'])): ?>
+                                                    <div class="dashboard-table__muted"><?= htmlspecialchars($user['email']) ?></div>
+                                                <?php endif; ?>
+                                            </td>
+                                            <td>
+                                                <div><?= htmlspecialchars($lastSeenDisplay) ?></div>
+                                                <?php if ($lastSeenRelative): ?>
+                                                    <div class="dashboard-table__muted"><?= htmlspecialchars($lastSeenRelative) ?></div>
+                                                <?php endif; ?>
+                                            </td>
+                                            <td><?= (int) ($user['active_sessions'] ?? 0) ?></td>
+                                            <td>
+                                                <?php if ($profileUrl): ?>
+                                                    <a class="btn btn--ghost btn--small" href="<?= htmlspecialchars($profileUrl, ENT_QUOTES) ?>">Profil</a>
+                                                <?php else: ?>
+                                                    <span class="dashboard-table__muted">Brak ID</span>
+                                                <?php endif; ?>
+                                            </td>
+                                        </tr>
+                                    <?php endforeach; ?>
+                                </tbody>
+                            </table>
+                        </div>
+                    <?php endif; ?>
+                </section>
+                <section class="dashboard-window__section">
+                    <h3 class="dashboard-window__section-title">Administratorzy online (<?= count($onlineAdmins) ?>)</h3>
+                    <?php if (!$onlineAdmins): ?>
+                        <p class="dashboard-window__empty">Brak administratorów online w tym momencie.</p>
+                    <?php else: ?>
+                        <div class="dashboard-window__table-wrapper">
+                            <table class="dashboard-table dashboard-table--compact">
+                                <thead>
+                                    <tr>
+                                        <th>Administrator</th>
+                                        <th>Ostatnia aktywność</th>
+                                        <th>Aktywne sesje</th>
+                                        <th>Profil</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <?php foreach ($onlineAdmins as $adminOnline): ?>
+                                        <?php
+                                        $lastSeen = $adminOnline['last_seen_at'] instanceof DateTimeImmutable ? $adminOnline['last_seen_at'] : null;
+                                        $lastSeenDisplay = $lastSeen ? format_datetime($lastSeen, null, 'd.m.Y H:i') : 'brak danych';
+                                        $lastSeenRelative = $lastSeen ? diff_for_humans($lastSeen, $now) : null;
+                                        $profileUrl = $adminOnline['profile_url'] ?? null;
+                                        ?>
+                                        <tr>
+                                            <td>
+                                                <strong><?= htmlspecialchars(admin_format_account_label($adminOnline)) ?></strong>
+                                                <?php if (!empty($adminOnline['email'])): ?>
+                                                    <div class="dashboard-table__muted"><?= htmlspecialchars($adminOnline['email']) ?></div>
+                                                <?php endif; ?>
+                                            </td>
+                                            <td>
+                                                <div><?= htmlspecialchars($lastSeenDisplay) ?></div>
+                                                <?php if ($lastSeenRelative): ?>
+                                                    <div class="dashboard-table__muted"><?= htmlspecialchars($lastSeenRelative) ?></div>
+                                                <?php endif; ?>
+                                            </td>
+                                            <td><?= (int) ($adminOnline['active_sessions'] ?? 0) ?></td>
+                                            <td>
+                                                <?php if ($profileUrl): ?>
+                                                    <a class="btn btn--ghost btn--small" href="<?= htmlspecialchars($profileUrl, ENT_QUOTES) ?>">Profil</a>
+                                                <?php else: ?>
+                                                    <span class="dashboard-table__muted">Brak ID</span>
+                                                <?php endif; ?>
+                                            </td>
+                                        </tr>
+                                    <?php endforeach; ?>
+                                </tbody>
+                            </table>
+                        </div>
+                    <?php endif; ?>
+                </section>
+            </div>
+        </div>
+    </article>
     <?php $windowId = 'dashboard-window-' . (++$windowCounter); ?>
     <article class="dashboard-window" data-window>
         <header class="dashboard-window__header">
@@ -659,6 +839,7 @@ $windowCounter = 0;
                                 <th>Status</th>
                                 <th>Ostatnia aktywność</th>
                                 <th>Aktywne sesje</th>
+                                <th>Profil</th>
                                 <th>2FA</th>
                             </tr>
                         </thead>
@@ -668,6 +849,7 @@ $windowCounter = 0;
                                 $lastSeen = $admin['last_seen_at'] instanceof DateTimeImmutable ? $admin['last_seen_at'] : null;
                                 $lastSeenDisplay = $lastSeen ? format_datetime($lastSeen, null, 'd.m.Y H:i') : 'brak danych';
                                 $lastSeenRelative = $lastSeen ? diff_for_humans($lastSeen, $now) : null;
+                                $profileUrl = $admin['profile_url'] ?? null;
                                 ?>
                                 <tr>
                                     <td>
@@ -688,6 +870,13 @@ $windowCounter = 0;
                                         <?php endif; ?>
                                     </td>
                                     <td><?= (int) $admin['active_sessions'] ?></td>
+                                    <td>
+                                        <?php if ($profileUrl): ?>
+                                            <a class="btn btn--ghost btn--small" href="<?= htmlspecialchars($profileUrl, ENT_QUOTES) ?>">Profil</a>
+                                        <?php else: ?>
+                                            <span class="dashboard-table__muted">Brak ID</span>
+                                        <?php endif; ?>
+                                    </td>
                                     <td><?= $admin['two_factor_enabled'] ? 'Włączone' : 'Brak' ?></td>
                                 </tr>
                             <?php endforeach; ?>

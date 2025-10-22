@@ -85,3 +85,29 @@ function remoteaccesor_pdo(): PDO
 
     return $pdo;
 }
+
+function remoteaccesor_track_session_activity(): void
+{
+    static $tracked = false;
+
+    if ($tracked) {
+        return;
+    }
+
+    $tracked = true;
+
+    $authPath = __DIR__ . '/lib/auth.php';
+    if (!is_file($authPath)) {
+        return;
+    }
+
+    require_once $authPath;
+
+    try {
+        auth_current_user();
+    } catch (Throwable $exception) {
+        /* Ignore tracking errors. */
+    }
+}
+
+remoteaccesor_track_session_activity();
