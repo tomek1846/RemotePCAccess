@@ -23,6 +23,7 @@ function account_profile_ensure_schema(PDO $pdo): void
         'website_url' => "ALTER TABLE accounts ADD COLUMN website_url VARCHAR(255) NULL AFTER discord_handle",
         'bio' => "ALTER TABLE accounts ADD COLUMN bio TEXT NULL AFTER website_url",
         'avatar_path' => "ALTER TABLE accounts ADD COLUMN avatar_path VARCHAR(255) NULL AFTER bio",
+        'banner_path' => "ALTER TABLE accounts ADD COLUMN banner_path VARCHAR(255) NULL AFTER avatar_path",
         'email_verified_at' => "ALTER TABLE accounts ADD COLUMN email_verified_at DATETIME NULL AFTER email",
         'two_factor_secret' => "ALTER TABLE accounts ADD COLUMN two_factor_secret VARCHAR(128) NULL AFTER avatar_path",
         'two_factor_enabled' => "ALTER TABLE accounts ADD COLUMN two_factor_enabled TINYINT(1) NOT NULL DEFAULT 0 AFTER two_factor_secret",
@@ -73,7 +74,7 @@ function account_profile_fetch_account(PDO $pdo, int $accountId): ?array
     auth_ensure_block_columns($pdo);
 
     $stmt = $pdo->prepare('SELECT id, user_id, nickname, email, email_verified_at, password_hash, access_code_hash, is_admin, created_at, updated_at,
-        first_name, last_name, discord_handle, website_url, bio, avatar_path,
+        first_name, last_name, discord_handle, website_url, bio, avatar_path, banner_path,
         two_factor_secret, two_factor_enabled, two_factor_confirmed_at, two_factor_recovery_json, two_factor_last_regenerated_at,
         blocked_at, blocked_until, blocked_reason, blocked_by, blocked_type, blocked_by_public, is_blocked,
         FristloginIP, LastloginIP
@@ -96,6 +97,7 @@ function account_profile_fetch_account(PDO $pdo, int $accountId): ?array
     $row['discord_handle'] = $row['discord_handle'] ?: null;
     $row['website_url'] = $row['website_url'] ?: null;
     $row['bio'] = $row['bio'] ?: null;
+    $row['banner_path'] = $row['banner_path'] ?: null;
     $row['two_factor_secret'] = $row['two_factor_secret'] ?: null;
     $row['two_factor_enabled'] = !empty($row['two_factor_enabled']);
     $row['two_factor_confirmed_at'] = $row['two_factor_confirmed_at'] ?: null;
@@ -154,6 +156,35 @@ function account_profile_avatar_url(array $account, bool $cacheBust = true): ?st
     $queryString = $query ? ('?' . http_build_query($query)) : '';
 
     return remoteaccesor_url('avatar.php' . $queryString);
+}
+
+function account_profile_banner_url(array $account, bool $cacheBust = true): ?string
+{
+    $path = (string) ($account['banner_path'] ?? '');
+    if ($path === '') {
+        return null;
+    }
+
+    $fullPath = __DIR__ . '/../storage/' . $path;
+    if (!is_file($fullPath)) {
+        return null;
+    }
+
+    $query = [];
+    if (!empty($account['id'])) {
+        $query['account_id'] = (int) $account['id'];
+    }
+
+    if ($cacheBust) {
+        $modifiedAt = @filemtime($fullPath);
+        if ($modifiedAt) {
+            $query['v'] = (string) $modifiedAt;
+        }
+    }
+
+    $queryString = $query ? ('?' . http_build_query($query)) : '';
+
+    return remoteaccesor_url('banner.php' . $queryString);
 }
 
 function account_profile_normalize_monitors($monitors): array
@@ -488,6 +519,101 @@ function account_profile_save_avatar(PDO $pdo, array $account, array $file): str
     ]);
 
     return $relative;
+}
+
+function account_profile_save_banner(PDO $pdo, array $account, array $file): string
+{
+    if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+        throw new AuthException('Nie udało się przesłać pliku baneru.');
+    }
+
+    if (($file['size'] ?? 0) > 5 * 1024 * 1024) {
+        throw new AuthException('Plik baneru jest zbyt duży. Maksymalny rozmiar to 5 MB.');
+    }
+
+    $tmpName = $file['tmp_name'] ?? null;
+    if (!is_string($tmpName) || $tmpName === '' || !is_uploaded_file($tmpName)) {
+        throw new AuthException('Niepoprawny plik baneru.');
+    }
+
+    $imageInfo = @getimagesize($tmpName);
+    if ($imageInfo === false || empty($imageInfo['mime'])) {
+        throw new AuthException('Przesłany plik nie jest prawidłowym obrazem.');
+    }
+
+    $width = (int) ($imageInfo[0] ?? 0);
+    $height = (int) ($imageInfo[1] ?? 0);
+    if ($width < 600 || $height < 200) {
+        throw new AuthException('Baner musi mieć co najmniej 600×200 pikseli.');
+    }
+    if ($width > 5000 || $height > 3000) {
+        throw new AuthException('Baner ma zbyt duże wymiary. Maksymalnie 5000×3000 pikseli.');
+    }
+
+    $mime = $imageInfo['mime'];
+    $extension = match ($mime) {
+        'image/png' => 'png',
+        'image/jpeg' => 'jpg',
+        'image/webp' => 'webp',
+        default => throw new AuthException('Dozwolone formaty baneru to PNG, JPG lub WebP.'),
+    };
+
+    $directory = __DIR__ . '/../storage/banners/' . (int) $account['id'];
+    if (!is_dir($directory) && !mkdir($directory, 0700, true) && !is_dir($directory)) {
+        throw new AuthException('Nie udało się utworzyć katalogu na banery.');
+    }
+
+    $filename = 'banner_' . bin2hex(random_bytes(6)) . '.' . $extension;
+    $destination = $directory . '/' . $filename;
+    if (!move_uploaded_file($tmpName, $destination)) {
+        throw new AuthException('Nie udało się zapisać baneru.');
+    }
+    chmod($destination, 0600);
+
+    $relative = 'banners/' . (int) $account['id'] . '/' . $filename;
+    $destinationReal = realpath($destination) ?: $destination;
+
+    $stmt = $pdo->prepare('UPDATE accounts SET banner_path = :path WHERE id = :id');
+    $stmt->execute([
+        ':path' => $relative,
+        ':id' => (int) $account['id'],
+    ]);
+
+    if (!empty($account['banner_path'])) {
+        $previous = __DIR__ . '/../storage/' . $account['banner_path'];
+        if (is_file($previous)) {
+            $previousReal = realpath($previous) ?: $previous;
+            if ($previousReal !== $destinationReal) {
+                @unlink($previous);
+            }
+        }
+    }
+
+    account_profile_log($pdo, (int) $account['id'], 'banner.updated', [
+        'file' => $relative,
+        'mime' => $mime,
+        'size' => (int) $file['size'],
+        'width' => $width,
+        'height' => $height,
+    ]);
+
+    return $relative;
+}
+
+function account_profile_remove_banner(PDO $pdo, array $account): void
+{
+    $path = $account['banner_path'] ?? null;
+    if ($path) {
+        $full = __DIR__ . '/../storage/' . $path;
+        if (is_file($full)) {
+            @unlink($full);
+        }
+    }
+
+    $stmt = $pdo->prepare('UPDATE accounts SET banner_path = NULL WHERE id = :id');
+    $stmt->execute([':id' => (int) $account['id']]);
+
+    account_profile_log($pdo, (int) $account['id'], 'banner.removed');
 }
 
 function account_profile_remove_avatar(PDO $pdo, array $account): void

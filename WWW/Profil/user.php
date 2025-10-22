@@ -82,6 +82,16 @@ if ($displayName === '') {
     $displayName = $account['user_id'] ?? ('Użytkownik #' . $account['id']);
 }
 $avatarUrl = account_profile_avatar_url($account);
+$bannerUrl = account_profile_banner_url($account);
+$bannerStyle = '';
+if ($bannerUrl) {
+    $encodedBannerUrl = json_encode($bannerUrl, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT);
+    if (is_string($encodedBannerUrl)) {
+        $bannerStyle = '--profile-banner-image: url(' . $encodedBannerUrl . ');';
+    } else {
+        $bannerUrl = null;
+    }
+}
 $avatarInitialSource = $displayName !== '' ? $displayName : ($account['user_id'] ?? 'U');
 if (function_exists('mb_substr')) {
     $avatarInitial = mb_strtoupper(mb_substr($avatarInitialSource, 0, 1));
@@ -197,7 +207,12 @@ $profileUrl = remoteaccesor_url('profile.php');
     </div>
 </header>
 <main class="profile-page">
-    <section class="profile-banner" aria-labelledby="profile-heading">
+    <section
+        class="profile-banner"
+        aria-labelledby="profile-heading"
+        data-has-banner="<?= $bannerUrl ? '1' : '0' ?>"
+        <?= $bannerStyle !== '' ? 'style="' . htmlspecialchars($bannerStyle, ENT_QUOTES) . '"' : '' ?>
+    >
         <div class="profile-banner__content">
             <div class="profile-avatar" aria-hidden="true">
                 <?php if ($avatarUrl): ?>
