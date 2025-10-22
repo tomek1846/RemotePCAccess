@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../bootstrap.php';
 require_once __DIR__ . '/../api_guard.php';
 require_once __DIR__ . '/../lib/computers.php';
+require_once __DIR__ . '/../lib/computer_categories.php';
 require_once __DIR__ . '/../lib/utils.php';
 
 header('Content-Type: application/json; charset=utf-8');
@@ -23,6 +24,27 @@ try {
 $applicationId = isset($_GET['application_id']) ? trim((string) $_GET['application_id']) : '';
 $isAdmin = !empty($currentUser['is_admin']);
 $accessibleAgents = $currentUser['agents'] ?? [];
+$accountId = (int) ($currentUser['id'] ?? 0);
+
+$categoryData = [
+    'items' => [],
+    'map' => [],
+    'assignments' => [],
+    'states' => [],
+];
+
+if ($accountId > 0) {
+    try {
+        $categoryData = account_categories_load($pdo, $accountId);
+    } catch (Throwable) {
+        $categoryData = [
+            'items' => [],
+            'map' => [],
+            'assignments' => [],
+            'states' => [],
+        ];
+    }
+}
 
 $generatedAt = gmdate(DATE_ATOM);
 
@@ -62,6 +84,10 @@ if ($applicationId !== '') {
             return;
         }
 
+        $single = [$computer];
+        account_categories_assign_computers($single, $categoryData);
+        $computer = $single[0];
+
         $payload = serialize_computer_payload($computer, $computer['display_timezone'] ?? null);
 
         echo json_encode([
@@ -93,6 +119,7 @@ try {
     $computers = array_values(array_filter($computers, static function (array $computer): bool {
         return ($computer['permissions']['is_visible'] ?? true) !== false;
     }));
+    account_categories_assign_computers($computers, $categoryData);
     $summary = summarize_statuses($computers);
     $serialized = array_map(static function (array $computer) {
         return serialize_computer_payload($computer, $computer['display_timezone'] ?? null);
