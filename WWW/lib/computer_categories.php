@@ -208,6 +208,51 @@ function account_categories_update(PDO $pdo, int $accountId, int $categoryId, st
     return $category;
 }
 
+function account_categories_delete(PDO $pdo, int $accountId, int $categoryId): array
+{
+    account_categories_ensure_tables($pdo);
+
+    if ($categoryId <= 0) {
+        throw new InvalidArgumentException('Wybierz kategorię.');
+    }
+
+    $category = account_categories_find($pdo, $accountId, $categoryId);
+    if ($category === null) {
+        throw new RuntimeException('Nie znaleziono kategorii.');
+    }
+
+    $categoryKey = (string) ($category['key'] ?? account_categories_key($categoryId));
+
+    $pdo->beginTransaction();
+
+    try {
+        $deleteAssignments = $pdo->prepare('DELETE FROM account_computer_category_assignments WHERE account_id = :account AND category_id = :category');
+        $deleteAssignments->execute([
+            ':account' => $accountId,
+            ':category' => $categoryId,
+        ]);
+
+        $deleteStates = $pdo->prepare('DELETE FROM account_computer_category_states WHERE account_id = :account AND category_key = :key');
+        $deleteStates->execute([
+            ':account' => $accountId,
+            ':key' => $categoryKey,
+        ]);
+
+        $deleteCategory = $pdo->prepare('DELETE FROM account_computer_categories WHERE account_id = :account AND id = :id LIMIT 1');
+        $deleteCategory->execute([
+            ':account' => $accountId,
+            ':id' => $categoryId,
+        ]);
+
+        $pdo->commit();
+    } catch (Throwable $exception) {
+        $pdo->rollBack();
+        throw $exception;
+    }
+
+    return $category;
+}
+
 function account_categories_fetch_assignments(PDO $pdo, int $accountId): array
 {
     account_categories_ensure_tables($pdo);

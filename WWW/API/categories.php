@@ -159,6 +159,19 @@ try {
             ], JSON_THROW_ON_ERROR);
             return;
 
+        case 'delete':
+            $categoryId = isset($payload['category_id']) ? (int) $payload['category_id'] : 0;
+            if ($categoryId <= 0) {
+                throw new InvalidArgumentException('Wybierz kategorię.');
+            }
+            $category = account_categories_delete($pdo, $accountId, $categoryId);
+            echo json_encode([
+                'success' => true,
+                'category' => $category,
+                'csrf' => auth_generate_csrf(),
+            ], JSON_THROW_ON_ERROR);
+            return;
+
         case 'assign':
             $applicationId = isset($payload['application_id']) ? trim((string) $payload['application_id']) : '';
             if ($applicationId === '') {
