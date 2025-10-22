@@ -3463,6 +3463,10 @@ body.admin-layout {
     transform: rotate(135deg);
 }
 
+.dashboard-window.is-collapsed [data-window-body] {
+    display: none;
+}
+
 .dashboard-window__body {
     padding: 0 1.8rem 1.8rem;
     display: grid;

@@ -88,35 +88,45 @@
     };
 
     const initWindows = () => {
-        document.querySelectorAll('[data-window]').forEach((windowElement) => {
+        const windows = Array.from(document.querySelectorAll('[data-window]'));
+        if (!windows.length) {
+            return;
+        }
+
+        const getLabels = (toggle) => ({
+            open: toggle.getAttribute('data-window-label-open') || 'Zwiń',
+            closed: toggle.getAttribute('data-window-label-closed') || 'Pokaż',
+        });
+
+        const setState = (windowElement, toggle, body, labels, shouldOpen) => {
+            const toggleText = toggle.querySelector('.dashboard-window__toggle-text');
+            windowElement.classList.toggle('is-collapsed', !shouldOpen);
+            toggle.setAttribute('aria-expanded', shouldOpen ? 'true' : 'false');
+            if (toggleText) {
+                toggleText.textContent = shouldOpen ? labels.open : labels.closed;
+            }
+            if (shouldOpen) {
+                body.removeAttribute('hidden');
+            } else {
+                body.setAttribute('hidden', '');
+            }
+        };
+
+        windows.forEach((windowElement) => {
             const toggle = windowElement.querySelector('[data-window-toggle]');
             const body = windowElement.querySelector('[data-window-body]');
             if (!toggle || !body) {
                 return;
             }
-            const toggleText = toggle.querySelector('.dashboard-window__toggle-text');
-            const labelOpen = toggle.getAttribute('data-window-label-open') || 'Zwiń';
-            const labelClosed = toggle.getAttribute('data-window-label-closed') || 'Pokaż';
 
-            const setState = (shouldOpen) => {
-                windowElement.classList.toggle('is-collapsed', !shouldOpen);
-                toggle.setAttribute('aria-expanded', shouldOpen ? 'true' : 'false');
-                if (toggleText) {
-                    toggleText.textContent = shouldOpen ? labelOpen : labelClosed;
-                }
-                if (shouldOpen) {
-                    body.removeAttribute('hidden');
-                } else {
-                    body.setAttribute('hidden', '');
-                }
-            };
-
+            const labels = getLabels(toggle);
             const initialOpen = !windowElement.classList.contains('is-collapsed') && !body.hasAttribute('hidden');
-            setState(initialOpen);
+            setState(windowElement, toggle, body, labels, initialOpen);
 
-            toggle.addEventListener('click', () => {
+            toggle.addEventListener('click', (event) => {
+                event.preventDefault();
                 const isExpanded = toggle.getAttribute('aria-expanded') === 'true';
-                setState(!isExpanded);
+                setState(windowElement, toggle, body, labels, !isExpanded);
             });
         });
     };
