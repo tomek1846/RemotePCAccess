@@ -138,6 +138,14 @@ $embedMode = $viewMode === 'embed';
                     Monitor
                     <select class="screen-viewer__select" data-stream-monitor aria-label="Wybierz monitor"></select>
                 </label>
+                <label class="screen-viewer__control">
+                    Rozdzielczość
+                    <select class="screen-viewer__select" data-stream-quality aria-label="Wybierz rozdzielczość"></select>
+                </label>
+                <label class="screen-viewer__control">
+                    FPS
+                    <select class="screen-viewer__select" data-stream-frame-rate aria-label="Wybierz liczbę klatek na sekundę"></select>
+                </label>
                 <div class="screen-viewer__meta">
                     <span class="screen-viewer__meta-item" data-stream-resolution aria-live="polite"></span>
                     <span class="screen-viewer__meta-item" data-stream-fps aria-live="polite"></span>

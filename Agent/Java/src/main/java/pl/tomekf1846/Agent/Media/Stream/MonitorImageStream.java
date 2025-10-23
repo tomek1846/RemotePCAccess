@@ -1,39 +1,52 @@
 package pl.tomekf1846.Agent.Media.Stream;
 
+import pl.tomekf1846.Agent.AgentDirectories;
 import pl.tomekf1846.Agent.Logging.AgentLogger;
 import pl.tomekf1846.Agent.Logging.LogCategory;
+import pl.tomekf1846.Agent.Streaming.GraphicsAdapterDetector;
+import pl.tomekf1846.Agent.Streaming.StreamingBackend;
 
-import javax.imageio.IIOImage;
-import javax.imageio.ImageIO;
-import javax.imageio.ImageWriteParam;
-import javax.imageio.ImageWriter;
-import javax.imageio.stream.ImageOutputStream;
-import java.awt.AWTException;
-import java.awt.Graphics2D;
-import java.awt.GraphicsDevice;
 import java.awt.Rectangle;
-import java.awt.Robot;
-import java.awt.image.BufferedImage;
-import java.io.ByteArrayOutputStream;
+import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.time.Instant;
+import java.nio.file.FileVisitResult;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
+import java.nio.file.StandardWatchEventKinds;
+import java.nio.file.WatchEvent;
+import java.nio.file.WatchKey;
+import java.nio.file.WatchService;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Iterator;
+import java.util.Set;
+import java.util.concurrent.CopyOnWriteArraySet;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 final class MonitorImageStream implements AutoCloseable {
+
+    private static final Pattern SEGMENT_PATTERN = Pattern.compile("segment-([0-9]+)\\.m4s");
+    private static final String INIT_SEGMENT_NAME = "init.m4s";
+
     private final ScreenStreamerConfig config;
     private final HttpClient httpClient;
     private final String endpointBase;
@@ -42,9 +55,16 @@ final class MonitorImageStream implements AutoCloseable {
     private final Supplier<Boolean> runningSupplier;
     private final AtomicReference<MonitorInfo> infoRef = new AtomicReference<>();
     private final AtomicBoolean running = new AtomicBoolean(false);
+    private final GraphicsAdapterDetector detector = new GraphicsAdapterDetector();
+
+    private final Set<String> processedSegments = new CopyOnWriteArraySet<>();
 
     private volatile Thread workerThread;
-    private volatile long lastSuccessfulUpload = 0L;
+    private volatile Thread watcherThread;
+    private volatile Thread logThread;
+    private volatile Process ffmpegProcess;
+    private volatile Path workingDirectory;
+    private volatile long lastSuccessfulUpload;
 
     MonitorImageStream(ScreenStreamerConfig config,
                        HttpClient httpClient,
@@ -67,7 +87,7 @@ final class MonitorImageStream implements AutoCloseable {
             return;
         }
         lastSuccessfulUpload = System.currentTimeMillis();
-        workerThread = new Thread(this::runLoop, "monitor-image-stream-" + infoRef.get().id());
+        workerThread = new Thread(this::runLoop, "monitor-stream-worker-" + infoRef.get().id());
         workerThread.setDaemon(true);
         workerThread.start();
     }
@@ -80,7 +100,9 @@ final class MonitorImageStream implements AutoCloseable {
 
     boolean isHealthy() {
         long now = System.currentTimeMillis();
-        return running.get() && (now - lastSuccessfulUpload) < config.metadataRefreshInterval().toMillis();
+        long threshold = config.segmentDuration().toMillis() * 6L;
+        threshold = Math.max(threshold, 2_000L);
+        return running.get() && (now - lastSuccessfulUpload) < threshold;
     }
 
     @Override
@@ -98,171 +120,551 @@ final class MonitorImageStream implements AutoCloseable {
             }
         }
         workerThread = null;
+        shutdownProcess();
+        stopThread(watcherThread);
+        watcherThread = null;
+        stopThread(logThread);
+        logThread = null;
+        cleanupWorkingDirectory();
     }
 
     private void runLoop() {
-        Robot robot;
-        try {
-            robot = createRobot(infoRef.get());
-        } catch (AWTException error) {
-            AgentLogger.log(LogCategory.ERROR,
-                    "Unable to initialise screen capture for monitor " + infoRef.get().id() + ": " + error.getMessage(),
-                    error);
-            running.set(false);
-            return;
-        }
-
-        ImageWriter writer = null;
-        ImageWriteParam writeParam = null;
-        ByteArrayOutputStream buffer = new ByteArrayOutputStream(262_144);
-
-        long frameIntervalNanos = Math.max(1L, Math.round(1_000_000_000D / config.targetFps()));
-
         while (running.get() && Boolean.TRUE.equals(runningSupplier.get())) {
-            long frameStart = System.nanoTime();
-            MonitorInfo info = infoRef.get();
-            Rectangle bounds = new Rectangle(info.bounds());
-            BufferedImage captured;
             try {
-                captured = robot.createScreenCapture(bounds);
-            } catch (Exception captureError) {
-                AgentLogger.log(LogCategory.ERROR,
-                        "Screen capture failed for monitor " + info.id() + ": " + captureError.getMessage(),
-                        captureError);
-                sleep(config.uploadRetryDelay());
-                continue;
-            }
-
-            BufferedImage processed = prepareFrame(captured, bounds);
-
-            if (writer == null) {
-                Iterator<ImageWriter> writers = ImageIO.getImageWritersByFormatName("jpeg");
-                if (!writers.hasNext()) {
-                    AgentLogger.log(LogCategory.ERROR,
-                            "No JPEG writers available on this platform. Stopping capture.");
-                    break;
-                }
-                writer = writers.next();
-                writeParam = writer.getDefaultWriteParam();
-                if (writeParam.canWriteCompressed()) {
-                    writeParam.setCompressionMode(ImageWriteParam.MODE_EXPLICIT);
-                    writeParam.setCompressionQuality(config.jpegQuality());
-                }
-            }
-
-            buffer.reset();
-            try (ImageOutputStream ios = ImageIO.createImageOutputStream(buffer)) {
-                writer.setOutput(ios);
-                writer.write(null, new IIOImage(processed, null, null), writeParam);
-            } catch (IOException e) {
-                AgentLogger.log(LogCategory.ERROR,
-                        "Failed to encode frame for monitor " + info.id() + ": " + e.getMessage(), e);
-                sleep(config.uploadRetryDelay());
-                continue;
-            }
-
-            byte[] payload = buffer.toByteArray();
-            URI uri = buildUploadUri(info, processed.getWidth(), processed.getHeight());
-            HttpRequest request = HttpRequest.newBuilder(uri)
-                    .timeout(config.requestTimeout())
-                    .header("Content-Type", "image/jpeg")
-                    .POST(HttpRequest.BodyPublishers.ofByteArray(payload))
-                    .build();
-            try {
-                HttpResponse<Void> response = httpClient.send(request, HttpResponse.BodyHandlers.discarding());
-                if (response.statusCode() >= 200 && response.statusCode() < 300) {
-                    lastSuccessfulUpload = System.currentTimeMillis();
-                } else {
-                    AgentLogger.log(LogCategory.WARNING,
-                            String.format(Locale.ROOT,
-                                    "Frame upload for monitor %s failed with HTTP %d", info.id(), response.statusCode()));
-                    sleep(config.uploadRetryDelay());
-                }
+                MonitorInfo info = infoRef.get();
+                prepareWorkingDirectory(info);
+                startFfmpegProcess(info);
+                startWatcherThread();
+                waitForProcess();
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
                 break;
             } catch (Exception error) {
-                AgentLogger.log(LogCategory.WARNING,
-                        "Frame upload failed for monitor " + info.id() + ": " + error.getMessage(), error);
+                AgentLogger.log(LogCategory.ERROR,
+                        String.format(Locale.ROOT,
+                                "FFmpeg stream for monitor %s failed: %s",
+                                infoRef.get().id(),
+                                error.getMessage()),
+                        error);
+            } finally {
+                shutdownProcess();
+                stopThread(watcherThread);
+                watcherThread = null;
+                stopThread(logThread);
+                logThread = null;
+                cleanupWorkingDirectory();
+                processedSegments.clear();
+            }
+
+            if (running.get()) {
                 sleep(config.uploadRetryDelay());
             }
+        }
+    }
 
-            long elapsed = System.nanoTime() - frameStart;
-            long sleepNanos = frameIntervalNanos - elapsed;
-            if (sleepNanos > 0) {
-                try {
-                    TimeUnit.NANOSECONDS.sleep(sleepNanos);
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    break;
+    private void startWatcherThread() {
+        if (workingDirectory == null) {
+            return;
+        }
+        watcherThread = new Thread(() -> watchSegments(workingDirectory),
+                "monitor-stream-watch-" + infoRef.get().id());
+        watcherThread.setDaemon(true);
+        watcherThread.start();
+    }
+
+    private void waitForProcess() throws InterruptedException {
+        Process process = ffmpegProcess;
+        if (process == null) {
+            return;
+        }
+        int exitCode = process.waitFor();
+        AgentLogger.log(LogCategory.WARNING,
+                String.format(Locale.ROOT,
+                        "FFmpeg process for monitor %s exited with code %d",
+                        infoRef.get().id(),
+                        exitCode));
+    }
+
+    private void startFfmpegProcess(MonitorInfo info) throws IOException {
+        ProcessBuilder builder = new ProcessBuilder(buildCommand(info));
+        builder.directory(workingDirectory.toFile());
+        builder.redirectErrorStream(false);
+        AgentLogger.log(LogCategory.INFO,
+                String.format(Locale.ROOT,
+                        "Starting FFmpeg stream for monitor %s (%dx%d@%dfps)",
+                        info.id(),
+                        info.width(),
+                        info.height(),
+                        config.targetFps()));
+        Process process = builder.start();
+        ffmpegProcess = process;
+        logThread = startLogThread(process.getErrorStream());
+    }
+
+    private Thread startLogThread(InputStream errorStream) {
+        Thread thread = new Thread(() -> pumpLogs(errorStream),
+                "monitor-stream-ffmpeg-log-" + infoRef.get().id());
+        thread.setDaemon(true);
+        thread.start();
+        return thread;
+    }
+
+    private void pumpLogs(InputStream stream) {
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = reader.readLine()) != null && running.get()) {
+                AgentLogger.log(LogCategory.INFO,
+                        String.format(Locale.ROOT, "[ffmpeg:%s] %s", infoRef.get().id(), line));
+            }
+        } catch (IOException ignored) {
+        }
+    }
+
+    private void shutdownProcess() {
+        Process process = ffmpegProcess;
+        if (process != null) {
+            process.destroy();
+            try {
+                if (!process.waitFor(2, TimeUnit.SECONDS)) {
+                    process.destroyForcibly();
                 }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
             }
         }
-
-        if (writer != null) {
-            writer.dispose();
-        }
-        running.set(false);
+        ffmpegProcess = null;
     }
 
-    private Robot createRobot(MonitorInfo info) throws AWTException {
-        GraphicsDevice device = info.device();
-        if (device != null) {
-            return new Robot(device);
-        }
-        return new Robot();
-    }
-
-    private BufferedImage prepareFrame(BufferedImage source, Rectangle bounds) {
-        int maxWidth = config.maxFrameWidth();
-        int maxHeight = config.maxFrameHeight();
-        double scale = Math.min(1.0,
-                Math.min(maxWidth / (double) Math.max(1, bounds.width),
-                        maxHeight / (double) Math.max(1, bounds.height)));
-        int targetWidth = Math.max(2, (int) Math.round(bounds.width * scale));
-        int targetHeight = Math.max(2, (int) Math.round(bounds.height * scale));
-
-        if (targetWidth == source.getWidth() && targetHeight == source.getHeight()) {
-            if (source.getType() == BufferedImage.TYPE_INT_RGB) {
-                return source;
+    private void watchSegments(Path directory) {
+        try (WatchService watchService = directory.getFileSystem().newWatchService()) {
+            directory.register(watchService, StandardWatchEventKinds.ENTRY_CREATE, StandardWatchEventKinds.ENTRY_MODIFY);
+            processExistingFiles(directory);
+            while (running.get() && Boolean.TRUE.equals(runningSupplier.get())) {
+                WatchKey key = watchService.poll(500, TimeUnit.MILLISECONDS);
+                if (key == null) {
+                    continue;
+                }
+                for (WatchEvent<?> event : key.pollEvents()) {
+                    if (event.kind() == StandardWatchEventKinds.OVERFLOW) {
+                        continue;
+                    }
+                    Path relative = (Path) event.context();
+                    if (relative == null) {
+                        continue;
+                    }
+                    Path candidate = directory.resolve(relative);
+                    handleSegment(candidate);
+                }
+                key.reset();
             }
-            BufferedImage converted = new BufferedImage(targetWidth, targetHeight, BufferedImage.TYPE_INT_RGB);
-            Graphics2D g = converted.createGraphics();
-            g.drawImage(source, 0, 0, null);
-            g.dispose();
-            return converted;
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        } catch (IOException e) {
+            AgentLogger.log(LogCategory.ERROR,
+                    String.format(Locale.ROOT,
+                            "Segment watcher for monitor %s failed: %s",
+                            infoRef.get().id(), e.getMessage()),
+                    e);
         }
-
-        BufferedImage scaled = new BufferedImage(targetWidth, targetHeight, BufferedImage.TYPE_INT_RGB);
-        Graphics2D graphics = scaled.createGraphics();
-        graphics.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION,
-                java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC);
-        graphics.drawImage(source, 0, 0, targetWidth, targetHeight, null);
-        graphics.dispose();
-        return scaled;
     }
 
-    private URI buildUploadUri(MonitorInfo info, int width, int height) {
+    private void processExistingFiles(Path directory) throws IOException {
+        try (var stream = Files.list(directory)) {
+            stream.filter(Files::isRegularFile)
+                    .forEach(this::handleSegment);
+        }
+    }
+
+    private void handleSegment(Path file) {
+        if (file == null || !Files.isRegularFile(file)) {
+            return;
+        }
+        String name = file.getFileName().toString();
+        if (processedSegments.contains(name)) {
+            return;
+        }
+        if (name.equalsIgnoreCase("manifest.mpd")) {
+            return;
+        }
+        boolean init = INIT_SEGMENT_NAME.equals(name);
+        Matcher matcher = SEGMENT_PATTERN.matcher(name);
+        int sequence;
+        if (init) {
+            sequence = 0;
+        } else if (matcher.matches()) {
+            sequence = Integer.parseInt(matcher.group(1));
+        } else {
+            return;
+        }
+
+        if (!awaitStableFile(file)) {
+            return;
+        }
+
+        try {
+            byte[] data = Files.readAllBytes(file);
+            uploadSegment(file, sequence, init, data);
+            processedSegments.add(name);
+            Files.deleteIfExists(file);
+        } catch (IOException e) {
+            AgentLogger.log(LogCategory.WARNING,
+                    String.format(Locale.ROOT,
+                            "Failed to process segment %s for monitor %s: %s",
+                            name,
+                            infoRef.get().id(),
+                            e.getMessage()),
+                    e);
+        }
+    }
+
+    private boolean awaitStableFile(Path file) {
+        long previousSize = -1L;
+        for (int attempt = 0; attempt < 20; attempt++) {
+            try {
+                long size = Files.size(file);
+                if (size > 0 && size == previousSize) {
+                    return true;
+                }
+                previousSize = size;
+            } catch (IOException ignored) {
+            }
+            try {
+                Thread.sleep(25L);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
+        }
+        return false;
+    }
+
+    private void uploadSegment(Path file, int sequence, boolean init, byte[] data) {
+        MonitorInfo info = infoRef.get();
+        try {
+            URI uri = buildUploadUri(info, sequence, init);
+            HttpRequest request = HttpRequest.newBuilder(uri)
+                    .timeout(config.requestTimeout())
+                    .header("Content-Type", "video/mp4")
+                    .POST(HttpRequest.BodyPublishers.ofByteArray(data))
+                    .build();
+            HttpResponse<Void> response = httpClient.send(request, HttpResponse.BodyHandlers.discarding());
+            if (response.statusCode() >= 200 && response.statusCode() < 300) {
+                lastSuccessfulUpload = System.currentTimeMillis();
+            } else {
+                AgentLogger.log(LogCategory.WARNING,
+                        String.format(Locale.ROOT,
+                                "Segment upload for monitor %s failed with HTTP %d",
+                                info.id(),
+                                response.statusCode()));
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (Exception error) {
+            AgentLogger.log(LogCategory.ERROR,
+                    String.format(Locale.ROOT,
+                            "Segment upload failed for monitor %s: %s",
+                            info.id(),
+                            error.getMessage()),
+                    error);
+        }
+    }
+
+    private URI buildUploadUri(MonitorInfo info, int sequence, boolean init) {
         StringBuilder builder = new StringBuilder(endpointBase);
-        builder.append("?application_id=").append(encode(applicationId));
-        builder.append("&token=").append(encode(token));
-        builder.append("&monitor=").append(encode(info.id()));
-        builder.append("&width=").append(width);
-        builder.append("&height=").append(height);
-        builder.append("&quality=").append(String.format(Locale.ROOT, "%.2f", config.jpegQuality()));
-        builder.append("&fps=").append(config.targetFps());
-        builder.append("&captured_at=")
-                .append(encode(Instant.now().toString()));
+        if (!endpointBase.contains("?")) {
+            builder.append('?');
+        } else {
+            builder.append('&');
+        }
+        append(builder, "action", "push_segment");
+        append(builder, "application_id", applicationId);
+        append(builder, "token", token);
+        append(builder, "monitor", info.id());
+        append(builder, "sequence", Integer.toString(sequence));
+        append(builder, "init", init ? "1" : "0");
+        append(builder, "fps", Integer.toString(config.targetFps()));
+        append(builder, "width", Integer.toString(config.targetWidth()));
+        append(builder, "height", Integer.toString(config.targetHeight()));
+        append(builder, "bitrate", config.videoBitrate());
+        append(builder, "codec", "h264");
+        append(builder, "segment_duration", Long.toString(config.segmentDuration().toMillis()));
+        append(builder, "timestamp", Long.toString(Instant.now().toEpochMilli()));
         return URI.create(builder.toString());
     }
 
-    private String encode(String value) {
-        return URLEncoder.encode(Optional.ofNullable(value).orElse(""), StandardCharsets.UTF_8);
+    private void append(StringBuilder builder, String key, String value) {
+        if (value == null) {
+            return;
+        }
+        if (builder.charAt(builder.length() - 1) != '?' && builder.charAt(builder.length() - 1) != '&') {
+            builder.append('&');
+        }
+        builder.append(URLEncoder.encode(key, StandardCharsets.UTF_8));
+        builder.append('=');
+        builder.append(URLEncoder.encode(value, StandardCharsets.UTF_8));
+    }
+
+    private void prepareWorkingDirectory(MonitorInfo info) throws IOException {
+        Path base = AgentDirectories.ensureSubDirectory(AgentDirectories.resolveBaseDir(), "StreamSegments");
+        workingDirectory = AgentDirectories.ensureSubDirectory(base, "monitor-" + info.id());
+        cleanupDirectory(workingDirectory);
+    }
+
+    private void cleanupWorkingDirectory() {
+        Path directory = workingDirectory;
+        if (directory == null) {
+            return;
+        }
+        try {
+            cleanupDirectory(directory);
+        } catch (IOException ignored) {
+        }
+    }
+
+    private void cleanupDirectory(Path directory) throws IOException {
+        if (directory == null || !Files.isDirectory(directory)) {
+            return;
+        }
+        Files.walkFileTree(directory, new SimpleFileVisitor<>() {
+            @Override
+            public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
+                Files.deleteIfExists(file);
+                return FileVisitResult.CONTINUE;
+            }
+        });
+    }
+
+    private List<String> buildCommand(MonitorInfo info) {
+        List<String> command = new ArrayList<>();
+        command.add(resolveFfmpegExecutable());
+        command.add("-hide_banner");
+        command.add("-loglevel");
+        command.add("warning");
+        command.add("-stats_period");
+        command.add("1");
+        command.add("-thread_queue_size");
+        command.add("8192");
+
+        Rectangle bounds = info.bounds();
+        int captureWidth = Math.max(16, bounds.width);
+        int captureHeight = Math.max(16, bounds.height);
+
+        String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
+        if (os.contains("win")) {
+            command.add("-f");
+            command.add("gdigrab");
+            command.add("-offset_x");
+            command.add(Integer.toString(Math.max(0, bounds.x)));
+            command.add("-offset_y");
+            command.add(Integer.toString(Math.max(0, bounds.y)));
+            command.add("-video_size");
+            command.add(captureWidth + "x" + captureHeight);
+            command.add("-framerate");
+            command.add(Integer.toString(config.targetFps()));
+            command.add("-draw_mouse");
+            command.add("1");
+            command.add("-i");
+            command.add("desktop");
+        } else if (os.contains("mac")) {
+            command.add("-f");
+            command.add("avfoundation");
+            command.add("-framerate");
+            command.add(Integer.toString(config.targetFps()));
+            command.add("-video_size");
+            command.add(captureWidth + "x" + captureHeight);
+            command.add("-i");
+            command.add("1");
+        } else {
+            command.add("-f");
+            command.add("x11grab");
+            command.add("-framerate");
+            command.add(Integer.toString(config.targetFps()));
+            command.add("-video_size");
+            command.add(captureWidth + "x" + captureHeight);
+            command.add("-i");
+            String display = Optional.ofNullable(System.getenv("DISPLAY"))
+                    .filter(s -> !s.isBlank())
+                    .orElse(":0.0");
+            command.add(display + "+" + Math.max(0, bounds.x) + "," + Math.max(0, bounds.y));
+        }
+
+        command.add("-pix_fmt");
+        command.add("yuv420p");
+        command.add("-vf");
+        command.add(buildScaleFilter());
+        command.addAll(buildEncoderArgs());
+
+        command.add("-b:v");
+        command.add(config.videoBitrate());
+        command.add("-maxrate");
+        command.add(config.videoBitrate());
+        command.add("-bufsize");
+        command.add(deriveBufferSize(config.videoBitrate()));
+
+        int fps = Math.max(1, config.targetFps());
+        command.add("-g");
+        command.add(Integer.toString(fps * 2));
+        command.add("-keyint_min");
+        command.add(Integer.toString(fps));
+        command.add("-force_key_frames");
+        command.add(String.format(Locale.ROOT, "expr:gte(t,n_forced*%.3f)", config.segmentDuration().toMillis() / 1000.0));
+
+        command.add("-f");
+        command.add("dash");
+        command.add("-streaming");
+        command.add("1");
+        command.add("-use_template");
+        command.add("1");
+        command.add("-use_timeline");
+        command.add("0");
+        command.add("-window_size");
+        command.add("8");
+        command.add("-extra_window_size");
+        command.add("4");
+        command.add("-remove_at_exit");
+        command.add("0");
+        command.add("-write_prft");
+        command.add("0");
+        command.add("-min_seg_duration");
+        long minSegmentMicros = Math.max(1L, config.segmentDuration().toNanos() / 1_000L);
+        command.add(Long.toString(minSegmentMicros));
+        command.add("-seg_duration");
+        command.add(String.format(Locale.ROOT, "%.3f", config.segmentDuration().toMillis() / 1000.0));
+        command.add("-frag_type");
+        command.add("duration");
+        command.add("-init_seg_name");
+        command.add(INIT_SEGMENT_NAME);
+        command.add("-media_seg_name");
+        command.add("segment-%05d.m4s");
+        command.add("manifest.mpd");
+        return command;
+    }
+
+    private String buildScaleFilter() {
+        return String.format(Locale.ROOT,
+                "scale=%d:%d:flags=bicubic,setsar=1",
+                config.targetWidth(),
+                config.targetHeight());
+    }
+
+    private List<String> buildEncoderArgs() {
+        StreamingBackend backend = detector.detect();
+        List<String> args = new ArrayList<>();
+        switch (backend) {
+            case NVIDIA -> {
+                args.add("-hwaccel");
+                args.add("cuda");
+                args.add("-c:v");
+                args.add("h264_nvenc");
+                args.add("-preset");
+                args.add("p1");
+                args.add("-tune");
+                args.add("ll");
+                args.add("-rc-lookahead");
+                args.add("0");
+                args.add("-bf");
+                args.add("0");
+            }
+            case INTEL -> {
+                args.add("-hwaccel");
+                args.add("qsv");
+                args.add("-c:v");
+                args.add("h264_qsv");
+                args.add("-preset");
+                args.add("veryfast");
+                args.add("-tune");
+                args.add("lowlatency");
+                args.add("-bf");
+                args.add("0");
+            }
+            case AMD -> {
+                args.add("-c:v");
+                args.add("h264_amf");
+                args.add("-usage");
+                args.add("ultralowlatency");
+                args.add("-rc");
+                args.add("cbr");
+                args.add("-bf");
+                args.add("0");
+            }
+            default -> {
+                args.add("-c:v");
+                args.add("libx264");
+                args.add("-preset");
+                args.add("ultrafast");
+                args.add("-tune");
+                args.add("zerolatency");
+                args.add("-x264opts");
+                args.add("keyint=60:min-keyint=30:scenecut=0");
+                args.add("-bf");
+                args.add("0");
+            }
+        }
+        return args;
+    }
+
+    private String deriveBufferSize(String bitrate) {
+        long bitsPerSecond = parseBitrate(bitrate);
+        if (bitsPerSecond <= 0) {
+            return bitrate;
+        }
+        long buffer = bitsPerSecond * 2;
+        if (buffer % 1_000_000 == 0) {
+            return (buffer / 1_000_000) + "M";
+        }
+        if (buffer % 1_000 == 0) {
+            return (buffer / 1_000) + "k";
+        }
+        return Long.toString(buffer);
+    }
+
+    private long parseBitrate(String bitrate) {
+        if (bitrate == null || bitrate.isBlank()) {
+            return -1L;
+        }
+        String normalized = bitrate.trim().toUpperCase(Locale.ROOT);
+        long multiplier = 1L;
+        if (normalized.endsWith("K")) {
+            multiplier = 1_000L;
+            normalized = normalized.substring(0, normalized.length() - 1);
+        } else if (normalized.endsWith("M")) {
+            multiplier = 1_000_000L;
+            normalized = normalized.substring(0, normalized.length() - 1);
+        } else if (normalized.endsWith("G")) {
+            multiplier = 1_000_000_000L;
+            normalized = normalized.substring(0, normalized.length() - 1);
+        }
+        try {
+            double value = Double.parseDouble(normalized);
+            return (long) Math.max(0, Math.round(value * multiplier));
+        } catch (NumberFormatException ignored) {
+            return -1L;
+        }
+    }
+
+    private String resolveFfmpegExecutable() {
+        String configured = System.getenv("REMOTEACCESOR_FFMPEG_PATH");
+        if (configured != null && !configured.isBlank()) {
+            return configured;
+        }
+        return "ffmpeg";
     }
 
     private void sleep(Duration duration) {
         try {
             Thread.sleep(duration.toMillis());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private void stopThread(Thread thread) {
+        if (thread == null) {
+            return;
+        }
+        thread.interrupt();
+        try {
+            thread.join(1000L);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }

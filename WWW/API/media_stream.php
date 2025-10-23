@@ -2,12 +2,18 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../bootstrap.php';
-require_once __DIR__ . '/../lib/computers.php';
 require_once __DIR__ . '/../lib/utils.php';
+require_once __DIR__ . '/../lib/computers.php';
+require_once __DIR__ . '/../lib/auth.php';
+
+auth_start_session();
 
 const STREAM_STORAGE_BASE = __DIR__ . '/../storage/media-streams';
-const MAX_FRAME_BYTES = 15728640; /* 15 MiB */
-const LIVE_THRESHOLD_SECONDS = 8;
+const CONFIG_FILE_NAME = 'configuration.json';
+const MANIFEST_FILE_NAME = 'manifest.json';
+const INIT_SEGMENT_NAME = 'init.m4s';
+const SEGMENT_DIRECTORY = 'segments';
+const MAX_SEGMENTS_PER_MONITOR = 60;
 
 function respond_json(array $payload, int $status = 200): void
 {
@@ -16,35 +22,28 @@ function respond_json(array $payload, int $status = 200): void
     header('Cache-Control: no-store, no-cache, must-revalidate');
     header('Pragma: no-cache');
 
-    try {
-        echo json_encode($payload, JSON_THROW_ON_ERROR);
-    } catch (Throwable $e) {
-        http_response_code(500);
-        echo json_encode([
-            'success' => false,
-            'error' => 'encoding_failed',
-            'message' => $e->getMessage(),
-        ]);
-    }
+    echo json_encode($payload, JSON_THROW_ON_ERROR);
 }
 
-function stream_storage_dir(string $applicationId): string
+function sanitize_application_id(string $applicationId): string
 {
-    $safe = preg_replace('/[^a-zA-Z0-9_.-]+/', '_', $applicationId);
-    $safe = $safe !== null ? trim($safe, '._-') : '';
-    if ($safe === '') {
-        $safe = 'agent';
-    }
-
-    return STREAM_STORAGE_BASE . '/' . $safe;
+    $clean = preg_replace('/[^a-zA-Z0-9_.-]+/', '_', $applicationId) ?? '';
+    $clean = trim($clean, '._-');
+    return $clean !== '' ? $clean : 'agent';
 }
 
-function ensure_stream_storage(string $applicationId): string
+function storage_dir(string $applicationId): string
 {
-    if (!is_dir(STREAM_STORAGE_BASE) && !mkdir(STREAM_STORAGE_BASE, 0775, true) && !is_dir(STREAM_STORAGE_BASE)) {
-        throw new RuntimeException('Nie można utworzyć katalogu bazowego dla strumieni.');
+    return STREAM_STORAGE_BASE . '/' . sanitize_application_id($applicationId);
+}
+
+function ensure_storage_dir(string $applicationId): string
+{
+    $base = STREAM_STORAGE_BASE;
+    if (!is_dir($base) && !mkdir($base, 0775, true) && !is_dir($base)) {
+        throw new RuntimeException('Nie można utworzyć katalogu na strumienie.');
     }
-    $dir = stream_storage_dir($applicationId);
+    $dir = storage_dir($applicationId);
     if (!is_dir($dir) && !mkdir($dir, 0775, true) && !is_dir($dir)) {
         throw new RuntimeException('Nie można utworzyć katalogu strumienia.');
     }
@@ -52,719 +51,523 @@ function ensure_stream_storage(string $applicationId): string
     return realpath($dir) ?: $dir;
 }
 
-function normalize_monitor_key(string $rawId, array &$taken = []): string
+function normalize_monitor_id(string $monitorId): string
 {
-    $normalized = strtolower(trim($rawId));
-    if ($normalized === '') {
-        $normalized = 'monitor';
-    }
-    $normalized = preg_replace('/[^a-z0-9_.-]+/', '-', $normalized) ?? 'monitor';
+    $normalized = preg_replace('/[^a-zA-Z0-9_.-]+/', '-', $monitorId) ?? '';
     $normalized = trim($normalized, '.-');
-    if ($normalized === '') {
-        $normalized = 'monitor';
-    }
-    if (isset($taken[$normalized])) {
-        $suffix = 2;
-        $base = $normalized;
-        while (isset($taken[$normalized])) {
-            $normalized = $base . '-' . $suffix;
-            ++$suffix;
-        }
-    }
-    $taken[$normalized] = true;
-
-    return substr($normalized, 0, 64);
+    return $normalized !== '' ? $normalized : 'monitor';
 }
 
-function read_monitors_descriptor(string $storageDir): array
+function monitor_dir(string $applicationId, string $monitorId, bool $create = false): string
 {
-    $file = $storageDir . '/monitors.json';
-    if (!is_file($file)) {
-        return [];
+    $base = ensure_storage_dir($applicationId);
+    $dir = $base . '/monitor-' . normalize_monitor_id($monitorId);
+    if ($create && !is_dir($dir) && !mkdir($dir, 0775, true) && !is_dir($dir)) {
+        throw new RuntimeException('Nie można przygotować katalogu monitora.');
+    }
+
+    return $dir;
+}
+
+function configuration_defaults(): array
+{
+    return [
+        'width' => 1920,
+        'height' => 1080,
+        'fps' => 60,
+        'bitrate' => '6M',
+        'segment_duration_ms' => 250,
+    ];
+}
+
+function allowed_resolutions(): array
+{
+    return [
+        '1920x1080' => ['width' => 1920, 'height' => 1080, 'bitrate' => '8M'],
+        '1280x720' => ['width' => 1280, 'height' => 720, 'bitrate' => '5M'],
+        '852x480' => ['width' => 852, 'height' => 480, 'bitrate' => '3M'],
+    ];
+}
+
+function allowed_fps(): array
+{
+    return [30, 45, 60];
+}
+
+function load_configuration(string $applicationId): array
+{
+    $path = storage_dir($applicationId) . '/' . CONFIG_FILE_NAME;
+    if (!is_file($path)) {
+        return configuration_defaults();
     }
 
     try {
-        $raw = file_get_contents($file);
-        if ($raw === false || $raw === '') {
+        $data = json_decode((string) file_get_contents($path), true, 512, JSON_THROW_ON_ERROR);
+        if (!is_array($data)) {
+            return configuration_defaults();
+        }
+        return array_merge(configuration_defaults(), array_intersect_key($data, configuration_defaults()));
+    } catch (Throwable $exception) {
+        error_log('RemoteAccesor: load_configuration failed: ' . $exception->getMessage());
+        return configuration_defaults();
+    }
+}
+
+function save_configuration(string $applicationId, array $config): void
+{
+    $dir = ensure_storage_dir($applicationId);
+    $path = $dir . '/' . CONFIG_FILE_NAME;
+    file_put_contents($path, json_encode($config, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT), LOCK_EX);
+}
+
+function validate_agent(PDO $pdo, string $applicationId, string $token): ?array
+{
+    $agent = fetch_agent_row($pdo, $applicationId);
+    if (!$agent) {
+        return null;
+    }
+    $storedToken = isset($agent['token']) ? (string) $agent['token'] : '';
+    if ($storedToken === '' || !hash_equals($storedToken, $token)) {
+        return null;
+    }
+
+    return $agent;
+}
+
+function read_manifest(string $monitorDir): array
+{
+    $path = $monitorDir . '/' . MANIFEST_FILE_NAME;
+    if (!is_file($path)) {
+        return [];
+    }
+    try {
+        $raw = file_get_contents($path);
+        if ($raw === false || trim($raw) === '') {
             return [];
         }
         $decoded = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
         return is_array($decoded) ? $decoded : [];
-    } catch (Throwable $e) {
+    } catch (Throwable $exception) {
+        error_log('RemoteAccesor: read_manifest failed: ' . $exception->getMessage());
         return [];
     }
 }
 
-function read_monitor_meta(string $storageDir): array
+function write_manifest(string $monitorDir, array $manifest): void
 {
-    $meta = [];
-    $pattern = $storageDir . '/monitor-*.json';
-    foreach (glob($pattern) ?: [] as $file) {
-        try {
-            $raw = file_get_contents($file);
-            if ($raw === false || $raw === '') {
-                continue;
-            }
-            $decoded = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
-            if (!is_array($decoded)) {
-                continue;
-            }
-            $id = isset($decoded['id']) ? (string) $decoded['id'] : null;
-            if (!$id) {
-                $basename = basename($file);
-                $id = preg_replace('/^monitor-|\.json$/', '', $basename);
-            }
-            if (!$id) {
-                continue;
-            }
-            $meta[$id] = $decoded;
-        } catch (Throwable $e) {
-            continue;
-        }
-    }
-
-    return $meta;
+    $path = $monitorDir . '/' . MANIFEST_FILE_NAME;
+    file_put_contents($path, json_encode($manifest, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT), LOCK_EX);
 }
 
-function sanitize_iso_datetime(?string $value): ?string
+function ensure_segments_dir(string $monitorDir): string
 {
-    if ($value === null) {
-        return null;
+    $segments = $monitorDir . '/' . SEGMENT_DIRECTORY;
+    if (!is_dir($segments) && !mkdir($segments, 0775, true) && !is_dir($segments)) {
+        throw new RuntimeException('Nie można utworzyć katalogu segmentów.');
     }
-    $value = trim($value);
-    if ($value === '') {
-        return null;
+
+    return $segments;
+}
+
+function cleanup_old_segments(string $monitorDir, array &$manifest): void
+{
+    if (!isset($manifest['segments']) || !is_array($manifest['segments'])) {
+        $manifest['segments'] = [];
+        return;
     }
-    try {
-        $dt = new DateTimeImmutable($value);
-        return $dt->setTimezone(new DateTimeZone('UTC'))->format(DateTimeInterface::ATOM);
-    } catch (Throwable $e) {
-        return null;
+    usort($manifest['segments'], static fn($a, $b) => ($a['sequence'] ?? 0) <=> ($b['sequence'] ?? 0));
+    while (count($manifest['segments']) > MAX_SEGMENTS_PER_MONITOR) {
+        $removed = array_shift($manifest['segments']);
+        if (!empty($removed['filename'])) {
+            $candidate = $monitorDir . '/' . SEGMENT_DIRECTORY . '/' . $removed['filename'];
+            if (is_file($candidate)) {
+                @unlink($candidate);
+            }
+        }
     }
 }
 
-function normalize_transport_descriptor(mixed $value): ?array
+function handle_configuration(PDO $pdo, string $applicationId, string $token): void
 {
-    if (is_array($value)) {
-        $result = [];
-        if (!empty($value['type'])) {
-            $result['type'] = (string) $value['type'];
-        }
-        if (!empty($value['format'])) {
-            $result['format'] = (string) $value['format'];
-        }
-        if (isset($value['quality']) && $value['quality'] !== '' && $value['quality'] !== null) {
-            $result['quality'] = (float) $value['quality'];
-        }
-        if (!empty($value['codec'])) {
-            $result['codec'] = (string) $value['codec'];
-        }
-        return $result ?: null;
-    }
-    if (is_string($value) && trim($value) !== '') {
-        return ['type' => trim($value)];
+    if ($applicationId === '' || $token === '') {
+        respond_json([
+            'success' => false,
+            'error' => 'missing_credentials',
+            'message' => 'Brakuje identyfikatora aplikacji lub tokenu.',
+        ], 422);
+        return;
     }
 
-    return null;
+    if (!validate_agent($pdo, $applicationId, $token)) {
+        respond_json([
+            'success' => false,
+            'error' => 'unauthorized',
+            'message' => 'Niepoprawne uwierzytelnienie agenta.',
+        ], 403);
+        return;
+    }
+
+    $config = load_configuration($applicationId);
+    respond_json([
+        'success' => true,
+        'configuration' => $config,
+        'allowed_resolutions' => allowed_resolutions(),
+        'allowed_fps' => allowed_fps(),
+    ]);
 }
 
-function build_monitor_payload(
-    string $applicationId,
-    string $storageDir,
-    array $descriptor,
-    array $meta
-): array {
+function ensure_user_can_access(PDO $pdo, ?array $user, string $applicationId): bool
+{
+    if (!$user) {
+        return false;
+    }
+    if (!empty($user['is_admin'])) {
+        return true;
+    }
+    $allowed = $user['agents'] ?? [];
+    $ids = array_map('strval', is_array($allowed) ? $allowed : []);
+    return in_array((string) $applicationId, $ids, true);
+}
+
+function handle_set_preferences(PDO $pdo, ?array $user, string $applicationId, array $payload): void
+{
+    if (!ensure_user_can_access($pdo, $user, $applicationId)) {
+        respond_json([
+            'success' => false,
+            'error' => 'unauthorized',
+            'message' => 'Brak uprawnień do zmiany ustawień strumienia.',
+        ], 403);
+        return;
+    }
+
+    $resolutionInput = isset($payload['resolution']) ? trim((string) $payload['resolution']) : '';
+    $fpsInput = isset($payload['fps']) ? (int) $payload['fps'] : 0;
+    $bitrateInput = isset($payload['bitrate']) ? trim((string) $payload['bitrate']) : '';
+
+    $resolutions = allowed_resolutions();
+    if ($resolutionInput === '' || !isset($resolutions[$resolutionInput])) {
+        respond_json([
+            'success' => false,
+            'error' => 'invalid_resolution',
+            'message' => 'Nieobsługiwana rozdzielczość.',
+        ], 422);
+        return;
+    }
+    $resolution = $resolutions[$resolutionInput];
+
+    if (!in_array($fpsInput, allowed_fps(), true)) {
+        respond_json([
+            'success' => false,
+            'error' => 'invalid_fps',
+            'message' => 'Nieobsługiwana liczba klatek na sekundę.',
+        ], 422);
+        return;
+    }
+
+    $bitrate = $bitrateInput !== '' ? $bitrateInput : ($resolution['bitrate'] ?? '6M');
+
+    $config = load_configuration($applicationId);
+    $config['width'] = (int) $resolution['width'];
+    $config['height'] = (int) $resolution['height'];
+    $config['fps'] = $fpsInput;
+    $config['bitrate'] = $bitrate;
+    save_configuration($applicationId, $config);
+
+    respond_json([
+        'success' => true,
+        'configuration' => $config,
+    ]);
+}
+
+function handle_push_segment(PDO $pdo, string $applicationId, string $token, string $monitorId): void
+{
+    if ($applicationId === '' || $token === '' || $monitorId === '') {
+        respond_json([
+            'success' => false,
+            'error' => 'invalid_request',
+            'message' => 'Brakuje wymaganych parametrów.',
+        ], 422);
+        return;
+    }
+
+    if (!validate_agent($pdo, $applicationId, $token)) {
+        respond_json([
+            'success' => false,
+            'error' => 'unauthorized',
+            'message' => 'Niepoprawne uwierzytelnienie agenta.',
+        ], 403);
+        return;
+    }
+
+    $sequence = isset($_GET['sequence']) ? (int) $_GET['sequence'] : (int) ($_POST['sequence'] ?? 0);
+    $isInit = isset($_GET['init']) ? (string) $_GET['init'] === '1' : ((string) ($_POST['init'] ?? '') === '1');
+    $fps = isset($_GET['fps']) ? (int) $_GET['fps'] : (int) ($_POST['fps'] ?? 0);
+    $width = isset($_GET['width']) ? (int) $_GET['width'] : (int) ($_POST['width'] ?? 0);
+    $height = isset($_GET['height']) ? (int) $_GET['height'] : (int) ($_POST['height'] ?? 0);
+    $bitrate = isset($_GET['bitrate']) ? trim((string) $_GET['bitrate']) : trim((string) ($_POST['bitrate'] ?? ''));
+    $segmentDuration = isset($_GET['segment_duration'])
+        ? (int) $_GET['segment_duration']
+        : (int) ($_POST['segment_duration'] ?? 0);
+    $timestamp = isset($_GET['timestamp']) ? (int) $_GET['timestamp'] : (int) ($_POST['timestamp'] ?? time() * 1000);
+
+    $payload = file_get_contents('php://input');
+    if ($payload === false || $payload === '') {
+        respond_json([
+            'success' => false,
+            'error' => 'empty_body',
+            'message' => 'Brak danych segmentu.',
+        ], 422);
+        return;
+    }
+
+    $monitorDir = monitor_dir($applicationId, $monitorId, true);
+    $manifest = read_manifest($monitorDir);
+    $manifest['monitor'] = $monitorId;
+    $manifest['width'] = $width ?: ($manifest['width'] ?? 0);
+    $manifest['height'] = $height ?: ($manifest['height'] ?? 0);
+    $manifest['fps'] = $fps ?: ($manifest['fps'] ?? 0);
+    if ($bitrate !== '') {
+        $manifest['bitrate'] = $bitrate;
+    }
+    if ($segmentDuration > 0) {
+        $manifest['segment_duration_ms'] = $segmentDuration;
+    }
+    $manifest['codec'] = 'h264';
+    $manifest['updated_at'] = gmdate(DateTimeInterface::ATOM);
+
+    if ($isInit) {
+        file_put_contents($monitorDir . '/' . INIT_SEGMENT_NAME, $payload, LOCK_EX);
+        $manifest['init_segment'] = INIT_SEGMENT_NAME;
+    } else {
+        if ($sequence <= 0) {
+            respond_json([
+                'success' => false,
+                'error' => 'invalid_sequence',
+                'message' => 'Brak numeru sekwencji segmentu.',
+            ], 422);
+            return;
+        }
+        $segmentsDir = ensure_segments_dir($monitorDir);
+        $filename = sprintf('segment-%05d.m4s', $sequence);
+        file_put_contents($segmentsDir . '/' . $filename, $payload, LOCK_EX);
+        $manifest['last_sequence'] = $sequence;
+        $manifest['segments'] = $manifest['segments'] ?? [];
+        $manifest['segments'][] = [
+            'sequence' => $sequence,
+            'filename' => $filename,
+            'timestamp' => $timestamp > 0
+                ? gmdate(DateTimeInterface::ATOM, (int) floor($timestamp / 1000))
+                : gmdate(DateTimeInterface::ATOM),
+        ];
+        cleanup_old_segments($monitorDir, $manifest);
+    }
+
+    write_manifest($monitorDir, $manifest);
+
+    respond_json(['success' => true]);
+}
+
+function describe_monitors(string $applicationId): array
+{
+    $dir = storage_dir($applicationId);
+    if (!is_dir($dir)) {
+        return [];
+    }
     $monitors = [];
-    $listed = [];
-    $list = isset($descriptor['monitors']) && is_array($descriptor['monitors']) ? $descriptor['monitors'] : [];
-    foreach ($list as $entry) {
-        if (!is_array($entry)) {
+    foreach (glob($dir . '/monitor-*') ?: [] as $monitorPath) {
+        if (!is_dir($monitorPath)) {
             continue;
         }
-        $id = isset($entry['id']) ? (string) $entry['id'] : '';
-        if ($id === '') {
+        $manifest = read_manifest($monitorPath);
+        if (!$manifest) {
             continue;
         }
-        $listed[$id] = true;
-        $monitors[] = compose_monitor_entry($applicationId, $storageDir, $id, $entry, $meta[$id] ?? null, $descriptor);
-    }
-
-    foreach ($meta as $id => $data) {
-        if (isset($listed[$id])) {
-            continue;
+        $id = $manifest['monitor'] ?? basename($monitorPath);
+        $normalizedId = preg_replace('/^monitor-/', '', (string) $id);
+        $segments = $manifest['segments'] ?? [];
+        usort($segments, static fn($a, $b) => ($a['sequence'] ?? 0) <=> ($b['sequence'] ?? 0));
+        $available = [];
+        foreach ($segments as $segment) {
+            if (!isset($segment['sequence'])) {
+                continue;
+            }
+            $available[] = [
+                'sequence' => (int) $segment['sequence'],
+                'timestamp' => $segment['timestamp'] ?? null,
+            ];
         }
-        $monitors[] = compose_monitor_entry($applicationId, $storageDir, $id, null, $data, $descriptor);
+        $monitors[] = [
+            'id' => (string) $normalizedId,
+            'label' => 'Monitor ' . (string) $normalizedId,
+            'width' => isset($manifest['width']) ? (int) $manifest['width'] : null,
+            'height' => isset($manifest['height']) ? (int) $manifest['height'] : null,
+            'fps' => isset($manifest['fps']) ? (int) $manifest['fps'] : null,
+            'bitrate' => $manifest['bitrate'] ?? null,
+            'codec' => $manifest['codec'] ?? 'h264',
+            'segment_duration_ms' => isset($manifest['segment_duration_ms'])
+                ? (int) $manifest['segment_duration_ms']
+                : configuration_defaults()['segment_duration_ms'],
+            'last_sequence' => isset($manifest['last_sequence']) ? (int) $manifest['last_sequence'] : null,
+            'updated_at' => $manifest['updated_at'] ?? null,
+            'init_available' => isset($manifest['init_segment']) && $manifest['init_segment'] !== '',
+            'available_segments' => $available,
+        ];
     }
 
     return $monitors;
 }
 
-function compose_monitor_entry(
-    string $applicationId,
-    string $storageDir,
-    string $monitorId,
-    ?array $descriptor,
-    ?array $meta,
-    array $rootDescriptor
-): array {
-    $label = null;
-    if ($descriptor && isset($descriptor['label'])) {
-        $label = trim((string) $descriptor['label']);
-    }
-    if (!$label && $meta && isset($meta['label'])) {
-        $label = trim((string) $meta['label']);
-    }
-    if (!$label && $descriptor && isset($descriptor['source_id'])) {
-        $label = trim((string) $descriptor['source_id']);
-    }
-    if (!$label && $meta && isset($meta['source_id'])) {
-        $label = trim((string) $meta['source_id']);
-    }
-    if (!$label) {
-        $label = 'Monitor ' . ($monitorId ?: '1');
-    }
-
-    $frameFilename = $meta['frame_filename'] ?? null;
-    if ($frameFilename && !is_file($storageDir . '/' . $frameFilename)) {
-        $frameFilename = null;
-    }
-
-    $contentType = $meta['content_type'] ?? null;
-    if (!is_string($contentType) || trim($contentType) === '') {
-        $contentType = 'image/jpeg';
-    }
-
-    $frameUrl = null;
-    if ($frameFilename) {
-        $frameUrl = 'API/media_stream.php?application_id='
-            . rawurlencode($applicationId)
-            . '&monitor=' . rawurlencode($monitorId)
-            . '&frame=1';
-    }
-
-    $receivedAt = $meta['received_at'] ?? null;
-    $capturedAt = $meta['captured_at'] ?? null;
-    $receivedTs = $receivedAt ? strtotime((string) $receivedAt) : false;
-    $isLive = false;
-    if ($receivedTs !== false) {
-        $isLive = (time() - $receivedTs) <= LIVE_THRESHOLD_SECONDS;
-    }
-
-    $isStreaming = false;
-    if ($descriptor && array_key_exists('streaming', $descriptor)) {
-        $isStreaming = (bool) $descriptor['streaming'];
-    }
-
-    $activeMonitorIds = [];
-    if (!empty($rootDescriptor['active_monitors']) && is_array($rootDescriptor['active_monitors'])) {
-        foreach ($rootDescriptor['active_monitors'] as $activeId) {
-            if (!is_scalar($activeId)) {
-                continue;
-            }
-            $activeMonitorIds[] = (string) $activeId;
-        }
-    }
-    if (!$isStreaming && $activeMonitorIds) {
-        $isStreaming = in_array($monitorId, $activeMonitorIds, true);
-    }
-
-    if ($isStreaming) {
-        $isLive = true;
-    }
-
-    $width = $meta['width'] ?? $descriptor['width'] ?? null;
-    $height = $meta['height'] ?? $descriptor['height'] ?? null;
-    $refresh = $descriptor['refresh_hz'] ?? $meta['refresh_hz'] ?? null;
-
-    $targetFps = null;
-    if (isset($meta['target_fps'])) {
-        $targetFps = (float) $meta['target_fps'];
-    } elseif (isset($descriptor['target_fps'])) {
-        $targetFps = (float) $descriptor['target_fps'];
-    } elseif (isset($rootDescriptor['target_fps'])) {
-        $targetFps = (float) $rootDescriptor['target_fps'];
-    }
-
-    $quality = null;
-    if (isset($meta['quality'])) {
-        $quality = (float) $meta['quality'];
-    } elseif (isset($descriptor['quality'])) {
-        $quality = (float) $descriptor['quality'];
-    } elseif (isset($rootDescriptor['quality'])) {
-        $quality = (float) $rootDescriptor['quality'];
-    }
-
-    return [
-        'id' => $monitorId,
-        'label' => $label,
-        'source_id' => $meta['source_id'] ?? $descriptor['source_id'] ?? $monitorId,
-        'width' => $width !== null ? (int) $width : null,
-        'height' => $height !== null ? (int) $height : null,
-        'refresh_hz' => $refresh !== null ? (float) $refresh : null,
-        'frame_url' => $frameUrl,
-        'content_type' => $contentType,
-        'last_frame_at' => $receivedAt,
-        'captured_at' => $capturedAt,
-        'bytes' => isset($meta['bytes']) ? (int) $meta['bytes'] : null,
-        'is_live' => $isLive,
-        'streaming' => $isStreaming,
-        'target_fps' => $targetFps,
-        'quality' => $quality,
-        'primary' => (bool) ($descriptor['primary'] ?? false),
-        'transport' => normalize_transport_descriptor($descriptor['transport'] ?? $rootDescriptor['transport'] ?? null),
-        'ice_servers' => $descriptor['ice_servers'] ?? $rootDescriptor['ice_servers'] ?? null,
-        'ice_transport_policy' => $descriptor['ice_transport_policy'] ?? $rootDescriptor['ice_transport_policy'] ?? null,
-    ];
-}
-
-function handle_get_request(PDO $pdo, string $applicationId): void
+function handle_describe(PDO $pdo, ?array $user, string $applicationId): void
 {
-    header('Cache-Control: no-store, no-cache, must-revalidate');
-    header('Pragma: no-cache');
-
-    $agent = fetch_agent_row($pdo, $applicationId);
-    if (!$agent) {
-        respond_json([
-            'success' => false,
-            'error' => 'not_found',
-            'message' => 'Agent nie istnieje.',
-        ], 404);
-        return;
-    }
-
-    $monitorParam = isset($_GET['monitor']) ? trim((string) $_GET['monitor']) : '';
-    $frameRequested = isset($_GET['frame']) && (string) $_GET['frame'] !== '' && (string) $_GET['frame'] !== '0';
-
-    $storageDir = stream_storage_dir($applicationId);
-
-    if ($frameRequested) {
-        output_frame($applicationId, $monitorParam, $storageDir);
-        return;
-    }
-
-    $descriptor = [];
-    $meta = [];
-    if (is_dir($storageDir)) {
-        $descriptor = read_monitors_descriptor($storageDir);
-        $meta = read_monitor_meta($storageDir);
-    }
-
-    $monitors = build_monitor_payload($applicationId, $storageDir, $descriptor, $meta);
-    $hasLive = false;
-    foreach ($monitors as $monitor) {
-        if (!empty($monitor['is_live'])) {
-            $hasLive = true;
-            break;
-        }
-    }
-    $streaming = $descriptor['streaming'] ?? null;
-    if ($streaming === null) {
-        $streaming = $hasLive;
-    } else {
-        $streaming = (bool) $streaming;
-    }
-
-    $activeMonitors = [];
-    if (!empty($descriptor['active_monitors']) && is_array($descriptor['active_monitors'])) {
-        foreach ($descriptor['active_monitors'] as $activeId) {
-            if (!is_scalar($activeId)) {
-                continue;
-            }
-            $activeMonitors[] = (string) $activeId;
-        }
-    }
-    if (!$hasLive && $activeMonitors) {
-        $hasLive = true;
-    }
-
-    $defaultMonitor = null;
-    if ($descriptor && isset($descriptor['monitors']) && is_array($descriptor['monitors']) && $descriptor['monitors']) {
-        $defaultMonitor = (string) ($descriptor['monitors'][0]['id'] ?? '');
-    }
-    if (!$defaultMonitor && $monitors) {
-        $defaultMonitor = (string) ($monitors[0]['id'] ?? '');
-    }
-
-    respond_json([
-        'success' => true,
-        'application_id' => $applicationId,
-        'monitors' => $monitors,
-        'default_monitor' => $defaultMonitor,
-        'streaming' => (bool) $streaming,
-        'active_monitors' => $activeMonitors,
-        'generated_at' => gmdate(DateTimeInterface::ATOM),
-    ]);
-}
-
-function content_type_normalized(): string
-{
-    $contentType = $_SERVER['CONTENT_TYPE'] ?? '';
-    $parts = explode(';', $contentType);
-    $value = strtolower(trim($parts[0] ?? ''));
-    return $value;
-}
-
-function output_frame(string $applicationId, string $monitorParam, string $storageDir): void
-{
-    if (!is_dir($storageDir)) {
-        http_response_code(404);
-        header('Cache-Control: no-store, no-cache, must-revalidate');
-        echo 'Brak obrazu';
-        return;
-    }
-
-    $descriptor = read_monitors_descriptor($storageDir);
-    $meta = read_monitor_meta($storageDir);
-
-    $monitorId = trim($monitorParam);
-    if ($monitorId === '') {
-        if (!empty($descriptor['monitors'][0]['id'])) {
-            $monitorId = (string) $descriptor['monitors'][0]['id'];
-        } elseif ($meta) {
-            $keys = array_keys($meta);
-            $monitorId = (string) ($keys[0] ?? '');
-        }
-    }
-
-    if ($monitorId === '') {
-        http_response_code(404);
-        header('Cache-Control: no-store, no-cache, must-revalidate');
-        echo 'Monitor nieznaleziony';
-        return;
-    }
-
-    $monitorKey = $monitorId;
-    if (!isset($meta[$monitorKey])) {
-        foreach ($meta as $key => $info) {
-            if (isset($info['source_id']) && (string) $info['source_id'] === $monitorId) {
-                $monitorKey = $key;
-                break;
-            }
-        }
-    }
-
-    if (!isset($meta[$monitorKey])) {
-        http_response_code(404);
-        header('Cache-Control: no-store, no-cache, must-revalidate');
-        echo 'Monitor nieznaleziony';
-        return;
-    }
-
-    $frameFilename = $meta[$monitorKey]['frame_filename'] ?? ('monitor-' . $monitorKey . '.jpg');
-    $path = $storageDir . '/' . $frameFilename;
-    if (!is_file($path)) {
-        http_response_code(404);
-        header('Cache-Control: no-store, no-cache, must-revalidate');
-        echo 'Brak obrazu';
-        return;
-    }
-
-    $contentType = $meta[$monitorKey]['content_type'] ?? 'image/jpeg';
-    $modifiedTime = filemtime($path);
-    if ($modifiedTime) {
-        header('Last-Modified: ' . gmdate('D, d M Y H:i:s', $modifiedTime) . ' GMT');
-    }
-    header('Content-Type: ' . $contentType);
-    header('Content-Length: ' . (string) filesize($path));
-    header('Cache-Control: no-store, no-cache, must-revalidate');
-    header('Pragma: no-cache');
-    header('X-Accel-Buffering: no');
-    readfile($path);
-}
-
-function handle_metadata_update(string $storageDir, array $payload): void
-{
-    $monitors = [];
-    $taken = [];
-    $normalizationMap = [];
-    $input = $payload['monitors'] ?? [];
-    if (is_array($input)) {
-        $index = 0;
-        foreach ($input as $entry) {
-            if (!is_array($entry)) {
-                ++$index;
-                continue;
-            }
-            $rawId = isset($entry['id']) ? trim((string) $entry['id']) : '';
-            $rawId = $rawId !== '' ? $rawId : (string) $index;
-            $key = normalize_monitor_key($rawId, $taken);
-            $normalizationMap[$rawId] = $key;
-            $normalizationMap[(string) $key] = $key;
-            if (isset($entry['source_id'])) {
-                $sourceId = trim((string) $entry['source_id']);
-                if ($sourceId !== '') {
-                    $normalizationMap[$sourceId] = $key;
-                }
-            }
-            $label = isset($entry['label']) ? trim((string) $entry['label']) : '';
-            if ($label === '') {
-                $label = 'Monitor ' . ($index + 1);
-            }
-            $monitors[] = [
-                'id' => $key,
-                'source_id' => $rawId,
-                'label' => $label,
-                'width' => isset($entry['width']) ? (int) $entry['width'] : null,
-                'height' => isset($entry['height']) ? (int) $entry['height'] : null,
-                'refresh_hz' => isset($entry['refresh_hz']) ? (float) $entry['refresh_hz'] : null,
-                'device_id' => isset($entry['device_id']) ? substr(trim((string) $entry['device_id']), 0, 120) : null,
-                'primary' => !empty($entry['primary']),
-                'transport' => normalize_transport_descriptor($entry['transport'] ?? null),
-                'streaming' => !empty($entry['streaming']),
-            ];
-            ++$index;
-        }
-    }
-
-    $activeNormalized = [];
-    if (!empty($payload['active_monitors']) && is_array($payload['active_monitors'])) {
-        foreach ($payload['active_monitors'] as $activeId) {
-            if (!is_scalar($activeId)) {
-                continue;
-            }
-            $raw = trim((string) $activeId);
-            if ($raw === '') {
-                continue;
-            }
-            $normalized = $normalizationMap[$raw] ?? null;
-            if ($normalized === null) {
-                continue;
-            }
-            if (!in_array($normalized, $activeNormalized, true)) {
-                $activeNormalized[] = $normalized;
-            }
-        }
-    }
-
-    $descriptor = [
-        'monitors' => $monitors,
-        'streaming' => isset($payload['streaming']) ? (bool) $payload['streaming'] : null,
-        'active_monitors' => $activeNormalized,
-        'target_fps' => isset($payload['target_fps']) ? (float) $payload['target_fps'] : null,
-        'quality' => isset($payload['quality']) ? (float) $payload['quality'] : null,
-        'transport' => normalize_transport_descriptor($payload['transport'] ?? null),
-        'webrtc' => isset($payload['webrtc']) && is_array($payload['webrtc']) ? $payload['webrtc'] : null,
-        'updated_at' => gmdate(DateTimeInterface::ATOM),
-    ];
-
-    $file = $storageDir . '/monitors.json';
-    file_put_contents($file, json_encode($descriptor, JSON_THROW_ON_ERROR), LOCK_EX);
-
-    respond_json([
-        'success' => true,
-        'kind' => 'metadata',
-        'monitors' => $monitors,
-        'active_monitors' => $activeNormalized,
-    ]);
-}
-
-function handle_frame_upload(string $storageDir, string $monitorParam): void
-{
-    $body = file_get_contents('php://input');
-    if ($body === false || $body === '') {
-        respond_json([
-            'success' => false,
-            'error' => 'empty_payload',
-            'message' => 'Brak danych obrazu.',
-        ], 422);
-        return;
-    }
-
-    if (strlen($body) > MAX_FRAME_BYTES) {
-        respond_json([
-            'success' => false,
-            'error' => 'frame_too_large',
-            'message' => 'Ramka jest zbyt duża.',
-        ], 413);
-        return;
-    }
-
-    $contentType = content_type_normalized();
-    $extension = 'jpg';
-    if ($contentType === 'image/png') {
-        $extension = 'png';
-    } elseif ($contentType === 'image/webp') {
-        $extension = 'webp';
-    } else {
-        $contentType = 'image/jpeg';
-    }
-
-    $imageInfo = @getimagesizefromstring($body);
-    if (!$imageInfo) {
-        respond_json([
-            'success' => false,
-            'error' => 'invalid_image',
-            'message' => 'Przesłany obraz jest nieprawidłowy.',
-        ], 422);
-        return;
-    }
-
-    $taken = [];
-    $monitorKey = normalize_monitor_key($monitorParam !== '' ? $monitorParam : 'monitor', $taken);
-
-    $filename = 'monitor-' . $monitorKey . '.' . $extension;
-    $path = $storageDir . '/' . $filename;
-
-    $tmp = tempnam($storageDir, 'frame_');
-    if ($tmp === false) {
-        respond_json([
-            'success' => false,
-            'error' => 'tmp_failed',
-            'message' => 'Nie można utworzyć pliku tymczasowego.',
-        ], 500);
-        return;
-    }
-
-    file_put_contents($tmp, $body, LOCK_EX);
-    rename($tmp, $path);
-
-    foreach (['jpg', 'jpeg', 'png', 'webp'] as $candidate) {
-        if ($candidate === $extension) {
-            continue;
-        }
-        $other = $storageDir . '/monitor-' . $monitorKey . '.' . $candidate;
-        if (is_file($other)) {
-            @unlink($other);
-        }
-    }
-
-    $width = isset($_GET['width']) ? (int) $_GET['width'] : $imageInfo[0];
-    $height = isset($_GET['height']) ? (int) $_GET['height'] : $imageInfo[1];
-    $capturedAt = sanitize_iso_datetime($_GET['captured_at'] ?? null);
-    $quality = isset($_GET['quality']) ? (float) $_GET['quality'] : null;
-    $fps = isset($_GET['fps']) ? (float) $_GET['fps'] : null;
-
-    $meta = [
-        'id' => $monitorKey,
-        'source_id' => $monitorParam !== '' ? $monitorParam : $monitorKey,
-        'frame_filename' => $filename,
-        'content_type' => $contentType,
-        'width' => $width,
-        'height' => $height,
-        'captured_at' => $capturedAt,
-        'received_at' => gmdate(DateTimeInterface::ATOM),
-        'quality' => $quality,
-        'target_fps' => $fps,
-        'bytes' => strlen($body),
-    ];
-
-    $metaFile = $storageDir . '/monitor-' . $monitorKey . '.json';
-    file_put_contents($metaFile, json_encode($meta, JSON_THROW_ON_ERROR), LOCK_EX);
-
-    respond_json([
-        'success' => true,
-        'kind' => 'frame',
-        'monitor' => $monitorKey,
-    ]);
-}
-
-function handle_post_request(PDO $pdo, string $applicationId, string $token): void
-{
-    $agent = fetch_agent_row($pdo, $applicationId);
-    if (!$agent || !isset($agent['token']) || !hash_equals((string) $agent['token'], $token)) {
+    if (!ensure_user_can_access($pdo, $user, $applicationId)) {
         respond_json([
             'success' => false,
             'error' => 'unauthorized',
+            'message' => 'Brak dostępu do wskazanego komputera.',
         ], 403);
         return;
     }
 
-    try {
-        $storageDir = ensure_stream_storage($applicationId);
-    } catch (Throwable $e) {
+    $config = load_configuration($applicationId);
+    $monitors = describe_monitors($applicationId);
+
+    respond_json([
+        'success' => true,
+        'application_id' => $applicationId,
+        'configuration' => $config,
+        'monitors' => $monitors,
+        'allowed_resolutions' => allowed_resolutions(),
+        'allowed_fps' => allowed_fps(),
+        'generated_at' => gmdate(DateTimeInterface::ATOM),
+    ]);
+}
+
+function handle_segment_download(PDO $pdo, ?array $user, string $applicationId, string $monitorId, string $type, ?int $sequence): void
+{
+    if (!ensure_user_can_access($pdo, $user, $applicationId)) {
         respond_json([
             'success' => false,
-            'error' => 'storage_unavailable',
-            'message' => $e->getMessage(),
-        ], 500);
+            'error' => 'unauthorized',
+            'message' => 'Brak dostępu do strumienia.',
+        ], 403);
         return;
     }
 
-    $contentType = content_type_normalized();
-    if ($contentType === 'application/json') {
-        $raw = file_get_contents('php://input');
-        if ($raw === false || $raw === '') {
+    $monitorDir = monitor_dir($applicationId, $monitorId);
+    if (!is_dir($monitorDir)) {
+        respond_json([
+            'success' => false,
+            'error' => 'not_found',
+            'message' => 'Monitor nie posiada danych.',
+        ], 404);
+        return;
+    }
+
+    if ($type === 'init') {
+        $file = $monitorDir . '/' . INIT_SEGMENT_NAME;
+        if (!is_file($file)) {
             respond_json([
                 'success' => false,
-                'error' => 'invalid_payload',
-                'message' => 'Brak danych JSON.',
-            ], 422);
+                'error' => 'not_found',
+                'message' => 'Brak segmentu inicjalizacyjnego.',
+            ], 404);
             return;
         }
+        header('Content-Type: video/mp4');
+        header('Cache-Control: no-store, no-cache, must-revalidate');
+        header('Pragma: no-cache');
+        readfile($file);
+        return;
+    }
+
+    if ($sequence === null || $sequence <= 0) {
+        respond_json([
+            'success' => false,
+            'error' => 'invalid_sequence',
+            'message' => 'Brakuje numeru segmentu.',
+        ], 422);
+        return;
+    }
+
+    $file = $monitorDir . '/' . SEGMENT_DIRECTORY . '/' . sprintf('segment-%05d.m4s', $sequence);
+    if (!is_file($file)) {
+        respond_json([
+            'success' => false,
+            'error' => 'not_found',
+            'message' => 'Segment nie istnieje.',
+        ], 404);
+        return;
+    }
+
+    header('Content-Type: video/mp4');
+    header('Cache-Control: no-store, no-cache, must-revalidate');
+    header('Pragma: no-cache');
+    readfile($file);
+}
+
+$method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
+$query = $_GET ?? [];
+$body = [];
+
+$action = strtolower((string) ($query['action'] ?? ''));
+if ($action === '' && in_array($method, ['POST', 'PUT', 'PATCH'], true)) {
+    $raw = file_get_contents('php://input');
+    if ($raw !== false && $raw !== '') {
         try {
-            $payload = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
-        } catch (Throwable $e) {
-            respond_json([
-                'success' => false,
-                'error' => 'invalid_json',
-                'message' => $e->getMessage(),
-            ], 422);
-            return;
+            $body = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
+            if (is_array($body) && isset($body['action'])) {
+                $action = strtolower((string) $body['action']);
+            }
+        } catch (Throwable $exception) {
+            $body = [];
         }
-        if (!is_array($payload)) {
-            respond_json([
-                'success' => false,
-                'error' => 'invalid_payload',
-                'message' => 'Nieprawidłowa struktura JSON.',
-            ], 422);
-            return;
-        }
-        handle_metadata_update($storageDir, $payload);
-        return;
     }
-
-    $monitorParam = isset($_GET['monitor']) ? trim((string) $_GET['monitor']) : '';
-    if ($monitorParam === '') {
-        $monitorParam = isset($_POST['monitor']) ? trim((string) $_POST['monitor']) : '';
-    }
-    handle_frame_upload($storageDir, $monitorParam);
 }
 
-if ($_SERVER['REQUEST_METHOD'] !== 'GET' && $_SERVER['REQUEST_METHOD'] !== 'POST') {
-    respond_json([
-        'success' => false,
-        'error' => 'method_not_allowed',
-    ], 405);
-    return;
-}
+$applicationId = (string) ($query['application_id'] ?? $body['application_id'] ?? '');
+$token = (string) ($query['token'] ?? $body['token'] ?? '');
+$monitorId = (string) ($query['monitor'] ?? $body['monitor'] ?? '');
 
-$applicationId = isset($_GET['application_id']) ? trim((string) $_GET['application_id']) : '';
-if ($applicationId === '') {
-    respond_json([
-        'success' => false,
-        'error' => 'invalid_application',
-        'message' => 'Brak identyfikatora agenta.',
-    ], 422);
-    return;
-}
-
+$pdo = remoteaccesor_pdo();
+$currentUser = null;
 try {
-    $pdo = remoteaccesor_pdo();
-} catch (Throwable $e) {
-    respond_json([
-        'success' => false,
-        'error' => 'database_unavailable',
-        'message' => $e->getMessage(),
-    ], 500);
-    return;
+    $currentUser = auth_current_user();
+} catch (Throwable $exception) {
+    $currentUser = null;
 }
 
-if ($_SERVER['REQUEST_METHOD'] === 'GET') {
-    handle_get_request($pdo, $applicationId);
-    return;
+switch ($action) {
+    case 'configuration':
+        handle_configuration($pdo, $applicationId, $token);
+        break;
+    case 'set_preferences':
+        handle_set_preferences($pdo, $currentUser, $applicationId, is_array($body) ? $body : []);
+        break;
+    case 'push_segment':
+        if ($method !== 'POST') {
+            respond_json([
+                'success' => false,
+                'error' => 'method_not_allowed',
+                'message' => 'Oczekiwano żądania POST.',
+            ], 405);
+            break;
+        }
+        handle_push_segment($pdo, $applicationId, $token, $monitorId);
+        break;
+    case 'describe':
+        handle_describe($pdo, $currentUser, $applicationId);
+        break;
+    case 'segment':
+        $type = strtolower((string) ($query['type'] ?? 'media'));
+        $sequence = isset($query['sequence']) ? (int) $query['sequence'] : null;
+        handle_segment_download($pdo, $currentUser, $applicationId, $monitorId, $type, $sequence);
+        break;
+    default:
+        respond_json([
+            'success' => false,
+            'error' => 'unknown_action',
+            'message' => 'Nieznane polecenie.',
+        ], 400);
+        break;
 }
 
-$token = isset($_GET['token']) ? trim((string) $_GET['token']) : '';
-if ($token === '' && isset($_POST['token'])) {
-    $token = trim((string) $_POST['token']);
-}
-if ($token === '') {
-    respond_json([
-        'success' => false,
-        'error' => 'invalid_token',
-        'message' => 'Brak tokenu autoryzacyjnego.',
-    ], 422);
-    return;
-}
-
-handle_post_request($pdo, $applicationId, $token);

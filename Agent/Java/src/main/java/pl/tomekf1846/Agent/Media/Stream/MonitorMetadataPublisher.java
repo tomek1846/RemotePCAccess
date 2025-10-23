@@ -20,7 +20,7 @@ import java.util.Objects;
 final class MonitorMetadataPublisher {
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
-    private final ScreenStreamerConfig config;
+    private final java.util.function.Supplier<ScreenStreamerConfig> configSupplier;
     private final HttpClient httpClient;
     private final String endpointBase;
     private final String applicationId;
@@ -29,9 +29,9 @@ final class MonitorMetadataPublisher {
     private volatile String lastSignature = "";
     private volatile long lastSentAt = 0L;
 
-    MonitorMetadataPublisher(ScreenStreamerConfig config, HttpClient httpClient,
-                              String endpointBase, String applicationId, String token) {
-        this.config = Objects.requireNonNull(config, "config");
+    MonitorMetadataPublisher(java.util.function.Supplier<ScreenStreamerConfig> configSupplier,
+                              HttpClient httpClient, String endpointBase, String applicationId, String token) {
+        this.configSupplier = Objects.requireNonNull(configSupplier, "configSupplier");
         this.httpClient = Objects.requireNonNull(httpClient, "httpClient");
         this.endpointBase = Objects.requireNonNull(endpointBase, "endpointBase");
         this.applicationId = Objects.requireNonNull(applicationId, "applicationId");
@@ -42,6 +42,7 @@ final class MonitorMetadataPublisher {
               boolean streaming, boolean force) {
         long now = System.currentTimeMillis();
         String signature = computeSignature(monitors, activeMonitors, streaming);
+        ScreenStreamerConfig config = config();
         if (!force && signature.equals(lastSignature)
                 && (now - lastSentAt) < config.metadataRefreshInterval().toMillis()) {
             return;
@@ -53,11 +54,15 @@ final class MonitorMetadataPublisher {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("streaming", streaming);
         payload.put("target_fps", config.targetFps());
-        payload.put("quality", config.jpegQuality());
+        payload.put("target_width", config.targetWidth());
+        payload.put("target_height", config.targetHeight());
+        payload.put("bitrate", config.videoBitrate());
+        payload.put("segment_duration_ms", config.segmentDuration().toMillis());
         payload.put("transport", Map.of(
-                "type", "http-image",
-                "format", "jpeg",
-                "quality", config.jpegQuality()
+                "type", "cmaf",
+                "format", "video/mp4",
+                "codec", "h264",
+                "segment_duration_ms", config.segmentDuration().toMillis()
         ));
         List<Map<String, Object>> monitorPayload = new ArrayList<>();
         for (MonitorInfo monitor : monitors) {
@@ -71,11 +76,15 @@ final class MonitorMetadataPublisher {
             descriptor.put("primary", monitor.primary());
             descriptor.put("streaming", active.contains(monitor.id()));
             descriptor.put("target_fps", config.targetFps());
-            descriptor.put("quality", config.jpegQuality());
+            descriptor.put("target_width", config.targetWidth());
+            descriptor.put("target_height", config.targetHeight());
+            descriptor.put("bitrate", config.videoBitrate());
+            descriptor.put("segment_duration_ms", config.segmentDuration().toMillis());
             descriptor.put("transport", Map.of(
-                    "type", "http-image",
-                    "format", "jpeg",
-                    "quality", config.jpegQuality()
+                    "type", "cmaf",
+                    "format", "video/mp4",
+                    "codec", "h264",
+                    "segment_duration_ms", config.segmentDuration().toMillis()
             ));
             monitorPayload.add(descriptor);
         }
@@ -96,7 +105,7 @@ final class MonitorMetadataPublisher {
             String json = MAPPER.writeValueAsString(payload);
             URI uri = buildUri(Map.of());
             HttpRequest request = HttpRequest.newBuilder(uri)
-                    .timeout(config.requestTimeout())
+                    .timeout(config().requestTimeout())
                     .header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString(json))
                     .build();
@@ -115,10 +124,13 @@ final class MonitorMetadataPublisher {
     private String computeSignature(Collection<MonitorInfo> monitors,
                                     Collection<String> activeMonitors,
                                     boolean streaming) {
+        ScreenStreamerConfig config = config();
         Collection<String> active = activeMonitors == null ? List.of() : activeMonitors;
         StringBuilder builder = new StringBuilder(streaming ? '1' : '0');
         builder.append('|').append(config.targetFps());
-        builder.append('|').append(String.format(java.util.Locale.ROOT, "%.2f", config.jpegQuality()));
+        builder.append('|').append(config.targetWidth()).append('x').append(config.targetHeight());
+        builder.append('|').append(config.videoBitrate());
+        builder.append('|').append(config.segmentDuration().toMillis());
         for (MonitorInfo monitor : monitors) {
             builder.append('|').append(monitor.id())
                     .append(':').append(monitor.width())
@@ -149,5 +161,13 @@ final class MonitorMetadataPublisher {
             builder.append(URLEncoder.encode(entry.getValue(), StandardCharsets.UTF_8));
         }
         return URI.create(builder.toString());
+    }
+
+    private ScreenStreamerConfig config() {
+        ScreenStreamerConfig cfg = configSupplier.get();
+        if (cfg == null) {
+            throw new IllegalStateException("Screen streamer configuration supplier returned null");
+        }
+        return cfg;
     }
 }
