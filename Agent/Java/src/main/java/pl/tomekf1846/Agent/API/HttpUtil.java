@@ -13,6 +13,7 @@ public final class HttpUtil {
     private static HttpClient createClient() {
         return HttpClient.newBuilder()
                 .version(HttpClient.Version.HTTP_1_1)
+                .followRedirects(HttpClient.Redirect.ALWAYS)
                 .build();
     }
 
@@ -62,6 +63,22 @@ public final class HttpUtil {
         HttpResponse<String> response = sendWithRetry(req, HttpResponse.BodyHandlers.ofString());
         String body = response.body();
         System.out.println("[HTTP] <== " + url + " (" + body.length() + " bytes)");
+        return body;
+    }
+
+    public static byte[] getBytes(String url) throws Exception {
+        System.out.println("[HTTP] GET (bytes) " + url);
+        HttpRequest req = HttpRequest.newBuilder(URI.create(url))
+                .header("User-Agent", "RemoteAccesorJava/1.0")
+                .GET()
+                .build();
+        HttpResponse<byte[]> response = sendWithRetry(req, HttpResponse.BodyHandlers.ofByteArray());
+        int status = response.statusCode();
+        if (status < 200 || status >= 300) {
+            throw new IOException("HTTP " + status + " while fetching " + url);
+        }
+        byte[] body = response.body();
+        System.out.println("[HTTP] <== " + url + " (" + body.length + " bytes)");
         return body;
     }
 

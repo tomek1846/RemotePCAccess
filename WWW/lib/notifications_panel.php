@@ -111,7 +111,7 @@ function notifications_save_user_theme(int $accountId, string $name, array $them
     chmod($file, 0600);
 }
 
-function notifications_store_uploaded_image(?int $accountId, array $file): ?string
+function notifications_store_uploaded_image(?int $accountId, array $file): ?array
 {
     if (($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
         return null;
@@ -158,7 +158,105 @@ function notifications_store_uploaded_image(?int $accountId, array $file): ?stri
 
     $relative = 'storage/notifications/' . $owner . '/images/' . $filename;
 
-    return remoteaccesor_absolute_url($relative);
+    $data = file_get_contents($destination);
+    if ($data === false) {
+        throw new RuntimeException('Nie udało się odczytać zapisanego obrazu komunikatu.');
+    }
+
+    $dataUri = 'data:' . $info['mime'] . ';base64,' . base64_encode($data);
+
+    return [
+        'url' => remoteaccesor_absolute_url($relative),
+        'data_uri' => $dataUri,
+        'mime' => $info['mime'],
+        'size' => strlen($data),
+    ];
+}
+
+function notifications_fetch_remote_image(string $url): ?array
+{
+    $trimmed = trim($url);
+    if ($trimmed === '') {
+        return null;
+    }
+
+    $binary = null;
+    if (str_starts_with($trimmed, 'data:')) {
+        return ['data_uri' => $trimmed, 'mime' => null, 'size' => strlen($trimmed)];
+    }
+
+    if (function_exists('curl_init')) {
+        $handle = curl_init($trimmed);
+        curl_setopt_array($handle, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_FOLLOWLOCATION => true,
+            CURLOPT_MAXREDIRS => 5,
+            CURLOPT_TIMEOUT => 15,
+            CURLOPT_CONNECTTIMEOUT => 8,
+            CURLOPT_USERAGENT => 'RemoteAccesorPanel/1.0',
+            CURLOPT_SSL_VERIFYPEER => true,
+            CURLOPT_SSL_VERIFYHOST => 2,
+        ]);
+        $binary = curl_exec($handle);
+        if ($binary === false) {
+            $error = curl_error($handle);
+            curl_close($handle);
+            throw new RuntimeException('Nie udało się pobrać obrazu z adresu URL: ' . ($error !== '' ? $error : 'nieznany błąd'));
+        }
+        $status = (int) curl_getinfo($handle, CURLINFO_HTTP_CODE);
+        curl_close($handle);
+        if ($status < 200 || $status >= 300) {
+            throw new RuntimeException('Serwer zwrócił kod ' . $status . ' podczas pobierania obrazu.');
+        }
+    } else {
+        $context = stream_context_create([
+            'http' => [
+                'method' => 'GET',
+                'follow_location' => 1,
+                'max_redirects' => 5,
+                'timeout' => 15,
+                'user_agent' => 'RemoteAccesorPanel/1.0',
+            ],
+        ]);
+        $binary = @file_get_contents($trimmed, false, $context);
+        if ($binary === false) {
+            throw new RuntimeException('Nie udało się pobrać obrazu z adresu URL.');
+        }
+        global $http_response_header;
+        if (isset($http_response_header[0])) {
+            if (preg_match('~HTTP/\d+\.\d+\s+(\d+)~i', (string) $http_response_header[0], $matches)) {
+                $status = (int) ($matches[1] ?? 200);
+                if ($status < 200 || $status >= 300) {
+                    throw new RuntimeException('Serwer zwrócił kod ' . $status . ' podczas pobierania obrazu.');
+                }
+            }
+        }
+    }
+
+    if ($binary === null) {
+        return null;
+    }
+
+    $length = strlen($binary);
+    if ($length === 0) {
+        throw new RuntimeException('Pobrany obraz jest pusty.');
+    }
+    if ($length > 6 * 1024 * 1024) {
+        throw new RuntimeException('Obraz z adresu URL jest zbyt duży. Maksymalny rozmiar to 6 MB.');
+    }
+
+    $finfo = new finfo(FILEINFO_MIME_TYPE);
+    $mime = $finfo->buffer($binary) ?: '';
+    $allowed = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
+    if ($mime === '' || !in_array($mime, $allowed, true)) {
+        throw new RuntimeException('Adres URL nie zwraca obsługiwanego formatu obrazu.');
+    }
+
+    return [
+        'data_uri' => 'data:' . $mime . ';base64,' . base64_encode($binary),
+        'mime' => $mime,
+        'size' => $length,
+    ];
 }
 
 function notifications_parse_custom_theme(array $input, array $defaults = []): array

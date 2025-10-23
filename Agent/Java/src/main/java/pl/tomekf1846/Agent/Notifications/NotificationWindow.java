@@ -43,12 +43,18 @@ import java.awt.geom.Ellipse2D;
 import java.awt.geom.Point2D;
 import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
 import java.net.URI;
-import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
+import java.util.Base64;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import pl.tomekf1846.Agent.API.HttpUtil;
 import pl.tomekf1846.Agent.Logging.AgentLogger;
 import pl.tomekf1846.Agent.Logging.LogCategory;
 import pl.tomekf1846.Agent.Shell.CmdRunner;
@@ -146,7 +152,9 @@ public final class NotificationWindow {
         JPanel header = buildHeader(theme);
         content.add(header);
 
-        if (payload.imageUrl() != null) {
+        boolean hasImage = (payload.imageUrl() != null && !payload.imageUrl().isBlank())
+                || (payload.imageData() != null && !payload.imageData().isBlank());
+        if (hasImage) {
             content.add(Box.createVerticalStrut(14));
             content.add(buildImage(theme));
         }
@@ -203,6 +211,16 @@ public final class NotificationWindow {
         area.setLineWrap(true);
         area.setWrapStyleWord(true);
         area.setEditable(false);
+        area.setFocusable(false);
+        area.setHighlighter(null);
+        area.setCursor(Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR));
+        area.setCaretColor(new Color(0, 0, 0, 0));
+        javax.swing.text.Caret caret = area.getCaret();
+        if (caret instanceof javax.swing.text.DefaultCaret defaultCaret) {
+            defaultCaret.setUpdatePolicy(javax.swing.text.DefaultCaret.NEVER_UPDATE);
+            defaultCaret.setVisible(false);
+            defaultCaret.setSelectionVisible(false);
+        }
         area.setOpaque(false);
         area.setForeground(theme.textSecondary());
         area.setFont(area.getFont().deriveFont(Font.PLAIN, 14f));
@@ -307,14 +325,15 @@ public final class NotificationWindow {
         imageLabel.setPreferredSize(new Dimension(targetWidth, targetHeight));
 
         String url = payload.imageUrl();
-        if (url == null || url.isBlank()) {
+        String inlineData = payload.imageData();
+        if ((url == null || url.isBlank()) && (inlineData == null || inlineData.isBlank())) {
             imageLabel.setText("Brak obrazu");
             return imageLabel;
         }
 
         Thread loader = new Thread(() -> {
             try {
-                BufferedImage image = ImageIO.read(new URL(url));
+                BufferedImage image = fetchImage(url, inlineData);
                 if (image != null) {
                     int scaledWidth = imageLabel.getPreferredSize().width;
                     int scaledHeight = imageLabel.getPreferredSize().height;
@@ -327,6 +346,8 @@ public final class NotificationWindow {
                     SwingUtilities.invokeLater(() -> imageLabel.setText("Nie udało się wczytać obrazu"));
                 }
             } catch (Exception ex) {
+                AgentLogger.log(LogCategory.ERROR,
+                        "Failed to load notification image: " + ex.getMessage(), ex);
                 SwingUtilities.invokeLater(() -> imageLabel.setText("Nie udało się wczytać obrazu"));
             }
         }, "NotificationImageLoader-" + payload.id());
@@ -334,6 +355,95 @@ public final class NotificationWindow {
         loader.start();
 
         return imageLabel;
+    }
+
+    private BufferedImage fetchImage(String url, String inlineData) throws Exception {
+        byte[] data = null;
+        if (inlineData != null && !inlineData.isBlank()) {
+            data = readImageBytes(inlineData);
+        }
+        if ((data == null || data.length == 0) && url != null && !url.isBlank()) {
+            data = readImageBytes(url);
+        }
+        if (data == null || data.length == 0) {
+            return null;
+        }
+        try (ByteArrayInputStream stream = new ByteArrayInputStream(data)) {
+            BufferedImage image = ImageIO.read(stream);
+            if (image != null) {
+                return image;
+            }
+        }
+
+        javax.swing.ImageIcon icon = new javax.swing.ImageIcon(data);
+        if (icon.getIconWidth() > 0 && icon.getIconHeight() > 0) {
+            BufferedImage converted = new BufferedImage(icon.getIconWidth(), icon.getIconHeight(), BufferedImage.TYPE_INT_ARGB);
+            Graphics2D graphics = converted.createGraphics();
+            graphics.drawImage(icon.getImage(), 0, 0, null);
+            graphics.dispose();
+            return converted;
+        }
+        return null;
+    }
+
+    private byte[] readImageBytes(String rawUrl) throws Exception {
+        if (rawUrl == null) {
+            return null;
+        }
+        String trimmed = rawUrl.trim();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        if (trimmed.startsWith("data:")) {
+            int commaIndex = trimmed.indexOf(',');
+            if (commaIndex > 0 && commaIndex < trimmed.length() - 1) {
+                String meta = trimmed.substring(5, commaIndex);
+                String payloadData = trimmed.substring(commaIndex + 1);
+                if (meta.toLowerCase(Locale.ROOT).contains("base64")) {
+                    return Base64.getDecoder().decode(payloadData);
+                }
+                return payloadData.getBytes(StandardCharsets.UTF_8);
+            }
+            return null;
+        }
+        try {
+            URI uri = URI.create(trimmed);
+            String scheme = uri.getScheme();
+            if (scheme == null || scheme.isBlank()) {
+                Path path = Path.of(trimmed);
+                if (Files.exists(path)) {
+                    return Files.readAllBytes(path);
+                }
+                return null;
+            }
+            switch (scheme.toLowerCase(Locale.ROOT)) {
+                case "file" -> {
+                    Path path = Path.of(uri);
+                    if (Files.exists(path)) {
+                        return Files.readAllBytes(path);
+                    }
+                    return null;
+                }
+                case "http", "https" -> {
+                    return HttpUtil.getBytes(trimmed);
+                }
+                default -> {
+                    try (InputStream stream = uri.toURL().openStream()) {
+                        return stream.readAllBytes();
+                    }
+                }
+            }
+        } catch (Exception primary) {
+            try {
+                Path path = Path.of(trimmed);
+                if (Files.exists(path)) {
+                    return Files.readAllBytes(path);
+                }
+            } catch (Exception ignored) {
+                // Ignore secondary failures, fall through to propagate the primary error.
+            }
+            throw primary;
+        }
     }
 
     private void placeWindow(Window window, Dimension size) {
