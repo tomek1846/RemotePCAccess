@@ -34,6 +34,12 @@ function admin_nav_items(): array
             'href' => remoteaccesor_url('Admin/users.php'),
         ],
         [
+            'id' => 'roles',
+            'label' => 'Zarządzanie rolami',
+            'description' => 'Tworzenie, edycja i statystyki ról',
+            'href' => remoteaccesor_url('Admin/roles.php'),
+        ],
+        [
             'id' => 'agents',
             'label' => 'Zarządzanie agentami',
             'description' => 'Uprawnienia i widoczność komputerów',
