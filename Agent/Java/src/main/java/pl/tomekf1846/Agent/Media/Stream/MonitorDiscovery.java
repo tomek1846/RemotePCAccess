@@ -1,7 +1,5 @@
 package pl.tomekf1846.Agent.Media.Stream;
 
-import dev.onvoid.webrtc.media.video.desktop.DesktopSource;
-import dev.onvoid.webrtc.media.video.desktop.ScreenCapturer;
 import pl.tomekf1846.Agent.Logging.AgentLogger;
 import pl.tomekf1846.Agent.Logging.LogCategory;
 
@@ -10,14 +8,12 @@ import java.awt.GraphicsEnvironment;
 import java.awt.HeadlessException;
 import java.awt.Rectangle;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
 final class MonitorDiscovery {
 
-    Result discover(ScreenCapturer capturer) {
-        List<DesktopSource> sources = safeDesktopSources(capturer);
+    Map<String, MonitorInfo> discover() {
         Map<String, MonitorInfo> monitors = new LinkedHashMap<>();
         try {
             GraphicsEnvironment environment = GraphicsEnvironment.getLocalGraphicsEnvironment();
@@ -53,20 +49,7 @@ final class MonitorDiscovery {
             AgentLogger.log(LogCategory.ERROR,
                     String.format(Locale.ROOT, "Failed to discover monitors: %s", e.getMessage()), e);
         }
-        return new Result(monitors, sources);
-    }
-
-    private List<DesktopSource> safeDesktopSources(ScreenCapturer capturer) {
-        if (capturer == null) {
-            return List.of();
-        }
-        try {
-            return capturer.getDesktopSources();
-        } catch (Exception e) {
-            AgentLogger.log(LogCategory.WARNING,
-                    "Failed to enumerate desktop sources for streaming: " + e.getMessage(), e);
-            return List.of();
-        }
+        return monitors;
     }
 
     private int safeRefreshRate(GraphicsDevice device) {
@@ -77,8 +60,5 @@ final class MonitorDiscovery {
         } catch (Exception ignored) {
         }
         return 0;
-    }
-
-    record Result(Map<String, MonitorInfo> monitors, List<DesktopSource> desktopSources) {
     }
 }

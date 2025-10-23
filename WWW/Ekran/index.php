@@ -153,6 +153,12 @@ $embedMode = $viewMode === 'embed';
                     controls
                 ></video>
                 <img
+                    class="screen-viewer__image is-hidden"
+                    data-stream-image
+                    alt="Podgląd ekranu"
+                    decoding="async"
+                />
+                <img
                     class="screen-viewer__fallback is-hidden"
                     data-stream-fallback
                     alt="Podgląd ekranu"

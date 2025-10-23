@@ -3,6 +3,8 @@
     const ICE_POLL_INTERVAL = 4000;
     const RECONNECT_DELAY = 3000;
     const FALLBACK_INTERVAL = 4000;
+    const IMAGE_FRAME_MIN_DELAY = 25;
+    const IMAGE_FAILURE_DELAY = 750;
     const DEFAULT_ICE_SERVERS = [{ urls: ['stun:stun.l.google.com:19302'] }];
 
     const ready = (fn) => {
@@ -208,6 +210,7 @@
         const token = (container.getAttribute('data-stream-token') || '').trim() || 'viewer';
         const video = container.querySelector('[data-stream-video]');
         const fallback = container.querySelector('[data-stream-fallback]');
+        const imageElement = container.querySelector('[data-stream-image]');
         const monitorSelect = container.querySelector('[data-stream-monitor]');
         const controls = container.querySelector('[data-stream-controls]');
         const statusElement = container.querySelector('[data-stream-status-message]');
@@ -275,6 +278,9 @@
             hasLiveMonitor: false,
             errorType: null,
             errorDetails: '',
+            imageStreamMonitor: null,
+            imageStreamTimer: null,
+            imageStreamLoader: null,
         };
 
         const isEmbedView = !!(container.closest('.screen-viewer--embed')
@@ -390,6 +396,124 @@
             }
         };
 
+        const stopImageStream = () => {
+            clearTimeoutSafe(state.imageStreamTimer);
+            state.imageStreamTimer = null;
+            state.imageStreamMonitor = null;
+            if (state.imageStreamLoader) {
+                state.imageStreamLoader.onload = null;
+                state.imageStreamLoader.onerror = null;
+            }
+            state.imageStreamLoader = null;
+            if (!state.peerConnection) {
+                state.isStreaming = false;
+            }
+            if (imageElement) {
+                imageElement.classList.add('is-hidden');
+                imageElement.removeAttribute('src');
+            }
+        };
+
+        const monitorUsesImageTransport = (monitor) => {
+            if (!monitor) {
+                return false;
+            }
+            const descriptor = monitor.transport && typeof monitor.transport === 'object'
+                ? monitor.transport
+                : null;
+            if (descriptor && descriptor.type) {
+                const type = String(descriptor.type).toLowerCase();
+                if (['http-image', 'image', 'jpeg', 'mjpeg'].includes(type)) {
+                    return true;
+                }
+                if (type === 'webrtc' || type === 'rtc') {
+                    return false;
+                }
+            }
+            if (descriptor && descriptor.format) {
+                const format = String(descriptor.format).toLowerCase();
+                if (['jpeg', 'mjpeg', 'image'].includes(format)) {
+                    return true;
+                }
+            }
+            if (monitor.webrtc) {
+                return false;
+            }
+            return !!monitor.frame_url;
+        };
+
+        const scheduleImageFrame = (monitor, delayMs) => {
+            clearTimeoutSafe(state.imageStreamTimer);
+            const delay = Math.max(IMAGE_FRAME_MIN_DELAY, delayMs);
+            state.imageStreamTimer = window.setTimeout(() => fetchImageFrame(monitor), delay);
+        };
+
+        const fetchImageFrame = (monitor) => {
+            if (!monitor || state.imageStreamMonitor !== monitor.id) {
+                return;
+            }
+            const frameUrl = monitor.frame_url;
+            if (!frameUrl) {
+                setStatus('Oczekiwanie na obraz z monitora…', { tone: 'warning' });
+                scheduleImageFrame(monitor, IMAGE_FAILURE_DELAY);
+                return;
+            }
+
+            const loader = new Image();
+            loader.decoding = 'async';
+            loader.onload = () => {
+                if (state.imageStreamMonitor !== monitor.id) {
+                    return;
+                }
+                state.imageStreamLoader = null;
+                if (imageElement) {
+                    imageElement.src = loader.src;
+                    imageElement.classList.remove('is-hidden');
+                }
+                state.isStreaming = true;
+                const nowIso = new Date().toISOString();
+                state.lastFrameIso = nowIso;
+                updateLastFrameLabel(nowIso);
+                updateHint();
+                setStatus('');
+                setErrorState(null);
+                const targetFps = Number.isFinite(monitor.target_fps) ? Math.max(1, monitor.target_fps) : 30;
+                const interval = Math.max(IMAGE_FRAME_MIN_DELAY, Math.round(1000 / targetFps));
+                scheduleImageFrame(monitor, interval);
+            };
+            loader.onerror = () => {
+                if (state.imageStreamMonitor !== monitor.id) {
+                    return;
+                }
+                state.imageStreamLoader = null;
+                setStatus('Utracono połączenie z obrazem – ponawianie…', { tone: 'warning' });
+                setErrorState('connection');
+                scheduleImageFrame(monitor, IMAGE_FAILURE_DELAY);
+            };
+            loader.src = withCacheBuster(frameUrl);
+            state.imageStreamLoader = loader;
+        };
+
+        const startImageStream = (monitor) => {
+            stopImageStream();
+            if (!monitor) {
+                return;
+            }
+            state.connectingMonitor = null;
+            state.imageStreamMonitor = monitor.id;
+            state.isStreaming = false;
+            if (video) {
+                stopVideoStream();
+                video.classList.add('is-hidden');
+            }
+            if (imageElement) {
+                imageElement.classList.remove('is-hidden');
+            }
+            setStatus('Inicjalizacja strumienia obrazu…');
+            setErrorState(null);
+            scheduleImageFrame(monitor, IMAGE_FRAME_MIN_DELAY);
+        };
+
         const refreshFallbackImage = () => {
             if (!fallback || !state.currentMonitor) {
                 stopFallbackUpdates();
@@ -415,6 +539,10 @@
         };
 
         const updateFallbackDisplay = () => {
+            if (state.imageStreamMonitor) {
+                stopFallbackUpdates();
+                return;
+            }
             const monitor = state.monitors.find((item) => item && item.id === state.currentMonitor);
             if (!monitor || !monitor.frame_url || state.peerConnection) {
                 stopFallbackUpdates();
@@ -431,6 +559,7 @@
             state.offerId = null;
             state.localCandidates = [];
             state.sentCandidateKeys.clear();
+            stopImageStream();
             if (state.peerConnection) {
                 try {
                     state.peerConnection.onicecandidate = null;
@@ -443,6 +572,9 @@
             state.peerConnection = null;
             state.peerConnectionConfig = null;
             stopVideoStream();
+            if (video) {
+                video.classList.add('is-hidden');
+            }
             state.isStreaming = false;
             updateHint();
         };
@@ -540,7 +672,14 @@
                 const targetFps = Number.isFinite(monitor.target_fps) ? monitor.target_fps : null;
                 const refresh = Number.isFinite(monitor.refresh_hz) ? monitor.refresh_hz : null;
                 const value = targetFps || refresh;
-                fpsElement.textContent = value ? `FPS: ${Math.round(value)}` : 'FPS: —';
+                let fpsLabel = value ? `FPS: ${Math.round(value)}` : 'FPS: —';
+                const descriptor = monitor.transport && typeof monitor.transport === 'object'
+                    ? monitor.transport
+                    : null;
+                if (descriptor && descriptor.format) {
+                    fpsLabel += ` • ${String(descriptor.format).toUpperCase()}`;
+                }
+                fpsElement.textContent = fpsLabel;
             }
             updateLastFrameLabel(monitor.last_frame_at || null);
         };
@@ -706,6 +845,12 @@
             } catch (error) {
                 console.warn('Nie można odtworzyć strumienia wideo:', error);
             }
+            if (imageElement) {
+                imageElement.classList.add('is-hidden');
+                imageElement.removeAttribute('src');
+            }
+            stopImageStream();
+            video.classList.remove('is-hidden');
             state.isStreaming = true;
             setStatus('');
             updateHint();
@@ -726,7 +871,9 @@
                 }
                 return;
             }
-            if (!force && (state.connectingMonitor === monitorId || (state.peerConnection && state.currentMonitor === monitorId))) {
+            if (!force && (state.connectingMonitor === monitorId
+                || (state.peerConnection && state.currentMonitor === monitorId)
+                || (state.imageStreamMonitor === monitorId && state.isStreaming))) {
                 return;
             }
             const monitor = state.monitors.find((item) => item && item.id === monitorId);
@@ -735,6 +882,12 @@
                 stopFallbackUpdates();
                 setStatus('Wybrany monitor nie jest dostępny.', { tone: 'warning' });
                 setErrorState('no-monitors');
+                return;
+            }
+            if (monitorUsesImageTransport(monitor)) {
+                destroyPeerConnection();
+                stopFallbackUpdates();
+                startImageStream(monitor);
                 return;
             }
             if (typeof window.RTCPeerConnection !== 'function') {
@@ -889,6 +1042,8 @@
                             frame_url: typeof entry.frame_url === 'string' ? entry.frame_url : null,
                             last_frame_at: entry.last_frame_at || null,
                             is_live: !!entry.is_live,
+                            transport: entry.transport && typeof entry.transport === 'object' ? entry.transport : null,
+                            webrtc: entry.webrtc && typeof entry.webrtc === 'object' ? entry.webrtc : null,
                             ice_servers: entry.ice_servers || null,
                             ice_transport_policy: entry.ice_transport_policy || null,
                         };

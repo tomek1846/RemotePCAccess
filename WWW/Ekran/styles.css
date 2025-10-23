@@ -158,6 +158,10 @@
     object-fit: contain;
 }
 
+.screen-viewer__image {
+    object-fit: contain;
+}
+
 .screen-viewer__fallback {
     position: absolute;
     inset: 0;

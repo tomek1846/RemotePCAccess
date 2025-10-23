@@ -143,6 +143,31 @@ function sanitize_iso_datetime(?string $value): ?string
     }
 }
 
+function normalize_transport_descriptor(mixed $value): ?array
+{
+    if (is_array($value)) {
+        $result = [];
+        if (!empty($value['type'])) {
+            $result['type'] = (string) $value['type'];
+        }
+        if (!empty($value['format'])) {
+            $result['format'] = (string) $value['format'];
+        }
+        if (isset($value['quality']) && $value['quality'] !== '' && $value['quality'] !== null) {
+            $result['quality'] = (float) $value['quality'];
+        }
+        if (!empty($value['codec'])) {
+            $result['codec'] = (string) $value['codec'];
+        }
+        return $result ?: null;
+    }
+    if (is_string($value) && trim($value) !== '') {
+        return ['type' => trim($value)];
+    }
+
+    return null;
+}
+
 function build_monitor_payload(
     string $applicationId,
     string $storageDir,
@@ -263,7 +288,7 @@ function compose_monitor_entry(
         'target_fps' => $targetFps,
         'quality' => $quality,
         'primary' => (bool) ($descriptor['primary'] ?? false),
-        'webrtc' => $descriptor['webrtc'] ?? $rootDescriptor['webrtc'] ?? null,
+        'transport' => normalize_transport_descriptor($descriptor['transport'] ?? $rootDescriptor['transport'] ?? null),
         'ice_servers' => $descriptor['ice_servers'] ?? $rootDescriptor['ice_servers'] ?? null,
         'ice_transport_policy' => $descriptor['ice_transport_policy'] ?? $rootDescriptor['ice_transport_policy'] ?? null,
     ];
@@ -435,6 +460,7 @@ function handle_metadata_update(string $storageDir, array $payload): void
                 'refresh_hz' => isset($entry['refresh_hz']) ? (float) $entry['refresh_hz'] : null,
                 'device_id' => isset($entry['device_id']) ? substr(trim((string) $entry['device_id']), 0, 120) : null,
                 'primary' => !empty($entry['primary']),
+                'transport' => normalize_transport_descriptor($entry['transport'] ?? null),
             ];
             ++$index;
         }
@@ -445,6 +471,7 @@ function handle_metadata_update(string $storageDir, array $payload): void
         'streaming' => isset($payload['streaming']) ? (bool) $payload['streaming'] : null,
         'target_fps' => isset($payload['target_fps']) ? (float) $payload['target_fps'] : null,
         'quality' => isset($payload['quality']) ? (float) $payload['quality'] : null,
+        'transport' => normalize_transport_descriptor($payload['transport'] ?? null),
         'webrtc' => isset($payload['webrtc']) && is_array($payload['webrtc']) ? $payload['webrtc'] : null,
         'updated_at' => gmdate(DateTimeInterface::ATOM),
     ];

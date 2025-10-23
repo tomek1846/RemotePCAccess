@@ -6,41 +6,31 @@ import java.util.Objects;
 public record ScreenStreamerConfig(
         Duration requestTimeout,
         Duration metadataRefreshInterval,
-        Duration offerRetryInterval,
-        Duration answerPollInterval,
-        Duration remoteIcePollInterval,
-        Duration iceGatherTimeout,
-        Duration iceSilenceTimeout,
+        Duration uploadRetryDelay,
         int targetFps,
         int maxFrameWidth,
         int maxFrameHeight,
-        int maxSimultaneousStreams
+        int maxSimultaneousStreams,
+        float jpegQuality
 ) {
 
     public static ScreenStreamerConfig defaults() {
         return new ScreenStreamerConfig(
                 Duration.ofSeconds(8),
                 Duration.ofSeconds(30),
-                Duration.ofSeconds(10),
                 Duration.ofSeconds(2),
-                Duration.ofSeconds(3),
-                Duration.ofSeconds(12),
-                Duration.ofSeconds(3),
-                60,
-                2560,
-                1440,
-                1
+                30,
+                1920,
+                1080,
+                2,
+                0.82f
         );
     }
 
     public ScreenStreamerConfig {
         Objects.requireNonNull(requestTimeout, "requestTimeout");
         Objects.requireNonNull(metadataRefreshInterval, "metadataRefreshInterval");
-        Objects.requireNonNull(offerRetryInterval, "offerRetryInterval");
-        Objects.requireNonNull(answerPollInterval, "answerPollInterval");
-        Objects.requireNonNull(remoteIcePollInterval, "remoteIcePollInterval");
-        Objects.requireNonNull(iceGatherTimeout, "iceGatherTimeout");
-        Objects.requireNonNull(iceSilenceTimeout, "iceSilenceTimeout");
+        Objects.requireNonNull(uploadRetryDelay, "uploadRetryDelay");
         if (targetFps <= 0) {
             throw new IllegalArgumentException("targetFps must be positive");
         }
@@ -49,6 +39,9 @@ public record ScreenStreamerConfig(
         }
         if (maxSimultaneousStreams <= 0) {
             throw new IllegalArgumentException("maxSimultaneousStreams must be positive");
+        }
+        if (jpegQuality <= 0 || jpegQuality > 1) {
+            throw new IllegalArgumentException("jpegQuality must be between 0 and 1");
         }
     }
 }
