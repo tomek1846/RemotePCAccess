@@ -1288,6 +1288,75 @@ body.account.account--has-error .account-card--state-error:not(.account-card--lu
     }
 }
 
+@media (max-width: 600px) {
+    body.account {
+        padding: clamp(16px, 6vw, 24px);
+        align-items: stretch;
+    }
+
+    .account-shell {
+        width: 100%;
+        max-width: 540px;
+        margin: 0 auto;
+        gap: 16px;
+    }
+
+    .account-panel,
+    .account-card {
+        padding: clamp(22px, 7vw, 30px);
+        border-radius: 22px;
+        background: rgba(12, 20, 38, 0.94);
+        box-shadow: 0 22px 42px rgba(7, 12, 26, 0.45);
+    }
+
+    .account-panel--details {
+        gap: 18px;
+    }
+
+    .account-benefits {
+        gap: 10px;
+    }
+
+    .account-benefits li {
+        padding: 0.9rem 0.9rem 0.9rem 3rem;
+        border-radius: 18px;
+        background: rgba(17, 28, 50, 0.65);
+        border: 1px solid rgba(96, 165, 250, 0.18);
+    }
+
+    .account-benefits li::before {
+        left: 1rem;
+        top: 50%;
+        transform: translateY(-50%);
+    }
+
+    .account-actions__buttons {
+        gap: 0.75rem;
+    }
+
+    .account-button {
+        padding: 0.85rem 1.35rem;
+    }
+
+    .account-card__header {
+        gap: 16px;
+        align-items: center;
+    }
+
+    .account-card__body {
+        gap: 18px;
+    }
+
+    .account-method {
+        padding: 14px 16px;
+        border-radius: 18px;
+    }
+
+    .account-card__section--placeholder {
+        padding: 18px 12px;
+    }
+}
+
 @media (max-width: 520px) {
     body {
         padding: 16px;
