@@ -132,6 +132,7 @@ $embedMode = $viewMode === 'embed';
         </div>
     <?php else: ?>
         <section class="screen-viewer__player" data-stream-player>
+            <div class="screen-viewer__status is-hidden" data-stream-status-message aria-live="polite"></div>
             <div class="screen-viewer__controls" data-stream-controls>
                 <label class="screen-viewer__control">
                     Monitor

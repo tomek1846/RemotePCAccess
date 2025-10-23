@@ -250,6 +250,28 @@ function compose_monitor_entry(
         $isLive = (time() - $receivedTs) <= LIVE_THRESHOLD_SECONDS;
     }
 
+    $isStreaming = false;
+    if ($descriptor && array_key_exists('streaming', $descriptor)) {
+        $isStreaming = (bool) $descriptor['streaming'];
+    }
+
+    $activeMonitorIds = [];
+    if (!empty($rootDescriptor['active_monitors']) && is_array($rootDescriptor['active_monitors'])) {
+        foreach ($rootDescriptor['active_monitors'] as $activeId) {
+            if (!is_scalar($activeId)) {
+                continue;
+            }
+            $activeMonitorIds[] = (string) $activeId;
+        }
+    }
+    if (!$isStreaming && $activeMonitorIds) {
+        $isStreaming = in_array($monitorId, $activeMonitorIds, true);
+    }
+
+    if ($isStreaming) {
+        $isLive = true;
+    }
+
     $width = $meta['width'] ?? $descriptor['width'] ?? null;
     $height = $meta['height'] ?? $descriptor['height'] ?? null;
     $refresh = $descriptor['refresh_hz'] ?? $meta['refresh_hz'] ?? null;
@@ -285,6 +307,7 @@ function compose_monitor_entry(
         'captured_at' => $capturedAt,
         'bytes' => isset($meta['bytes']) ? (int) $meta['bytes'] : null,
         'is_live' => $isLive,
+        'streaming' => $isStreaming,
         'target_fps' => $targetFps,
         'quality' => $quality,
         'primary' => (bool) ($descriptor['primary'] ?? false),
@@ -337,6 +360,21 @@ function handle_get_request(PDO $pdo, string $applicationId): void
     $streaming = $descriptor['streaming'] ?? null;
     if ($streaming === null) {
         $streaming = $hasLive;
+    } else {
+        $streaming = (bool) $streaming;
+    }
+
+    $activeMonitors = [];
+    if (!empty($descriptor['active_monitors']) && is_array($descriptor['active_monitors'])) {
+        foreach ($descriptor['active_monitors'] as $activeId) {
+            if (!is_scalar($activeId)) {
+                continue;
+            }
+            $activeMonitors[] = (string) $activeId;
+        }
+    }
+    if (!$hasLive && $activeMonitors) {
+        $hasLive = true;
     }
 
     $defaultMonitor = null;
@@ -353,6 +391,7 @@ function handle_get_request(PDO $pdo, string $applicationId): void
         'monitors' => $monitors,
         'default_monitor' => $defaultMonitor,
         'streaming' => (bool) $streaming,
+        'active_monitors' => $activeMonitors,
         'generated_at' => gmdate(DateTimeInterface::ATOM),
     ]);
 }
@@ -437,6 +476,7 @@ function handle_metadata_update(string $storageDir, array $payload): void
 {
     $monitors = [];
     $taken = [];
+    $normalizationMap = [];
     $input = $payload['monitors'] ?? [];
     if (is_array($input)) {
         $index = 0;
@@ -445,8 +485,17 @@ function handle_metadata_update(string $storageDir, array $payload): void
                 ++$index;
                 continue;
             }
-            $rawId = isset($entry['id']) ? (string) $entry['id'] : (string) $index;
+            $rawId = isset($entry['id']) ? trim((string) $entry['id']) : '';
+            $rawId = $rawId !== '' ? $rawId : (string) $index;
             $key = normalize_monitor_key($rawId, $taken);
+            $normalizationMap[$rawId] = $key;
+            $normalizationMap[(string) $key] = $key;
+            if (isset($entry['source_id'])) {
+                $sourceId = trim((string) $entry['source_id']);
+                if ($sourceId !== '') {
+                    $normalizationMap[$sourceId] = $key;
+                }
+            }
             $label = isset($entry['label']) ? trim((string) $entry['label']) : '';
             if ($label === '') {
                 $label = 'Monitor ' . ($index + 1);
@@ -461,14 +510,36 @@ function handle_metadata_update(string $storageDir, array $payload): void
                 'device_id' => isset($entry['device_id']) ? substr(trim((string) $entry['device_id']), 0, 120) : null,
                 'primary' => !empty($entry['primary']),
                 'transport' => normalize_transport_descriptor($entry['transport'] ?? null),
+                'streaming' => !empty($entry['streaming']),
             ];
             ++$index;
+        }
+    }
+
+    $activeNormalized = [];
+    if (!empty($payload['active_monitors']) && is_array($payload['active_monitors'])) {
+        foreach ($payload['active_monitors'] as $activeId) {
+            if (!is_scalar($activeId)) {
+                continue;
+            }
+            $raw = trim((string) $activeId);
+            if ($raw === '') {
+                continue;
+            }
+            $normalized = $normalizationMap[$raw] ?? null;
+            if ($normalized === null) {
+                continue;
+            }
+            if (!in_array($normalized, $activeNormalized, true)) {
+                $activeNormalized[] = $normalized;
+            }
         }
     }
 
     $descriptor = [
         'monitors' => $monitors,
         'streaming' => isset($payload['streaming']) ? (bool) $payload['streaming'] : null,
+        'active_monitors' => $activeNormalized,
         'target_fps' => isset($payload['target_fps']) ? (float) $payload['target_fps'] : null,
         'quality' => isset($payload['quality']) ? (float) $payload['quality'] : null,
         'transport' => normalize_transport_descriptor($payload['transport'] ?? null),
@@ -483,6 +554,7 @@ function handle_metadata_update(string $storageDir, array $payload): void
         'success' => true,
         'kind' => 'metadata',
         'monitors' => $monitors,
+        'active_monitors' => $activeNormalized,
     ]);
 }
 

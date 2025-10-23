@@ -1025,6 +1025,12 @@
                 if (!payload || payload.success === false) {
                     throw new Error(payload?.message || 'Nie można pobrać danych strumienia.');
                 }
+                const activeMonitorIds = Array.isArray(payload.active_monitors)
+                    ? payload.active_monitors
+                        .map((value) => (value != null ? String(value) : ''))
+                        .filter((value) => value !== '')
+                    : [];
+                const activeMonitorSet = new Set(activeMonitorIds);
                 const list = Array.isArray(payload.monitors) ? payload.monitors : [];
                 state.monitors = list
                     .map((entry, index) => {
@@ -1032,6 +1038,7 @@
                             return null;
                         }
                         const id = entry.id ? String(entry.id) : entry.source_id ? String(entry.source_id) : String(index + 1);
+                        const streaming = entry.streaming === true || activeMonitorSet.has(id);
                         return {
                             id,
                             label: entry.label || entry.source_id || `Monitor ${index + 1}`,
@@ -1041,7 +1048,8 @@
                             target_fps: Number.isFinite(entry.target_fps) ? Number(entry.target_fps) : null,
                             frame_url: typeof entry.frame_url === 'string' ? entry.frame_url : null,
                             last_frame_at: entry.last_frame_at || null,
-                            is_live: !!entry.is_live,
+                            is_live: !!entry.is_live || streaming,
+                            streaming,
                             transport: entry.transport && typeof entry.transport === 'object' ? entry.transport : null,
                             webrtc: entry.webrtc && typeof entry.webrtc === 'object' ? entry.webrtc : null,
                             ice_servers: entry.ice_servers || null,
@@ -1050,10 +1058,12 @@
                     })
                     .filter(Boolean);
 
-                const hasLiveMonitor = state.monitors.some((monitor) => monitor.is_live);
-                state.hasLiveMonitor = hasLiveMonitor;
-                state.isComputerOffline = !hasLiveMonitor;
-                container.setAttribute('data-stream-status', hasLiveMonitor ? 'online' : 'offline');
+                const streamingActive = payload.streaming === true;
+                const hasLiveMonitor = state.monitors.some((monitor) => monitor.is_live || monitor.streaming);
+                const isOnline = hasLiveMonitor || streamingActive;
+                state.hasLiveMonitor = isOnline;
+                state.isComputerOffline = !isOnline;
+                container.setAttribute('data-stream-status', isOnline ? 'online' : 'offline');
                 updateHint();
                 updateMonitorOptions();
 
@@ -1065,7 +1075,7 @@
                         setStatus('Brak dostępnych monitorów.', { tone: 'warning' });
                         setErrorState('no-monitors');
                     }
-                } else if (!hasLiveMonitor) {
+                } else if (!isOnline) {
                     if (state.errorType !== 'connection' && state.errorType !== 'other') {
                         setStatus(offlineStatusMessage, { tone: 'warning' });
                         setErrorState('agent-offline');
