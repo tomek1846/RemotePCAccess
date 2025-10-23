@@ -1,9 +1,17 @@
 package pl.tomekf1846.Agent.Media.Stream;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import pl.tomekf1846.Agent.Logging.AgentLogger;
 import pl.tomekf1846.Agent.Logging.LogCategory;
 
+import java.net.URI;
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -17,12 +25,14 @@ import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
 public final class ScreenStreamer implements AutoCloseable {
+    private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final AtomicInteger THREAD_COUNTER = new AtomicInteger();
 
-    private final ScreenStreamerConfig config;
+    private final AtomicReference<ScreenStreamerConfig> configRef;
     private final String applicationId;
     private final String token;
     private final String endpointBase;
@@ -41,7 +51,8 @@ public final class ScreenStreamer implements AutoCloseable {
     }
 
     ScreenStreamer(String baseUrl, String applicationId, String token, ScreenStreamerConfig config) {
-        this.config = Objects.requireNonNull(config, "config");
+        Objects.requireNonNull(config, "config");
+        this.configRef = new AtomicReference<>(config);
         this.applicationId = Objects.requireNonNull(applicationId, "applicationId");
         this.token = Objects.requireNonNull(token, "token");
         Objects.requireNonNull(baseUrl, "baseUrl");
@@ -51,7 +62,7 @@ public final class ScreenStreamer implements AutoCloseable {
                 .connectTimeout(config.requestTimeout())
                 .version(HttpClient.Version.HTTP_1_1)
                 .build();
-        this.metadataPublisher = new MonitorMetadataPublisher(config, httpClient, endpointBase, applicationId, token);
+        this.metadataPublisher = new MonitorMetadataPublisher(this::config, httpClient, endpointBase, applicationId, token);
     }
 
     public void start() {
@@ -60,8 +71,12 @@ public final class ScreenStreamer implements AutoCloseable {
         }
         try {
             this.executor = createExecutor();
+            reloadConfiguration(true);
             AgentLogger.log(LogCategory.INFO, String.format(Locale.ROOT,
-                    "Screen streamer started (HTTP JPEG, target=%dfps)", config.targetFps()));
+                    "Screen streamer started (CMAF H.264, target=%dx%d@%dfps)",
+                    config().targetWidth(),
+                    config().targetHeight(),
+                    config().targetFps()));
             refreshMonitors();
             metadataFuture = executor.scheduleWithFixedDelay(this::refreshMonitors, 5, 5, TimeUnit.SECONDS);
         } catch (Throwable error) {
@@ -89,6 +104,7 @@ public final class ScreenStreamer implements AutoCloseable {
             return;
         }
         try {
+            reloadConfiguration(false);
             Map<String, MonitorInfo> discovered = monitorDiscovery.discover();
             Set<String> activeStreamIds;
             synchronized (monitorLock) {
@@ -144,7 +160,7 @@ public final class ScreenStreamer implements AutoCloseable {
 
     private MonitorImageStream instantiateStream(MonitorInfo info) {
         Supplier<Boolean> runningSupplier = running::get;
-        return new MonitorImageStream(config, httpClient, endpointBase, applicationId, token, info, runningSupplier);
+        return new MonitorImageStream(config(), httpClient, endpointBase, applicationId, token, info, runningSupplier);
     }
 
     private Set<String> selectAllowedMonitors(Map<String, MonitorInfo> discovered) {
@@ -161,7 +177,7 @@ public final class ScreenStreamer implements AutoCloseable {
         });
         Set<String> allowed = new LinkedHashSet<>();
         for (MonitorInfo info : ordered) {
-            if (allowed.size() >= config.maxSimultaneousStreams()) {
+            if (allowed.size() >= config().maxSimultaneousStreams()) {
                 break;
             }
             allowed.add(info.id());
@@ -200,6 +216,69 @@ public final class ScreenStreamer implements AutoCloseable {
             streams.values().forEach(MonitorImageStream::close);
             streams.clear();
         }
+    }
+
+    private ScreenStreamerConfig config() {
+        return configRef.get();
+    }
+
+    private void reloadConfiguration(boolean force) {
+        ScreenStreamerConfig current = config();
+        ScreenStreamerConfig updated = fetchRemoteConfiguration(current);
+        if (updated == null || updated.equals(current)) {
+            return;
+        }
+        configRef.set(updated);
+        metadataPublisher.reset();
+        AgentLogger.log(LogCategory.INFO,
+                String.format(Locale.ROOT,
+                        "Screen streaming profile updated to %dx%d@%dfps (%s)",
+                        updated.targetWidth(),
+                        updated.targetHeight(),
+                        updated.targetFps(),
+                        updated.videoBitrate()));
+        if (!force) {
+            restartAllStreams();
+        }
+    }
+
+    private void restartAllStreams() {
+        synchronized (monitorLock) {
+            streams.values().forEach(MonitorImageStream::close);
+            streams.clear();
+        }
+    }
+
+    private ScreenStreamerConfig fetchRemoteConfiguration(ScreenStreamerConfig fallback) {
+        try {
+            URI uri = buildConfigUri();
+            HttpRequest request = HttpRequest.newBuilder(uri)
+                    .timeout(Duration.ofSeconds(5))
+                    .GET()
+                    .build();
+            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() >= 200 && response.statusCode() < 300) {
+                Map<String, Object> payload = MAPPER.readValue(response.body(), new TypeReference<>() { });
+                return ScreenStreamerConfig.fromMap(fallback, payload);
+            }
+            AgentLogger.log(LogCategory.WARNING,
+                    "Remote configuration request failed with HTTP " + response.statusCode());
+        } catch (Exception e) {
+            AgentLogger.log(LogCategory.WARNING,
+                    "Failed to fetch remote screen streaming configuration: " + e.getMessage());
+        }
+        return fallback;
+    }
+
+    private URI buildConfigUri() {
+        StringBuilder builder = new StringBuilder(endpointBase);
+        builder.append(endpointBase.contains("?") ? '&' : '?');
+        builder.append("action=configuration");
+        builder.append('&').append("application_id=")
+                .append(URLEncoder.encode(applicationId, StandardCharsets.UTF_8));
+        builder.append('&').append("token=")
+                .append(URLEncoder.encode(token, StandardCharsets.UTF_8));
+        return URI.create(builder.toString());
     }
 
     private void cleanupExecutor() {
