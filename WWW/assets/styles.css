@@ -1660,6 +1660,56 @@ body.layout--auth {
     overflow: hidden;
 }
 
+.panel__drawer {
+    display: block;
+    padding: 0;
+}
+
+.panel__drawer > summary {
+    list-style: none;
+    cursor: pointer;
+    user-select: none;
+}
+
+.panel__drawer > summary::-webkit-details-marker {
+    display: none;
+}
+
+.panel__drawer-title {
+    margin: 0;
+    font-size: 1.15rem;
+    flex: 1;
+}
+
+.panel__drawer > summary .panel__header-actions {
+    margin-left: auto;
+}
+
+.panel__drawer > summary .drawer__chevron {
+    width: 0.75rem;
+    height: 0.75rem;
+    border-right: 2px solid rgba(148, 163, 184, 0.65);
+    border-bottom: 2px solid rgba(148, 163, 184, 0.65);
+    transform: rotate(-45deg);
+    transition: transform 0.2s ease;
+    flex-shrink: 0;
+}
+
+.panel__drawer[open] > summary .drawer__chevron {
+    transform: rotate(45deg);
+}
+
+.panel__header--collapsible {
+    padding: 1.1rem 1.35rem;
+}
+
+.panel__header--collapsible + .panel__body,
+.panel__header--collapsible + .panel__body--grid,
+.panel__header--collapsible + .panel__body--stack,
+.panel__header--collapsible + .panel__body--compact {
+    border-top: 1px solid rgba(148, 163, 184, 0.12);
+}
+
 .panel--lockdown {
     border-color: rgba(239, 68, 68, 0.45);
     background: rgba(127, 29, 29, 0.25);

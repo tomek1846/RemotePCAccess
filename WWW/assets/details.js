@@ -2971,6 +2971,33 @@
             });
         }
 
+        const panelDrawers = document.querySelectorAll('[data-panel-drawer]');
+        panelDrawers.forEach((drawer) => {
+            if (!(drawer instanceof HTMLDetailsElement)) {
+                return;
+            }
+            const detailsElement = drawer;
+            const updateState = () => {
+                detailsElement.classList.toggle('is-open', detailsElement.open);
+            };
+            updateState();
+            detailsElement.addEventListener('toggle', updateState);
+        });
+
+        document.querySelectorAll('[data-stop-drawer-toggle]').forEach((element) => {
+            ['click', 'keydown'].forEach((eventName) => {
+                element.addEventListener(eventName, (event) => {
+                    if (eventName === 'keydown') {
+                        const key = event.key;
+                        if (key !== 'Enter' && key !== ' ') {
+                            return;
+                        }
+                    }
+                    event.stopPropagation();
+                });
+            });
+        });
+
         document.querySelectorAll('[data-remote-actions]').forEach((form) => {
             const actions = form.querySelector('.form__actions');
             if (!actions || actions.querySelector('.remote-actions__overlay')) {
