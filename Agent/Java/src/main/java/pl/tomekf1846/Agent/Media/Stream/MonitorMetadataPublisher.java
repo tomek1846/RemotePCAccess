@@ -53,7 +53,12 @@ final class MonitorMetadataPublisher {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("streaming", streaming);
         payload.put("target_fps", config.targetFps());
-        payload.put("webrtc", WebRtcLibraryInfo.descriptor());
+        payload.put("quality", config.jpegQuality());
+        payload.put("transport", Map.of(
+                "type", "http-image",
+                "format", "jpeg",
+                "quality", config.jpegQuality()
+        ));
         List<Map<String, Object>> monitorPayload = new ArrayList<>();
         for (MonitorInfo monitor : monitors) {
             Map<String, Object> descriptor = new LinkedHashMap<>();
@@ -65,6 +70,13 @@ final class MonitorMetadataPublisher {
             descriptor.put("refresh_hz", monitor.refreshRate());
             descriptor.put("primary", monitor.primary());
             descriptor.put("streaming", active.contains(monitor.id()));
+            descriptor.put("target_fps", config.targetFps());
+            descriptor.put("quality", config.jpegQuality());
+            descriptor.put("transport", Map.of(
+                    "type", "http-image",
+                    "format", "jpeg",
+                    "quality", config.jpegQuality()
+            ));
             monitorPayload.add(descriptor);
         }
         payload.put("monitors", monitorPayload);
@@ -105,7 +117,8 @@ final class MonitorMetadataPublisher {
                                     boolean streaming) {
         Collection<String> active = activeMonitors == null ? List.of() : activeMonitors;
         StringBuilder builder = new StringBuilder(streaming ? '1' : '0');
-        builder.append('|').append(WebRtcLibraryInfo.version());
+        builder.append('|').append(config.targetFps());
+        builder.append('|').append(String.format(java.util.Locale.ROOT, "%.2f", config.jpegQuality()));
         for (MonitorInfo monitor : monitors) {
             builder.append('|').append(monitor.id())
                     .append(':').append(monitor.width())
