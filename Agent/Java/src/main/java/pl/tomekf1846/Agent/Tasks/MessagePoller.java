@@ -10,6 +10,7 @@ import pl.tomekf1846.Agent.Main;
 import pl.tomekf1846.Agent.Media.Stream.ScreenStreamer;
 import pl.tomekf1846.Agent.Notifications.NotificationManager;
 import pl.tomekf1846.Agent.Notifications.NotificationPayload;
+import pl.tomekf1846.Agent.Notifications.PersistentNotificationStore;
 import pl.tomekf1846.Agent.Runtime.AgentRuntimeInfo;
 import pl.tomekf1846.Agent.Runtime.AutostartManager;
 import pl.tomekf1846.Agent.Shell.CmdRunner;
@@ -25,6 +26,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -32,15 +34,21 @@ public final class MessagePoller implements Runnable, AutoCloseable {
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private final Path config;
     private final String baseUrl;
+    private final PersistentNotificationStore notificationStore;
     private ResilientTaskScheduler scheduler;
     private volatile String applicationId;
     private volatile String token;
     private final AtomicBoolean running = new AtomicBoolean();
     private ScreenStreamer screenStreamer;
+    private final Map<Integer, NotificationPayload> persistentNotifications = new ConcurrentHashMap<>();
+    private final Map<Integer, String> persistentNotificationKeys = new ConcurrentHashMap<>();
+    private final Map<String, Integer> persistentIdsByKey = new ConcurrentHashMap<>();
 
     public MessagePoller(Path config, String baseUrl) {
         this.config = config;
         this.baseUrl = baseUrl;
+        Path parent = config != null ? config.getParent() : null;
+        this.notificationStore = new PersistentNotificationStore(parent);
     }
 
     public MessagePoller(Path config) {
@@ -61,6 +69,7 @@ public final class MessagePoller implements Runnable, AutoCloseable {
             scheduler.scheduleWithFixedDelay("hardware-sync", this::syncHardware, 10L, 15L, TimeUnit.MINUTES);
             scheduler.scheduleWithFixedDelay("heartbeat", this::sendHeartbeat, 5L, 30L, TimeUnit.SECONDS);
             startScreenStreamingIfEnabled();
+            restorePersistentNotifications();
 
             while (running.get()) {
                 try {
@@ -163,6 +172,23 @@ public final class MessagePoller implements Runnable, AutoCloseable {
         }
     }
 
+    private void restorePersistentNotifications() {
+        Map<Integer, NotificationPayload> stored = notificationStore.loadAll();
+        if (stored.isEmpty()) {
+            return;
+        }
+        for (Map.Entry<Integer, NotificationPayload> entry : stored.entrySet()) {
+            Integer messageId = entry.getKey();
+            NotificationPayload payload = entry.getValue();
+            if (messageId == null || payload == null || payload.closable()) {
+                continue;
+            }
+            NotificationPayload resolved = payload.withBaseUrl(baseUrl);
+            registerPersistentNotification(messageId, resolved);
+            NotificationManager.show(resolved);
+        }
+    }
+
     private void fetchAndProcessRequests(String appId, String tok) throws InterruptedException {
         try {
             String query = "?application_id=" + URLEncoder.encode(appId, StandardCharsets.UTF_8)
@@ -181,21 +207,30 @@ public final class MessagePoller implements Runnable, AutoCloseable {
             if (messages != null) {
                 for (Map<String, Object> message : messages) {
                     int messageId = ((Number) message.get("id")).intValue();
+                    boolean closableFlag = isMessageClosable(message);
+                    boolean acknowledged = false;
                     try {
                         NotificationPayload payload = NotificationPayload.fromMap(MAPPER, message)
                                 .withBaseUrl(baseUrl);
-                        NotificationManager.show(payload);
+                        if (payload.closable()) {
+                            closableFlag = true;
+                            removePersistentNotification(messageId);
+                            NotificationManager.show(payload);
+                            acknowledgeMessage(appId, tok, messageId);
+                            acknowledged = true;
+                        } else {
+                            handlePersistentNotification(messageId, payload);
+                        }
                     } catch (Exception parseError) {
                         AgentLogger.log(LogCategory.ERROR, "Failed to render notification: " + parseError.getMessage(), parseError);
                         String type = String.valueOf(message.getOrDefault("type", "INFO"));
                         String title = String.valueOf(message.getOrDefault("title", type));
                         String bodyText = String.valueOf(message.getOrDefault("body", ""));
-                        boolean closable = Boolean.TRUE.equals(message.get("closable"))
-                                || ((message.get("closable") instanceof Number)
-                                && ((Number) message.get("closable")).intValue() == 1);
-                        showLegacyMessage(type, title, bodyText, closable);
+                        showLegacyMessage(type, title, bodyText, closableFlag);
                     }
-                    acknowledgeMessage(appId, tok, messageId);
+                    if (closableFlag && !acknowledged) {
+                        acknowledgeMessage(appId, tok, messageId);
+                    }
                 }
             }
 
@@ -422,11 +457,36 @@ public final class MessagePoller implements Runnable, AutoCloseable {
         if (text.isEmpty()) {
             return false;
         }
+        Integer numericId = null;
+        boolean closed;
         try {
-            return NotificationManager.closeById(Integer.parseInt(text));
+            numericId = Integer.parseInt(text);
+            closed = NotificationManager.closeById(numericId);
         } catch (NumberFormatException ignored) {
-            return NotificationManager.closeByControlKey(text);
+            closed = NotificationManager.closeByControlKey(text);
+            if (closed) {
+                Integer mapped = persistentIdsByKey.get(text);
+                if (mapped != null) {
+                    numericId = mapped;
+                }
+            }
         }
+        if (!closed) {
+            return false;
+        }
+        if (numericId == null) {
+            Integer mapped = persistentIdsByKey.get(text);
+            if (mapped != null) {
+                numericId = mapped;
+            }
+        }
+        if (numericId != null) {
+            removePersistentNotification(numericId);
+            if (hasCredentials()) {
+                acknowledgeMessage(applicationId, token, numericId);
+            }
+        }
+        return true;
     }
 
     private void executeTerminalAction(String appId, String tok, int actionId, Map<String, Object> payload) {
@@ -500,6 +560,57 @@ public final class MessagePoller implements Runnable, AutoCloseable {
             } catch (Exception ignored) {
                 // Already logged the primary failure.
             }
+        }
+    }
+
+    private boolean isMessageClosable(Map<String, Object> message) {
+        Object closableValue = message.get("closable");
+        if (closableValue instanceof Boolean bool) {
+            return bool;
+        }
+        if (closableValue instanceof Number number) {
+            return number.intValue() == 1;
+        }
+        return false;
+    }
+
+    private void handlePersistentNotification(int messageId, NotificationPayload payload) {
+        NotificationPayload previous = persistentNotifications.get(messageId);
+        if (previous != null && previous.equals(payload)) {
+            registerPersistentNotification(messageId, payload);
+            return;
+        }
+        NotificationManager.show(payload);
+        storePersistentNotification(messageId, payload);
+    }
+
+    private void storePersistentNotification(int messageId, NotificationPayload payload) {
+        registerPersistentNotification(messageId, payload);
+        if (!payload.closable()) {
+            notificationStore.save(messageId, payload);
+        }
+    }
+
+    private void removePersistentNotification(int messageId) {
+        persistentNotifications.remove(messageId);
+        String key = persistentNotificationKeys.remove(messageId);
+        if (key != null) {
+            persistentIdsByKey.remove(key, messageId);
+        }
+        notificationStore.remove(messageId);
+    }
+
+    private void registerPersistentNotification(int messageId, NotificationPayload payload) {
+        persistentNotifications.put(messageId, payload);
+        String controlKey = payload.controlKey();
+        String previousKey = persistentNotificationKeys.put(messageId, controlKey);
+        if (previousKey != null && !Objects.equals(previousKey, controlKey)) {
+            persistentIdsByKey.remove(previousKey, messageId);
+        }
+        if (controlKey != null && !controlKey.isBlank()) {
+            persistentIdsByKey.put(controlKey, messageId);
+        } else if (previousKey != null) {
+            persistentIdsByKey.remove(previousKey, messageId);
         }
     }
 

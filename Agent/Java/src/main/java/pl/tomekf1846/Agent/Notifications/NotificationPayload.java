@@ -28,6 +28,7 @@ public record NotificationPayload(
         Integer height,
         String screenTarget,
         String imageUrl,
+        String imageData,
         String controlKey,
         List<NotificationButton> buttons,
         List<Placement> placements,
@@ -71,6 +72,7 @@ public record NotificationPayload(
         Integer width = null;
         Integer height = null;
         String imageUrl = null;
+        String imageData = null;
         String controlKey = null;
         Boolean closableOverride = null;
         List<NotificationButton> buttons = new ArrayList<>();
@@ -109,6 +111,7 @@ public record NotificationPayload(
             }
 
             imageUrl = stringValue(structured.get("image"));
+            imageData = stringValue(structured.get("image_data"));
 
             Map<String, Object> behavior = asMap(structured.get("behavior"));
             if (behavior != null) {
@@ -161,6 +164,7 @@ public record NotificationPayload(
         boolean alwaysOnTop = !"normal".equals(normalizedLayer);
         String normalizedScreen = (screen != null && !screen.isBlank()) ? screen : "auto";
         String normalizedImage = (imageUrl != null && !imageUrl.isBlank()) ? imageUrl : null;
+        String normalizedImageData = (imageData != null && !imageData.isBlank()) ? imageData : null;
         String normalizedControlKey = (controlKey != null && !controlKey.isBlank()) ? controlKey : null;
         String normalizedMode = (mode != null && !mode.isBlank()) ? mode.toLowerCase(Locale.ROOT) : "custom";
 
@@ -195,6 +199,7 @@ public record NotificationPayload(
                 height,
                 normalizedScreen,
                 normalizedImage,
+                normalizedImageData,
                 normalizedControlKey,
                 safeButtons,
                 safePlacements,
@@ -253,6 +258,7 @@ public record NotificationPayload(
                 height,
                 screenTarget,
                 resolvedImage,
+                imageData,
                 controlKey,
                 resolvedButtons,
                 placements,

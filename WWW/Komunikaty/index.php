@@ -233,6 +233,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $width = isset($_POST['width']) ? trim((string) $_POST['width']) : '';
             $height = isset($_POST['height']) ? trim((string) $_POST['height']) : '';
             $imageUrl = isset($_POST['image_url']) ? trim((string) $_POST['image_url']) : '';
+            $imageData = null;
+            $formState['image_url'] = $imageUrl;
+            if ($imageUrl !== ''
+                && !str_starts_with($imageUrl, 'data:')
+                && !preg_match('~^[a-z][a-z0-9+\.-]*://~i', $imageUrl)) {
+                $imageUrl = remoteaccesor_absolute_url($imageUrl);
+                $formState['image_url'] = $imageUrl;
+            }
             $messageCount = isset($_POST['message_count']) ? (int) $_POST['message_count'] : 1;
             $messageCount = max(1, min(8, $messageCount));
             if ($mode === 'windows') {
@@ -333,13 +341,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             try {
                 if ($hasUploadFile && $errors === []) {
-                    $uploadedUrl = notifications_store_uploaded_image(isset($currentUser['id']) ? (int) $currentUser['id'] : null, $_FILES['image_upload'] ?? []);
-                    if ($uploadedUrl) {
-                        $imageUrl = $uploadedUrl;
+                    $uploadResult = notifications_store_uploaded_image(isset($currentUser['id']) ? (int) $currentUser['id'] : null, $_FILES['image_upload'] ?? []);
+                    if ($uploadResult) {
+                        $imageUrl = $uploadResult['url'] ?? '';
+                        $imageData = $uploadResult['data_uri'] ?? null;
                     }
                 }
             } catch (Throwable $e) {
                 $errors[] = $e->getMessage();
+            }
+
+            if ($imageUrl !== '' && !$hasUploadFile && $errors === []) {
+                try {
+                    $fetchedImage = notifications_fetch_remote_image($imageUrl);
+                    if ($fetchedImage && isset($fetchedImage['data_uri'])) {
+                        $imageData = $fetchedImage['data_uri'];
+                    }
+                } catch (Throwable $e) {
+                    $errors[] = 'Nie udało się pobrać obrazu z adresu URL: ' . $e->getMessage();
+                }
             }
 
             $buttonsPayload = [];
@@ -505,6 +525,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             'markdown' => false,
                         ],
                         'image' => $imageUrl !== '' ? $imageUrl : null,
+                        'image_data' => $imageData,
                         'appearance' => [
                             'theme' => $theme,
                             'position' => $position,
@@ -657,7 +678,7 @@ if ($pdo && $agentId) {
     $pendingStmt->execute([':agent_id' => $agentId]);
     $pendingMessages = $pendingStmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
 
-    $historyStmt = $pdo->prepare('SELECT id, message_type, title, body, closable, created_at, delivered_at FROM agent_messages WHERE agent_id = :agent_id AND delivered_at IS NOT NULL ORDER BY delivered_at DESC, id DESC LIMIT 100');
+    $historyStmt = $pdo->prepare('SELECT id, message_type, title, body, closable, created_at, delivered_at FROM agent_messages WHERE agent_id = :agent_id AND delivered_at IS NOT NULL ORDER BY delivered_at DESC, id DESC LIMIT 5');
     $historyStmt->execute([':agent_id' => $agentId]);
     $deliveredMessages = $historyStmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
 }
@@ -1235,11 +1256,16 @@ $activeMonitorLabel = $monitorLabelsById[$formState['screen_target']] ?? $defaul
                                         continue;
                                     }
                                     $action = $btn['action'] ?? ($btn['behavior'] ?? 'link');
+                                    $style = $btn['style'] ?? 'primary';
+                                    if (!in_array($style, ['primary', 'ghost', 'danger', 'info'], true)) {
+                                        $style = 'primary';
+                                    }
                                     $buttons[] = [
                                         'label' => $btn['label'] ?? 'Przycisk',
                                         'action' => $action,
                                         'href' => $btn['href'] ?? null,
                                         'command' => $btn['command'] ?? null,
+                                        'style' => $style,
                                     ];
                                 }
                             }
@@ -1316,12 +1342,12 @@ $activeMonitorLabel = $monitorLabelsById[$formState['screen_target']] ?? $defaul
             <section class="panel panel--history" data-resizable data-panel-id="history">
                 <header class="panel__header">
                     <h2>Historia wyświetleń</h2>
-                    <p>Lista komunikatów dostarczonych do użytkownika z możliwością usunięcia z archiwum.</p>
+                    <p>Lista pięciu ostatnich komunikatów dostarczonych do użytkownika z możliwością usunięcia z archiwum.</p>
                 </header>
                 <?php if (!$deliveredMessages): ?>
                     <p class="empty-state">Brak wyświetlonych komunikatów.</p>
                 <?php else: ?>
-                    <ul class="queue queue--history">
+                    <ul class="queue queue--history" data-history-list>
                         <?php foreach ($deliveredMessages as $row): ?>
                             <?php
                             $payload = null;
@@ -1344,17 +1370,106 @@ $activeMonitorLabel = $monitorLabelsById[$formState['screen_target']] ?? $defaul
                                         continue;
                                     }
                                     $action = $btn['action'] ?? ($btn['behavior'] ?? 'link');
+                                    $style = $btn['style'] ?? 'primary';
+                                    if (!in_array($style, ['primary', 'ghost', 'danger', 'info'], true)) {
+                                        $style = 'primary';
+                                    }
                                     $buttons[] = [
                                         'label' => $btn['label'] ?? 'Przycisk',
                                         'action' => $action,
                                         'href' => $btn['href'] ?? null,
                                         'command' => $btn['command'] ?? null,
+                                        'style' => $style,
                                     ];
                                 }
                             }
-                            $appearance = $payload['appearance'] ?? [];
-                            $layerLabel = ($appearance['layer'] ?? 'front') === 'front' ? 'Nad aplikacjami' : 'Standardowa warstwa';
-                            $screenLabel = $appearance['screen'] ?? 'auto';
+                            $appearance = isset($payload['appearance']) && is_array($payload['appearance']) ? $payload['appearance'] : [];
+                            $behavior = isset($payload['behavior']) && is_array($payload['behavior']) ? $payload['behavior'] : [];
+                            $meta = isset($payload['meta']) && is_array($payload['meta']) ? $payload['meta'] : [];
+                            $layerValue = isset($appearance['layer']) ? (string) $appearance['layer'] : 'front';
+                            $layerLabel = $layerValue === 'front' ? 'Nad aplikacjami' : 'Standardowa warstwa';
+                            $screenValue = isset($appearance['screen']) ? (string) $appearance['screen'] : 'auto';
+                            $screenLabel = $screenValue;
+                            $monitorCounts = [];
+                            if (isset($meta['monitor_message_counts']) && is_array($meta['monitor_message_counts'])) {
+                                foreach ($meta['monitor_message_counts'] as $monitorId => $count) {
+                                    $monitorKey = (string) $monitorId;
+                                    $monitorCounts[$monitorKey] = max(0, (int) $count);
+                                }
+                            }
+                            $gridLayout = [];
+                            if (isset($appearance['grid_layout']) && is_array($appearance['grid_layout'])) {
+                                foreach ($appearance['grid_layout'] as $monitorId => $entries) {
+                                    if (!is_array($entries)) {
+                                        continue;
+                                    }
+                                    $monitorKey = (string) $monitorId;
+                                    $monitorLayout = [];
+                                    foreach ($entries as $messageIndex => $entry) {
+                                        if (!is_array($entry)) {
+                                            continue;
+                                        }
+                                        $rowValue = isset($entry['row']) ? (int) $entry['row'] : null;
+                                        $colValue = isset($entry['col']) ? (int) $entry['col'] : null;
+                                        if ($rowValue === null || $colValue === null) {
+                                            continue;
+                                        }
+                                        $monitorLayout[(string) $messageIndex] = [
+                                            'row' => $rowValue,
+                                            'col' => $colValue,
+                                        ];
+                                    }
+                                    if ($monitorLayout) {
+                                        $gridLayout[$monitorKey] = $monitorLayout;
+                                    }
+                                }
+                            }
+                            $messageCountMeta = isset($meta['message_count']) ? (int) $meta['message_count'] : 0;
+                            $messageCountValue = $messageCountMeta > 0 ? $messageCountMeta : array_sum($monitorCounts);
+                            if ($messageCountValue <= 0) {
+                                $messageCountValue = 1;
+                            }
+                            $modeValue = isset($payload['mode']) ? strtolower((string) $payload['mode']) : 'custom';
+                            $modeValue = $modeValue === 'windows' ? 'windows' : 'custom';
+                            $themeValue = isset($appearance['theme']) ? (string) $appearance['theme'] : 'aurora';
+                            $widthValue = isset($appearance['width']) && $appearance['width'] !== null ? (int) $appearance['width'] : null;
+                            $heightValue = isset($appearance['height']) && $appearance['height'] !== null ? (int) $appearance['height'] : null;
+                            $imageValue = isset($payload['image']) && is_string($payload['image']) && $payload['image'] !== ''
+                                ? (string) $payload['image']
+                                : null;
+                            $customTheme = isset($appearance['custom_theme']) && is_array($appearance['custom_theme'])
+                                ? $appearance['custom_theme']
+                                : null;
+                            $customThemeId = isset($meta['custom_theme_id']) && $meta['custom_theme_id'] !== ''
+                                ? (string) $meta['custom_theme_id']
+                                : null;
+                            $closableFlag = isset($behavior['closable']) ? (bool) $behavior['closable'] : (bool) ($row['closable'] ?? false);
+                            $templateData = [
+                                'mode' => $modeValue,
+                                'type' => (string) ($row['message_type'] ?? 'INFO'),
+                                'title' => (string) ($row['title'] ?? ''),
+                                'message' => (string) $messageText,
+                                'closable' => $closableFlag,
+                                'theme' => $themeValue,
+                                'layer' => $layerValue,
+                                'screen' => $screenValue,
+                                'width' => $widthValue,
+                                'height' => $heightValue,
+                                'image' => $imageValue,
+                                'image_data' => null,
+                                'buttons' => $buttons,
+                                'placements' => $gridLayout,
+                                'monitor_counts' => $monitorCounts,
+                                'message_count' => $messageCountValue,
+                                'custom_theme' => $customTheme,
+                                'custom_theme_id' => $customThemeId,
+                            ];
+                            $historyTemplateJson = '{}';
+                            try {
+                                $historyTemplateJson = json_encode($templateData, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+                            } catch (Throwable) {
+                                $historyTemplateJson = '{}';
+                            }
                             $deliveredAt = $row['delivered_at'] ?? null;
                             $deliveredTime = $deliveredAt ? format_datetime(parse_datetime((string) $deliveredAt), $computer['timezone'] ?? null) : null;
                             ?>
@@ -1399,6 +1514,11 @@ $activeMonitorLabel = $monitorLabelsById[$formState['screen_target']] ?? $defaul
                                     <?php endif; ?>
                                 </div>
                                 <footer class="queue__footer">
+                                    <button
+                                        type="button"
+                                        class="btn btn--secondary"
+                                        data-history-load="<?= htmlspecialchars($historyTemplateJson, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>"
+                                    >🔁 Wczytaj dane komunikatu</button>
                                     <form method="post">
                                         <input type="hidden" name="csrf" value="<?= htmlspecialchars($_SESSION['csrf']) ?>">
                                         <input type="hidden" name="application_id" value="<?= htmlspecialchars($applicationId) ?>">

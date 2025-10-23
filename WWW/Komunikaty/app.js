@@ -105,6 +105,7 @@
     const monitorButtonsContainer = locationPanel?.querySelector('.location__monitors');
     const messageList = locationPanel?.querySelector('[data-message-list]');
     const monitorCanvas = locationPanel?.querySelector('[data-monitor-canvas]');
+    const historyList = root.querySelector('[data-history-list]');
     const customCountWrapper = locationPanel?.querySelector('[data-custom-only]');
     const messageCountLabel = locationPanel?.querySelector('label[for="message-count"]');
     const messageCountMonitorHint = messageCountLabel?.querySelector('[data-monitor-hint]');
@@ -731,6 +732,162 @@
 
     function structuredClone(value) {
         return JSON.parse(JSON.stringify(value));
+    }
+
+    function applyHistoryTemplate(template) {
+        if (!template || typeof template !== 'object') {
+            return;
+        }
+
+        const mode = template.mode === 'windows' ? 'windows' : 'custom';
+        modeRadios.forEach((radio) => {
+            if (radio.value === mode) {
+                radio.checked = true;
+            } else {
+                radio.checked = false;
+            }
+        });
+        updateModeUI();
+
+        if (typeSelect) {
+            const allowedTypes = ['INFO', 'WARNING', 'ERROR'];
+            const normalizedType = typeof template.type === 'string' ? template.type.toUpperCase() : 'INFO';
+            typeSelect.value = allowedTypes.includes(normalizedType) ? normalizedType : 'INFO';
+        }
+
+        if (titleInput) {
+            titleInput.value = typeof template.title === 'string' ? template.title : '';
+        }
+        if (messageInput) {
+            messageInput.value = typeof template.message === 'string' ? template.message : '';
+        }
+        if (closableInput) {
+            closableInput.checked = Boolean(template.closable);
+        }
+
+        if (layerSelect) {
+            const layerValue = typeof template.layer === 'string' && template.layer.toLowerCase() === 'back' ? 'back' : 'front';
+            layerSelect.value = layerValue;
+        }
+
+        if (widthInput) {
+            const numericWidth = typeof template.width === 'number' && Number.isFinite(template.width)
+                ? template.width
+                : null;
+            widthInput.value = numericWidth ? String(numericWidth) : '';
+        }
+        if (heightInput) {
+            const numericHeight = typeof template.height === 'number' && Number.isFinite(template.height)
+                ? template.height
+                : null;
+            heightInput.value = numericHeight ? String(numericHeight) : '';
+        }
+
+        const imageValue = typeof template.image === 'string' ? template.image : '';
+        if (imageInput) {
+            imageInput.value = imageValue;
+        }
+        if (imageUploadInput) {
+            imageUploadInput.value = '';
+        }
+        if (uploadPreviewUrl) {
+            URL.revokeObjectURL(uploadPreviewUrl);
+            uploadPreviewUrl = null;
+        }
+        syncImageInputs();
+
+        const themeRaw = typeof template.theme === 'string' ? template.theme : 'aurora';
+        let themeValue = themeRaw;
+        let savedThemeId = typeof template.custom_theme_id === 'string' && template.custom_theme_id !== ''
+            ? template.custom_theme_id
+            : null;
+        if (themeSelect) {
+            if (savedThemeId) {
+                const candidate = `saved:${savedThemeId}`;
+                const hasOption = Array.from(themeSelect.options).some((option) => option.value === candidate);
+                if (hasOption) {
+                    themeValue = candidate;
+                } else {
+                    savedThemeId = null;
+                }
+            }
+            if (!themeValue.startsWith('saved:')) {
+                const hasTheme = Array.from(themeSelect.options).some((option) => option.value === themeValue);
+                if (!hasTheme) {
+                    themeValue = 'aurora';
+                }
+            }
+            themeSelect.value = themeValue;
+        }
+
+        let customThemeData = null;
+        if (template.custom_theme && typeof template.custom_theme === 'object') {
+            customThemeData = structuredClone(template.custom_theme);
+        }
+        if (themeValue === 'custom' && customThemeData) {
+            state.customTheme = customThemeData;
+            applyCustomThemeToInputs(customThemeData);
+        } else if (themeValue.startsWith('saved:') && customThemeData) {
+            state.customTheme = customThemeData;
+        } else {
+            state.customTheme = readCustomThemeFromInputs();
+        }
+        state.customThemeId = themeValue.startsWith('saved:') ? themeValue.slice(6) || null : null;
+        updateThemeUI();
+
+        const templateButtons = Array.isArray(template.buttons)
+            ? template.buttons.map((button) => normalizeButton(button)).filter((button) => button !== null)
+            : [];
+        state.buttons = templateButtons;
+        state.previousButtons = null;
+        renderButtonSummary();
+        syncButtonsInput();
+
+        const placements = template.placements && typeof template.placements === 'object'
+            ? structuredClone(template.placements)
+            : {};
+        state.placements = placements;
+
+        const monitorCountsRaw = template.monitor_counts && typeof template.monitor_counts === 'object'
+            ? structuredClone(template.monitor_counts)
+            : {};
+        const targetMonitor = typeof template.screen === 'string' && template.screen !== ''
+            ? template.screen
+            : null;
+        const templateMessageCount = typeof template.message_count === 'number' && template.message_count > 0
+            ? template.message_count
+            : 1;
+        state.monitorCounts = normalizeMonitorCounts(
+            monitorCountsRaw,
+            targetMonitor || fallbackMonitorId,
+            templateMessageCount
+        );
+        if (targetMonitor && monitorIndex.has(targetMonitor)) {
+            state.activeMonitor = targetMonitor;
+        } else if (!monitorIndex.has(state.activeMonitor)) {
+            state.activeMonitor = getActiveMonitorId() || fallbackMonitorId || primaryMonitorId || null;
+        }
+        state.activeMessage = 1;
+        state.previousCustomCounts = null;
+        state.previousPlacements = null;
+        state.previousActiveMonitor = null;
+
+        ensurePlacementIntegrity();
+        renderMonitorButtons();
+        renderMessageButtons();
+        renderGrid();
+        updatePlacementInput();
+        updatePositionInputs();
+
+        if (messageCountInput) {
+            const monitorId = getActiveMonitorId();
+            messageCountInput.value = String(getMonitorCountValue(monitorId));
+        }
+        syncMonitorCountsInput();
+        updateMessageCountLabel();
+        updateCounterControls();
+
+        updatePreview();
     }
 
     function getMonitorLayout(monitorId) {
@@ -1662,6 +1819,26 @@
                     }
                     savedThemeInput.value = '';
                 }, 200);
+            });
+        }
+
+        if (historyList) {
+            historyList.addEventListener('click', (event) => {
+                const trigger = event.target?.closest?.('[data-history-load]');
+                if (!trigger) {
+                    return;
+                }
+                event.preventDefault();
+                const payload = trigger.getAttribute('data-history-load');
+                if (!payload) {
+                    return;
+                }
+                try {
+                    const parsed = JSON.parse(payload);
+                    applyHistoryTemplate(parsed);
+                } catch (error) {
+                    console.warn('Nie udało się przywrócić danych komunikatu:', error);
+                }
             });
         }
 
