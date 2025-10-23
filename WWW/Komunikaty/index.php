@@ -1126,11 +1126,16 @@ $activeMonitorLabel = $monitorLabelsById[$formState['screen_target']] ?? $defaul
                             </label>
                             <p class="field__hint">Po wyłączeniu komunikat można zamknąć jedynie z panelu administracyjnego.</p>
                         </div>
-                        <div class="field field--buttons" data-custom-only>
+                        <div class="field field--buttons<?= $formState['mode'] === 'windows' ? ' is-hidden' : '' ?>" data-custom-only>
                             <div class="field__label-row">
                                 <label>Konfiguracja przycisków</label>
                                 <div class="field__label-actions">
-                                    <button type="button" class="btn btn--secondary" data-open-button-editor>🛠️ Otwórz edytor</button>
+                                    <button
+                                        type="button"
+                                        class="btn btn--secondary"
+                                        data-open-button-editor
+                                        <?= $formState['mode'] === 'windows' ? 'disabled aria-disabled="true"' : '' ?>
+                                    >🛠️ Otwórz edytor</button>
                                 </div>
                             </div>
                             <p class="field__hint">Przyciski są edytowane w osobnym oknie. Poniżej znajdziesz podsumowanie konfiguracji.</p>
@@ -1443,15 +1448,6 @@ $activeMonitorLabel = $monitorLabelsById[$formState['screen_target']] ?? $defaul
                                 data-stream-full-url="<?= htmlspecialchars($fullViewUrl, ENT_QUOTES) ?>"
                                 <?php if ($streamToken !== ''): ?>data-stream-token="<?= htmlspecialchars($streamToken, ENT_QUOTES) ?>"<?php endif; ?>
                             >
-                                <div
-                                    class="screen-viewer__notice<?= $isStreamOffline ? '' : ' is-hidden' ?>"
-                                    data-offline-banner
-                                    role="status"
-                                    aria-live="polite"
-                                >
-                                    <strong>Agent jest offline.</strong>
-                                    <span>Podgląd zostanie wznowiony automatycznie po ponownym połączeniu urządzenia.</span>
-                                </div>
                                 <section class="screen-viewer__player" data-stream-player>
                                     <div class="screen-viewer__status is-hidden" data-stream-status-message></div>
                                     <div class="screen-viewer__controls" data-stream-controls>
