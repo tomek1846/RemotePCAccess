@@ -187,7 +187,8 @@ final class MonitorImageStream implements AutoCloseable {
     }
 
     private void startFfmpegProcess(MonitorInfo info) throws IOException {
-        ProcessBuilder builder = new ProcessBuilder(buildCommand(info));
+        List<String> command = buildCommand(info);
+        ProcessBuilder builder = new ProcessBuilder(command);
         builder.directory(workingDirectory.toFile());
         builder.redirectErrorStream(false);
         AgentLogger.log(LogCategory.INFO,
@@ -197,6 +198,11 @@ final class MonitorImageStream implements AutoCloseable {
                         info.width(),
                         info.height(),
                         config.targetFps()));
+        AgentLogger.log(LogCategory.INFO,
+                String.format(Locale.ROOT,
+                        "FFmpeg command for monitor %s: %s",
+                        info.id(),
+                        formatCommand(command)));
         Process process = builder.start();
         ffmpegProcess = process;
         logThread = startLogThread(process.getErrorStream());
@@ -436,6 +442,9 @@ final class MonitorImageStream implements AutoCloseable {
     }
 
     private List<String> buildCommand(MonitorInfo info) {
+        StreamingBackend backend = detector.detect();
+        String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
+
         List<String> command = new ArrayList<>();
         command.add(resolveFfmpegExecutable());
         command.add("-hide_banner");
@@ -446,11 +455,15 @@ final class MonitorImageStream implements AutoCloseable {
         command.add("-thread_queue_size");
         command.add("8192");
 
+        determineHardwareAcceleration(backend, os).ifPresent(hw -> {
+            command.add("-hwaccel");
+            command.add(hw);
+        });
+
         Rectangle bounds = info.bounds();
         int captureWidth = Math.max(16, bounds.width);
         int captureHeight = Math.max(16, bounds.height);
 
-        String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
         if (os.contains("win")) {
             command.add("-f");
             command.add("gdigrab");
@@ -493,7 +506,7 @@ final class MonitorImageStream implements AutoCloseable {
         command.add("yuv420p");
         command.add("-vf");
         command.add(buildScaleFilter());
-        command.addAll(buildEncoderArgs());
+        command.addAll(buildEncoderArgs(backend, os));
 
         command.add("-b:v");
         command.add(config.videoBitrate());
@@ -548,13 +561,10 @@ final class MonitorImageStream implements AutoCloseable {
                 config.targetHeight());
     }
 
-    private List<String> buildEncoderArgs() {
-        StreamingBackend backend = detector.detect();
+    private List<String> buildEncoderArgs(StreamingBackend backend, String osName) {
         List<String> args = new ArrayList<>();
         switch (backend) {
             case NVIDIA -> {
-                args.add("-hwaccel");
-                args.add("cuda");
                 args.add("-c:v");
                 args.add("h264_nvenc");
                 args.add("-preset");
@@ -567,41 +577,119 @@ final class MonitorImageStream implements AutoCloseable {
                 args.add("0");
             }
             case INTEL -> {
-                args.add("-hwaccel");
-                args.add("qsv");
-                args.add("-c:v");
-                args.add("h264_qsv");
-                args.add("-preset");
-                args.add("veryfast");
-                args.add("-tune");
-                args.add("lowlatency");
-                args.add("-bf");
-                args.add("0");
+                if (osName.contains("win")) {
+                    args.add("-c:v");
+                    args.add("h264_qsv");
+                    args.add("-preset");
+                    args.add("veryfast");
+                    args.add("-tune");
+                    args.add("lowlatency");
+                    args.add("-bf");
+                    args.add("0");
+                } else if (osName.contains("mac")) {
+                    args.addAll(buildCpuFallbackEncoderArgs());
+                } else {
+                    args.add("-c:v");
+                    args.add("h264_vaapi");
+                    args.add("-profile:v");
+                    args.add("main");
+                    args.add("-bf");
+                    args.add("0");
+                }
             }
             case AMD -> {
-                args.add("-c:v");
-                args.add("h264_amf");
-                args.add("-usage");
-                args.add("ultralowlatency");
-                args.add("-rc");
-                args.add("cbr");
-                args.add("-bf");
-                args.add("0");
+                if (osName.contains("win")) {
+                    args.add("-c:v");
+                    args.add("h264_amf");
+                    args.add("-usage");
+                    args.add("ultralowlatency");
+                    args.add("-rc");
+                    args.add("cbr");
+                    args.add("-bf");
+                    args.add("0");
+                } else if (osName.contains("mac")) {
+                    args.addAll(buildCpuFallbackEncoderArgs());
+                } else {
+                    args.add("-c:v");
+                    args.add("h264_vaapi");
+                    args.add("-profile:v");
+                    args.add("main");
+                    args.add("-bf");
+                    args.add("0");
+                }
             }
             default -> {
-                args.add("-c:v");
-                args.add("libx264");
-                args.add("-preset");
-                args.add("ultrafast");
-                args.add("-tune");
-                args.add("zerolatency");
-                args.add("-x264opts");
-                args.add("keyint=60:min-keyint=30:scenecut=0");
-                args.add("-bf");
-                args.add("0");
+                args.addAll(buildCpuFallbackEncoderArgs());
             }
         }
         return args;
+    }
+
+    private List<String> buildCpuFallbackEncoderArgs() {
+        List<String> args = new ArrayList<>();
+        args.add("-c:v");
+        args.add("libx264");
+        args.add("-preset");
+        args.add("ultrafast");
+        args.add("-tune");
+        args.add("zerolatency");
+        args.add("-x264opts");
+        args.add("keyint=60:min-keyint=30:scenecut=0");
+        args.add("-bf");
+        args.add("0");
+        return args;
+    }
+
+    private Optional<String> determineHardwareAcceleration(StreamingBackend backend, String osName) {
+        return switch (backend) {
+            case NVIDIA -> Optional.of("cuda");
+            case INTEL -> {
+                if (osName.contains("win")) {
+                    yield Optional.of("qsv");
+                }
+                if (osName.contains("mac")) {
+                    yield Optional.empty();
+                }
+                yield Optional.of("vaapi");
+            }
+            case AMD -> {
+                if (osName.contains("win")) {
+                    yield Optional.of("dxva2");
+                }
+                if (osName.contains("mac")) {
+                    yield Optional.empty();
+                }
+                yield Optional.of("vaapi");
+            }
+            default -> Optional.empty();
+        };
+    }
+
+    private String formatCommand(List<String> command) {
+        StringBuilder builder = new StringBuilder();
+        for (String arg : command) {
+            if (builder.length() > 0) {
+                builder.append(' ');
+            }
+            if (arg == null) {
+                continue;
+            }
+            boolean needsQuoting = arg.contains(" ") || arg.contains("\t") || arg.contains("\"");
+            if (needsQuoting) {
+                builder.append('"');
+                for (int i = 0; i < arg.length(); i++) {
+                    char ch = arg.charAt(i);
+                    if (ch == '"') {
+                        builder.append('\\');
+                    }
+                    builder.append(ch);
+                }
+                builder.append('"');
+            } else {
+                builder.append(arg);
+            }
+        }
+        return builder.toString();
     }
 
     private String deriveBufferSize(String bitrate) {
