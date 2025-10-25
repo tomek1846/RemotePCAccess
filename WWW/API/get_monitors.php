@@ -207,6 +207,9 @@ $resolution = null;
         'height' => $height,
         'last_seen' => $lastSeen,
         'playlist' => $playlistById[$monitorId] ?? null,
+        'agent_latency_ms' => isset($status['agent_latency_ms']) && is_numeric($status['agent_latency_ms'])
+            ? max(0, (int) $status['agent_latency_ms'])
+            : null,
     ];
 }
 

@@ -79,7 +79,6 @@ $scriptsVersion = @filemtime(__DIR__ . '/viewer.js') ?: time();
 $baseStylesVersion = @filemtime(__DIR__ . '/../assets/styles.css') ?: time();
 $hlsScriptVersion = @filemtime(__DIR__ . '/../assets/hls.min.js') ?: time();
 
-$panelUrl = remoteaccesor_url('index.php');
 $notificationsUrl = remoteaccesor_url('Komunikaty/index.php') . '?application_id=' . urlencode($applicationId);
 $terminalUrl = remoteaccesor_url('Terminal/index.php') . '?application_id=' . urlencode($applicationId);
 $fileManagerUrl = remoteaccesor_url('FileManager/index.php') . '?application_id=' . urlencode($applicationId);
@@ -181,7 +180,18 @@ $assetBase = remoteaccesor_asset('styles.css') . '?v=' . urlencode((string) $bas
         <span>Godzina i data: <strong data-screen-clock><?= htmlspecialchars($generatedAt->format('d.m.Y H:i:s')) ?></strong></span>
     </div>
     <nav class="topbar__actions">
-        <a class="btn btn--ghost" href="<?= htmlspecialchars($panelUrl, ENT_QUOTES) ?>">← Powrót do listy</a>
+        <a
+            class="btn btn--ghost"
+            href="<?= htmlspecialchars(remoteaccesor_url('computer.php') . '?application_id=' . urlencode($applicationId), ENT_QUOTES) ?>"
+        >
+            ← Powrót do komputera
+        </a>
+        <a
+            class="btn btn--ghost"
+            href="<?= htmlspecialchars(remoteaccesor_url('Ekran/history.php') . '?application_id=' . urlencode($applicationId), ENT_QUOTES) ?>"
+        >
+            Historia nagrań
+        </a>
         <?php if ($streamAvailable): ?>
             <a class="btn" href="<?= htmlspecialchars($notificationsUrl, ENT_QUOTES) ?>">Panel komunikatów</a>
             <?php if ($canUseTerminal): ?>
@@ -222,6 +232,14 @@ $assetBase = remoteaccesor_asset('styles.css') . '?v=' . urlencode((string) $bas
                         autoplay
                         muted
                     ></video>
+                    <button
+                        type="button"
+                        class="screen-player__fullscreen"
+                        data-screen-fullscreen
+                        aria-label="Przełącz pełny ekran"
+                    >
+                        ⤢
+                    </button>
                     <div class="screen-player__overlay" data-screen-overlay>
                         <div class="screen-player__overlay-status" data-screen-status>
                             <div class="screen-player__spinner" data-screen-spinner aria-hidden="true"></div>

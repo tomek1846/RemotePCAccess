@@ -156,6 +156,37 @@
         videoEl.addEventListener('seeking', handleSeeking);
     };
 
+    const attachHlsListeners = (hlsInstance, handleFatal) => {
+        if (!hlsInstance || !window.Hls || !window.Hls.Events) {
+            return;
+        }
+        hlsInstance.on(window.Hls.Events.ERROR, (event, data) => {
+            if (!data || !data.fatal) {
+                return;
+            }
+            const errorTypes = window.Hls.ErrorTypes || {};
+            if (data.type === errorTypes.NETWORK_ERROR) {
+                try {
+                    hlsInstance.startLoad();
+                } catch (error) {
+                    if (typeof handleFatal === 'function') {
+                        handleFatal(error);
+                    }
+                }
+            } else if (data.type === errorTypes.MEDIA_ERROR) {
+                try {
+                    hlsInstance.recoverMediaError();
+                } catch (error) {
+                    if (typeof handleFatal === 'function') {
+                        handleFatal(error);
+                    }
+                }
+            } else if (typeof handleFatal === 'function') {
+                handleFatal(data);
+            }
+        });
+    };
+
     const computePlaybackLatency = (videoEl, hlsInstance) => {
         if (hlsInstance && typeof hlsInstance.latency === 'number' && Number.isFinite(hlsInstance.latency)) {
             return Math.max(0, hlsInstance.latency * 1000);
@@ -185,18 +216,20 @@
         return null;
     };
 
-    const combineLatencies = (playback, transmission) => {
+    const combineLatencies = (playback, transmission, agent) => {
         const playbackMs = typeof playback === 'number' && Number.isFinite(playback) && playback >= 0 ? playback : null;
         const transmissionMs = typeof transmission === 'number' && Number.isFinite(transmission) && transmission >= 0
             ? transmission
             : null;
-        if (playbackMs === null && transmissionMs === null) {
+        const agentMs = typeof agent === 'number' && Number.isFinite(agent) && agent >= 0 ? agent : null;
+        if (playbackMs === null && transmissionMs === null && agentMs === null) {
             return null;
         }
         return {
             playback: playbackMs,
             transmission: transmissionMs,
-            total: (playbackMs || 0) + (transmissionMs || 0),
+            agent: agentMs,
+            total: (playbackMs || 0) + (transmissionMs || 0) + (agentMs || 0),
         };
     };
 
@@ -214,6 +247,9 @@
         }
         if (components.transmission !== null) {
             detailParts.push(`transmisja ${formatLatency(components.transmission)}`);
+        }
+        if (components.agent !== null) {
+            detailParts.push(`agent ${formatLatency(components.agent)}`);
         }
         if (!detailParts.length) {
             return formattedTotal;
@@ -240,6 +276,7 @@
         const mediaStreamEndpoint = new URL('media_stream.php', monitorsEndpoint);
 
         const video = root.querySelector('[data-screen-video]');
+        const stage = root.querySelector('[data-screen-stage]');
         const overlay = root.querySelector('[data-screen-overlay]');
         const overlayMessage = overlay ? overlay.querySelector('[data-screen-message]') : null;
         const overlayStatus = overlay ? overlay.querySelector('[data-screen-status]') : null;
@@ -258,6 +295,7 @@
             multiContainer.hidden = true;
             multiContainer.setAttribute('aria-hidden', 'true');
         }
+        const fullscreenButton = root.querySelector('[data-screen-fullscreen]');
         const viewToggle = root.querySelector('[data-view-toggle]');
         const viewButtons = viewToggle ? Array.from(viewToggle.querySelectorAll('[data-view-mode]')) : [];
         const settingsPanel = root.querySelector('[data-screen-settings]');
@@ -291,9 +329,25 @@
             defaultPreferences: createEmptyPreference(),
             appliedPreferences: new Map(),
             userPreferences: new Map(),
+            fullscreenSupported: false,
         };
 
         ensureLivePlayback(video);
+
+        const detectFullscreenSupport = () => {
+            if (!stage) {
+                return false;
+            }
+            return Boolean(
+                stage.requestFullscreen ||
+                    stage.webkitRequestFullscreen ||
+                    stage.mozRequestFullScreen ||
+                    stage.msRequestFullscreen ||
+                    (video && (video.requestFullscreen || video.webkitEnterFullscreen))
+            );
+        };
+
+        state.fullscreenSupported = detectFullscreenSupport();
 
         const getMonitorKey = (id) => (id === null || typeof id === 'undefined' ? '' : String(id));
 
@@ -354,7 +408,7 @@
 
         const hasOnlineMonitor = () => state.monitors.some((entry) => entry.status === 'online');
 
-        const computeLatencyMs = (monitor) => {
+        const computeTransmissionLatencyMs = (monitor) => {
             if (!monitor || typeof monitor.lastSeen !== 'number' || monitor.lastSeen <= 0) {
                 return null;
             }
@@ -363,6 +417,20 @@
                 return null;
             }
             return diff;
+        };
+
+        const getAgentLatencyMs = (monitor) => {
+            if (!monitor) {
+                return null;
+            }
+            const value = monitor.agentLatencyMs ?? monitor.agentLatency ?? null;
+            if (typeof value !== 'number') {
+                return null;
+            }
+            if (!Number.isFinite(value) || value < 0) {
+                return null;
+            }
+            return value;
         };
 
         const updateLatencyIndicator = () => {
@@ -377,8 +445,9 @@
                     }
                     const player = state.multiPlayers.get(String(monitor.id));
                     const playbackLatency = player ? computePlaybackLatency(player.video, player.hls) : null;
-                    const transmissionLatency = computeLatencyMs(monitor);
-                    const components = combineLatencies(playbackLatency, transmissionLatency);
+                    const transmissionLatency = computeTransmissionLatencyMs(monitor);
+                    const agentLatency = getAgentLatencyMs(monitor);
+                    const components = combineLatencies(playbackLatency, transmissionLatency, agentLatency);
                     if (!components) {
                         return;
                     }
@@ -389,8 +458,9 @@
             } else {
                 const monitor = state.monitors.find((entry) => Number(entry.id) === state.selectedId);
                 const playbackLatency = computePlaybackLatency(video, state.hls);
-                const transmissionLatency = computeLatencyMs(monitor || null);
-                combinedComponents = combineLatencies(playbackLatency, transmissionLatency);
+                const transmissionLatency = computeTransmissionLatencyMs(monitor || null);
+                const agentLatency = getAgentLatencyMs(monitor || null);
+                combinedComponents = combineLatencies(playbackLatency, transmissionLatency, agentLatency);
             }
             const formatted = formatLatencyComponents(combinedComponents);
             latencyIndicator.textContent = formatted
@@ -409,7 +479,11 @@
 
         const destroyPlayer = () => {
             if (state.hls) {
-                state.hls.destroy();
+                try {
+                    state.hls.destroy();
+                } catch (error) {
+                    console.warn('[RemoteAccesor] Nie udało się zniszczyć instancji HLS:', error);
+                }
                 state.hls = null;
             }
             if (video) {
@@ -425,7 +499,11 @@
                 return;
             }
             if (player.hls) {
-                player.hls.destroy();
+                try {
+                    player.hls.destroy();
+                } catch (error) {
+                    console.warn('[RemoteAccesor] Nie udało się zniszczyć mozaikowego odtwarzacza HLS:', error);
+                }
                 player.hls = null;
             }
             if (player.video) {
@@ -478,8 +556,13 @@
 
         const hideOverlay = () => setOverlayState({ visible: false });
 
-        const showWaitingOverlay = (message) =>
-            setOverlayState({ visible: true, message: message || 'Oczekiwanie na dane o monitorach…', offline: false });
+        const showWaitingOverlay = (message) => {
+            if (isAgentOffline()) {
+                showOfflineOverlay();
+                return;
+            }
+            setOverlayState({ visible: true, message: message || 'Oczekiwanie na dane obrazu…', offline: false });
+        };
 
         const showOfflineOverlay = () => {
             let subtitle = 'Oczekiwanie na ponowne połączenie…';
@@ -567,6 +650,10 @@
                 const hls = new Hls({ lowLatencyMode: true, backBufferLength: 45 });
                 hls.loadSource(absolute);
                 hls.attachMedia(video);
+                attachHlsListeners(hls, () => {
+                    console.warn('[RemoteAccesor] Krytyczny błąd HLS – ponowne przeładowanie źródła.');
+                    window.setTimeout(() => selectMonitor(state.selectedId), 250);
+                });
                 state.hls = hls;
             } else if (video.canPlayType('application/vnd.apple.mpegURL')) {
                 video.src = absolute;
@@ -663,6 +750,10 @@
                 const hls = new Hls({ lowLatencyMode: true, backBufferLength: 45 });
                 hls.loadSource(absolute);
                 hls.attachMedia(videoEl);
+                attachHlsListeners(hls, () => {
+                    console.warn('[RemoteAccesor] Krytyczny błąd HLS w trybie mozaiki – odświeżanie kafelka.');
+                    window.setTimeout(() => setMultiPlayerSource(player, source), 250);
+                });
                 player.hls = hls;
             } else if (videoEl.canPlayType('application/vnd.apple.mpegURL')) {
                 videoEl.src = absolute;
@@ -698,7 +789,8 @@
                 }
                 const latencyComponents = combineLatencies(
                     computePlaybackLatency(player.video, player.hls),
-                    computeLatencyMs(monitor)
+                    computeTransmissionLatencyMs(monitor),
+                    getAgentLatencyMs(monitor)
                 );
                 const latencyLabel = formatLatencyComponents(latencyComponents);
                 if (latencyLabel) {
@@ -999,6 +1091,23 @@
             const width = Number.isFinite(Number(monitor && monitor.width)) ? Number(monitor.width) : null;
             const height = Number.isFinite(Number(monitor && monitor.height)) ? Number(monitor.height) : null;
             const lastSeen = Number.isFinite(Number(monitor && monitor.last_seen)) ? Number(monitor.last_seen) : null;
+            let agentLatencyMs = null;
+            if (monitor && typeof monitor.agent_latency_ms !== 'undefined') {
+                const parsed = Number(monitor.agent_latency_ms);
+                if (Number.isFinite(parsed) && parsed >= 0) {
+                    agentLatencyMs = parsed;
+                }
+            } else if (monitor && typeof monitor.agent_latency !== 'undefined') {
+                const parsed = Number(monitor.agent_latency);
+                if (Number.isFinite(parsed) && parsed >= 0) {
+                    agentLatencyMs = parsed;
+                }
+            } else if (monitor && typeof monitor.agentLatencyMs !== 'undefined') {
+                const parsed = Number(monitor.agentLatencyMs);
+                if (Number.isFinite(parsed) && parsed >= 0) {
+                    agentLatencyMs = parsed;
+                }
+            }
             const resolutionText =
                 monitor && monitor.resolution
                     ? String(monitor.resolution).trim()
@@ -1018,6 +1127,7 @@
                 height,
                 resolution: resolutionText,
                 lastSeen,
+                agentLatencyMs,
             };
         };
 
@@ -1067,6 +1177,7 @@
                 }
 
                 updateViewToggle();
+                updateFullscreenButton();
 
                 if (!state.monitors.length) {
                     destroyPlayer();
@@ -1112,6 +1223,93 @@
             }
         };
 
+        const fullscreenElement = () =>
+            document.fullscreenElement ||
+            document.webkitFullscreenElement ||
+            document.mozFullScreenElement ||
+            document.msFullscreenElement ||
+            null;
+
+        const isFullscreenActive = () => Boolean(stage) && fullscreenElement() === stage;
+
+        const updateFullscreenDataset = (active) => {
+            root.dataset.fullscreen = active ? 'true' : 'false';
+        };
+
+        const updateFullscreenState = () => {
+            const active = isFullscreenActive();
+            updateFullscreenDataset(active);
+            if (!fullscreenButton) {
+                return;
+            }
+            fullscreenButton.setAttribute('aria-pressed', active ? 'true' : 'false');
+            fullscreenButton.setAttribute('aria-label', active ? 'Zakończ pełny ekran' : 'Przełącz pełny ekran');
+            fullscreenButton.textContent = active ? '⤡' : '⤢';
+        };
+
+        const requestFullscreen = () => {
+            if (!state.fullscreenSupported || !stage) {
+                return;
+            }
+            const request =
+                stage.requestFullscreen ||
+                stage.webkitRequestFullscreen ||
+                stage.mozRequestFullScreen ||
+                stage.msRequestFullscreen ||
+                null;
+            if (request) {
+                try {
+                    request.call(stage);
+                } catch (error) {
+                    console.warn('[RemoteAccesor] Nie udało się przełączyć w tryb pełnoekranowy:', error);
+                }
+            }
+        };
+
+        const exitFullscreen = () => {
+            const exit =
+                document.exitFullscreen ||
+                document.webkitExitFullscreen ||
+                document.mozCancelFullScreen ||
+                document.msExitFullscreen ||
+                null;
+            if (exit) {
+                try {
+                    exit.call(document);
+                } catch (error) {
+                    console.warn('[RemoteAccesor] Nie udało się wyjść z trybu pełnoekranowego:', error);
+                }
+            }
+        };
+
+        const updateFullscreenButton = () => {
+            if (!fullscreenButton) {
+                return;
+            }
+            const available = state.fullscreenSupported && state.viewMode === 'single';
+            fullscreenButton.hidden = !available;
+            fullscreenButton.setAttribute('aria-hidden', available ? 'false' : 'true');
+        };
+
+        if (fullscreenButton) {
+            if (!state.fullscreenSupported) {
+                fullscreenButton.hidden = true;
+                fullscreenButton.setAttribute('aria-hidden', 'true');
+            } else {
+                fullscreenButton.addEventListener('click', () => {
+                    if (isFullscreenActive()) {
+                        exitFullscreen();
+                    } else {
+                        requestFullscreen();
+                    }
+                });
+                document.addEventListener('fullscreenchange', updateFullscreenState);
+                document.addEventListener('webkitfullscreenchange', updateFullscreenState);
+                document.addEventListener('mozfullscreenchange', updateFullscreenState);
+                document.addEventListener('MSFullscreenChange', updateFullscreenState);
+            }
+        }
+
         const switchView = (requestedMode) => {
             if (!isPage) {
                 return;
@@ -1123,6 +1321,9 @@
             state.viewMode = normalized;
             root.dataset.playerView = normalized;
             if (state.viewMode === 'combined') {
+                if (document.fullscreenElement || document.webkitFullscreenElement) {
+                    exitFullscreen();
+                }
                 destroyPlayer();
                 if (multiContainer) {
                     multiContainer.hidden = false;
@@ -1142,6 +1343,7 @@
             updateControls(null);
             updateLatencyIndicator();
             updateQualityLabel();
+            updateFullscreenButton();
         };
 
         if (viewButtons.length && isPage) {
@@ -1153,9 +1355,33 @@
             });
         }
 
+        if (video) {
+            const hideIfOnline = () => {
+                if (!isAgentOffline()) {
+                    hideOverlay();
+                }
+            };
+            const showBuffering = (label) => {
+                if (isAgentOffline()) {
+                    showOfflineOverlay();
+                } else {
+                    showWaitingOverlay(label || 'Oczekiwanie na dane obrazu…');
+                }
+            };
+            video.addEventListener('playing', hideIfOnline);
+            video.addEventListener('loadeddata', hideIfOnline);
+            video.addEventListener('loadedmetadata', hideIfOnline);
+            video.addEventListener('waiting', () => showBuffering('Buforowanie strumienia…'));
+            video.addEventListener('stalled', () => showBuffering('Oczekiwanie na dane obrazu…'));
+            video.addEventListener('emptied', () => showBuffering('Oczekiwanie na dane obrazu…'));
+            video.addEventListener('error', () => showBuffering('Ponowne łączenie ze strumieniem…'));
+        }
+
         updateControls(null);
         root.dataset.playerView = state.viewMode;
         showWaitingOverlay('Oczekiwanie na dane o monitorach…');
+        updateFullscreenButton();
+        updateFullscreenState();
 
         if (prevButton) {
             prevButton.addEventListener('click', () => cycleMonitor(-1));
