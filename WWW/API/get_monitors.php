@@ -46,6 +46,52 @@ foreach ($hardwareMonitors as $index => $monitor) {
     $monitorsFromHardware[(int) $index] = $monitor;
 }
 
+$parseMonitorIndex = static function ($value): ?int {
+    if ($value === null) {
+        return null;
+    }
+
+    if (is_int($value) || is_float($value)) {
+        return (int) round($value);
+    }
+
+    if (is_string($value)) {
+        $trimmed = trim($value);
+        if ($trimmed === '') {
+            return null;
+        }
+
+        if (is_numeric($trimmed)) {
+            return (int) round((float) $trimmed);
+        }
+
+        if (preg_match('/(\d+)/', $trimmed, $matches)) {
+            return (int) $matches[1];
+        }
+    }
+
+    return null;
+};
+
+$resolveMonitorIndex = static function (array $hardware, int $fallback) use ($parseMonitorIndex): int {
+    $candidates = [
+        $hardware['display_number'] ?? null,
+        $hardware['number'] ?? null,
+        $hardware['index'] ?? null,
+        $hardware['label'] ?? null,
+        $hardware['name'] ?? null,
+    ];
+
+    foreach ($candidates as $candidate) {
+        $parsed = $parseMonitorIndex($candidate);
+        if ($parsed !== null) {
+            return $parsed;
+        }
+    }
+
+    return max(0, $fallback);
+};
+
 $monitorCountDeclared = isset($computer['monitor_count']) ? (int) $computer['monitor_count'] : null;
 
 $storageDirectory = __DIR__ . '/../storage/stream_status';
@@ -137,18 +183,21 @@ for ($i = 0; $i <= $maxIndex; $i++) {
         $resolution = $width . 'x' . $height;
     }
 
-    $label = '';
+    $screenIndex = $resolveMonitorIndex(is_array($hardware) ? $hardware : [], $monitorId);
+    $originalLabel = '';
     if (!empty($hardware['label'])) {
-        $label = (string) $hardware['label'];
+        $originalLabel = (string) $hardware['label'];
+    } elseif (!empty($hardware['name'])) {
+        $originalLabel = (string) $hardware['name'];
     }
-    if ($label === '') {
-        $label = 'Monitor ' . ($i + 1);
-    }
+
+    $label = 'Ekran ' . $screenIndex;
 
     $monitors[] = [
         'id' => $monitorId,
-        'display_number' => $i + 1,
+        'display_number' => $screenIndex,
         'label' => $label,
+        'original_label' => $originalLabel,
         'status' => $online ? 'online' : 'offline',
         'fps' => isset($status['fps']) ? (int) $status['fps'] : 0,
         'resolution' => $resolution,

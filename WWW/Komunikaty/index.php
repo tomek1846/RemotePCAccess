@@ -83,6 +83,56 @@ if ($applicationId !== '') {
 }
 $isStreamEmbeddable = $applicationId !== '' && $streamAvailable;
 
+$normalizeScreenIndex = static function ($value): ?int {
+    if ($value === null) {
+        return null;
+    }
+    if (is_int($value) || is_float($value)) {
+        return (int) round($value);
+    }
+    if (is_string($value)) {
+        $trimmed = trim($value);
+        if ($trimmed === '') {
+            return null;
+        }
+        if (is_numeric($trimmed)) {
+            return (int) round((float) $trimmed);
+        }
+        if (preg_match('/(\d+)/', $trimmed, $matches)) {
+            return (int) $matches[1];
+        }
+    }
+
+    return null;
+};
+
+$resolveScreenIndex = static function ($monitor, int $fallback) use ($normalizeScreenIndex): int {
+    $candidates = [];
+    if (is_array($monitor)) {
+        $candidates = [
+            $monitor['display_number'] ?? null,
+            $monitor['number'] ?? null,
+            $monitor['index'] ?? null,
+            $monitor['label'] ?? null,
+            $monitor['name'] ?? null,
+        ];
+    }
+
+    foreach ($candidates as $candidate) {
+        $parsed = $normalizeScreenIndex($candidate);
+        if ($parsed !== null) {
+            return $parsed;
+        }
+    }
+
+    return max(0, $fallback);
+};
+
+$formatScreenLabel = static function ($monitor, int $fallback) use ($resolveScreenIndex): string {
+    $index = $resolveScreenIndex($monitor, $fallback);
+    return 'Ekran ' . $index;
+};
+
 $monitorLayouts = [];
 $rawMonitors = $computer['monitors'] ?? null;
 $knownMonitors = [];
@@ -96,10 +146,9 @@ if ($knownMonitors) {
     foreach ($knownMonitors as $monitor) {
         $monitorIndex++;
         $id = 'display-' . $monitorIndex;
-        $label = trim((string) ($monitor['label'] ?? $monitor['name'] ?? ''));
-        if ($label === '') {
-            $label = 'Monitor ' . $monitorIndex;
-        }
+        $position = max(0, $monitorIndex - 1);
+        $screenIndex = $resolveScreenIndex($monitor, $position);
+        $label = $formatScreenLabel($monitor, $position);
         $resolution = isset($monitor['resolution']) && is_string($monitor['resolution']) ? trim($monitor['resolution']) : null;
         [$cols, $rows] = notifications_estimate_grid($resolution);
         $centerRow = (int) floor($rows / 2) + 1;
@@ -107,6 +156,7 @@ if ($knownMonitors) {
         $monitorLayouts[$id] = [
             'id' => $id,
             'label' => $label,
+            'screen_index' => $screenIndex,
             'resolution' => $resolution,
             'rows' => $rows,
             'cols' => $cols,
@@ -118,12 +168,16 @@ if ($knownMonitors) {
 if ($monitorCountValue !== null && $monitorCountValue > $monitorIndex) {
     for ($i = $monitorIndex + 1; $i <= $monitorCountValue; $i++) {
         $id = 'display-' . $i;
+        $position = max(0, $i - 1);
+        $screenIndex = $resolveScreenIndex(['display_number' => $position], $position);
+        $label = 'Ekran ' . $screenIndex;
         [$cols, $rows] = notifications_estimate_grid(null);
         $centerRow = (int) floor($rows / 2) + 1;
         $centerCol = (int) floor($cols / 2) + 1;
         $monitorLayouts[$id] = [
             'id' => $id,
-            'label' => 'Monitor ' . $i,
+            'label' => $label,
+            'screen_index' => $screenIndex,
             'resolution' => null,
             'rows' => $rows,
             'cols' => $cols,
@@ -134,9 +188,11 @@ if ($monitorCountValue !== null && $monitorCountValue > $monitorIndex) {
 
 if (!$monitorLayouts) {
     [$cols, $rows] = notifications_estimate_grid(null);
+    $screenIndex = $resolveScreenIndex(['display_number' => 0], 0);
     $monitorLayouts['display-1'] = [
         'id' => 'display-1',
-        'label' => 'Monitor 1',
+        'label' => 'Ekran ' . $screenIndex,
+        'screen_index' => $screenIndex,
         'resolution' => null,
         'rows' => $rows,
         'cols' => $cols,
@@ -845,7 +901,7 @@ foreach ($monitorLayouts as $layout) {
 $firstMonitorId = array_key_first($monitorLayouts);
 $defaultMonitorLabel = $firstMonitorId !== null && isset($monitorLayouts[$firstMonitorId]['label'])
     ? (string) $monitorLayouts[$firstMonitorId]['label']
-    : 'Monitor 1';
+    : 'Ekran 0';
 $activeMonitorLabel = $monitorLabelsById[$formState['screen_target']] ?? $defaultMonitorLabel;
 ?>
 <!doctype html>
@@ -865,6 +921,7 @@ $activeMonitorLabel = $monitorLabelsById[$formState['screen_target']] ?? $defaul
     class="layout layout--notifications"
     data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>"
     data-stream-available="<?= $isStreamEmbeddable ? 'true' : 'false' ?>"
+    data-agent-offline="<?= $statusState === 'offline' ? 'true' : 'false' ?>"
 >
 <?php remoteaccesor_render_block_notice(); ?>
 <header class="topbar">
@@ -932,17 +989,21 @@ $activeMonitorLabel = $monitorLabelsById[$formState['screen_target']] ?? $defaul
                         <p>Wskaż monitor oraz miejsce, w którym pojawi się każdy komunikat.</p>
                     </header>
                     <div class="location">
-                        <div class="location__monitors" role="tablist">
+                        <?php if ($statusState === 'offline'): ?>
+                            <div class="location__offline notice notice--warning" role="status">
+                                <span class="location__offline-icon" aria-hidden="true">⚠️</span>
+                                <span>Agent jest offline. Zmiana ekranu jest niedostępna.</span>
+                            </div>
+                        <?php endif; ?>
+                        <div class="location__monitors" role="tablist"<?= $statusState === 'offline' ? ' hidden aria-hidden="true"' : ' aria-hidden="false"' ?> data-monitor-list>
                             <?php foreach ($monitorLayouts as $monitor): ?>
                                 <button
                                     type="button"
                                     class="location__monitor<?= $monitor['id'] === $formState['screen_target'] ? ' is-active' : '' ?>"
                                     data-monitor-button="<?= htmlspecialchars($monitor['id']) ?>"
+                                    <?= $statusState === 'offline' ? ' disabled aria-disabled="true"' : '' ?>
                                 >
                                     <span><?= htmlspecialchars($monitor['label']) ?></span>
-                                    <?php if (!empty($monitor['resolution'])): ?>
-                                        <small><?= htmlspecialchars($monitor['resolution']) ?></small>
-                                    <?php endif; ?>
                                 </button>
                             <?php endforeach; ?>
                         </div>

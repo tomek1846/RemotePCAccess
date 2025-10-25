@@ -120,6 +120,107 @@ if (!function_exists('autostart_card_state_label')) {
     }
 }
 
+if (!function_exists('parse_monitor_index_value')) {
+    function parse_monitor_index_value($value): ?int
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        if (is_int($value) || is_float($value)) {
+            return (int) round($value);
+        }
+
+        if (is_string($value)) {
+            $trimmed = trim($value);
+            if ($trimmed === '') {
+                return null;
+            }
+
+            if (is_numeric($trimmed)) {
+                return (int) round((float) $trimmed);
+            }
+
+            if (preg_match('/(\d+)/', $trimmed, $matches)) {
+                return (int) $matches[1];
+            }
+        }
+
+        return null;
+    }
+}
+
+if (!function_exists('format_monitor_display_label')) {
+    function format_monitor_display_label(array $monitor, int $fallback): string
+    {
+        $candidates = [
+            $monitor['display_number'] ?? null,
+            $monitor['number'] ?? null,
+            $monitor['index'] ?? null,
+            $monitor['label'] ?? null,
+            $monitor['name'] ?? null,
+        ];
+
+        foreach ($candidates as $candidate) {
+            $parsed = parse_monitor_index_value($candidate);
+            if ($parsed !== null) {
+                return 'Ekran ' . $parsed;
+            }
+        }
+
+        return 'Ekran ' . max(0, $fallback);
+    }
+}
+
+if (!function_exists('summarize_monitors_for_hardware')) {
+    function summarize_monitors_for_hardware(array $monitors, ?int $monitorCount): ?string
+    {
+        $normalized = array_values($monitors);
+        $declaredCount = $monitorCount;
+        if ($declaredCount === null) {
+            $declaredCount = count($normalized);
+        }
+
+        $declaredCount = max(0, (int) $declaredCount);
+        if ($declaredCount === 0 && !$normalized) {
+            return null;
+        }
+
+        $details = [];
+        foreach ($normalized as $index => $monitor) {
+            if (!is_array($monitor)) {
+                continue;
+            }
+            $label = format_monitor_display_label($monitor, $index);
+            $meta = array_filter([
+                $monitor['resolution'] ?? null,
+                $monitor['size'] ?? null,
+            ], static function ($value) {
+                return $value !== null && $value !== '';
+            });
+
+            if ($meta) {
+                $details[] = $label . ' (' . implode(', ', $meta) . ')';
+            } else {
+                $details[] = $label;
+            }
+        }
+
+        if ($declaredCount > count($details)) {
+            for ($i = count($details); $i < $declaredCount; $i++) {
+                $details[] = 'Ekran ' . max(0, $i);
+            }
+        }
+
+        $value = format_monitor_count_label($declaredCount);
+        if ($details) {
+            $value .= ': ' . implode('; ', $details);
+        }
+
+        return $value;
+    }
+}
+
 $applicationId = isset($_GET['application_id']) ? trim((string) $_GET['application_id']) : '';
 if ($applicationId === '') {
     remoteaccesor_render_error(
@@ -425,74 +526,9 @@ if ($osParts) {
 
 $monitors = normalize_monitor_payload($computer['monitors'] ?? null);
 $monitorCount = $computer['monitor_count'] ?? null;
-if ($monitorCount === null && $monitors) {
-    $monitorCount = count($monitors);
-}
-
-if ($monitorCount !== null) {
-    $monitorCount = max(0, (int) $monitorCount);
-    $label = format_monitor_count_label($monitorCount);
-    $details = [];
-    foreach ($monitors as $monitor) {
-        $parts = [];
-        if (!empty($monitor['label'])) {
-            $parts[] = (string) $monitor['label'];
-        }
-        $meta = array_filter([
-            $monitor['resolution'] ?? null,
-            $monitor['size'] ?? null,
-        ], static function ($value) {
-            return $value !== null && $value !== '';
-        });
-        if ($meta) {
-            $parts[] = '(' . implode(', ', $meta) . ')';
-        }
-        if ($parts) {
-            $details[] = implode(' ', $parts);
-        }
-    }
-
-    $value = $label;
-    if ($details) {
-        $value .= ': ' . implode('; ', $details);
-    }
-    $hardware['Monitory'] = $value;
-}
-
-$monitors = normalize_monitor_payload($computer['monitors'] ?? null);
-$monitorCount = $computer['monitor_count'] ?? null;
-if ($monitorCount === null && $monitors) {
-    $monitorCount = count($monitors);
-}
-
-if ($monitorCount !== null) {
-    $monitorCount = max(0, (int) $monitorCount);
-    $label = format_monitor_count_label($monitorCount);
-    $details = [];
-    foreach ($monitors as $monitor) {
-        $parts = [];
-        if (!empty($monitor['label'])) {
-            $parts[] = (string) $monitor['label'];
-        }
-        $meta = array_filter([
-            $monitor['resolution'] ?? null,
-            $monitor['size'] ?? null,
-        ], static function ($value) {
-            return $value !== null && $value !== '';
-        });
-        if ($meta) {
-            $parts[] = '(' . implode(', ', $meta) . ')';
-        }
-        if ($parts) {
-            $details[] = implode(' ', $parts);
-        }
-    }
-
-    $value = $label;
-    if ($details) {
-        $value .= ': ' . implode('; ', $details);
-    }
-    $hardware['Monitory'] = $value;
+$monitorSummary = summarize_monitors_for_hardware($monitors, $monitorCount);
+if ($monitorSummary !== null) {
+    $hardware['Monitory'] = $monitorSummary;
 }
 
 $exposedMeta = $computer;

@@ -439,6 +439,53 @@
             }
         };
 
+        const parseMonitorIndex = (value) => {
+            if (value === null || typeof value === 'undefined') {
+                return null;
+            }
+            if (typeof value === 'number' && Number.isFinite(value)) {
+                return Math.round(value);
+            }
+            if (typeof value === 'string') {
+                const trimmed = value.trim();
+                if (trimmed === '') {
+                    return null;
+                }
+                if (!Number.isNaN(Number(trimmed))) {
+                    return Math.round(Number(trimmed));
+                }
+                const match = trimmed.match(/(\d+)/);
+                if (match) {
+                    const parsed = Number.parseInt(match[1], 10);
+                    if (!Number.isNaN(parsed)) {
+                        return parsed;
+                    }
+                }
+            }
+            return null;
+        };
+
+        const resolveMonitorIndex = (monitor, fallback) => {
+            if (!monitor || typeof monitor !== 'object') {
+                return fallback;
+            }
+            const candidates = [
+                monitor.display_number,
+                monitor.number,
+                monitor.index,
+                monitor.display,
+                monitor.label,
+                monitor.name,
+            ];
+            for (const candidate of candidates) {
+                const parsed = parseMonitorIndex(candidate);
+                if (parsed !== null) {
+                    return parsed;
+                }
+            }
+            return fallback;
+        };
+
         const renderMonitorButtons = () => {
             if (!monitorsContainer) {
                 return;
@@ -462,35 +509,15 @@
                 const button = document.createElement('button');
                 button.type = 'button';
                 button.className = 'media-stream__monitor-button';
-                const displayIndex = index + 1;
-                const buttonLabel = `Ekran ${displayIndex}`;
-                const descriptionParts = [];
-                const rawLabel = typeof monitor.label === 'string' ? monitor.label.trim() : '';
-                if (rawLabel && rawLabel.toLowerCase() !== buttonLabel.toLowerCase()) {
-                    descriptionParts.push(rawLabel);
-                }
-                const metaParts = [];
-                if (Number.isFinite(Number(monitor.width)) && Number.isFinite(Number(monitor.height))) {
-                    metaParts.push(`${monitor.width} × ${monitor.height}`);
-                }
-                if (Number.isFinite(Number(monitor.refresh_hz))) {
-                    metaParts.push(`${Number(monitor.refresh_hz).toFixed(0)} Hz`);
-                }
-                if (Number.isFinite(Number(monitor.target_fps))) {
-                    const fpsValue = Number(monitor.target_fps);
-                    metaParts.push(`${fpsValue >= 15 ? fpsValue.toFixed(0) : fpsValue.toFixed(1)} FPS`);
-                }
-                if (metaParts.length) {
-                    descriptionParts.push(metaParts.join(' • '));
-                }
-                const description = descriptionParts.join(' • ');
+                const screenIndex = resolveMonitorIndex(monitor, index);
+                const buttonLabel = `Ekran ${screenIndex}`;
                 button.textContent = buttonLabel;
                 button.setAttribute('data-monitor-id', monitorId);
                 button.setAttribute('role', 'tab');
                 button.setAttribute('aria-selected', 'false');
-                button.setAttribute('aria-label', description ? `${buttonLabel} — ${description}` : buttonLabel);
+                button.setAttribute('aria-label', buttonLabel);
                 button.tabIndex = -1;
-                button.setAttribute('title', description ? `${buttonLabel}: ${description}` : buttonLabel);
+                button.setAttribute('title', buttonLabel);
                 if (monitor.primary) {
                     button.setAttribute('data-monitor-primary', 'true');
                 }
