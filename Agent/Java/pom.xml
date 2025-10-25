@@ -16,7 +16,6 @@
         <distribution.exe.all.dir>${distribution.root}/EXE/ALL</distribution.exe.all.dir>
         <distribution.jar.agent.dir>${distribution.root}/JAR/Agent</distribution.jar.agent.dir>
         <distribution.jar.panel.dir>${distribution.root}/JAR/Panel</distribution.jar.panel.dir>
-        <distribution.jar.all.dir>${distribution.root}/JAR/ALL</distribution.jar.all.dir>
         <maven.compiler.source>17</maven.compiler.source>
         <maven.compiler.target>17</maven.compiler.target>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -278,13 +277,6 @@
                                         <include>RemoteAccesor-PanelInstalator-${agent.version}.jar</include>
                                     </includes>
                                     <targetPath>JAR/Panel</targetPath>
-                                </resource>
-                                <resource>
-                                    <directory>${project.build.directory}</directory>
-                                    <includes>
-                                        <include>RemoteAccesor-ALL-${agent.version}.jar</include>
-                                    </includes>
-                                    <targetPath>JAR/ALL</targetPath>
                                 </resource>
                             </resources>
                         </configuration>
