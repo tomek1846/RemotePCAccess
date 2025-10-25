@@ -4,6 +4,7 @@ import pl.tomekf1846.Agent.Logging.AgentLogger;
 import pl.tomekf1846.Agent.Logging.LogCategory;
 
 import java.io.IOException;
+import java.net.http.HttpClient;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -14,6 +15,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 final class ScreenStreamer implements AutoCloseable {
     private static final Duration RESTART_DELAY = Duration.ofSeconds(2);
+    private static final int SEGMENT_DURATION_MS = 2000;
 
     private final MonitorDescriptor descriptor;
     private final Path streamDirectory;
@@ -22,11 +24,16 @@ final class ScreenStreamer implements AutoCloseable {
     private final int targetHeight;
     private final int fps;
     private final String bitrate;
+    private final HttpClient httpClient;
+    private final String baseUrl;
+    private final String applicationId;
+    private final String token;
 
     private final AtomicBoolean running = new AtomicBoolean(false);
     private final AtomicReference<MonitorStatus> statusRef;
 
     private volatile Thread workerThread;
+    private volatile StreamSegmentUploader segmentUploader;
 
     ScreenStreamer(MonitorDescriptor descriptor,
                    Path streamDirectory,
@@ -34,7 +41,11 @@ final class ScreenStreamer implements AutoCloseable {
                    int targetWidth,
                    int targetHeight,
                    int fps,
-                   String bitrate) {
+                   String bitrate,
+                   HttpClient httpClient,
+                   String baseUrl,
+                   String applicationId,
+                   String token) {
         this.descriptor = descriptor;
         this.streamDirectory = streamDirectory;
         this.logFile = logFile;
@@ -42,6 +53,10 @@ final class ScreenStreamer implements AutoCloseable {
         this.targetHeight = targetHeight;
         this.fps = fps;
         this.bitrate = bitrate;
+        this.httpClient = httpClient;
+        this.baseUrl = baseUrl;
+        this.applicationId = applicationId;
+        this.token = token;
         this.statusRef = new AtomicReference<>(new MonitorStatus(descriptor.id(), false, fps,
                 descriptor.width(), descriptor.height(), System.currentTimeMillis()));
     }
@@ -76,6 +91,11 @@ final class ScreenStreamer implements AutoCloseable {
             }
         }
         workerThread = null;
+        StreamSegmentUploader uploader = segmentUploader;
+        if (uploader != null) {
+            uploader.close();
+        }
+        segmentUploader = null;
     }
 
     private void runLoop() {
@@ -85,6 +105,7 @@ final class ScreenStreamer implements AutoCloseable {
                 cleanupSegments();
                 process = new StreamProcess(descriptor, streamDirectory, logFile, targetWidth, targetHeight, fps, bitrate);
                 process.start();
+                startSegmentUploader();
                 statusRef.set(new MonitorStatus(descriptor.id(), true, fps, descriptor.width(), descriptor.height(),
                         System.currentTimeMillis()));
                 int exitCode = process.waitFor();
@@ -114,6 +135,11 @@ final class ScreenStreamer implements AutoCloseable {
                 if (process != null) {
                     process.stop();
                 }
+                StreamSegmentUploader uploader = segmentUploader;
+                if (uploader != null) {
+                    uploader.close();
+                    segmentUploader = null;
+                }
                 statusRef.set(new MonitorStatus(descriptor.id(), false, fps, descriptor.width(), descriptor.height(),
                         System.currentTimeMillis()));
             }
@@ -128,6 +154,36 @@ final class ScreenStreamer implements AutoCloseable {
                 break;
             }
         }
+    }
+
+    private void startSegmentUploader() {
+        if (applicationId == null || applicationId.isBlank() || token == null || token.isBlank()) {
+            AgentLogger.log(LogCategory.WARNING,
+                    String.format(Locale.ROOT,
+                            "Skipping segment upload for monitor %d – missing credentials.",
+                            descriptor.id()));
+            return;
+        }
+        if (httpClient == null || baseUrl == null || baseUrl.isBlank()) {
+            AgentLogger.log(LogCategory.WARNING,
+                    String.format(Locale.ROOT,
+                            "Skipping segment upload for monitor %d – missing configuration.",
+                            descriptor.id()));
+            return;
+        }
+        StreamSegmentUploader uploader = new StreamSegmentUploader(httpClient,
+                baseUrl,
+                applicationId,
+                token,
+                descriptor.id(),
+                streamDirectory,
+                targetWidth,
+                targetHeight,
+                fps,
+                bitrate,
+                SEGMENT_DURATION_MS);
+        uploader.start();
+        segmentUploader = uploader;
     }
 
     private void cleanupSegments() {

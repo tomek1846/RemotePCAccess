@@ -123,7 +123,11 @@ public final class ScreenManager implements AutoCloseable {
                     DEFAULT_TARGET_WIDTH,
                     DEFAULT_TARGET_HEIGHT,
                     DEFAULT_FPS,
-                    DEFAULT_BITRATE);
+                    DEFAULT_BITRATE,
+                    httpClient,
+                    baseUrl,
+                    applicationId,
+                    token);
             streamer.start();
             AgentLogger.log(LogCategory.INFO,
                     String.format(Locale.ROOT,
