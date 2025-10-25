@@ -14,8 +14,6 @@
     const placementRaw = root.getAttribute('data-placement');
     const defaultMonitorId = root.getAttribute('data-default-monitor') || null;
 
-    const isAgentOffline = document.body?.getAttribute('data-agent-offline') === 'true';
-
     let initialState = {};
     try {
         if (initialStateRaw) {
@@ -1041,12 +1039,6 @@
             }
             const isActive = id === getActiveMonitorId();
             child.classList.toggle('is-active', isActive);
-            if (isAgentOffline) {
-                child.classList.add('is-disabled');
-                child.setAttribute('aria-disabled', 'true');
-                child.disabled = true;
-                return;
-            }
             const shouldDisable = state.mode === 'windows' && id !== getActiveMonitorId();
             if (shouldDisable) {
                 child.classList.add('is-disabled');
