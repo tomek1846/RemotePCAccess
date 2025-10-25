@@ -5,12 +5,21 @@ require_once __DIR__ . '/../bootstrap.php';
 require_once __DIR__ . '/../lib/utils.php';
 require_once __DIR__ . '/../lib/computers.php';
 require_once __DIR__ . '/../lib/auth.php';
+require_once __DIR__ . '/../lib/stream_config.php';
 
 auth_start_session();
 
-const STREAM_STORAGE_BASE = __DIR__ . '/../storage/media-streams';
-const LEGACY_STREAM_BASE = __DIR__ . '/../RemoteAccesor/StreamSegments';
-const CONFIG_FILE_NAME = 'configuration.json';
+if (!defined('STREAM_STORAGE_BASE')) {
+    define('STREAM_STORAGE_BASE', REMOTEACCESOR_STREAM_STORAGE_BASE);
+}
+
+if (!defined('LEGACY_STREAM_BASE')) {
+    define('LEGACY_STREAM_BASE', __DIR__ . '/../RemoteAccesor/StreamSegments');
+}
+
+if (!defined('CONFIG_FILE_NAME')) {
+    define('CONFIG_FILE_NAME', REMOTEACCESOR_STREAM_CONFIG_FILE);
+}
 const MANIFEST_FILE_NAME = 'manifest.json';
 const INIT_SEGMENT_NAME = 'init.m4s';
 const SEGMENT_DIRECTORY = 'segments';
@@ -28,28 +37,17 @@ function respond_json(array $payload, int $status = 200): void
 
 function sanitize_application_id(string $applicationId): string
 {
-    $clean = preg_replace('/[^a-zA-Z0-9_.-]+/', '_', $applicationId) ?? '';
-    $clean = trim($clean, '._-');
-    return $clean !== '' ? $clean : 'agent';
+    return remoteaccesor_stream_sanitize_application_id($applicationId);
 }
 
 function storage_dir(string $applicationId): string
 {
-    return STREAM_STORAGE_BASE . '/' . sanitize_application_id($applicationId);
+    return remoteaccesor_stream_storage_dir($applicationId);
 }
 
 function ensure_storage_dir(string $applicationId): string
 {
-    $base = STREAM_STORAGE_BASE;
-    if (!is_dir($base) && !mkdir($base, 0775, true) && !is_dir($base)) {
-        throw new RuntimeException('Nie można utworzyć katalogu na strumienie.');
-    }
-    $dir = storage_dir($applicationId);
-    if (!is_dir($dir) && !mkdir($dir, 0775, true) && !is_dir($dir)) {
-        throw new RuntimeException('Nie można utworzyć katalogu strumienia.');
-    }
-
-    return realpath($dir) ?: $dir;
+    return remoteaccesor_stream_ensure_storage_dir($applicationId);
 }
 
 function normalize_monitor_id(string $monitorId): string
@@ -159,53 +157,27 @@ function synchronize_legacy_stream(string $applicationId, string $monitorId, arr
 
 function configuration_defaults(): array
 {
-    return [
-        'width' => 1920,
-        'height' => 1080,
-        'fps' => 60,
-        'bitrate' => '6M',
-        'segment_duration_ms' => 250,
-    ];
+    return remoteaccesor_stream_configuration_defaults();
 }
 
 function allowed_resolutions(): array
 {
-    return [
-        '1920x1080' => ['width' => 1920, 'height' => 1080, 'bitrate' => '8M'],
-        '1280x720' => ['width' => 1280, 'height' => 720, 'bitrate' => '5M'],
-        '852x480' => ['width' => 852, 'height' => 480, 'bitrate' => '3M'],
-    ];
+    return remoteaccesor_stream_allowed_resolutions();
 }
 
 function allowed_fps(): array
 {
-    return [30, 45, 60];
+    return remoteaccesor_stream_allowed_fps();
 }
 
 function load_configuration(string $applicationId): array
 {
-    $path = storage_dir($applicationId) . '/' . CONFIG_FILE_NAME;
-    if (!is_file($path)) {
-        return configuration_defaults();
-    }
-
-    try {
-        $data = json_decode((string) file_get_contents($path), true, 512, JSON_THROW_ON_ERROR);
-        if (!is_array($data)) {
-            return configuration_defaults();
-        }
-        return array_merge(configuration_defaults(), array_intersect_key($data, configuration_defaults()));
-    } catch (Throwable $exception) {
-        error_log('RemoteAccesor: load_configuration failed: ' . $exception->getMessage());
-        return configuration_defaults();
-    }
+    return remoteaccesor_stream_load_configuration($applicationId);
 }
 
 function save_configuration(string $applicationId, array $config): void
 {
-    $dir = ensure_storage_dir($applicationId);
-    $path = $dir . '/' . CONFIG_FILE_NAME;
-    file_put_contents($path, json_encode($config, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT), LOCK_EX);
+    remoteaccesor_stream_save_configuration($applicationId, $config);
 }
 
 function validate_agent(PDO $pdo, string $applicationId, string $token): ?array

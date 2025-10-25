@@ -78,7 +78,6 @@ $stylesVersion = @filemtime(__DIR__ . '/styles.css') ?: time();
 $scriptsVersion = @filemtime(__DIR__ . '/viewer.js') ?: time();
 $baseStylesVersion = @filemtime(__DIR__ . '/../assets/styles.css') ?: time();
 
-$backUrl = remoteaccesor_url('computer.php') . '?application_id=' . urlencode($applicationId);
 $panelUrl = remoteaccesor_url('index.php');
 $notificationsUrl = remoteaccesor_url('Komunikaty/index.php') . '?application_id=' . urlencode($applicationId);
 $terminalUrl = remoteaccesor_url('Terminal/index.php') . '?application_id=' . urlencode($applicationId);
@@ -127,23 +126,33 @@ $assetBase = remoteaccesor_asset('styles.css') . '?v=' . urlencode((string) $bas
             <p>Podgląd ekranu jest niedostępny dla tego komputera.</p>
         </div>
     <?php else: ?>
-        <div class="screen-embed__stage" data-screen-root data-screen-mode="embed">
-            <video
-                class="screen-embed__video"
-                data-screen-video
-                playsinline
-                autoplay
-                muted
-                controls
-            ></video>
-            <div class="screen-embed__overlay" data-screen-overlay>
-                <p data-screen-message>Oczekiwanie na dane o monitorach…</p>
-            </div>
-            <div class="screen-embed__controls" data-screen-controls>
-                <button type="button" class="screen-embed__control" data-monitor-prev aria-label="Poprzedni ekran">◀</button>
-                <span class="screen-embed__label" data-monitor-label>Ekran 0</span>
-                <button type="button" class="screen-embed__control" data-monitor-next aria-label="Następny ekran">▶</button>
-            </div>
+            <div class="screen-embed__stage" data-screen-root data-screen-mode="embed">
+                <video
+                    class="screen-embed__video"
+                    data-screen-video
+                    playsinline
+                    autoplay
+                    muted
+                    controls
+                ></video>
+                <div class="screen-embed__overlay" data-screen-overlay>
+                    <div class="screen-player__overlay-status screen-player__overlay-status--embed" data-screen-status>
+                        <div class="screen-player__spinner" data-screen-spinner aria-hidden="true"></div>
+                        <p data-screen-message>Oczekiwanie na dane o monitorach…</p>
+                    </div>
+                    <div class="screen-player__offline screen-player__offline--embed" data-screen-offline-banner hidden>
+                        <div class="screen-player__offline-icon-wrapper" aria-hidden="true">
+                            <span class="screen-player__offline-icon"></span>
+                        </div>
+                        <h3 class="screen-player__offline-title" data-screen-offline-title>Agent jest offline</h3>
+                        <p class="screen-player__offline-subtitle" data-screen-offline-subtitle>Oczekiwanie na ponowne połączenie…</p>
+                    </div>
+                </div>
+                <div class="screen-embed__controls" data-screen-controls>
+                    <button type="button" class="screen-embed__control" data-monitor-prev aria-label="Poprzedni ekran">◀</button>
+                    <span class="screen-embed__label" data-monitor-label>Ekran 0</span>
+                    <button type="button" class="screen-embed__control" data-monitor-next aria-label="Następny ekran">▶</button>
+                </div>
             <div class="screen-embed__notice" data-screen-offline hidden aria-hidden="true">
                 <span class="screen-embed__notice-icon" aria-hidden="true">🛑</span>
                 <span data-screen-offline-text>Agent jest offline – podgląd ekranów jest chwilowo niedostępny.</span>
@@ -172,20 +181,19 @@ $assetBase = remoteaccesor_asset('styles.css') . '?v=' . urlencode((string) $bas
     </div>
     <nav class="topbar__actions">
         <a class="btn btn--ghost" href="<?= htmlspecialchars($panelUrl, ENT_QUOTES) ?>">← Powrót do listy</a>
-        <a class="btn btn--ghost" href="<?= htmlspecialchars($backUrl, ENT_QUOTES) ?>">⤺ Szczegóły komputera</a>
         <?php if ($streamAvailable): ?>
-            <a class="btn btn--ghost" href="<?= htmlspecialchars($notificationsUrl, ENT_QUOTES) ?>">Panel komunikatów</a>
+            <a class="btn" href="<?= htmlspecialchars($notificationsUrl, ENT_QUOTES) ?>">Panel komunikatów</a>
             <?php if ($canUseTerminal): ?>
-                <a class="btn btn--ghost" href="<?= htmlspecialchars($terminalUrl, ENT_QUOTES) ?>">Terminal</a>
+                <a class="btn" href="<?= htmlspecialchars($terminalUrl, ENT_QUOTES) ?>">Terminal</a>
             <?php else: ?>
                 <span class="btn is-disabled" aria-disabled="true">Terminal</span>
             <?php endif; ?>
             <?php if ($canUseFileManager): ?>
-                <a class="btn btn--ghost" href="<?= htmlspecialchars($fileManagerUrl, ENT_QUOTES) ?>">Menedżer plików</a>
+                <a class="btn" href="<?= htmlspecialchars($fileManagerUrl, ENT_QUOTES) ?>">Menedżer plików</a>
             <?php else: ?>
                 <span class="btn is-disabled" aria-disabled="true">Menedżer plików</span>
             <?php endif; ?>
-            <a class="btn btn--ghost" href="<?= htmlspecialchars($logErrorsUrl, ENT_QUOTES) ?>">Logi/Błędy</a>
+            <a class="btn" href="<?= htmlspecialchars($logErrorsUrl, ENT_QUOTES) ?>">Logi/Błędy</a>
         <?php else: ?>
             <span class="btn is-disabled" aria-disabled="true">Panel komunikatów</span>
             <span class="btn is-disabled" aria-disabled="true">Terminal</span>
@@ -204,8 +212,8 @@ $assetBase = remoteaccesor_asset('styles.css') . '?v=' . urlencode((string) $bas
         </section>
     <?php else: ?>
         <section class="screen-shell__section">
-            <div class="screen-player" data-screen-root data-screen-mode="page">
-                <div class="screen-player__stage">
+            <div class="screen-player" data-screen-root data-screen-mode="page" data-player-view="single" data-monitor-count="0">
+                <div class="screen-player__stage" data-screen-stage>
                     <video
                         class="screen-player__video"
                         data-screen-video
@@ -215,18 +223,50 @@ $assetBase = remoteaccesor_asset('styles.css') . '?v=' . urlencode((string) $bas
                         controls
                     ></video>
                     <div class="screen-player__overlay" data-screen-overlay>
-                        <p data-screen-message>Oczekiwanie na dane o monitorach…</p>
+                        <div class="screen-player__overlay-status" data-screen-status>
+                            <div class="screen-player__spinner" data-screen-spinner aria-hidden="true"></div>
+                            <p data-screen-message>Oczekiwanie na dane o monitorach…</p>
+                        </div>
+                        <div class="screen-player__offline" data-screen-offline-banner hidden>
+                            <div class="screen-player__offline-icon-wrapper" aria-hidden="true">
+                                <span class="screen-player__offline-icon"></span>
+                            </div>
+                            <h3 class="screen-player__offline-title" data-screen-offline-title>Agent jest offline</h3>
+                            <p class="screen-player__offline-subtitle" data-screen-offline-subtitle>Nie otrzymujemy danych z komputera.</p>
+                        </div>
                     </div>
                 </div>
+                <div class="screen-player__combined" data-screen-multi hidden aria-hidden="true"></div>
                 <div class="screen-player__toolbar" data-screen-controls>
                     <button type="button" class="screen-player__button" data-monitor-prev aria-label="Poprzedni ekran">◀</button>
                     <span class="screen-player__label" data-monitor-label>Ekran 0</span>
                     <button type="button" class="screen-player__button" data-monitor-next aria-label="Następny ekran">▶</button>
                 </div>
-                <p class="screen-player__notice" data-screen-offline hidden aria-hidden="true">
-                    <span class="screen-player__notice-icon" aria-hidden="true">🛑</span>
-                    <span data-screen-offline-text>Agent jest offline – podgląd ekranów jest chwilowo niedostępny.</span>
-                </p>
+                <div class="screen-player__meta">
+                    <div class="screen-player__view-toggle" data-view-toggle hidden>
+                        <button type="button" class="screen-player__toggle is-active" data-view-mode="single" aria-pressed="true">
+                            Pojedynczy ekran
+                        </button>
+                        <button type="button" class="screen-player__toggle" data-view-mode="combined" aria-pressed="false">
+                            Tryb łączony
+                        </button>
+                    </div>
+                        <div class="screen-player__quality" data-screen-settings hidden>
+                            <label class="screen-player__select">
+                                <span>Rozdzielczość</span>
+                                <select data-screen-resolution></select>
+                            </label>
+                            <label class="screen-player__select">
+                                <span>FPS</span>
+                                <select data-screen-fps></select>
+                            </label>
+                            <div class="screen-player__quality-info">
+                                <span data-screen-quality-label></span>
+                                <span class="screen-player__latency" data-screen-latency-indicator>Opóźnienie strumienia: --</span>
+                                <span class="screen-player__quality-hint">Obniżenie jakości zwykle zmniejsza opóźnienie strumienia.</span>
+                            </div>
+                        </div>
+                </div>
                 <p class="screen-player__empty" data-screen-empty hidden>Brak danych o monitorach.</p>
             </div>
         </section>

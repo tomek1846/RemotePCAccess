@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../bootstrap.php';
 require_once __DIR__ . '/../lib/utils.php';
 require_once __DIR__ . '/../lib/computers.php';
+require_once __DIR__ . '/../lib/stream_config.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -208,10 +209,50 @@ for ($i = 0; $i <= $maxIndex; $i++) {
     ];
 }
 
+$statusSummary = $computer['status_summary'] ?? determine_status($computer, (int) ($computer['status']['heartbeat_interval_seconds'] ?? 180));
+$lastHeartbeat = $statusSummary['last_heartbeat'] ?? null;
+$timezone = $computer['timezone'] ?? null;
+$lastHeartbeatIso = null;
+$lastHeartbeatLabel = null;
+if ($lastHeartbeat instanceof DateTimeImmutable) {
+    $lastHeartbeatIso = $lastHeartbeat->setTimezone(new DateTimeZone('UTC'))->format(DATE_ATOM);
+    $lastHeartbeatLabel = format_datetime($lastHeartbeat, $timezone);
+}
+
+$config = remoteaccesor_stream_load_configuration($applicationId);
+$allowedResolutions = remoteaccesor_stream_allowed_resolutions();
+$allowedFps = remoteaccesor_stream_allowed_fps();
+$currentResolutionKey = remoteaccesor_stream_detect_resolution_key($config);
+
+$allowedResolutionList = [];
+foreach ($allowedResolutions as $key => $definition) {
+    $allowedResolutionList[] = [
+        'key' => (string) $key,
+        'label' => (string) $key,
+        'width' => (int) ($definition['width'] ?? 0),
+        'height' => (int) ($definition['height'] ?? 0),
+        'bitrate' => isset($definition['bitrate']) ? (string) $definition['bitrate'] : null,
+    ];
+}
+
 $response = [
     'success' => true,
     'application_id' => $applicationId,
     'monitors' => array_values($monitors),
+    'agent_state' => $statusSummary['state'] ?? 'unknown',
+    'agent_state_label' => $statusSummary['label'] ?? null,
+    'agent_offline_reason' => $statusSummary['offline_reason'] ?? null,
+    'agent_last_heartbeat' => $lastHeartbeatIso,
+    'agent_last_heartbeat_label' => $lastHeartbeatLabel,
+    'allowed_resolutions' => $allowedResolutionList,
+    'allowed_fps' => array_values(array_map('intval', $allowedFps)),
+    'stream_preferences' => [
+        'resolution' => $currentResolutionKey,
+        'width' => (int) ($config['width'] ?? 0),
+        'height' => (int) ($config['height'] ?? 0),
+        'fps' => (int) ($config['fps'] ?? 0),
+        'bitrate' => isset($config['bitrate']) ? (string) $config['bitrate'] : null,
+    ],
 ];
 
 echo json_encode($response, JSON_THROW_ON_ERROR);
