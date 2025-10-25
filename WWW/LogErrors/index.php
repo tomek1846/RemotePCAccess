@@ -149,7 +149,7 @@ $statusLabel = 'Brak danych';
 $lastHeartbeatLabel = null;
 
 if ($computer) {
-    $statusSummary = $computer['status_summary'] ?? determine_status($computer, (int) ($computer['status']['heartbeat_interval_seconds'] ?? 180));
+    $statusSummary = $computer['status_summary'] ?? determine_status($computer, max((int) ($computer['status']['heartbeat_interval_seconds'] ?? 0), 7));
     $statusState = strtolower((string) ($statusSummary['state'] ?? 'unknown'));
     $statusLabel = (string) ($statusSummary['label'] ?? 'Brak danych');
     $lastHeartbeat = $statusSummary['last_heartbeat'] ?? null;

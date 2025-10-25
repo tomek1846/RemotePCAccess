@@ -209,7 +209,7 @@ for ($i = 0; $i <= $maxIndex; $i++) {
     ];
 }
 
-$statusSummary = $computer['status_summary'] ?? determine_status($computer, (int) ($computer['status']['heartbeat_interval_seconds'] ?? 180));
+$statusSummary = $computer['status_summary'] ?? determine_status($computer, max((int) ($computer['status']['heartbeat_interval_seconds'] ?? 0), 7));
 $lastHeartbeat = $statusSummary['last_heartbeat'] ?? null;
 $timezone = $computer['timezone'] ?? null;
 $lastHeartbeatIso = null;

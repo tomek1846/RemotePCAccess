@@ -293,7 +293,7 @@ function format_ram_mb($ramMb): ?string
 }
 
 
-function determine_status(array $computer, int $thresholdSeconds = 180): array
+function determine_status(array $computer, int $thresholdSeconds = 7): array
 {
     $status = normalize_array_keys_lower($computer['status'] ?? []);
     $lastStatus = strtoupper((string)($status['last_status'] ?? ''));
