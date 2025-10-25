@@ -7,460 +7,235 @@
         }
     };
 
-    const createElement = (tag, properties = {}) => {
-        const element = document.createElement(tag);
-        Object.assign(element, properties);
-        return element;
-    };
-
-    const formatResolution = (width, height) => {
-        if (!Number.isFinite(width) || !Number.isFinite(height)) {
-            return '—';
+    const formatResolution = (resolution) => {
+        if (!resolution || typeof resolution !== 'string') {
+            return 'Rozdzielczość: —';
         }
-        return `${width}×${height}`;
+        return `Rozdzielczość: ${resolution}`;
     };
 
     const formatFps = (fps) => {
-        if (!Number.isFinite(fps)) {
-            return '—';
+        const value = Number(fps);
+        if (!Number.isFinite(value) || value <= 0) {
+            return 'FPS strumienia: —';
         }
-        return `${fps} FPS`;
+        return `FPS strumienia: ${value}`;
+    };
+
+    const formatLastSeen = (timestamp) => {
+        const numeric = Number(timestamp);
+        if (!Number.isFinite(numeric) || numeric <= 0) {
+            return 'Ostatnia aktualizacja: —';
+        }
+        const millis = numeric > 9_999_999_999 ? numeric : numeric * 1000;
+        const date = new Date(millis);
+        return `Ostatnia aktualizacja: ${date.toLocaleString()}`;
     };
 
     ready(() => {
-        const container = document.querySelector('[data-stream-container]');
-        if (!container) {
+        const script = document.currentScript || document.querySelector('script[data-monitors-url]');
+        if (!script) {
             return;
         }
 
-        if (document.body.dataset.streamAvailable !== 'true') {
+        const grid = document.querySelector('[data-monitor-grid]');
+        const template = document.getElementById('monitor-card');
+        const emptyState = grid ? grid.querySelector('[data-empty-state]') : null;
+        const fpsControl = document.querySelector('[data-fps-control]');
+        const fpsLabel = document.querySelector('[data-fps-label]');
+
+        if (!grid || !template || !fpsControl || !fpsLabel) {
             return;
         }
 
-        const video = container.querySelector('[data-stream-video]');
-        const monitorSelect = container.querySelector('[data-stream-monitor]');
-        const qualitySelect = container.querySelector('[data-stream-quality]');
-        const fpsSelect = container.querySelector('[data-stream-frame-rate]');
-        const resolutionLabel = container.querySelector('[data-stream-resolution]');
-        const fpsLabel = container.querySelector('[data-stream-fps]');
-        const timestampLabel = container.querySelector('[data-stream-timestamp]');
-        const statusMessage = container.querySelector('[data-stream-status-message]');
-        const overlay = container.querySelector('[data-stream-overlay]');
+        const monitorsUrl = script.dataset.monitorsUrl || '';
+        const fpsMin = Number.parseInt(script.dataset.fpsMin || '15', 10) || 15;
+        const fpsMax = Number.parseInt(script.dataset.fpsMax || '60', 10) || 60;
+        const fpsDefault = Number.parseInt(script.dataset.fpsDefault || '30', 10) || 30;
+        const fpsRange = { min: Math.max(1, fpsMin), max: Math.max(fpsMin, fpsMax), defaultValue: Math.max(fpsMin, Math.min(fpsMax, fpsDefault)) };
 
-        const baseEndpoint = container.dataset.streamBase || '';
-        const applicationId = container.dataset.streamApplication || '';
+        fpsControl.min = String(fpsRange.min);
+        fpsControl.max = String(fpsRange.max);
+        fpsControl.value = String(fpsRange.defaultValue);
+        fpsControl.step = '5';
 
-        if (!video || !monitorSelect || !qualitySelect || !fpsSelect || !baseEndpoint || !applicationId) {
-            return;
-        }
+        const monitors = new Map();
 
-        const state = {
-            monitors: new Map(),
-            allowedResolutions: {},
-            allowedFps: [],
-            configuration: {},
-            activeMonitorId: null,
-            mediaSource: null,
-            sourceBuffer: null,
-            pendingSegments: [],
-            draining: false,
-            appendedSequences: new Set(),
-            pollingTimer: null,
-            lastDescribeAt: 0,
-            waitingSince: Date.now(),
+        const updateFpsLabel = (value) => {
+            fpsLabel.textContent = `${value} FPS`;
         };
 
-        const buildUrl = (params = {}) => {
-            const url = new URL(baseEndpoint, window.location.href);
-            Object.entries({ application_id: applicationId, ...params }).forEach(([key, value]) => {
-                if (value === undefined || value === null || value === '') {
-                    return;
-                }
-                url.searchParams.set(key, value);
+        const updatePlaybackRate = (value) => {
+            const desired = Number(value);
+            if (!Number.isFinite(desired) || desired <= 0) {
+                return;
+            }
+            monitors.forEach((entry) => {
+                entry.video.playbackRate = desired / fpsRange.defaultValue;
             });
-            return url.toString();
         };
 
-        const updateStatus = (message, type = 'info') => {
-            if (!statusMessage) {
-                return;
-            }
-            statusMessage.textContent = message;
-            statusMessage.classList.toggle('is-hidden', !message);
-            statusMessage.dataset.statusType = type;
-        };
-
-        const showOverlay = (title, description) => {
-            if (!overlay) {
-                return;
-            }
-            overlay.classList.remove('is-hidden');
-            const titleEl = overlay.querySelector('[data-error-title]');
-            const descriptionEl = overlay.querySelector('[data-error-description]');
-            if (titleEl) {
-                titleEl.textContent = title;
-            }
-            if (descriptionEl) {
-                descriptionEl.textContent = description;
-            }
-        };
-
-        const hideOverlay = () => {
-            if (overlay) {
-                overlay.classList.add('is-hidden');
-            }
-        };
-
-        const stopPolling = () => {
-            if (state.pollingTimer) {
-                clearInterval(state.pollingTimer);
-                state.pollingTimer = null;
-            }
-        };
-
-        const resetStream = () => {
-            stopPolling();
-            state.pendingSegments.length = 0;
-            state.appendedSequences.clear();
-            state.draining = false;
-            state.lastDescribeAt = 0;
-            if (state.sourceBuffer) {
-                try {
-                    if (state.mediaSource && state.mediaSource.readyState === 'open') {
-                        state.mediaSource.removeSourceBuffer(state.sourceBuffer);
-                    }
-                } catch (error) {
-                    console.warn('Nie można usunąć SourceBuffer:', error);
-                }
-            }
-            if (state.mediaSource) {
-                try {
-                    if (state.mediaSource.readyState === 'open') {
-                        state.mediaSource.endOfStream();
-                    }
-                } catch (error) {
-                    /* ignore */
-                }
-            }
-            if (video.src) {
-                URL.revokeObjectURL(video.src);
-                video.removeAttribute('src');
-            }
-            state.mediaSource = null;
-            state.sourceBuffer = null;
-        };
-
-        const waitForSourceBuffer = () => new Promise((resolve) => {
-            const buffer = state.sourceBuffer;
-            if (!buffer) {
-                resolve();
-                return;
-            }
-            if (!buffer.updating) {
-                resolve();
-                return;
-            }
-            const onUpdate = () => {
-                buffer.removeEventListener('updateend', onUpdate);
-                resolve();
-            };
-            buffer.addEventListener('updateend', onUpdate);
+        fpsControl.addEventListener('input', (event) => {
+            const value = Number(event.target.value);
+            updateFpsLabel(value);
         });
+        fpsControl.addEventListener('change', (event) => {
+            const value = Number(event.target.value);
+            updatePlaybackRate(value);
+        });
+        updateFpsLabel(fpsControl.value);
+        updatePlaybackRate(fpsControl.value);
 
-        const drainQueue = async () => {
-            if (state.draining) {
+        const destroyPlayer = (entry) => {
+            if (entry.hls) {
+                entry.hls.destroy();
+                entry.hls = null;
+            }
+            entry.video.pause();
+            entry.video.removeAttribute('src');
+            entry.video.load();
+            entry.currentSource = null;
+        };
+
+        const attachStream = (entry, source) => {
+            const absolute = new URL(source, window.location.origin).toString();
+            if (entry.currentSource === absolute) {
                 return;
             }
-            state.draining = true;
-            try {
-                while (state.pendingSegments.length > 0 && state.sourceBuffer) {
-                    const segment = state.pendingSegments.shift();
-                    if (!segment) {
-                        continue;
-                    }
-                    await waitForSourceBuffer();
-                    if (!state.sourceBuffer) {
-                        break;
-                    }
-                    try {
-                        state.sourceBuffer.appendBuffer(segment.data);
-                        state.appendedSequences.add(segment.sequence);
-                    } catch (error) {
-                        console.error('Błąd podczas dodawania segmentu:', error);
-                        updateStatus('Nie udało się przetworzyć danych strumienia.', 'error');
-                        break;
-                    }
-                }
-            } finally {
-                state.draining = false;
-            }
-        };
-
-        const fetchJson = async (params) => {
-            const response = await fetch(buildUrl(params), {
-                credentials: 'same-origin',
-                headers: { 'Accept': 'application/json' },
-            });
-            if (!response.ok) {
-                throw new Error(`Żądanie zakończyło się kodem ${response.status}`);
-            }
-            return response.json();
-        };
-
-        const fetchBinary = async (params) => {
-            const response = await fetch(buildUrl(params), {
-                credentials: 'same-origin',
-            });
-            if (!response.ok) {
-                throw new Error(`Żądanie segmentu nie powiodło się (HTTP ${response.status}).`);
-            }
-            return response.arrayBuffer();
-        };
-
-        const loadDescribe = async () => {
-            try {
-                const result = await fetchJson({ action: 'describe' });
-                if (!result.success) {
-                    throw new Error(result.message || 'Brak danych strumienia.');
-                }
-                state.configuration = result.configuration || {};
-                state.allowedResolutions = result.allowed_resolutions || {};
-                state.allowedFps = Array.isArray(result.allowed_fps) ? result.allowed_fps : [];
-                state.monitors.clear();
-                (result.monitors || []).forEach((monitor) => {
-                    state.monitors.set(String(monitor.id), monitor);
+            destroyPlayer(entry);
+            if (window.Hls && window.Hls.isSupported()) {
+                const hls = new Hls({
+                    lowLatencyMode: true,
+                    backBufferLength: 30,
                 });
-                state.lastDescribeAt = Date.now();
-                return result;
-            } catch (error) {
-                console.error('Nie można pobrać opisu strumienia:', error);
-                updateStatus('Nie można połączyć się ze strumieniem.', 'error');
-                throw error;
+                hls.loadSource(absolute);
+                hls.attachMedia(entry.video);
+                entry.hls = hls;
+            } else {
+                entry.video.src = absolute;
             }
+            entry.video.playbackRate = Number(fpsControl.value) / fpsRange.defaultValue;
+            entry.video.muted = true;
+            entry.video.autoplay = true;
+            entry.currentSource = absolute;
+            entry.video.play().catch(() => {});
         };
 
-        const populateMonitors = () => {
-            const selected = state.activeMonitorId;
-            monitorSelect.textContent = '';
-            for (const monitor of state.monitors.values()) {
-                const option = createElement('option', {
-                    value: monitor.id,
-                    textContent: monitor.label || `Monitor ${monitor.id}`,
-                });
-                if (monitor.id === selected) {
-                    option.selected = true;
-                }
-                monitorSelect.append(option);
-            }
-            if (!state.monitors.has(state.activeMonitorId) && monitorSelect.firstElementChild) {
-                state.activeMonitorId = monitorSelect.firstElementChild.value;
-                monitorSelect.value = state.activeMonitorId;
-            }
+        const toggleOverlay = (entry, visible, message) => {
+            entry.overlay.dataset.visible = visible ? 'true' : 'false';
+            entry.overlay.textContent = message || '';
         };
 
-        const populateQualityControls = () => {
-            const currentResolution = `${state.configuration.width}x${state.configuration.height}`;
-            const currentFps = Number(state.configuration.fps) || 0;
-
-            qualitySelect.textContent = '';
-            Object.entries(state.allowedResolutions).forEach(([key, descriptor]) => {
-                const option = createElement('option', {
-                    value: key,
-                    textContent: `${descriptor.width}×${descriptor.height}`,
-                });
-                if (key === currentResolution) {
-                    option.selected = true;
-                }
-                qualitySelect.append(option);
-            });
-
-            fpsSelect.textContent = '';
-            state.allowedFps.forEach((fps) => {
-                const option = createElement('option', {
-                    value: String(fps),
-                    textContent: `${fps} FPS`,
-                });
-                if (fps === currentFps) {
-                    option.selected = true;
-                }
-                fpsSelect.append(option);
-            });
-        };
-
-        const updateMetadata = (monitor) => {
-            if (resolutionLabel) {
-                resolutionLabel.textContent = formatResolution(monitor?.width, monitor?.height);
-            }
-            if (fpsLabel) {
-                const value = monitor?.fps || state.configuration.fps;
-                fpsLabel.textContent = formatFps(value);
-            }
-            if (timestampLabel) {
-                timestampLabel.textContent = monitor?.updated_at ? `Aktualizacja: ${monitor.updated_at}` : '';
-            }
-        };
-
-        const enqueueSegment = (sequence, buffer) => {
-            if (state.appendedSequences.has(sequence)) {
+        const upsertMonitor = (data) => {
+            const id = Number(data.id);
+            if (!Number.isFinite(id)) {
                 return;
             }
-            state.pendingSegments.push({ sequence, data: buffer });
-            drainQueue().catch((error) => console.error('Błąd kolejki segmentów:', error));
+            let entry = monitors.get(id);
+            if (!entry) {
+                const fragment = template.content.cloneNode(true);
+                const element = fragment.querySelector('[data-monitor]');
+                const video = fragment.querySelector('video');
+                const overlay = fragment.querySelector('[data-overlay]');
+                const statusEl = fragment.querySelector('[data-monitor-status]');
+                const resolutionEl = fragment.querySelector('[data-resolution]');
+                const fpsEl = fragment.querySelector('[data-fps]');
+                const lastSeenEl = fragment.querySelector('[data-last-seen]');
+                const indexEl = fragment.querySelector('[data-monitor-index]');
+                indexEl.textContent = id.toString();
+                video.controls = true;
+                video.playsInline = true;
+                video.autoplay = true;
+                video.muted = true;
+                video.preload = 'auto';
+                grid.appendChild(fragment);
+                entry = {
+                    id,
+                    element,
+                    video,
+                    overlay,
+                    statusEl,
+                    resolutionEl,
+                    fpsEl,
+                    lastSeenEl,
+                    currentSource: null,
+                    hls: null,
+                };
+                monitors.set(id, entry);
+            }
+
+            const status = String(data.status || '').toLowerCase() === 'online' ? 'online' : 'offline';
+            entry.statusEl.textContent = status;
+            entry.statusEl.dataset.state = status;
+            entry.resolutionEl.textContent = formatResolution(data.resolution || '');
+            entry.fpsEl.textContent = formatFps(data.fps);
+            entry.lastSeenEl.textContent = formatLastSeen(data.last_seen);
+
+            const playlist = data.playlist ? String(data.playlist) : '';
+            if (playlist) {
+                attachStream(entry, playlist);
+                const overlayMessage = status === 'online' ? '' : `Brak obrazu z monitora ${id}`;
+                toggleOverlay(entry, status !== 'online', overlayMessage);
+            } else {
+                toggleOverlay(entry, true, `Brak obrazu z monitora ${id}`);
+                destroyPlayer(entry);
+            }
         };
 
-        const fetchAndAppendSegments = async (monitor) => {
-            if (!monitor) {
+        const refreshEmptyState = () => {
+            if (!emptyState) {
                 return;
             }
-            const sequences = (monitor.available_segments || [])
-                .map((entry) => Number(entry.sequence))
-                .filter((sequence) => Number.isFinite(sequence))
-                .sort((a, b) => a - b);
-
-            for (const sequence of sequences) {
-                if (state.appendedSequences.has(sequence)) {
-                    continue;
-                }
-                try {
-                    const data = await fetchBinary({
-                        action: 'segment',
-                        monitor: monitor.id,
-                        type: 'media',
-                        sequence,
-                    });
-                    enqueueSegment(sequence, data);
-                } catch (error) {
-                    console.warn('Nie udało się pobrać segmentu', sequence, error);
-                }
-            }
+            emptyState.style.display = monitors.size === 0 ? 'block' : 'none';
         };
 
-        const startPolling = () => {
-            stopPolling();
-            state.pollingTimer = window.setInterval(async () => {
-                try {
-                    const result = await loadDescribe();
-                    populateMonitors();
-                    populateQualityControls();
-                    const monitor = state.monitors.get(state.activeMonitorId || '');
-                    updateMetadata(monitor);
-                    if (monitor && monitor.available_segments && monitor.available_segments.length) {
-                        hideOverlay();
-                        updateStatus('Odbieranie strumienia…', 'info');
-                        await fetchAndAppendSegments(monitor);
-                    } else {
-                        updateStatus('Oczekiwanie na pierwsze dane…', 'info');
+        const synchronize = (items) => {
+            const seen = new Set();
+            items.forEach((item) => {
+                upsertMonitor(item);
+                if (item && item.id !== undefined) {
+                    seen.add(Number(item.id));
+                }
+            });
+            Array.from(monitors.keys()).forEach((id) => {
+                if (!seen.has(id)) {
+                    const entry = monitors.get(id);
+                    if (entry) {
+                        destroyPlayer(entry);
+                        entry.element.remove();
                     }
-                } catch (error) {
-                    console.error('Błąd podczas odświeżania strumienia:', error);
+                    monitors.delete(id);
                 }
-            }, 1200);
+            });
+            refreshEmptyState();
         };
 
-        const requestPreferencesChange = async () => {
-            const resolutionValue = qualitySelect.value;
-            const fpsValue = Number(fpsSelect.value) || state.configuration.fps;
+        const fetchMonitors = async () => {
+            if (!monitorsUrl) {
+                return;
+            }
             try {
-                const response = await fetch(buildUrl({ action: 'set_preferences' }), {
-                    method: 'POST',
-                    credentials: 'same-origin',
+                const response = await fetch(monitorsUrl, {
+                    credentials: 'include',
                     headers: {
-                        'Content-Type': 'application/json',
                         'Accept': 'application/json',
                     },
-                    body: JSON.stringify({
-                        action: 'set_preferences',
-                        application_id: applicationId,
-                        resolution: resolutionValue,
-                        fps: fpsValue,
-                    }),
                 });
                 if (!response.ok) {
                     throw new Error(`HTTP ${response.status}`);
                 }
                 const payload = await response.json();
-                if (!payload.success) {
-                    throw new Error(payload.message || 'Aktualizacja konfiguracji nie powiodła się.');
+                if (!payload || payload.success !== true || !Array.isArray(payload.monitors)) {
+                    throw new Error('Invalid response');
                 }
-                state.configuration = payload.configuration || state.configuration;
-                updateStatus('Zmieniono preferencje jakości strumienia.', 'info');
+                synchronize(payload.monitors);
             } catch (error) {
-                console.error('Nie udało się zapisać ustawień strumienia:', error);
-                updateStatus('Nie udało się zapisać ustawień strumienia.', 'error');
+                console.warn('[RemoteAccesor] Nie udało się odświeżyć listy monitorów:', error);
             }
         };
 
-        const initialiseStream = async () => {
-            resetStream();
-            updateStatus('Inicjalizacja strumienia…', 'info');
-            const monitor = state.monitors.get(state.activeMonitorId || '');
-            if (!monitor) {
-                showOverlay('Brak danych', 'Agent nie przesyła jeszcze informacji o ekranie.');
-                return;
-            }
-            try {
-                const mediaSource = new MediaSource();
-                state.mediaSource = mediaSource;
-
-                mediaSource.addEventListener('sourceopen', async () => {
-                    try {
-                        const codec = 'video/mp4; codecs="avc1.640028"';
-                        const sourceBuffer = mediaSource.addSourceBuffer(codec);
-                        state.sourceBuffer = sourceBuffer;
-                        const initData = await fetchBinary({ action: 'segment', monitor: monitor.id, type: 'init' });
-                        sourceBuffer.appendBuffer(initData);
-                        hideOverlay();
-                        updateStatus('Trwa odbiór wideo…', 'success');
-                        await fetchAndAppendSegments(monitor);
-                        startPolling();
-                    } catch (error) {
-                        console.error('Nie udało się zainicjalizować MediaSource:', error);
-                        updateStatus('Nie można zainicjalizować odtwarzacza.', 'error');
-                        showOverlay('Błąd strumienia', 'Nie udało się uruchomić strumienia wideo.');
-                    }
-                }, { once: true });
-
-                video.src = URL.createObjectURL(mediaSource);
-                video.play().catch(() => {
-                    /* Niektóre przeglądarki wymagają interakcji użytkownika. */
-                });
-            } catch (error) {
-                console.error('Nie można utworzyć MediaSource:', error);
-                updateStatus('Przeglądarka nie obsługuje odtwarzania CMAF.', 'error');
-                showOverlay('Brak wsparcia', 'Twoja przeglądarka nie obsługuje wymaganego kodeka wideo.');
-            }
-        };
-
-        monitorSelect.addEventListener('change', () => {
-            state.activeMonitorId = monitorSelect.value;
-            initialiseStream().catch((error) => console.error('Błąd podczas przełączania monitora:', error));
-        });
-
-        qualitySelect.addEventListener('change', () => {
-            requestPreferencesChange().catch((error) => console.error('Błąd ustawień jakości:', error));
-        });
-
-        fpsSelect.addEventListener('change', () => {
-            requestPreferencesChange().catch((error) => console.error('Błąd ustawień FPS:', error));
-        });
-
-        (async () => {
-            try {
-                const describe = await loadDescribe();
-                if (!state.monitors.size) {
-                    updateStatus('Agent nie przesyła jeszcze obrazu.', 'warning');
-                    showOverlay('Brak danych', 'Oczekiwanie na pierwsze dane ze zdalnego komputera.');
-                    return;
-                }
-                state.activeMonitorId = state.monitors.keys().next().value;
-                populateMonitors();
-                populateQualityControls();
-                updateMetadata(state.monitors.get(state.activeMonitorId));
-                await initialiseStream();
-            } catch (error) {
-                console.error('Nie udało się uruchomić strumienia:', error);
-                showOverlay('Błąd odczytu', 'Nie udało się pobrać informacji o strumieniu.');
-            }
-        })();
+        refreshEmptyState();
+        fetchMonitors();
+        setInterval(fetchMonitors, 5000);
     });
 })();

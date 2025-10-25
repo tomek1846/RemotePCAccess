@@ -7,7 +7,7 @@ import pl.tomekf1846.Agent.API.HttpUtil;
 import pl.tomekf1846.Agent.Logging.AgentLogger;
 import pl.tomekf1846.Agent.Logging.LogCategory;
 import pl.tomekf1846.Agent.Main;
-import pl.tomekf1846.Agent.Media.Stream.ScreenStreamer;
+import pl.tomekf1846.Agent.Media.Streaming.ScreenManager;
 import pl.tomekf1846.Agent.Notifications.NotificationManager;
 import pl.tomekf1846.Agent.Notifications.NotificationPayload;
 import pl.tomekf1846.Agent.Notifications.PersistentNotificationStore;
@@ -39,7 +39,7 @@ public final class MessagePoller implements Runnable, AutoCloseable {
     private volatile String applicationId;
     private volatile String token;
     private final AtomicBoolean running = new AtomicBoolean();
-    private ScreenStreamer screenStreamer;
+    private ScreenManager screenManager;
     private final Map<Integer, NotificationPayload> persistentNotifications = new ConcurrentHashMap<>();
     private final Map<Integer, String> persistentNotificationKeys = new ConcurrentHashMap<>();
     private final Map<String, Integer> persistentIdsByKey = new ConcurrentHashMap<>();
@@ -98,9 +98,9 @@ public final class MessagePoller implements Runnable, AutoCloseable {
             }
             StatusReporter.sendOffline(baseUrl, applicationId, token);
         }
-        if (screenStreamer != null) {
-            screenStreamer.close();
-            screenStreamer = null;
+        if (screenManager != null) {
+            screenManager.close();
+            screenManager = null;
         }
     }
 
@@ -163,10 +163,10 @@ public final class MessagePoller implements Runnable, AutoCloseable {
             return;
         }
         try {
-            screenStreamer = new ScreenStreamer(baseUrl, applicationId, token);
-            screenStreamer.start();
+            screenManager = new ScreenManager(baseUrl, applicationId, token);
+            screenManager.start();
         } catch (Throwable error) {
-            screenStreamer = null;
+            screenManager = null;
             AgentLogger.log(LogCategory.ERROR,
                     "Screen streaming failed to start: " + error.getMessage(), error);
         }
