@@ -77,6 +77,7 @@ $systemNameLine = $customName ? $baseName : '';
 $stylesVersion = @filemtime(__DIR__ . '/styles.css') ?: time();
 $scriptsVersion = @filemtime(__DIR__ . '/viewer.js') ?: time();
 $baseStylesVersion = @filemtime(__DIR__ . '/../assets/styles.css') ?: time();
+$hlsScriptVersion = @filemtime(__DIR__ . '/../assets/hls.min.js') ?: time();
 
 $panelUrl = remoteaccesor_url('index.php');
 $notificationsUrl = remoteaccesor_url('Komunikaty/index.php') . '?application_id=' . urlencode($applicationId);
@@ -96,6 +97,7 @@ $pageTitle = $isEmbed
 $logoUrl = remoteaccesor_asset('img/logo.png');
 $viewerStylesUrl = remoteaccesor_url('Ekran/styles.css') . '?v=' . urlencode((string) $stylesVersion);
 $viewerScriptUrl = remoteaccesor_url('Ekran/viewer.js') . '?v=' . urlencode((string) $scriptsVersion);
+$hlsScriptUrl = remoteaccesor_asset('hls.min.js') . '?v=' . urlencode((string) $hlsScriptVersion);
 $assetBase = remoteaccesor_asset('styles.css') . '?v=' . urlencode((string) $baseStylesVersion);
 
 ?><!DOCTYPE html>
@@ -109,7 +111,7 @@ $assetBase = remoteaccesor_asset('styles.css') . '?v=' . urlencode((string) $bas
     <link rel="shortcut icon" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.ico'), ENT_QUOTES) ?>">
     <link rel="stylesheet" href="<?= htmlspecialchars($assetBase, ENT_QUOTES) ?>">
     <link rel="stylesheet" href="<?= htmlspecialchars($viewerStylesUrl, ENT_QUOTES) ?>">
-    <script src="https://cdn.jsdelivr.net/npm/hls.js@latest" defer></script>
+    <script src="<?= htmlspecialchars($hlsScriptUrl, ENT_QUOTES) ?>" defer></script>
     <script
         defer
         src="<?= htmlspecialchars($viewerScriptUrl, ENT_QUOTES) ?>"

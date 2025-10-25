@@ -254,7 +254,7 @@ function admin_external_profile_url($userId): ?string
         return null;
     }
 
-    return 'https://remoteaccesor.tomekf1846.pl/Profil/user.php?userid=' . rawurlencode($userId);
+    return 'https://remoteaccesor.tomekf1846.pl/Profile/user.php?userid=' . rawurlencode($userId);
 }
 
 function admin_dashboard_chart(array $data, int $total): array
@@ -456,7 +456,7 @@ $supportModules = [
     [
         'title' => 'Profil użytkownika',
         'content' => 'Sprawdź ustawienia i bezpieczeństwo swojego konta.',
-        'href' => remoteaccesor_url('profile.php'),
+        'href' => remoteaccesor_url('Profile/profile.php'),
         'link_label' => 'Mój profil',
     ],
 ];

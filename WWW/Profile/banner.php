@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-require_once __DIR__ . '/bootstrap.php';
-require_once __DIR__ . '/auth_guard.php';
-require_once __DIR__ . '/lib/account_profile.php';
+require_once __DIR__ . '/../bootstrap.php';
+require_once __DIR__ . '/../auth_guard.php';
+require_once __DIR__ . '/../lib/account_profile.php';
 
 $pdo = remoteaccesor_pdo();
 account_profile_ensure_schema($pdo);
@@ -16,14 +16,14 @@ if ($requestedId !== (int) $currentUser['id'] && empty($currentUser['is_admin'])
 }
 
 $account = account_profile_fetch_account($pdo, $requestedId);
-if (!$account || empty($account['avatar_path'])) {
+if (!$account || empty($account['banner_path'])) {
     http_response_code(404);
     exit;
 }
 
-$relative = $account['avatar_path'];
-$path = realpath(__DIR__ . '/storage/' . $relative);
-$storageDir = realpath(__DIR__ . '/storage');
+$relative = $account['banner_path'];
+$path = realpath(__DIR__ . '/../storage/' . $relative);
+$storageDir = realpath(__DIR__ . '/../storage');
 if (!$path || !$storageDir || strncmp($path, $storageDir, strlen($storageDir)) !== 0 || !is_file($path)) {
     http_response_code(404);
     exit;
