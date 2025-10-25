@@ -66,15 +66,20 @@ $mediaZoneAllowed = (bool) ($permissions['home_media_zone'] ?? true);
 $canAccessHome = (bool) ($permissions['home_access'] ?? true);
 $isLockdown = !empty($permissions['global_lockdown']);
 $streamAvailable = $mediaZoneAllowed && $canAccessHome && !$isLockdown;
-$streamToken = isset($computer['token']) ? (string) $computer['token'] : '';
-$mediaEndpoint = remoteaccesor_url('API/media_stream.php');
-$signalingEndpoint = remoteaccesor_url('API/webrtc_signaling.php');
 $viewerQuery = $applicationId !== ''
     ? http_build_query(['application_id' => $applicationId], '', '&', PHP_QUERY_RFC3986)
     : '';
 $fullViewUrl = remoteaccesor_url('Ekran/index.php');
 if ($viewerQuery !== '') {
     $fullViewUrl .= '?' . $viewerQuery;
+}
+$embedViewUrl = '';
+if ($applicationId !== '') {
+    $embedQuery = http_build_query([
+        'application_id' => $applicationId,
+        'view' => 'embed',
+    ], '', '&', PHP_QUERY_RFC3986);
+    $embedViewUrl = remoteaccesor_url('Ekran/index.php') . '?' . $embedQuery;
 }
 $isStreamEmbeddable = $applicationId !== '' && $streamAvailable;
 
@@ -805,8 +810,6 @@ $allowedStatusStates = ['online', 'offline', 'unknown', 'suspended', 'lockdown']
 if (!in_array($statusState, $allowedStatusStates, true)) {
     $statusState = 'unknown';
 }
-$viewerStatusState = in_array($statusState, ['online', 'offline'], true) ? $statusState : 'unknown';
-$isStreamOffline = $viewerStatusState !== 'online';
 $statusLabel = $statusSummary['label'] ?? 'Brak danych';
 $heartbeat = $statusSummary['last_heartbeat'] ?? null;
 $lastHeartbeat = $heartbeat instanceof DateTimeImmutable ? format_datetime($heartbeat, $computer['timezone'] ?? null) : null;
@@ -1556,81 +1559,22 @@ $activeMonitorLabel = $monitorLabelsById[$formState['screen_target']] ?? $defaul
                         <p class="field__hint">Administrator wyłączył strefę multimediów lub komputer znajduje się w blokadzie.</p>
                     </div>
                 <?php else: ?>
-                    <div class="screen-preview">
-                        <div class="screen-preview__viewer screen-viewer screen-viewer--embed">
-                            <div
-                                class="screen-viewer__content"
-                                data-stream-container
-                                data-stream-status="<?= htmlspecialchars($viewerStatusState, ENT_QUOTES) ?>"
-                                data-stream-base="<?= htmlspecialchars($mediaEndpoint, ENT_QUOTES) ?>"
-                                data-stream-signaling="<?= htmlspecialchars($signalingEndpoint, ENT_QUOTES) ?>"
-                                data-stream-application="<?= htmlspecialchars($applicationId, ENT_QUOTES) ?>"
-                                data-stream-full-url="<?= htmlspecialchars($fullViewUrl, ENT_QUOTES) ?>"
-                                <?php if ($streamToken !== ''): ?>data-stream-token="<?= htmlspecialchars($streamToken, ENT_QUOTES) ?>"<?php endif; ?>
-                            >
-                                <section class="screen-viewer__player" data-stream-player>
-                                    <div class="screen-viewer__status is-hidden" data-stream-status-message></div>
-                                    <div class="screen-viewer__controls" data-stream-controls>
-                                        <label class="screen-viewer__control">
-                                            Monitor
-                                            <select class="screen-viewer__select" data-stream-monitor aria-label="Wybierz monitor"></select>
-                                        </label>
-                                        <div class="screen-viewer__meta">
-                                            <span class="screen-viewer__meta-item" data-stream-resolution aria-live="polite"></span>
-                                            <span class="screen-viewer__meta-item" data-stream-fps aria-live="polite"></span>
-                                            <span class="screen-viewer__meta-item" data-stream-timestamp aria-live="polite"></span>
-                                        </div>
-                                    </div>
-                                    <div class="screen-viewer__canvas">
-                                        <video
-                                            class="screen-viewer__video"
-                                            data-stream-video
-                                            playsinline
-                                            autoplay
-                                            muted
-                                            controls
-                                        ></video>
-                                        <img
-                                            class="screen-viewer__fallback is-hidden"
-                                            data-stream-fallback
-                                            alt="Podgląd ekranu"
-                                            decoding="async"
-                                        />
-                                    </div>
-                                    <div class="screen-viewer__hint" data-stream-hint>
-                                        <?php if ($isStreamOffline): ?>
-                                            Komputer jest offline. Transmisja zostanie wznowiona automatycznie po ponownym połączeniu.
-                                        <?php else: ?>
-                                            Transmisja w jakości Full HD 60 FPS z automatyczną akceleracją GPU.
-                                        <?php endif; ?>
-                                    </div>
-                                    <div class="screen-viewer__overlay is-hidden" data-stream-overlay role="status" aria-live="polite">
-                                        <div class="stream-error" data-error-card>
-                                            <div class="stream-error__icon" aria-hidden="true">
-                                                <svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" focusable="false" aria-hidden="true">
-                                                    <rect x="8" y="12" width="48" height="32" rx="4" ry="4"></rect>
-                                                    <line x1="24" y1="52" x2="40" y2="52"></line>
-                                                    <line x1="32" y1="44" x2="32" y2="52"></line>
-                                                    <line x1="14" y1="18" x2="50" y2="38"></line>
-                                                </svg>
-                                            </div>
-                                            <h2 class="stream-error__title" data-error-title>Brak podglądu</h2>
-                                            <p class="stream-error__description" data-error-description>Trwa przygotowywanie informacji o stanie ekranu.</p>
-                                            <a
-                                                class="stream-error__action"
-                                                data-error-action
-                                                href="<?= htmlspecialchars($fullViewUrl, ENT_QUOTES) ?>"
-                                                target="_blank"
-                                                rel="noopener"
-                                            >
-                                                Otwórz pełny podgląd
-                                            </a>
-                                        </div>
-                                    </div>
-                                </section>
-                            </div>
+                    <?php if ($embedViewUrl !== ''): ?>
+                        <div class="screen-panel">
+                            <iframe
+                                class="screen-panel__iframe"
+                                src="<?= htmlspecialchars($embedViewUrl, ENT_QUOTES) ?>"
+                                title="Podgląd monitora"
+                                loading="lazy"
+                                allow="autoplay; fullscreen"
+                                allowfullscreen
+                            ></iframe>
                         </div>
-                    </div>
+                    <?php else: ?>
+                        <div class="screen-panel screen-panel--placeholder">
+                            <p>Nie udało się przygotować podglądu dla tego komputera.</p>
+                        </div>
+                    <?php endif; ?>
                 <?php endif; ?>
                 <div class="panel__resize-handle" data-resize-handle aria-hidden="true"></div>
             </section>
