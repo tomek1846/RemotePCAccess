@@ -989,19 +989,12 @@ $activeMonitorLabel = $monitorLabelsById[$formState['screen_target']] ?? $defaul
                         <p>Wskaż monitor oraz miejsce, w którym pojawi się każdy komunikat.</p>
                     </header>
                     <div class="location">
-                        <?php if ($statusState === 'offline'): ?>
-                            <div class="location__offline notice notice--warning" role="status">
-                                <span class="location__offline-icon" aria-hidden="true">⚠️</span>
-                                <span>Agent jest offline. Zmiana ekranu jest niedostępna.</span>
-                            </div>
-                        <?php endif; ?>
-                        <div class="location__monitors" role="tablist"<?= $statusState === 'offline' ? ' hidden aria-hidden="true"' : ' aria-hidden="false"' ?> data-monitor-list>
+                        <div class="location__monitors" role="tablist" aria-hidden="false" data-monitor-list>
                             <?php foreach ($monitorLayouts as $monitor): ?>
                                 <button
                                     type="button"
                                     class="location__monitor<?= $monitor['id'] === $formState['screen_target'] ? ' is-active' : '' ?>"
                                     data-monitor-button="<?= htmlspecialchars($monitor['id']) ?>"
-                                    <?= $statusState === 'offline' ? ' disabled aria-disabled="true"' : '' ?>
                                 >
                                     <span><?= htmlspecialchars($monitor['label']) ?></span>
                                 </button>
