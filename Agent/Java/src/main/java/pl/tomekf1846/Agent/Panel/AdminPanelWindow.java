@@ -413,7 +413,6 @@ public final class AdminPanelWindow {
         if (frame == null) {
             return;
         }
-        frame.setOpacity(0f);
         frame.setVisible(true);
         Timer timer = new Timer(16, null);
         timer.addActionListener(event -> {
