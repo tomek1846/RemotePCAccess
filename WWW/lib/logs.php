@@ -557,7 +557,7 @@ function remoteaccesor_normalize_log_row(array $row): array
     if (isset($row['status_heartbeat_interval_seconds'])) {
         $statusSummaryRaw['status']['heartbeat_interval_seconds'] = $row['status_heartbeat_interval_seconds'];
     }
-    $threshold = (int) ($row['status_heartbeat_interval_seconds'] ?? 180);
+    $threshold = max((int) ($row['status_heartbeat_interval_seconds'] ?? 0), 7);
     $statusSummary = determine_status($statusSummaryRaw, $threshold);
     $statusSummary['last_status'] = $statusSummary['last_status'] ?? ($row['status_last_status'] ?? null);
 

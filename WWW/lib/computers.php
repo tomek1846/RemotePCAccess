@@ -626,7 +626,7 @@ function fetch_computers(PDO $pdo): array
         ];
         $computer['status'] = $status;
         $computer['search_index'] = build_search_index($computer);
-        $computer['status_summary'] = determine_status($computer, (int) ($computer['heartbeat_interval_seconds'] ?? 180));
+        $computer['status_summary'] = determine_status($computer, max((int) ($computer['heartbeat_interval_seconds'] ?? 0), 7));
 
         $isVisible = $computer['permissions']['is_visible'] ?? true;
         $isLockdown = $computer['permissions']['global_lockdown'] ?? false;
@@ -693,7 +693,7 @@ function fetch_computer(PDO $pdo, string $applicationId): ?array
     }
 
     $agent['search_index'] = build_search_index($agent);
-    $agent['status_summary'] = determine_status($agent, (int) ($agent['status']['heartbeat_interval_seconds'] ?? 180));
+    $agent['status_summary'] = determine_status($agent, max((int) ($agent['status']['heartbeat_interval_seconds'] ?? 0), 7));
 
     return $agent;
 }

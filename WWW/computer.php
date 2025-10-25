@@ -382,7 +382,7 @@ if (!$computer) {
             'last_heartbeat' => null,
             'status_changed_at' => null,
             'is_stale' => false,
-            'threshold' => 180,
+            'threshold' => 7,
         ],
         'permissions' => default_computer_permissions(),
     ];

@@ -67,7 +67,7 @@ public final class MessagePoller implements Runnable, AutoCloseable {
             scheduler = new ResilientTaskScheduler(4, "agent-executor");
             scheduler.scheduleWithFixedDelay("request-poll", this::pollRequests, 0L, 1L, TimeUnit.SECONDS);
             scheduler.scheduleWithFixedDelay("hardware-sync", this::syncHardware, 10L, 15L, TimeUnit.MINUTES);
-            scheduler.scheduleWithFixedDelay("heartbeat", this::sendHeartbeat, 5L, 30L, TimeUnit.SECONDS);
+            scheduler.scheduleWithFixedDelay("heartbeat", this::sendHeartbeat, 5L, 5L, TimeUnit.SECONDS);
             startScreenStreamingIfEnabled();
             restorePersistentNotifications();
 
@@ -148,7 +148,7 @@ public final class MessagePoller implements Runnable, AutoCloseable {
         if (!hasCredentials()) {
             return;
         }
-        StatusReporter.sendOnlineHeartbeat(baseUrl, applicationId, token, 30);
+        StatusReporter.sendOnlineHeartbeat(baseUrl, applicationId, token, 5);
     }
 
     private void startScreenStreamingIfEnabled() {
@@ -343,7 +343,7 @@ public final class MessagePoller implements Runnable, AutoCloseable {
 
         if (success) {
             try {
-                StatusReporter.sendOnlineHeartbeat(baseUrl, appId, tok, 30);
+                StatusReporter.sendOnlineHeartbeat(baseUrl, appId, tok, 5);
             } catch (Exception e) {
                 AgentLogger.log(LogCategory.WARNING, "Failed to push autostart status update: " + e.getMessage(), e);
             }
@@ -418,7 +418,7 @@ public final class MessagePoller implements Runnable, AutoCloseable {
 
     private boolean triggerStatusRefresh(String appId, String tok) {
         try {
-            StatusReporter.sendOnlineHeartbeat(baseUrl, appId, tok, 30);
+            StatusReporter.sendOnlineHeartbeat(baseUrl, appId, tok, 5);
             return true;
         } catch (Exception e) {
             AgentLogger.log(LogCategory.ERROR, "Status refresh failed: " + e.getMessage(), e);
