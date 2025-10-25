@@ -3,6 +3,7 @@ package pl.tomekf1846.Agent.Media.Stream;
 import pl.tomekf1846.Agent.AgentDirectories;
 import pl.tomekf1846.Agent.Logging.AgentLogger;
 import pl.tomekf1846.Agent.Logging.LogCategory;
+import pl.tomekf1846.Agent.Streaming.FfmpegExecutableResolver;
 import pl.tomekf1846.Agent.Streaming.GraphicsAdapterDetector;
 import pl.tomekf1846.Agent.Streaming.StreamingBackend;
 
@@ -646,6 +647,20 @@ final class MonitorImageStream implements AutoCloseable {
         String configured = System.getenv("REMOTEACCESOR_FFMPEG_PATH");
         if (configured != null && !configured.isBlank()) {
             return configured;
+        }
+        StreamingBackend backend = detector.detect();
+        try {
+            Optional<Path> embedded = FfmpegExecutableResolver.resolveExecutable(backend);
+            if (embedded.isPresent()) {
+                return embedded.get().toAbsolutePath().toString();
+            }
+        } catch (IOException e) {
+            AgentLogger.log(LogCategory.WARNING,
+                    String.format(Locale.ROOT,
+                            "Unable to deploy bundled FFmpeg executable for monitor %s: %s",
+                            infoRef.get().id(),
+                            e.getMessage()),
+                    e);
         }
         return "ffmpeg";
     }
