@@ -135,7 +135,6 @@ $assetBase = remoteaccesor_asset('styles.css') . '?v=' . urlencode((string) $bas
                     playsinline
                     autoplay
                     muted
-                    controls
                 ></video>
                 <div class="screen-embed__overlay" data-screen-overlay>
                     <div class="screen-player__overlay-status screen-player__overlay-status--embed" data-screen-status>
@@ -222,7 +221,6 @@ $assetBase = remoteaccesor_asset('styles.css') . '?v=' . urlencode((string) $bas
                         playsinline
                         autoplay
                         muted
-                        controls
                     ></video>
                     <div class="screen-player__overlay" data-screen-overlay>
                         <div class="screen-player__overlay-status" data-screen-status>

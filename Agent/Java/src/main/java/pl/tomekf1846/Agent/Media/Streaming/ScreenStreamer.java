@@ -49,16 +49,16 @@ final class ScreenStreamer implements AutoCloseable {
         this.descriptor = descriptor;
         this.streamDirectory = streamDirectory;
         this.logFile = logFile;
-        this.targetWidth = targetWidth;
-        this.targetHeight = targetHeight;
-        this.fps = fps;
-        this.bitrate = bitrate;
+        this.targetWidth = Math.max(16, targetWidth);
+        this.targetHeight = Math.max(16, targetHeight);
+        this.fps = Math.max(1, fps);
+        this.bitrate = bitrate == null || bitrate.isBlank() ? "6M" : bitrate;
         this.httpClient = httpClient;
         this.baseUrl = baseUrl;
         this.applicationId = applicationId;
         this.token = token;
-        this.statusRef = new AtomicReference<>(new MonitorStatus(descriptor.id(), false, fps,
-                descriptor.width(), descriptor.height(), System.currentTimeMillis()));
+        this.statusRef = new AtomicReference<>(new MonitorStatus(descriptor.id(), false, this.fps,
+                this.targetWidth, this.targetHeight, System.currentTimeMillis()));
     }
 
     void start() {
@@ -106,7 +106,7 @@ final class ScreenStreamer implements AutoCloseable {
                 process = new StreamProcess(descriptor, streamDirectory, logFile, targetWidth, targetHeight, fps, bitrate);
                 process.start();
                 startSegmentUploader();
-                statusRef.set(new MonitorStatus(descriptor.id(), true, fps, descriptor.width(), descriptor.height(),
+                statusRef.set(new MonitorStatus(descriptor.id(), true, fps, targetWidth, targetHeight,
                         System.currentTimeMillis()));
                 int exitCode = process.waitFor();
                 AgentLogger.log(LogCategory.WARNING,
@@ -140,7 +140,7 @@ final class ScreenStreamer implements AutoCloseable {
                     uploader.close();
                     segmentUploader = null;
                 }
-                statusRef.set(new MonitorStatus(descriptor.id(), false, fps, descriptor.width(), descriptor.height(),
+                statusRef.set(new MonitorStatus(descriptor.id(), false, fps, targetWidth, targetHeight,
                         System.currentTimeMillis()));
             }
 

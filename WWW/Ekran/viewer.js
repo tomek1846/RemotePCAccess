@@ -60,6 +60,167 @@
         return `${seconds.toFixed(1)} s`;
     };
 
+    const createEmptyPreference = () => ({
+        resolution: null,
+        width: null,
+        height: null,
+        fps: null,
+        bitrate: null,
+    });
+
+    const normalizePreference = (input) => {
+        const preference = createEmptyPreference();
+        if (!input || typeof input !== 'object') {
+            return preference;
+        }
+        const numericWidth = Number.isFinite(Number(input.width)) ? Number(input.width) : null;
+        const numericHeight = Number.isFinite(Number(input.height)) ? Number(input.height) : null;
+        const numericFps = Number.isFinite(Number(input.fps)) ? Number(input.fps) : null;
+        const width = numericWidth && numericWidth > 0 ? numericWidth : null;
+        const height = numericHeight && numericHeight > 0 ? numericHeight : null;
+        const fps = numericFps && numericFps > 0 ? numericFps : null;
+        const resolution = typeof input.resolution === 'string' && input.resolution.trim() !== ''
+            ? input.resolution.trim()
+            : width && height
+            ? `${width}x${height}`
+            : null;
+        const bitrate = typeof input.bitrate === 'string' && input.bitrate.trim() !== ''
+            ? input.bitrate.trim()
+            : null;
+
+        preference.resolution = resolution;
+        preference.width = width;
+        preference.height = height;
+        preference.fps = fps;
+        preference.bitrate = bitrate;
+
+        return preference;
+    };
+
+    const ensureLivePlayback = (videoEl) => {
+        if (!videoEl || videoEl.dataset.liveGuard === 'true') {
+            return;
+        }
+
+        const resumePlayback = () => {
+            if (videoEl.paused && !videoEl.ended) {
+                videoEl.play().catch(() => {});
+            }
+        };
+
+        const seekToLiveEdge = () => {
+            const seekable = videoEl.seekable;
+            if (!seekable || seekable.length === 0) {
+                return;
+            }
+            const liveEdge = seekable.end(seekable.length - 1);
+            if (!Number.isFinite(liveEdge)) {
+                return;
+            }
+            const diff = liveEdge - videoEl.currentTime;
+            if (!Number.isFinite(diff)) {
+                return;
+            }
+            if (diff > 0.9) {
+                videoEl.currentTime = liveEdge - 0.25;
+            }
+        };
+
+        const handleSeeking = () => {
+            seekToLiveEdge();
+            resumePlayback();
+        };
+
+        const guardPlayback = () => {
+            const seekable = videoEl.seekable;
+            if (seekable && seekable.length > 0) {
+                const liveEdge = seekable.end(seekable.length - 1);
+                if (Number.isFinite(liveEdge) && liveEdge - videoEl.currentTime > 1.25) {
+                    videoEl.currentTime = liveEdge - 0.2;
+                }
+            }
+            resumePlayback();
+        };
+
+        videoEl.controls = false;
+        videoEl.removeAttribute('controls');
+        videoEl.setAttribute('controlsList', 'nodownload noplaybackrate noremoteplayback');
+        videoEl.setAttribute('disablePictureInPicture', 'true');
+        videoEl.dataset.liveGuard = 'true';
+
+        videoEl.addEventListener('pause', resumePlayback);
+        videoEl.addEventListener('waiting', guardPlayback);
+        videoEl.addEventListener('stalled', guardPlayback);
+        videoEl.addEventListener('loadedmetadata', handleSeeking);
+        videoEl.addEventListener('timeupdate', guardPlayback);
+        videoEl.addEventListener('seeking', handleSeeking);
+    };
+
+    const computePlaybackLatency = (videoEl, hlsInstance) => {
+        if (hlsInstance && typeof hlsInstance.latency === 'number' && Number.isFinite(hlsInstance.latency)) {
+            return Math.max(0, hlsInstance.latency * 1000);
+        }
+        if (!videoEl) {
+            return null;
+        }
+        const seekable = videoEl.seekable;
+        if (seekable && seekable.length > 0) {
+            const liveEdge = seekable.end(seekable.length - 1);
+            if (Number.isFinite(liveEdge) && Number.isFinite(videoEl.currentTime)) {
+                const diff = (liveEdge - videoEl.currentTime) * 1000;
+                if (Number.isFinite(diff) && diff >= 0) {
+                    return diff;
+                }
+            }
+        }
+        if (videoEl.buffered && videoEl.buffered.length > 0) {
+            const end = videoEl.buffered.end(videoEl.buffered.length - 1);
+            if (Number.isFinite(end) && Number.isFinite(videoEl.currentTime)) {
+                const diff = (end - videoEl.currentTime) * 1000;
+                if (Number.isFinite(diff) && diff >= 0) {
+                    return diff;
+                }
+            }
+        }
+        return null;
+    };
+
+    const combineLatencies = (playback, transmission) => {
+        const playbackMs = typeof playback === 'number' && Number.isFinite(playback) && playback >= 0 ? playback : null;
+        const transmissionMs = typeof transmission === 'number' && Number.isFinite(transmission) && transmission >= 0
+            ? transmission
+            : null;
+        if (playbackMs === null && transmissionMs === null) {
+            return null;
+        }
+        return {
+            playback: playbackMs,
+            transmission: transmissionMs,
+            total: (playbackMs || 0) + (transmissionMs || 0),
+        };
+    };
+
+    const formatLatencyComponents = (components) => {
+        if (!components) {
+            return null;
+        }
+        const formattedTotal = formatLatency(components.total);
+        if (!formattedTotal) {
+            return null;
+        }
+        const detailParts = [];
+        if (components.playback !== null) {
+            detailParts.push(`odtwarzanie ${formatLatency(components.playback)}`);
+        }
+        if (components.transmission !== null) {
+            detailParts.push(`transmisja ${formatLatency(components.transmission)}`);
+        }
+        if (!detailParts.length) {
+            return formattedTotal;
+        }
+        return `${formattedTotal} (${detailParts.join(' + ')})`;
+    };
+
     ready(() => {
         const script = document.currentScript || document.querySelector('script[data-monitors-url]');
         const root = document.querySelector('[data-screen-root]');
@@ -85,6 +246,7 @@
         const offlineBanner = overlay ? overlay.querySelector('[data-screen-offline-banner]') : null;
         const offlineTitle = overlay ? overlay.querySelector('[data-screen-offline-title]') : null;
         const offlineSubtitle = overlay ? overlay.querySelector('[data-screen-offline-subtitle]') : null;
+        const spinner = overlay ? overlay.querySelector('[data-screen-spinner]') : null;
 
         const emptyEl = root.querySelector('[data-screen-empty]');
         const monitorLabel = root.querySelector('[data-monitor-label]');
@@ -126,13 +288,64 @@
             multiPlayers: new Map(),
             allowedResolutions: [],
             allowedFps: [],
-            preferences: {
-                resolution: null,
-                width: null,
-                height: null,
-                fps: null,
-                bitrate: null,
-            },
+            defaultPreferences: createEmptyPreference(),
+            appliedPreferences: new Map(),
+            userPreferences: new Map(),
+        };
+
+        ensureLivePlayback(video);
+
+        const getMonitorKey = (id) => (id === null || typeof id === 'undefined' ? '' : String(id));
+
+        const ingestConfiguration = (configuration) => {
+            if (!configuration || typeof configuration !== 'object') {
+                state.defaultPreferences = createEmptyPreference();
+                state.appliedPreferences = new Map();
+                return;
+            }
+            state.defaultPreferences = normalizePreference(configuration);
+            const applied = new Map();
+            if (configuration.monitors && typeof configuration.monitors === 'object') {
+                Object.entries(configuration.monitors).forEach(([key, value]) => {
+                    applied.set(String(key), normalizePreference(value));
+                });
+            }
+            state.appliedPreferences = applied;
+        };
+
+        const applyUserPreferences = (preferences) => {
+            const mapped = new Map();
+            if (preferences && typeof preferences === 'object') {
+                Object.entries(preferences).forEach(([key, value]) => {
+                    mapped.set(String(key), normalizePreference(value));
+                });
+            }
+            state.userPreferences = mapped;
+        };
+
+        const getPreferenceForMonitor = (monitorId) => {
+            const key = getMonitorKey(monitorId);
+            if (state.userPreferences.has(key)) {
+                return state.userPreferences.get(key);
+            }
+            if (state.appliedPreferences.has(key)) {
+                return state.appliedPreferences.get(key);
+            }
+            return state.defaultPreferences;
+        };
+
+        const setUserPreference = (monitorId, preference) => {
+            const key = getMonitorKey(monitorId);
+            const next = new Map(state.userPreferences);
+            next.set(key, normalizePreference(preference));
+            state.userPreferences = next;
+        };
+
+        const setAppliedPreference = (monitorId, preference) => {
+            const key = getMonitorKey(monitorId);
+            const next = new Map(state.appliedPreferences);
+            next.set(key, normalizePreference(preference));
+            state.appliedPreferences = next;
         };
 
         let latencyTimer = null;
@@ -156,28 +369,33 @@
             if (!latencyIndicator) {
                 return;
             }
-            let latencyMs = null;
+            let combinedComponents = null;
             if (state.viewMode === 'combined') {
                 state.monitors.forEach((monitor) => {
                     if (monitor.status !== 'online') {
                         return;
                     }
-                    const value = computeLatencyMs(monitor);
-                    if (value === null) {
+                    const player = state.multiPlayers.get(String(monitor.id));
+                    const playbackLatency = player ? computePlaybackLatency(player.video, player.hls) : null;
+                    const transmissionLatency = computeLatencyMs(monitor);
+                    const components = combineLatencies(playbackLatency, transmissionLatency);
+                    if (!components) {
                         return;
                     }
-                    latencyMs = latencyMs === null ? value : Math.max(latencyMs, value);
+                    if (!combinedComponents || components.total > combinedComponents.total) {
+                        combinedComponents = components;
+                    }
                 });
             } else {
                 const monitor = state.monitors.find((entry) => Number(entry.id) === state.selectedId);
-                latencyMs = computeLatencyMs(monitor || null);
+                const playbackLatency = computePlaybackLatency(video, state.hls);
+                const transmissionLatency = computeLatencyMs(monitor || null);
+                combinedComponents = combineLatencies(playbackLatency, transmissionLatency);
             }
-            const formatted = latencyMs === null ? null : formatLatency(latencyMs);
-            if (formatted) {
-                latencyIndicator.textContent = `Opóźnienie strumienia: ${formatted}`;
-            } else {
-                latencyIndicator.textContent = 'Opóźnienie strumienia: --';
-            }
+            const formatted = formatLatencyComponents(combinedComponents);
+            latencyIndicator.textContent = formatted
+                ? `Opóźnienie strumienia: ${formatted}`
+                : 'Opóźnienie strumienia: --';
         };
 
         const startLatencyTimer = () => {
@@ -241,6 +459,11 @@
             if (offlineBanner) {
                 offlineBanner.hidden = !offline;
                 offlineBanner.setAttribute('aria-hidden', offline ? 'false' : 'true');
+            }
+            if (spinner) {
+                const showSpinner = !!visible && !offline;
+                spinner.hidden = !showSpinner;
+                spinner.setAttribute('aria-hidden', showSpinner ? 'false' : 'true');
             }
             if (!offline && overlayMessage && typeof message === 'string') {
                 overlayMessage.textContent = message;
@@ -389,6 +612,8 @@
             videoEl.playsInline = true;
             videoEl.controls = false;
 
+            ensureLivePlayback(videoEl);
+
             const overlayEl = document.createElement('div');
             overlayEl.className = 'screen-mosaic__overlay';
             const overlayMessage = document.createElement('div');
@@ -471,8 +696,11 @@
                 if (monitor.fps) {
                     metaParts.push(`${monitor.fps} FPS`);
                 }
-                const latencyMs = computeLatencyMs(monitor);
-                const latencyLabel = latencyMs !== null ? formatLatency(latencyMs) : null;
+                const latencyComponents = combineLatencies(
+                    computePlaybackLatency(player.video, player.hls),
+                    computeLatencyMs(monitor)
+                );
+                const latencyLabel = formatLatencyComponents(latencyComponents);
                 if (latencyLabel) {
                     metaParts.push(`Opóźnienie: ${latencyLabel}`);
                 }
@@ -506,19 +734,41 @@
             if (!qualityLabel) {
                 return;
             }
-            const parts = [];
-            if (state.preferences.resolution) {
-                parts.push(state.preferences.resolution);
-            } else if (state.preferences.width && state.preferences.height) {
-                parts.push(`${state.preferences.width}x${state.preferences.height}`);
+            if (state.viewMode === 'combined') {
+                qualityLabel.textContent = 'Podgląd wieloekranowy – szczegóły jakości widoczne na kafelkach.';
+                return;
             }
-            if (state.preferences.fps) {
-                parts.push(`${state.preferences.fps} FPS`);
+            const monitor = state.monitors.find((entry) => Number(entry.id) === state.selectedId) || null;
+            const actualParts = [];
+            if (monitor && Number.isFinite(Number(monitor.width)) && Number(monitor.width) > 0 && Number.isFinite(Number(monitor.height)) && Number(monitor.height) > 0) {
+                actualParts.push(`${Number(monitor.width)}x${Number(monitor.height)}`);
             }
-            if (state.preferences.bitrate) {
-                parts.push(`Bitrate: ${state.preferences.bitrate}`);
+            if (monitor && Number.isFinite(Number(monitor.fps)) && Number(monitor.fps) > 0) {
+                actualParts.push(`${Number(monitor.fps)} FPS`);
             }
-            qualityLabel.textContent = parts.length ? parts.join(' • ') : 'Brak danych jakości';
+            const preference = getPreferenceForMonitor(monitor ? monitor.id : state.selectedId);
+            const preferenceParts = [];
+            if (preference) {
+                if (preference.resolution) {
+                    preferenceParts.push(preference.resolution);
+                } else if (preference.width && preference.height) {
+                    preferenceParts.push(`${preference.width}x${preference.height}`);
+                }
+                if (preference.fps) {
+                    preferenceParts.push(`${preference.fps} FPS`);
+                }
+                if (preference.bitrate) {
+                    preferenceParts.push(`Bitrate: ${preference.bitrate}`);
+                }
+            }
+            const sections = [];
+            if (actualParts.length) {
+                sections.push(`Aktualnie: ${actualParts.join(' • ')}`);
+            }
+            if (preferenceParts.length) {
+                sections.push(`Preferencje: ${preferenceParts.join(' • ')}`);
+            }
+            qualityLabel.textContent = sections.length ? sections.join(' | ') : 'Brak danych jakości';
         };
 
         const populateQualityOptions = () => {
@@ -533,8 +783,9 @@
             if (!shouldShow) {
                 return;
             }
+            const preference = getPreferenceForMonitor(state.selectedId);
             if (resolutionSelect) {
-                const currentValue = state.preferences.resolution || '';
+                const currentValue = preference && preference.resolution ? preference.resolution : '';
                 resolutionSelect.innerHTML = '';
                 resolutions.forEach((entry) => {
                     const option = document.createElement('option');
@@ -547,7 +798,7 @@
                 }
             }
             if (fpsSelect) {
-                const currentFps = state.preferences.fps || 0;
+                const currentFps = preference && preference.fps ? preference.fps : 0;
                 fpsSelect.innerHTML = '';
                 fpsList.forEach((value) => {
                     const numeric = Number(value);
@@ -570,6 +821,11 @@
             if (!isPage || !applicationId || !resolutionValue || !fpsValue) {
                 return;
             }
+            const targetMonitorId = state.selectedId !== null && state.selectedId !== undefined
+                ? Number(state.selectedId)
+                : state.monitors.length
+                ? Number(state.monitors[0].id)
+                : 0;
             try {
                 if (resolutionSelect) {
                     resolutionSelect.disabled = true;
@@ -589,22 +845,39 @@
                         application_id: applicationId,
                         resolution: resolutionValue,
                         fps: Number(fpsValue),
+                        monitor: Number.isFinite(targetMonitorId) ? targetMonitorId : 0,
                     }),
                 });
                 if (!response.ok) {
                     throw new Error(`HTTP ${response.status}`);
                 }
                 const payload = await response.json();
-                if (payload && payload.success && payload.configuration) {
-                    const configuration = payload.configuration || {};
-                    state.preferences = {
+                if (payload && payload.success) {
+                    if (payload.configuration) {
+                        ingestConfiguration(payload.configuration);
+                    }
+                    const selectedMonitor = Number.isFinite(targetMonitorId) ? targetMonitorId : 0;
+                    const resolutionDefinition = (state.allowedResolutions || []).find(
+                        (entry) => entry.key === resolutionValue
+                    );
+                    const fallbackPreference = normalizePreference({
                         resolution: resolutionValue,
-                        width: Number.isFinite(Number(configuration.width)) ? Number(configuration.width) : state.preferences.width,
-                        height: Number.isFinite(Number(configuration.height)) ? Number(configuration.height) : state.preferences.height,
-                        fps: Number.isFinite(Number(configuration.fps)) ? Number(configuration.fps) : Number(fpsValue),
-                        bitrate: configuration.bitrate || state.preferences.bitrate,
-                    };
-                    updateQualityLabel();
+                        width: resolutionDefinition ? Number(resolutionDefinition.width) : null,
+                        height: resolutionDefinition ? Number(resolutionDefinition.height) : null,
+                        fps: Number(fpsValue),
+                    });
+                    const monitorPreference = payload.monitor_configuration
+                        ? normalizePreference(payload.monitor_configuration)
+                        : fallbackPreference;
+                    setAppliedPreference(payload.monitor ?? selectedMonitor, monitorPreference);
+                    setUserPreference(selectedMonitor, {
+                        resolution: resolutionValue,
+                        width: fallbackPreference.width,
+                        height: fallbackPreference.height,
+                        fps: Number(fpsValue),
+                        bitrate: fallbackPreference.bitrate,
+                    });
+                    populateQualityOptions();
                 }
             } catch (error) {
                 console.warn('[RemoteAccesor] Nie udało się zapisać ustawień strumienia:', error);
@@ -627,7 +900,8 @@
                 }
             });
             fpsSelect.addEventListener('change', () => {
-                const resolutionValue = resolutionSelect ? resolutionSelect.value : state.preferences.resolution;
+                const preference = getPreferenceForMonitor(state.selectedId);
+                const resolutionValue = resolutionSelect ? resolutionSelect.value : preference.resolution;
                 const fpsValue = fpsSelect.value;
                 if (resolutionValue && fpsValue) {
                     requestPreferenceUpdate(resolutionValue, fpsValue);
@@ -662,6 +936,8 @@
                 return;
             }
             state.selectedId = Number(monitor.id);
+            populateQualityOptions();
+            updateQualityLabel();
             updateControls(monitor);
             if (monitor.playlist && monitor.status === 'online' && !isAgentOffline()) {
                 setVideoSource(monitor.playlist);
@@ -772,14 +1048,8 @@
                 state.allowedFps = Array.isArray(payload.allowed_fps)
                     ? payload.allowed_fps.map((value) => Number(value)).filter((value) => Number.isFinite(value))
                     : [];
-                const prefs = payload.stream_preferences || {};
-                state.preferences = {
-                    resolution: prefs && typeof prefs.resolution === 'string' && prefs.resolution !== '' ? prefs.resolution : null,
-                    width: Number.isFinite(Number(prefs.width)) ? Number(prefs.width) : null,
-                    height: Number.isFinite(Number(prefs.height)) ? Number(prefs.height) : null,
-                    fps: Number.isFinite(Number(prefs.fps)) ? Number(prefs.fps) : null,
-                    bitrate: prefs && typeof prefs.bitrate === 'string' && prefs.bitrate !== '' ? prefs.bitrate : null,
-                };
+                ingestConfiguration(payload.stream_preferences || {});
+                applyUserPreferences(payload.user_stream_preferences || {});
 
                 root.dataset.monitorCount = String(state.monitors.length);
                 populateQualityOptions();
@@ -871,6 +1141,7 @@
             updateViewToggle();
             updateControls(null);
             updateLatencyIndicator();
+            updateQualityLabel();
         };
 
         if (viewButtons.length && isPage) {

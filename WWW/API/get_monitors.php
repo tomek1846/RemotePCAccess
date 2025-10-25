@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../bootstrap.php';
 require_once __DIR__ . '/../lib/utils.php';
 require_once __DIR__ . '/../lib/computers.php';
+require_once __DIR__ . '/../lib/auth.php';
 require_once __DIR__ . '/../lib/stream_config.php';
 
 header('Content-Type: application/json; charset=utf-8');
@@ -177,11 +178,11 @@ for ($i = 0; $i <= $maxIndex; $i++) {
 
     $width = isset($status['width']) && is_numeric($status['width']) ? (int) $status['width'] : null;
     $height = isset($status['height']) && is_numeric($status['height']) ? (int) $status['height'] : null;
-    $resolution = null;
-    if (!empty($hardware['resolution'])) {
-        $resolution = (string) $hardware['resolution'];
-    } elseif ($width && $height) {
+$resolution = null;
+    if ($width && $height) {
         $resolution = $width . 'x' . $height;
+    } elseif (!empty($hardware['resolution'])) {
+        $resolution = (string) $hardware['resolution'];
     }
 
     $screenIndex = $resolveMonitorIndex(is_array($hardware) ? $hardware : [], $monitorId);
@@ -223,6 +224,21 @@ $config = remoteaccesor_stream_load_configuration($applicationId);
 $allowedResolutions = remoteaccesor_stream_allowed_resolutions();
 $allowedFps = remoteaccesor_stream_allowed_fps();
 $currentResolutionKey = remoteaccesor_stream_detect_resolution_key($config);
+$monitorConfigurations = remoteaccesor_stream_configuration_monitor_map($config);
+
+$currentUser = auth_current_user();
+$userPreferences = [];
+if ($currentUser && isset($currentUser['id'])) {
+    try {
+        $userPreferences = remoteaccesor_stream_fetch_user_preferences(
+            $pdo,
+            (int) $currentUser['id'],
+            $applicationId
+        );
+    } catch (Throwable $exception) {
+        $userPreferences = [];
+    }
+}
 
 $allowedResolutionList = [];
 foreach ($allowedResolutions as $key => $definition) {
@@ -252,7 +268,9 @@ $response = [
         'height' => (int) ($config['height'] ?? 0),
         'fps' => (int) ($config['fps'] ?? 0),
         'bitrate' => isset($config['bitrate']) ? (string) $config['bitrate'] : null,
+        'monitors' => $monitorConfigurations,
     ],
+    'user_stream_preferences' => $userPreferences,
 ];
 
 echo json_encode($response, JSON_THROW_ON_ERROR);

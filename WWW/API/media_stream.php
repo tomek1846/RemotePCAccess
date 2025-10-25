@@ -303,6 +303,10 @@ function handle_set_preferences(PDO $pdo, ?array $user, string $applicationId, a
     $resolutionInput = isset($payload['resolution']) ? trim((string) $payload['resolution']) : '';
     $fpsInput = isset($payload['fps']) ? (int) $payload['fps'] : 0;
     $bitrateInput = isset($payload['bitrate']) ? trim((string) $payload['bitrate']) : '';
+    $monitorId = isset($payload['monitor']) ? (int) $payload['monitor'] : 0;
+    if ($monitorId < 0) {
+        $monitorId = 0;
+    }
 
     $resolutions = allowed_resolutions();
     if ($resolutionInput === '' || !isset($resolutions[$resolutionInput])) {
@@ -331,11 +335,39 @@ function handle_set_preferences(PDO $pdo, ?array $user, string $applicationId, a
     $config['height'] = (int) $resolution['height'];
     $config['fps'] = $fpsInput;
     $config['bitrate'] = $bitrate;
+    if (!isset($config['monitors']) || !is_array($config['monitors'])) {
+        $config['monitors'] = [];
+    }
+    $config['monitors'][(string) $monitorId] = [
+        'resolution' => $resolutionInput,
+        'width' => (int) $resolution['width'],
+        'height' => (int) $resolution['height'],
+        'fps' => $fpsInput,
+        'bitrate' => $bitrate,
+    ];
     save_configuration($applicationId, $config);
+
+    if ($user && isset($user['id'])) {
+        try {
+            remoteaccesor_stream_save_user_preference($pdo, (int) $user['id'], $applicationId, $monitorId, [
+                'resolution' => $resolutionInput,
+                'width' => (int) $resolution['width'],
+                'height' => (int) $resolution['height'],
+                'fps' => $fpsInput,
+                'bitrate' => $bitrate,
+            ]);
+        } catch (Throwable $exception) {
+            error_log('RemoteAccesor: failed to persist stream preference: ' . $exception->getMessage());
+        }
+    }
+
+    $monitorConfiguration = remoteaccesor_stream_configuration_monitor_map($config)[(string) $monitorId] ?? null;
 
     respond_json([
         'success' => true,
         'configuration' => $config,
+        'monitor' => $monitorId,
+        'monitor_configuration' => $monitorConfiguration,
     ]);
 }
 
