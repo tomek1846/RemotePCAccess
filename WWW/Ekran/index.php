@@ -1,9 +1,10 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/../bootstrap.php';
 require_once __DIR__ . '/../auth_guard.php';
-require_once __DIR__ . '/../lib/computers.php';
 require_once __DIR__ . '/../lib/utils.php';
+require_once __DIR__ . '/../lib/computers.php';
 
 $applicationId = isset($_GET['application_id']) ? trim((string) $_GET['application_id']) : '';
 if ($applicationId === '') {
@@ -54,10 +55,6 @@ if (!$computer) {
     $computer = [
         'application_id' => $applicationId,
         'computer_name' => 'Nieznany komputer',
-        'status_summary' => [
-            'state' => 'unknown',
-            'label' => 'Brak danych',
-        ],
         'permissions' => default_computer_permissions(),
     ];
 }
@@ -67,148 +64,86 @@ $mediaZoneAllowed = (bool) ($permissions['home_media_zone'] ?? true);
 $canAccessHome = (bool) ($permissions['home_access'] ?? true);
 $isLockdown = !empty($permissions['global_lockdown']);
 
-$status = $computer['status_summary'] ?? ['state' => 'unknown', 'label' => 'Brak danych'];
-$statusState = strtolower((string) ($status['state'] ?? 'unknown'));
-if (!in_array($statusState, ['online', 'offline', 'unknown'], true)) {
-    $statusState = 'unknown';
+if (!$mediaZoneAllowed || !$canAccessHome || $isLockdown) {
+    remoteaccesor_render_error(
+        'Strumień niedostępny',
+        'Administrator zablokował podgląd ekranu dla tego komputera.',
+        403,
+        null,
+        null,
+        null,
+        remoteaccesor_url('computer.php') . '?application_id=' . urlencode($applicationId)
+    );
 }
-$isOffline = $statusState !== 'online';
 
 $customName = $computer['custom_display_name'] ?? null;
 $baseName = $computer['computer_name'] ?? $computer['hostname'] ?? 'Komputer';
 $displayName = $customName ? $customName . ' (' . $baseName . ')' : $baseName;
 
-$streamAvailable = $mediaZoneAllowed && $canAccessHome && !$isLockdown;
-$mediaEndpoint = remoteaccesor_url('API/media_stream.php');
-$signalingEndpoint = remoteaccesor_url('API/webrtc_signaling.php');
-$streamToken = isset($computer['token']) ? (string) $computer['token'] : '';
 $stylesVersion = @filemtime(__DIR__ . '/styles.css') ?: time();
 $scriptsVersion = @filemtime(__DIR__ . '/viewer.js') ?: time();
-$appScriptsVersion = @filemtime(__DIR__ . '/../assets/app.js') ?: time();
 $backUrl = remoteaccesor_url('computer.php') . '?application_id=' . urlencode($applicationId);
-$viewerQuery = http_build_query(['application_id' => $applicationId], '', '&', PHP_QUERY_RFC3986);
-$fullViewUrl = remoteaccesor_url('Ekran/index.php') . '?' . $viewerQuery;
-$viewMode = isset($_GET['view']) ? strtolower(trim((string) $_GET['view'])) : '';
-$embedMode = $viewMode === 'embed';
+$apiStatusUrl = remoteaccesor_url('API/stream_status.php');
+$apiMonitorsUrl = remoteaccesor_url('API/get_monitors.php') . '?application_id=' . urlencode($applicationId);
+$segmentsBase = '/RemoteAccesor/StreamSegments';
 ?>
 <!DOCTYPE html>
 <html lang="pl">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="author" content="tomekf1846" />
-    <title><?= htmlspecialchars($displayName) ?> – Podgląd ekranu – RemoteAccesor</title>
-    <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.ico'), ENT_QUOTES) ?>">
-    <link rel="icon" type="image/png" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.png'), ENT_QUOTES) ?>">
-    <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_asset('styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $appScriptsVersion) ?>">
+    <title><?= htmlspecialchars($displayName) ?> – Podgląd ekranów</title>
+    <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_asset('styles.css'), ENT_QUOTES) ?>">
     <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_url('Ekran/styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
-    <script defer src="<?= htmlspecialchars(remoteaccesor_asset('app.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $appScriptsVersion) ?>"></script>
-    <script defer src="<?= htmlspecialchars(remoteaccesor_url('Ekran/viewer.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $scriptsVersion) ?>"></script>
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@latest" defer></script>
+    <script defer src="<?= htmlspecialchars(remoteaccesor_url('Ekran/viewer.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $scriptsVersion) ?>"
+            data-application-id="<?= htmlspecialchars($applicationId, ENT_QUOTES) ?>"
+            data-monitors-url="<?= htmlspecialchars($apiMonitorsUrl, ENT_QUOTES) ?>"
+            data-segments-base="<?= htmlspecialchars($segmentsBase, ENT_QUOTES) ?>"
+            data-fps-min="15"
+            data-fps-max="60"
+            data-fps-default="30"></script>
 </head>
-<body class="screen-viewer<?= $embedMode ? ' screen-viewer--embed' : '' ?>" data-stream-available="<?= $streamAvailable ? 'true' : 'false' ?>">
-<header class="screen-viewer__topbar">
+<body class="screen-grid">
+<header class="screen-grid__header">
     <div>
-        <h1><?= htmlspecialchars($displayName) ?></h1>
-        <p class="screen-viewer__subtitle">ID: <?= htmlspecialchars($applicationId) ?></p>
+        <h1 class="screen-grid__title">Podgląd ekranów – <?= htmlspecialchars($displayName) ?></h1>
+        <p class="screen-grid__subtitle">ID komputera: <?= htmlspecialchars($applicationId) ?></p>
     </div>
-    <nav class="screen-viewer__actions">
-        <a class="btn btn--ghost" href="<?= htmlspecialchars($backUrl, ENT_QUOTES) ?>">&larr; Powrót do panelu</a>
+    <nav class="screen-grid__actions">
+        <a class="screen-grid__back" href="<?= htmlspecialchars($backUrl, ENT_QUOTES) ?>">&larr; Powrót</a>
     </nav>
 </header>
-<main
-    class="screen-viewer__content"
-    data-stream-container
-    data-stream-status="<?= htmlspecialchars($statusState, ENT_QUOTES) ?>"
-    data-stream-base="<?= htmlspecialchars($mediaEndpoint, ENT_QUOTES) ?>"
-    data-stream-signaling="<?= htmlspecialchars($signalingEndpoint, ENT_QUOTES) ?>"
-    data-stream-application="<?= htmlspecialchars($applicationId, ENT_QUOTES) ?>"
-    data-stream-full-url="<?= htmlspecialchars($fullViewUrl, ENT_QUOTES) ?>"
-    <?php if ($streamToken !== ''): ?>data-stream-token="<?= htmlspecialchars($streamToken, ENT_QUOTES) ?>"<?php endif; ?>
->
-    <?php if (!$streamAvailable): ?>
-        <div class="screen-viewer__message screen-viewer__message--warning">
-            <strong>Dostęp niedostępny.</strong>
-            <p>Administrator wyłączył strefę multimediów lub komputer znajduje się w blokadzie.</p>
+<main class="screen-grid__content">
+    <section class="screen-grid__controls" data-controls>
+        <label class="screen-grid__control">
+            Liczba FPS
+            <input type="range" min="15" max="60" step="5" value="30" data-fps-control />
+            <span class="screen-grid__control-value" data-fps-label>30 FPS</span>
+        </label>
+    </section>
+    <section class="screen-grid__monitors" data-monitor-grid>
+        <div class="screen-grid__empty" data-empty-state>
+            Oczekiwanie na dane o monitorach…
         </div>
-    <?php else: ?>
-        <section class="screen-viewer__player" data-stream-player>
-            <div class="screen-viewer__status is-hidden" data-stream-status-message aria-live="polite"></div>
-            <div class="screen-viewer__controls" data-stream-controls>
-                <label class="screen-viewer__control">
-                    Monitor
-                    <select class="screen-viewer__select" data-stream-monitor aria-label="Wybierz monitor"></select>
-                </label>
-                <label class="screen-viewer__control">
-                    Rozdzielczość
-                    <select class="screen-viewer__select" data-stream-quality aria-label="Wybierz rozdzielczość"></select>
-                </label>
-                <label class="screen-viewer__control">
-                    FPS
-                    <select class="screen-viewer__select" data-stream-frame-rate aria-label="Wybierz liczbę klatek na sekundę"></select>
-                </label>
-                <div class="screen-viewer__meta">
-                    <span class="screen-viewer__meta-item" data-stream-resolution aria-live="polite"></span>
-                    <span class="screen-viewer__meta-item" data-stream-fps aria-live="polite"></span>
-                    <span class="screen-viewer__meta-item" data-stream-timestamp aria-live="polite"></span>
-                </div>
-            </div>
-            <div class="screen-viewer__canvas">
-                <video
-                    class="screen-viewer__video"
-                    data-stream-video
-                    playsinline
-                    autoplay
-                    muted
-                    controls
-                ></video>
-                <img
-                    class="screen-viewer__image is-hidden"
-                    data-stream-image
-                    alt="Podgląd ekranu"
-                    decoding="async"
-                />
-                <img
-                    class="screen-viewer__fallback is-hidden"
-                    data-stream-fallback
-                    alt="Podgląd ekranu"
-                    decoding="async"
-                />
-            </div>
-            <div
-                class="screen-viewer__hint"
-                data-stream-hint
-                data-hint-default="Transmisja w jakości Full HD 60 FPS z automatyczną akceleracją GPU."
-                data-hint-waiting="Oczekiwanie na strumień wideo…"
-            >
-                Transmisja w jakości Full HD 60 FPS z automatyczną akceleracją GPU.
-            </div>
-            <div class="screen-viewer__overlay is-hidden" data-stream-overlay role="status" aria-live="polite">
-                <div class="stream-error" data-error-card>
-                    <div class="stream-error__icon" aria-hidden="true">
-                        <svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" focusable="false" aria-hidden="true">
-                            <rect x="10" y="18" width="30" height="24" rx="4" ry="4"></rect>
-                            <line x1="20" y1="42" x2="30" y2="42"></line>
-                            <line x1="24" y1="42" x2="24" y2="50"></line>
-                            <line x1="16" y1="50" x2="32" y2="50"></line>
-                            <circle cx="48" cy="22" r="10"></circle>
-                            <line x1="42" y1="16" x2="54" y2="28"></line>
-                        </svg>
-                    </div>
-                    <h2 class="stream-error__title" data-error-title>Brak podglądu</h2>
-                    <p class="stream-error__description" data-error-description>Trwa przygotowywanie informacji o stanie ekranu.</p>
-                    <a
-                        class="stream-error__action<?= $embedMode ? '' : ' is-hidden' ?>"
-                        data-error-action
-                        href="<?= htmlspecialchars($fullViewUrl, ENT_QUOTES) ?>"
-                        target="_top"
-                        rel="noopener"
-                    >
-                        Otwórz pełny podgląd
-                    </a>
-                </div>
-            </div>
-        </section>
-    <?php endif; ?>
+    </section>
 </main>
+<template id="monitor-card">
+    <article class="monitor" data-monitor>
+        <header class="monitor__header">
+            <h2 class="monitor__title">Monitor <span data-monitor-index></span></h2>
+            <span class="monitor__status" data-monitor-status>offline</span>
+        </header>
+        <div class="monitor__player" data-player>
+            <video class="monitor__video" playsinline muted controls></video>
+            <div class="monitor__overlay" data-overlay></div>
+        </div>
+        <footer class="monitor__meta">
+            <span data-resolution>–</span>
+            <span data-fps>– FPS</span>
+            <span data-last-seen>—</span>
+        </footer>
+    </article>
+</template>
 </body>
 </html>
