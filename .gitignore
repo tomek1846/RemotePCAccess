@@ -2,6 +2,8 @@ target/
 !.mvn/wrapper/maven-wrapper.jar
 !Agent/Java/src/main/**/target/
 !Agent/Java/src/test/**/target/
+Agent/EXE/**/*.exe
+Agent/JAR/**/*.jar
 
 ### IntelliJ IDEA ###
 .idea/modules.xml
