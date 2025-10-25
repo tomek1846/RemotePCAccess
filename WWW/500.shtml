@@ -5,9 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex" />
     <title>500 – Wewnętrzny błąd serwera</title>
-    <link rel="icon" type="image/png" href="assets/img/logo.png" />
-    <link rel="icon" type="image/x-icon" href="assets/img/logo.ico" />
-    <link rel="stylesheet" href="assets/error.css" />
+    <link rel="icon" type="image/png" href="/assets/img/logo.png" />
+    <link rel="icon" type="image/x-icon" href="/assets/img/logo.ico" />
+    <link rel="stylesheet" href="/assets/error.css" />
 </head>
 <body>
 <main class="error-shell" role="main">
