@@ -9,6 +9,7 @@ require_once __DIR__ . '/../lib/auth.php';
 auth_start_session();
 
 const STREAM_STORAGE_BASE = __DIR__ . '/../storage/media-streams';
+const LEGACY_STREAM_BASE = __DIR__ . '/../RemoteAccesor/StreamSegments';
 const CONFIG_FILE_NAME = 'configuration.json';
 const MANIFEST_FILE_NAME = 'manifest.json';
 const INIT_SEGMENT_NAME = 'init.m4s';
@@ -67,6 +68,93 @@ function monitor_dir(string $applicationId, string $monitorId, bool $create = fa
     }
 
     return $dir;
+}
+
+function legacy_stream_dir(string $monitorId, bool $create = false): string
+{
+    $dir = LEGACY_STREAM_BASE . '/monitor-' . normalize_monitor_id($monitorId);
+    if ($create && !is_dir($dir) && !mkdir($dir, 0775, true) && !is_dir($dir)) {
+        throw new RuntimeException('Nie można przygotować katalogu strumienia HLS.');
+    }
+
+    return $dir;
+}
+
+function write_legacy_playlist(string $legacyDir, array $manifest): void
+{
+    $segments = $manifest['segments'] ?? [];
+    if (!is_array($segments)) {
+        $segments = [];
+    }
+    usort($segments, static fn($a, $b) => ((int) ($a['sequence'] ?? 0)) <=> ((int) ($b['sequence'] ?? 0)));
+
+    $durationMs = isset($manifest['segment_duration_ms']) ? (int) $manifest['segment_duration_ms'] : 2000;
+    if ($durationMs <= 0) {
+        $durationMs = 2000;
+    }
+    $durationSeconds = max(0.001, $durationMs / 1000);
+    $targetDuration = max(1, (int) ceil($durationSeconds + 0.5));
+    $mediaSequence = isset($segments[0]['sequence']) ? (int) $segments[0]['sequence'] : 0;
+
+    $lines = [
+        '#EXTM3U',
+        '#EXT-X-VERSION:7',
+        '#EXT-X-TARGETDURATION:' . $targetDuration,
+        '#EXT-X-MEDIA-SEQUENCE:' . $mediaSequence,
+    ];
+    if (!empty($manifest['init_segment'])) {
+        $lines[] = '#EXT-X-MAP:URI="init.m4s"';
+    }
+    foreach ($segments as $segment) {
+        $sequence = (int) ($segment['sequence'] ?? 0);
+        $filename = isset($segment['filename']) && is_string($segment['filename'])
+            ? $segment['filename']
+            : sprintf('segment-%05d.m4s', $sequence);
+        $lines[] = '#EXTINF:' . number_format($durationSeconds, 3, '.', '');
+        $lines[] = $filename;
+    }
+    $payload = implode("\n", $lines) . "\n";
+    file_put_contents($legacyDir . '/playlist.m3u8', $payload, LOCK_EX);
+}
+
+function synchronize_legacy_stream(string $applicationId, string $monitorId, array $manifest): void
+{
+    $monitorDir = monitor_dir($applicationId, $monitorId, true);
+    $legacyDir = legacy_stream_dir($monitorId, true);
+
+    if (!empty($manifest['init_segment'])) {
+        $sourceInit = $monitorDir . '/' . $manifest['init_segment'];
+        if (is_file($sourceInit)) {
+            @copy($sourceInit, $legacyDir . '/init.m4s');
+        }
+    }
+
+    $segments = $manifest['segments'] ?? [];
+    if (!is_array($segments)) {
+        $segments = [];
+    }
+    $available = [];
+    foreach ($segments as $segment) {
+        if (empty($segment['filename'])) {
+            continue;
+        }
+        $filename = (string) $segment['filename'];
+        $source = $monitorDir . '/' . SEGMENT_DIRECTORY . '/' . $filename;
+        if (!is_file($source)) {
+            continue;
+        }
+        $target = $legacyDir . '/' . $filename;
+        @copy($source, $target);
+        $available[] = $filename;
+    }
+
+    foreach (glob($legacyDir . '/segment-*.m4s') ?: [] as $existing) {
+        if (!in_array(basename($existing), $available, true)) {
+            @unlink($existing);
+        }
+    }
+
+    write_legacy_playlist($legacyDir, $manifest);
 }
 
 function configuration_defaults(): array
@@ -363,6 +451,12 @@ function handle_push_segment(PDO $pdo, string $applicationId, string $token, str
     }
 
     write_manifest($monitorDir, $manifest);
+
+    try {
+        synchronize_legacy_stream($applicationId, $monitorId, $manifest);
+    } catch (Throwable $exception) {
+        error_log('RemoteAccesor: synchronize_legacy_stream failed: ' . $exception->getMessage());
+    }
 
     respond_json(['success' => true]);
 }
