@@ -10,7 +10,7 @@
 
     <properties>
         <agent.version>${project.version}</agent.version>
-        <distribution.root>${project.basedir}/..</distribution.root>
+        <distribution.root>${project.basedir}/../Agents</distribution.root>
         <distribution.exe.agent.dir>${distribution.root}/EXE/Agent</distribution.exe.agent.dir>
         <distribution.exe.panel.dir>${distribution.root}/EXE/Panel</distribution.exe.panel.dir>
         <distribution.exe.all.dir>${distribution.root}/EXE/ALL</distribution.exe.all.dir>
@@ -23,7 +23,11 @@
     </properties>
 
     <dependencies>
-        <!-- JSON (Jackson) -->
+        <dependency>
+            <groupId>org.apache.commons</groupId>
+            <artifactId>commons-lang3</artifactId>
+            <version>3.19.0</version>
+        </dependency>
         <dependency>
             <groupId>com.fasterxml.jackson.core</groupId>
             <artifactId>jackson-databind</artifactId>
@@ -159,7 +163,6 @@
                 </executions>
             </plugin>
 
-            <!-- Launch4j do EXE -->
             <plugin>
                 <groupId>com.akathist.maven.plugins.launch4j</groupId>
                 <artifactId>launch4j-maven-plugin</artifactId>
@@ -248,7 +251,6 @@
                 </executions>
             </plugin>
 
-            <!-- Kopiowanie plików dystrybucyjnych -->
             <plugin>
                 <artifactId>maven-resources-plugin</artifactId>
                 <version>3.3.1</version>
@@ -299,7 +301,6 @@
                 </configuration>
             </plugin>
 
-            <!-- Sprzątanie katalogu dystrybucyjnego podczas clean -->
             <plugin>
                 <artifactId>maven-clean-plugin</artifactId>
                 <version>3.3.2</version>
