@@ -72,6 +72,7 @@ $streamAvailable = $mediaZoneAllowed && $canAccessHome && !$isLockdown;
 $customName = $computer['custom_display_name'] ?? null;
 $baseName = $computer['computer_name'] ?? $computer['hostname'] ?? 'Komputer';
 $displayName = $customName ? $customName . ' (' . $baseName . ')' : $baseName;
+$systemNameLine = $customName ? $baseName : '';
 
 $stylesVersion = @filemtime(__DIR__ . '/styles.css') ?: time();
 $scriptsVersion = @filemtime(__DIR__ . '/viewer.js') ?: time();
@@ -87,13 +88,10 @@ $logErrorsUrl = remoteaccesor_url('LogErrors/index.php') . '?application_id=' . 
 $apiMonitorsUrl = remoteaccesor_url('API/get_monitors.php') . '?application_id=' . urlencode($applicationId);
 
 $generatedAt = new DateTimeImmutable('now');
-$fpsOptions = [60, 50, 40, 30];
-$fpsOptionsAttribute = implode(',', array_map('strval', $fpsOptions));
-
 $isEmbed = isset($_GET['view']) && strtolower((string) $_GET['view']) === 'embed';
 
 $pageTitle = $isEmbed
-    ? 'Podgląd monitora – ' . $displayName
+    ? 'Podgląd ekranu – ' . $displayName
     : $displayName . ' – Podgląd ekranów';
 
 $logoUrl = remoteaccesor_asset('img/logo.png');
@@ -107,6 +105,9 @@ $assetBase = remoteaccesor_asset('styles.css') . '?v=' . urlencode((string) $bas
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title><?= htmlspecialchars($pageTitle) ?></title>
+    <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.ico'), ENT_QUOTES) ?>">
+    <link rel="icon" type="image/png" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.png'), ENT_QUOTES) ?>">
+    <link rel="shortcut icon" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.ico'), ENT_QUOTES) ?>">
     <link rel="stylesheet" href="<?= htmlspecialchars($assetBase, ENT_QUOTES) ?>">
     <link rel="stylesheet" href="<?= htmlspecialchars($viewerStylesUrl, ENT_QUOTES) ?>">
     <script src="https://cdn.jsdelivr.net/npm/hls.js@latest" defer></script>
@@ -115,7 +116,6 @@ $assetBase = remoteaccesor_asset('styles.css') . '?v=' . urlencode((string) $bas
         src="<?= htmlspecialchars($viewerScriptUrl, ENT_QUOTES) ?>"
         data-application-id="<?= htmlspecialchars($applicationId, ENT_QUOTES) ?>"
         data-monitors-url="<?= htmlspecialchars($apiMonitorsUrl, ENT_QUOTES) ?>"
-        data-fps-options="<?= htmlspecialchars($fpsOptionsAttribute, ENT_QUOTES) ?>"
         data-view-mode="<?= $isEmbed ? 'embed' : 'page' ?>"
     ></script>
 </head>
@@ -140,9 +140,13 @@ $assetBase = remoteaccesor_asset('styles.css') . '?v=' . urlencode((string) $bas
                 <p data-screen-message>Oczekiwanie na dane o monitorach…</p>
             </div>
             <div class="screen-embed__controls" data-screen-controls>
-                <button type="button" class="screen-embed__control" data-monitor-prev aria-label="Poprzedni monitor">◀</button>
-                <span class="screen-embed__label" data-monitor-label>Monitor</span>
-                <button type="button" class="screen-embed__control" data-monitor-next aria-label="Następny monitor">▶</button>
+                <button type="button" class="screen-embed__control" data-monitor-prev aria-label="Poprzedni ekran">◀</button>
+                <span class="screen-embed__label" data-monitor-label>Ekran 0</span>
+                <button type="button" class="screen-embed__control" data-monitor-next aria-label="Następny ekran">▶</button>
+            </div>
+            <div class="screen-embed__notice" data-screen-offline hidden aria-hidden="true">
+                <span class="screen-embed__notice-icon" aria-hidden="true">🛑</span>
+                <span data-screen-offline-text>Agent jest offline – podgląd ekranów jest chwilowo niedostępny.</span>
             </div>
         </div>
     <?php endif; ?>
@@ -151,6 +155,21 @@ $assetBase = remoteaccesor_asset('styles.css') . '?v=' . urlencode((string) $bas
 <?php else: ?>
 <body class="layout layout--screen">
 <header class="topbar topbar--screen">
+    <div class="topbar__brand">
+        <div class="topbar__logo topbar__logo--image">
+            <img src="<?= htmlspecialchars($logoUrl, ENT_QUOTES) ?>" alt="RemoteAccesor" loading="lazy" />
+        </div>
+        <div>
+            <h1><?= htmlspecialchars($displayName) ?></h1>
+            <p>ID: <strong><?= htmlspecialchars($applicationId) ?></strong></p>
+            <p class="topbar__alias<?= $systemNameLine !== '' ? '' : ' is-hidden' ?>" data-system-name>
+                <?= $systemNameLine !== '' ? 'Nazwa systemowa: ' . htmlspecialchars($systemNameLine) : '' ?>
+            </p>
+        </div>
+    </div>
+    <div class="topbar__meta topbar__meta--center">
+        <span>Godzina i data: <strong data-screen-clock><?= htmlspecialchars($generatedAt->format('d.m.Y H:i:s')) ?></strong></span>
+    </div>
     <nav class="topbar__actions">
         <a class="btn btn--ghost" href="<?= htmlspecialchars($panelUrl, ENT_QUOTES) ?>">← Powrót do listy</a>
         <a class="btn btn--ghost" href="<?= htmlspecialchars($backUrl, ENT_QUOTES) ?>">⤺ Szczegóły komputera</a>
@@ -174,18 +193,6 @@ $assetBase = remoteaccesor_asset('styles.css') . '?v=' . urlencode((string) $bas
             <span class="btn is-disabled" aria-disabled="true">Logi/Błędy</span>
         <?php endif; ?>
     </nav>
-    <div class="topbar__brand">
-        <div class="topbar__logo topbar__logo--image">
-            <img src="<?= htmlspecialchars($logoUrl, ENT_QUOTES) ?>" alt="RemoteAccesor" loading="lazy" />
-        </div>
-        <div>
-            <h1><?= htmlspecialchars($displayName) ?></h1>
-            <p>ID: <strong><?= htmlspecialchars($applicationId) ?></strong></p>
-        </div>
-    </div>
-    <div class="topbar__meta topbar__meta--center">
-        <span>Godzina i data: <strong data-screen-clock><?= htmlspecialchars($generatedAt->format('d.m.Y H:i:s')) ?></strong></span>
-    </div>
 </header>
 <main class="screen-shell">
     <?php if (!$streamAvailable): ?>
@@ -211,22 +218,15 @@ $assetBase = remoteaccesor_asset('styles.css') . '?v=' . urlencode((string) $bas
                         <p data-screen-message>Oczekiwanie na dane o monitorach…</p>
                     </div>
                 </div>
-                <div class="screen-player__controls">
-                    <label class="screen-player__control">
-                        <span>Monitor</span>
-                        <select data-monitor-select aria-label="Wybierz monitor"></select>
-                    </label>
-                    <label class="screen-player__control">
-                        <span>FPS</span>
-                        <select data-fps-select aria-label="Wybierz liczbę klatek na sekundę"></select>
-                    </label>
+                <div class="screen-player__toolbar" data-screen-controls>
+                    <button type="button" class="screen-player__button" data-monitor-prev aria-label="Poprzedni ekran">◀</button>
+                    <span class="screen-player__label" data-monitor-label>Ekran 0</span>
+                    <button type="button" class="screen-player__button" data-monitor-next aria-label="Następny ekran">▶</button>
                 </div>
-                <div class="screen-player__meta">
-                    <span data-screen-resolution>Rozdzielczość: —</span>
-                    <span data-screen-status>Status: —</span>
-                    <span data-screen-fps>FPS strumienia: —</span>
-                    <span data-screen-updated>Ostatnia aktualizacja: —</span>
-                </div>
+                <p class="screen-player__notice" data-screen-offline hidden aria-hidden="true">
+                    <span class="screen-player__notice-icon" aria-hidden="true">🛑</span>
+                    <span data-screen-offline-text>Agent jest offline – podgląd ekranów jest chwilowo niedostępny.</span>
+                </p>
                 <p class="screen-player__empty" data-screen-empty hidden>Brak danych o monitorach.</p>
             </div>
         </section>

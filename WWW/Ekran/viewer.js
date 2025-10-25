@@ -7,68 +7,27 @@
         }
     };
 
-    const formatResolution = (value) => {
-        if (!value) {
-            return 'Rozdzielczość: —';
+    const parseMonitorIndex = (value) => {
+        if (value === null || typeof value === 'undefined') {
+            return null;
+        }
+        if (typeof value === 'number' && Number.isFinite(value)) {
+            return Math.round(value);
         }
         const text = String(value).trim();
         if (!text) {
-            return 'Rozdzielczość: —';
+            return null;
         }
-        const normalized = text.replace(/[×x]/, '×');
-        const match = normalized.match(/(\d+)\s*[×x]\s*(\d+)/);
+        const direct = Number.parseInt(text, 10);
+        if (!Number.isNaN(direct)) {
+            return direct;
+        }
+        const match = text.match(/(\d+)/);
         if (match) {
-            return `Rozdzielczość: ${match[1]} × ${match[2]} px`;
+            const parsed = Number.parseInt(match[1], 10);
+            return Number.isNaN(parsed) ? null : parsed;
         }
-        return `Rozdzielczość: ${normalized}`;
-    };
-
-    const formatStatus = (status) => {
-        const normalized = String(status || '').toLowerCase();
-        if (normalized === 'online') {
-            return 'Status: Online';
-        }
-        if (normalized === 'offline') {
-            return 'Status: Offline';
-        }
-        return 'Status: —';
-    };
-
-    const formatFps = (fps) => {
-        const numeric = Number(fps);
-        if (!Number.isFinite(numeric) || numeric <= 0) {
-            return 'FPS strumienia: —';
-        }
-        return `FPS strumienia: ${numeric}`;
-    };
-
-    const formatTimestamp = (timestamp) => {
-        const numeric = Number(timestamp);
-        if (!Number.isFinite(numeric) || numeric <= 0) {
-            return 'Ostatnia aktualizacja: —';
-        }
-        const millis = numeric > 9_999_999_999 ? numeric : numeric * 1000;
-        const date = new Date(millis);
-        if (Number.isNaN(date.getTime())) {
-            return 'Ostatnia aktualizacja: —';
-        }
-        return `Ostatnia aktualizacja: ${date.toLocaleString('pl-PL')}`;
-    };
-
-    const parseFpsOptions = (raw) => {
-        if (!raw) {
-            return [60, 50, 40, 30];
-        }
-        const parts = String(raw)
-            .split(',')
-            .map((value) => Number.parseInt(value.trim(), 10))
-            .filter((value) => Number.isFinite(value) && value > 0);
-        if (!parts.length) {
-            return [60, 50, 40, 30];
-        }
-        const unique = Array.from(new Set(parts));
-        unique.sort((a, b) => b - a);
-        return unique;
+        return null;
     };
 
     const startClock = (element) => {
@@ -99,24 +58,18 @@
             return;
         }
 
-        const mode = root.dataset.screenMode || script.dataset.viewMode || 'page';
-        const fpsOptions = parseFpsOptions(script.dataset.fpsOptions || '');
         const refreshInterval = Number.parseInt(script.dataset.refreshInterval || '5000', 10) || 5000;
-        const defaultFps = fpsOptions.length ? fpsOptions[0] : 60;
 
         const video = root.querySelector('[data-screen-video]');
         const overlay = root.querySelector('[data-screen-overlay]');
         const overlayMessage = overlay ? overlay.querySelector('[data-screen-message]') : null;
-        const monitorSelect = root.querySelector('[data-monitor-select]');
-        const fpsSelect = root.querySelector('[data-fps-select]');
-        const resolutionEl = root.querySelector('[data-screen-resolution]');
-        const statusEl = root.querySelector('[data-screen-status]');
-        const fpsInfoEl = root.querySelector('[data-screen-fps]');
-        const updatedEl = root.querySelector('[data-screen-updated]');
+        const offlineNotice = root.querySelector('[data-screen-offline]');
+        const offlineText = offlineNotice ? offlineNotice.querySelector('[data-screen-offline-text]') : null;
         const emptyEl = root.querySelector('[data-screen-empty]');
         const monitorLabel = root.querySelector('[data-monitor-label]');
         const prevButton = root.querySelector('[data-monitor-prev]');
         const nextButton = root.querySelector('[data-monitor-next]');
+        const controls = root.querySelector('[data-screen-controls]');
 
         const clockEl = document.querySelector('[data-screen-clock]');
         startClock(clockEl);
@@ -126,8 +79,9 @@
             selectedId: null,
             hls: null,
             currentSource: null,
-            playbackBase: defaultFps,
         };
+
+        const hasOnlineMonitor = () => state.monitors.some((entry) => entry.status === 'online');
 
         const destroyPlayer = () => {
             if (state.hls) {
@@ -142,16 +96,6 @@
             state.currentSource = null;
         };
 
-        const applyPlaybackRate = () => {
-            if (!video) {
-                return;
-            }
-            const desired = fpsSelect ? Number.parseInt(fpsSelect.value, 10) || defaultFps : defaultFps;
-            const base = state.playbackBase > 0 ? state.playbackBase : defaultFps;
-            const rate = desired > 0 && base > 0 ? desired / base : 1;
-            video.playbackRate = rate;
-        };
-
         const setOverlay = (visible, message) => {
             if (!overlay) {
                 return;
@@ -163,23 +107,15 @@
             }
         };
 
-        const updateMeta = (monitor) => {
-            if (resolutionEl) {
-                resolutionEl.textContent = formatResolution(monitor?.resolution);
+        const setOfflineNotice = (visible, message) => {
+            if (!offlineNotice) {
+                return;
             }
-            if (statusEl) {
-                statusEl.textContent = formatStatus(monitor?.status);
+            offlineNotice.hidden = !visible;
+            offlineNotice.setAttribute('aria-hidden', visible ? 'false' : 'true');
+            if (offlineText && typeof message === 'string') {
+                offlineText.textContent = message;
             }
-            if (fpsInfoEl) {
-                fpsInfoEl.textContent = formatFps(monitor?.fps);
-            }
-            if (updatedEl) {
-                updatedEl.textContent = formatTimestamp(monitor?.last_seen);
-            }
-            state.playbackBase = monitor && Number.isFinite(Number(monitor.fps)) && Number(monitor.fps) > 0
-                ? Number(monitor.fps)
-                : defaultFps;
-            applyPlaybackRate();
         };
 
         const updateEmptyState = () => {
@@ -189,53 +125,47 @@
             emptyEl.hidden = state.monitors.length > 0;
         };
 
-        const updateEmbedControls = (monitor) => {
+        const updateControls = (monitor) => {
+            const activeMonitor = monitor
+                || state.monitors.find((entry) => Number(entry.id) === state.selectedId)
+                || state.monitors[0]
+                || null;
+            const hasAnyMonitors = state.monitors.length > 0;
+            const hasOnline = hasOnlineMonitor();
+
             if (monitorLabel) {
-                if (monitor) {
-                    const resolution = monitor.resolution ? monitor.resolution.replace(/[x]/gi, '×') : '';
-                    monitorLabel.textContent = resolution ? `${monitor.label} • ${resolution}` : monitor.label;
+                if (activeMonitor) {
+                    monitorLabel.textContent = activeMonitor.label;
+                } else if (hasAnyMonitors) {
+                    monitorLabel.textContent = state.monitors[0].label;
                 } else {
                     monitorLabel.textContent = 'Brak monitorów';
                 }
             }
-            const disabled = state.monitors.length <= 1;
+
+            if (controls) {
+                const hideControls = !hasAnyMonitors || !hasOnline;
+                controls.hidden = hideControls;
+                controls.setAttribute('aria-hidden', hideControls ? 'true' : 'false');
+            }
+
+            const disableNavigation = state.monitors.length <= 1 || !hasOnline;
             if (prevButton) {
-                prevButton.disabled = disabled;
+                prevButton.disabled = disableNavigation;
+                prevButton.hidden = !hasOnline;
             }
             if (nextButton) {
-                nextButton.disabled = disabled;
+                nextButton.disabled = disableNavigation;
+                nextButton.hidden = !hasOnline;
             }
-        };
 
-        const ensureFpsOptions = () => {
-            if (!fpsSelect) {
-                return;
-            }
-            fpsSelect.innerHTML = '';
-            fpsOptions.forEach((fps) => {
-                const option = document.createElement('option');
-                option.value = String(fps);
-                option.textContent = `${fps} FPS`;
-                fpsSelect.appendChild(option);
-            });
-            fpsSelect.value = String(fpsOptions[0]);
-        };
-
-        const updateMonitorSelect = () => {
-            if (!monitorSelect) {
-                return;
-            }
-            const currentValue = monitorSelect.value;
-            monitorSelect.innerHTML = '';
-            state.monitors.forEach((monitor) => {
-                const option = document.createElement('option');
-                option.value = String(monitor.id);
-                option.textContent = monitor.label;
-                monitorSelect.appendChild(option);
-            });
-            const desiredValue = state.selectedId !== null ? String(state.selectedId) : currentValue;
-            if (desiredValue) {
-                monitorSelect.value = desiredValue;
+            if (!hasOnline) {
+                const message = hasAnyMonitors
+                    ? '🛑 Agent jest offline – podgląd ekranów jest chwilowo niedostępny.'
+                    : 'ℹ️ Nie otrzymano jeszcze danych o monitorach.';
+                setOfflineNotice(true, message);
+            } else {
+                setOfflineNotice(false);
             }
         };
 
@@ -266,32 +196,31 @@
             video.autoplay = true;
             video.muted = true;
             video.play().catch(() => {});
-            applyPlaybackRate();
         };
 
         const selectMonitor = (monitorId) => {
             if (!state.monitors.length) {
                 destroyPlayer();
                 setOverlay(true, 'Brak danych o monitorach.');
-                updateMeta(null);
-                updateEmbedControls(null);
+                updateControls(null);
                 return;
             }
             const targetId = monitorId !== null && monitorId !== undefined ? Number(monitorId) : state.selectedId;
             const monitor = state.monitors.find((entry) => Number(entry.id) === targetId)
                 || state.monitors[0];
             state.selectedId = Number(monitor.id);
-            updateMonitorSelect();
-            updateEmbedControls(monitor);
+            updateControls(monitor);
 
             if (monitor.playlist && monitor.status === 'online') {
                 setVideoSource(monitor.playlist);
                 setOverlay(false);
             } else {
                 destroyPlayer();
-                setOverlay(true, `Brak aktywnego strumienia dla „${monitor.label}”.`);
+                const overlayMessage = hasOnlineMonitor()
+                    ? `Brak aktywnego strumienia dla „${monitor.label}”.`
+                    : '🛑 Agent jest offline – podgląd ekranów jest chwilowo niedostępny.';
+                setOverlay(true, overlayMessage);
             }
-            updateMeta(monitor);
         };
 
         const cycleMonitor = (step) => {
@@ -306,23 +235,42 @@
         };
 
         const normalizeMonitor = (monitor, index) => {
-            const id = monitor && monitor.id !== undefined ? Number(monitor.id) : index;
-            const displayNumber = monitor && monitor.display_number ? Number(monitor.display_number) : index + 1;
-            const label = monitor && monitor.label ? String(monitor.label).trim() : `Monitor ${displayNumber}`;
-            const resolution = monitor && monitor.resolution ? String(monitor.resolution).trim() : '';
+            const rawId = monitor && monitor.id !== undefined ? Number(monitor.id) : index;
+            const id = Number.isNaN(rawId) ? index : rawId;
+
+            let displayNumber = parseMonitorIndex(monitor && monitor.display_number);
+            if (displayNumber === null) {
+                displayNumber = parseMonitorIndex(monitor && monitor.number);
+            }
+            if (displayNumber === null) {
+                displayNumber = parseMonitorIndex(monitor && monitor.index);
+            }
+            if (displayNumber === null) {
+                displayNumber = parseMonitorIndex(monitor && monitor.label);
+            }
+            if (displayNumber === null) {
+                displayNumber = parseMonitorIndex(monitor && monitor.name);
+            }
+            if (displayNumber === null) {
+                displayNumber = index;
+            }
+
+            const numericDisplay = Number.isFinite(Number(displayNumber))
+                ? Math.round(Number(displayNumber))
+                : index;
+            const providedLabel = monitor && monitor.label ? String(monitor.label).trim() : '';
+            const screenLabel = providedLabel !== '' ? providedLabel : `Ekran ${numericDisplay}`;
+            const originalLabel = monitor && monitor.original_label ? String(monitor.original_label).trim() : '';
             const status = monitor && monitor.status ? String(monitor.status).toLowerCase() : 'offline';
             const playlist = monitor && monitor.playlist ? String(monitor.playlist).trim() : '';
-            const fps = monitor && monitor.fps !== undefined ? Number(monitor.fps) : 0;
-            const lastSeen = monitor && monitor.last_seen !== undefined ? Number(monitor.last_seen) : 0;
             return {
                 id,
-                displayNumber,
-                label,
-                resolution,
+                displayNumber: numericDisplay,
+                label: screenLabel,
+                screenLabel,
+                originalLabel,
                 status: status === 'online' ? 'online' : 'offline',
                 playlist,
-                fps,
-                last_seen: lastSeen,
             };
         };
 
@@ -343,13 +291,11 @@
                 normalized.sort((a, b) => a.displayNumber - b.displayNumber || a.id - b.id);
                 state.monitors = normalized;
                 updateEmptyState();
-                updateMonitorSelect();
+                updateControls(null);
 
                 if (!state.monitors.length) {
                     destroyPlayer();
                     setOverlay(true, 'Brak danych o monitorach.');
-                    updateMeta(null);
-                    updateEmbedControls(null);
                     return;
                 }
 
@@ -364,22 +310,8 @@
             }
         };
 
-        ensureFpsOptions();
-        applyPlaybackRate();
-        updateMonitorSelect();
-        updateEmbedControls(null);
+        updateControls(null);
         setOverlay(true, 'Oczekiwanie na dane o monitorach…');
-
-        if (monitorSelect) {
-            monitorSelect.addEventListener('change', (event) => {
-                const value = Number.parseInt(event.target.value, 10);
-                selectMonitor(Number.isNaN(value) ? null : value);
-            });
-        }
-
-        if (fpsSelect) {
-            fpsSelect.addEventListener('change', applyPlaybackRate);
-        }
 
         if (prevButton) {
             prevButton.addEventListener('click', () => cycleMonitor(-1));
