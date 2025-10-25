@@ -107,12 +107,14 @@ if (!$sources) {
 $stylesVersion = @filemtime(__DIR__ . '/styles.css') ?: time();
 $scriptVersion = @filemtime(__DIR__ . '/multi.js') ?: time();
 $baseStylesVersion = @filemtime(__DIR__ . '/../assets/styles.css') ?: time();
+$hlsScriptVersion = @filemtime(__DIR__ . '/../assets/hls.min.js') ?: time();
 
 $pageTitle = 'Mozaika ekranów – ' . count($sources) . ' komputer' . (count($sources) === 1 ? '' : 'ów');
 $logoUrl = remoteaccesor_asset('img/logo.png');
 $viewerStylesUrl = remoteaccesor_url('Ekran/styles.css') . '?v=' . urlencode((string) $stylesVersion);
 $baseStylesUrl = remoteaccesor_asset('styles.css') . '?v=' . urlencode((string) $baseStylesVersion);
 $multiScriptUrl = remoteaccesor_url('Ekran/multi.js') . '?v=' . urlencode((string) $scriptVersion);
+$hlsScriptUrl = remoteaccesor_asset('hls.min.js') . '?v=' . urlencode((string) $hlsScriptVersion);
 $panelUrl = remoteaccesor_url('index.php');
 
 ?>
@@ -127,7 +129,7 @@ $panelUrl = remoteaccesor_url('index.php');
     <link rel="shortcut icon" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.ico'), ENT_QUOTES) ?>">
     <link rel="stylesheet" href="<?= htmlspecialchars($baseStylesUrl, ENT_QUOTES) ?>">
     <link rel="stylesheet" href="<?= htmlspecialchars($viewerStylesUrl, ENT_QUOTES) ?>">
-    <script src="https://cdn.jsdelivr.net/npm/hls.js@latest" defer></script>
+    <script src="<?= htmlspecialchars($hlsScriptUrl, ENT_QUOTES) ?>" defer></script>
     <script
         defer
         src="<?= htmlspecialchars($multiScriptUrl, ENT_QUOTES) ?>"

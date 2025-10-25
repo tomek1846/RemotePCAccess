@@ -88,7 +88,7 @@ if ($profileUserIdentifier === '' && isset($currentUser['id'])) {
     $profileUserIdentifier = (string) $currentUser['id'];
 }
 $profileUserUrl = $profileUserIdentifier !== ''
-    ? remoteaccesor_url('Profil/user.php') . '?userid=' . rawurlencode($profileUserIdentifier)
+    ? remoteaccesor_url('Profile/user.php') . '?userid=' . rawurlencode($profileUserIdentifier)
     : null;
 $isOwnProfile = ((int) $account['id']) === ((int) ($currentUser['id'] ?? 0));
 $now = new DateTimeImmutable('now');
@@ -267,7 +267,7 @@ if (is_string($updatedAtRaw) && $updatedAtRaw !== '') {
 }
 
 $userIdDisplay = (string) ($account['user_id'] ?? $account['id']);
-$profileUrl = remoteaccesor_url('profile.php');
+$profileUrl = remoteaccesor_url('Profile/profile.php');
 ?>
 <!DOCTYPE html>
 <html lang="pl">
@@ -315,10 +315,10 @@ $profileUrl = remoteaccesor_url('profile.php');
                 <?php if ($profileUserUrl !== null): ?>
                     <a href="<?= htmlspecialchars($profileUserUrl, ENT_QUOTES) ?>" class="topbar__dropdown-item">Mój Profil</a>
                 <?php endif; ?>
-                <a href="<?= htmlspecialchars(remoteaccesor_url('profile.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Zarządzanie Profilem</a>
-                <a href="<?= htmlspecialchars(remoteaccesor_url('profile.php#security'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Zabezpieczenia</a>
+                <a href="<?= htmlspecialchars(remoteaccesor_url('Profile/profile.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Zarządzanie Profilem</a>
+                <a href="<?= htmlspecialchars(remoteaccesor_url('Profile/profile.php#security'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Zabezpieczenia</a>
                 <?php if ($isAdmin): ?>
-                    <a href="<?= htmlspecialchars(remoteaccesor_url('profile.php#computers'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Dodawanie Komputera</a>
+                    <a href="<?= htmlspecialchars(remoteaccesor_url('Profile/profile.php#computers'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Dodawanie Komputera</a>
                 <?php else: ?>
                     <button type="button" class="topbar__dropdown-item" data-token-modal-open>Dodawanie Komputera</button>
                 <?php endif; ?>

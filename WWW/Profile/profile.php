@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-require_once __DIR__ . '/bootstrap.php';
-require_once __DIR__ . '/auth_guard.php';
-require_once __DIR__ . '/lib/account_profile.php';
-require_once __DIR__ . '/lib/auth.php';
-require_once __DIR__ . '/lib/totp.php';
-require_once __DIR__ . '/lib/utils.php';
+require_once __DIR__ . '/../bootstrap.php';
+require_once __DIR__ . '/../auth_guard.php';
+require_once __DIR__ . '/../lib/account_profile.php';
+require_once __DIR__ . '/../lib/auth.php';
+require_once __DIR__ . '/../lib/totp.php';
+require_once __DIR__ . '/../lib/utils.php';
 
 if (!function_exists('profile_format_monitor_label')) {
     function profile_format_monitor_label(?int $count): string
@@ -87,7 +87,7 @@ if ($profileUserIdentifier === '' && isset($currentUser['id'])) {
     $profileUserIdentifier = (string) $currentUser['id'];
 }
 $profileUserUrl = $profileUserIdentifier !== ''
-    ? remoteaccesor_url('Profil/user.php') . '?userid=' . rawurlencode($profileUserIdentifier)
+    ? remoteaccesor_url('Profile/user.php') . '?userid=' . rawurlencode($profileUserIdentifier)
     : null;
 $account = account_profile_fetch_account($pdo, $accountId);
 if (!$account) {
@@ -575,9 +575,9 @@ $identityVerificationTimer = gmdate('i:s', $isVerified ? $identityVerificationRe
                 <?php if ($profileUserUrl !== null): ?>
                     <a href="<?= htmlspecialchars($profileUserUrl, ENT_QUOTES) ?>" class="topbar__dropdown-item">Mój Profil</a>
                 <?php endif; ?>
-                <a href="<?= htmlspecialchars(remoteaccesor_url('profile.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Zarządzanie Profilem</a>
-                <a href="<?= htmlspecialchars(remoteaccesor_url('profile.php#security'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Zabezpieczenia</a>
-                <a href="<?= htmlspecialchars(remoteaccesor_url('profile.php#computers'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Dodawanie Komputera</a>
+                <a href="<?= htmlspecialchars(remoteaccesor_url('Profile/profile.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Zarządzanie Profilem</a>
+                <a href="<?= htmlspecialchars(remoteaccesor_url('Profile/profile.php#security'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Zabezpieczenia</a>
+                <a href="<?= htmlspecialchars(remoteaccesor_url('Profile/profile.php#computers'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Dodawanie Komputera</a>
                 <a href="<?= htmlspecialchars(remoteaccesor_url('logout.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Wyloguj się</a>
             </div>
         </div>
