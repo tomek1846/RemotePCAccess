@@ -1600,10 +1600,8 @@ $activeMonitorLabel = $monitorLabelsById[$formState['screen_target']] ?? $defaul
                         <a
                             class="btn btn--ghost"
                             href="<?= htmlspecialchars($fullViewUrl, ENT_QUOTES) ?>"
-                            target="_blank"
-                            rel="noopener"
                         >
-                            🔍 Otwórz w nowej karcie
+                            🔍 Przejdź na stronę podglądu
                         </a>
                     </div>
                 </header>

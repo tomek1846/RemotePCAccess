@@ -1134,8 +1134,8 @@ $pageCsrf = auth_generate_csrf();
                                 ></iframe>
                             </div>
                             <div class="media-stream__actions">
-                                <a class="btn btn--ghost btn--small" href="<?= htmlspecialchars($streamPageUrl, ENT_QUOTES) ?>" target="_blank" rel="noopener">
-                                    Otwórz w nowej karcie
+                                <a class="btn btn--ghost btn--small" href="<?= htmlspecialchars($streamPageUrl, ENT_QUOTES) ?>">
+                                    Przejdź na stronę podglądu
                                 </a>
                             </div>
                         </div>
