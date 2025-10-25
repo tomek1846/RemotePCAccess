@@ -1306,31 +1306,29 @@ input.is-disabled {
     color: var(--text-muted);
 }
 
-.screen-preview {
-    display: flex;
-    flex-direction: column;
-    gap: 1.25rem;
+.screen-panel {
+    border-radius: calc(var(--radius) - 6px);
+    border: 1px solid rgba(96, 165, 250, 0.25);
+    background: rgba(15, 23, 42, 0.75);
+    box-shadow: 0 20px 38px rgba(15, 23, 42, 0.45);
+    overflow: hidden;
 }
 
-.screen-preview__viewer {
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
+.screen-panel__iframe {
+    width: 100%;
+    display: block;
+    border: 0;
+    aspect-ratio: 16 / 9;
+    background: #000;
 }
 
-.screen-preview__viewer .screen-viewer__notice {
-    margin-left: 0;
-    margin-right: 0;
-}
-
-.screen-placeholder {
-    border: 1px dashed rgba(148, 163, 184, 0.35);
-    border-radius: calc(var(--radius) - 10px);
-    padding: 1.5rem;
+.screen-panel--placeholder {
+    display: grid;
+    place-items: center;
+    padding: 2rem;
     text-align: center;
     color: var(--text-muted);
-    display: grid;
-    gap: 0.5rem;
+    border: 1px dashed rgba(148, 163, 184, 0.35);
 }
 
 .panel--empty {

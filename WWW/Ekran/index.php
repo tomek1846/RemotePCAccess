@@ -60,21 +60,14 @@ if (!$computer) {
 }
 
 $permissions = $computer['permissions'] ?? default_computer_permissions();
-$mediaZoneAllowed = (bool) ($permissions['home_media_zone'] ?? true);
+$canManage = (bool) ($permissions['can_manage'] ?? true);
 $canAccessHome = (bool) ($permissions['home_access'] ?? true);
+$mediaZoneAllowed = (bool) ($permissions['home_media_zone'] ?? true);
+$fileManagerAccess = (bool) ($permissions['file_manager_access'] ?? true);
 $isLockdown = !empty($permissions['global_lockdown']);
-
-if (!$mediaZoneAllowed || !$canAccessHome || $isLockdown) {
-    remoteaccesor_render_error(
-        'Strumień niedostępny',
-        'Administrator zablokował podgląd ekranu dla tego komputera.',
-        403,
-        null,
-        null,
-        null,
-        remoteaccesor_url('computer.php') . '?application_id=' . urlencode($applicationId)
-    );
-}
+$canUseTerminal = $canManage && !$isLockdown && $canAccessHome;
+$canUseFileManager = !$isLockdown && $canAccessHome && $fileManagerAccess;
+$streamAvailable = $mediaZoneAllowed && $canAccessHome && !$isLockdown;
 
 $customName = $computer['custom_display_name'] ?? null;
 $baseName = $computer['computer_name'] ?? $computer['hostname'] ?? 'Komputer';
@@ -82,68 +75,164 @@ $displayName = $customName ? $customName . ' (' . $baseName . ')' : $baseName;
 
 $stylesVersion = @filemtime(__DIR__ . '/styles.css') ?: time();
 $scriptsVersion = @filemtime(__DIR__ . '/viewer.js') ?: time();
+$baseStylesVersion = @filemtime(__DIR__ . '/../assets/styles.css') ?: time();
+
 $backUrl = remoteaccesor_url('computer.php') . '?application_id=' . urlencode($applicationId);
-$apiStatusUrl = remoteaccesor_url('API/stream_status.php');
+$panelUrl = remoteaccesor_url('index.php');
+$notificationsUrl = remoteaccesor_url('Komunikaty/index.php') . '?application_id=' . urlencode($applicationId);
+$terminalUrl = remoteaccesor_url('Terminal/index.php') . '?application_id=' . urlencode($applicationId);
+$fileManagerUrl = remoteaccesor_url('FileManager/index.php') . '?application_id=' . urlencode($applicationId);
+$logErrorsUrl = remoteaccesor_url('LogErrors/index.php') . '?application_id=' . urlencode($applicationId);
+
 $apiMonitorsUrl = remoteaccesor_url('API/get_monitors.php') . '?application_id=' . urlencode($applicationId);
-$segmentsBase = '/RemoteAccesor/StreamSegments';
-?>
-<!DOCTYPE html>
+
+$generatedAt = new DateTimeImmutable('now');
+$fpsOptions = [60, 50, 40, 30];
+$fpsOptionsAttribute = implode(',', array_map('strval', $fpsOptions));
+
+$isEmbed = isset($_GET['view']) && strtolower((string) $_GET['view']) === 'embed';
+
+$pageTitle = $isEmbed
+    ? 'Podgląd monitora – ' . $displayName
+    : $displayName . ' – Podgląd ekranów';
+
+$logoUrl = remoteaccesor_asset('img/logo.png');
+$viewerStylesUrl = remoteaccesor_url('Ekran/styles.css') . '?v=' . urlencode((string) $stylesVersion);
+$viewerScriptUrl = remoteaccesor_url('Ekran/viewer.js') . '?v=' . urlencode((string) $scriptsVersion);
+$assetBase = remoteaccesor_asset('styles.css') . '?v=' . urlencode((string) $baseStylesVersion);
+
+?><!DOCTYPE html>
 <html lang="pl">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title><?= htmlspecialchars($displayName) ?> – Podgląd ekranów</title>
-    <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_asset('styles.css'), ENT_QUOTES) ?>">
-    <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_url('Ekran/styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
+    <title><?= htmlspecialchars($pageTitle) ?></title>
+    <link rel="stylesheet" href="<?= htmlspecialchars($assetBase, ENT_QUOTES) ?>">
+    <link rel="stylesheet" href="<?= htmlspecialchars($viewerStylesUrl, ENT_QUOTES) ?>">
     <script src="https://cdn.jsdelivr.net/npm/hls.js@latest" defer></script>
-    <script defer src="<?= htmlspecialchars(remoteaccesor_url('Ekran/viewer.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $scriptsVersion) ?>"
-            data-application-id="<?= htmlspecialchars($applicationId, ENT_QUOTES) ?>"
-            data-monitors-url="<?= htmlspecialchars($apiMonitorsUrl, ENT_QUOTES) ?>"
-            data-segments-base="<?= htmlspecialchars($segmentsBase, ENT_QUOTES) ?>"
-            data-fps-min="15"
-            data-fps-max="60"
-            data-fps-default="30"></script>
+    <script
+        defer
+        src="<?= htmlspecialchars($viewerScriptUrl, ENT_QUOTES) ?>"
+        data-application-id="<?= htmlspecialchars($applicationId, ENT_QUOTES) ?>"
+        data-monitors-url="<?= htmlspecialchars($apiMonitorsUrl, ENT_QUOTES) ?>"
+        data-fps-options="<?= htmlspecialchars($fpsOptionsAttribute, ENT_QUOTES) ?>"
+        data-view-mode="<?= $isEmbed ? 'embed' : 'page' ?>"
+    ></script>
 </head>
-<body class="screen-grid">
-<header class="screen-grid__header">
-    <div>
-        <h1 class="screen-grid__title">Podgląd ekranów – <?= htmlspecialchars($displayName) ?></h1>
-        <p class="screen-grid__subtitle">ID komputera: <?= htmlspecialchars($applicationId) ?></p>
-    </div>
-    <nav class="screen-grid__actions">
-        <a class="screen-grid__back" href="<?= htmlspecialchars($backUrl, ENT_QUOTES) ?>">&larr; Powrót</a>
-    </nav>
-</header>
-<main class="screen-grid__content">
-    <section class="screen-grid__controls" data-controls>
-        <label class="screen-grid__control">
-            Liczba FPS
-            <input type="range" min="15" max="60" step="5" value="30" data-fps-control />
-            <span class="screen-grid__control-value" data-fps-label>30 FPS</span>
-        </label>
-    </section>
-    <section class="screen-grid__monitors" data-monitor-grid>
-        <div class="screen-grid__empty" data-empty-state>
-            Oczekiwanie na dane o monitorach…
+<?php if ($isEmbed): ?>
+<body class="screen-embed">
+<div class="screen-embed__root">
+    <?php if (!$streamAvailable): ?>
+        <div class="screen-embed__overlay is-visible">
+            <p>Podgląd ekranu jest niedostępny dla tego komputera.</p>
         </div>
-    </section>
-</main>
-<template id="monitor-card">
-    <article class="monitor" data-monitor>
-        <header class="monitor__header">
-            <h2 class="monitor__title">Monitor <span data-monitor-index></span></h2>
-            <span class="monitor__status" data-monitor-status>offline</span>
-        </header>
-        <div class="monitor__player" data-player>
-            <video class="monitor__video" playsinline muted controls></video>
-            <div class="monitor__overlay" data-overlay></div>
+    <?php else: ?>
+        <div class="screen-embed__stage" data-screen-root data-screen-mode="embed">
+            <video
+                class="screen-embed__video"
+                data-screen-video
+                playsinline
+                autoplay
+                muted
+                controls
+            ></video>
+            <div class="screen-embed__overlay" data-screen-overlay>
+                <p data-screen-message>Oczekiwanie na dane o monitorach…</p>
+            </div>
+            <div class="screen-embed__controls" data-screen-controls>
+                <button type="button" class="screen-embed__control" data-monitor-prev aria-label="Poprzedni monitor">◀</button>
+                <span class="screen-embed__label" data-monitor-label>Monitor</span>
+                <button type="button" class="screen-embed__control" data-monitor-next aria-label="Następny monitor">▶</button>
+            </div>
         </div>
-        <footer class="monitor__meta">
-            <span data-resolution>–</span>
-            <span data-fps>– FPS</span>
-            <span data-last-seen>—</span>
-        </footer>
-    </article>
-</template>
+    <?php endif; ?>
+</div>
 </body>
+<?php else: ?>
+<body class="layout layout--screen">
+<header class="topbar topbar--screen">
+    <nav class="topbar__actions">
+        <a class="btn btn--ghost" href="<?= htmlspecialchars($panelUrl, ENT_QUOTES) ?>">← Powrót do listy</a>
+        <a class="btn btn--ghost" href="<?= htmlspecialchars($backUrl, ENT_QUOTES) ?>">⤺ Szczegóły komputera</a>
+        <?php if ($streamAvailable): ?>
+            <a class="btn btn--ghost" href="<?= htmlspecialchars($notificationsUrl, ENT_QUOTES) ?>">Panel komunikatów</a>
+            <?php if ($canUseTerminal): ?>
+                <a class="btn btn--ghost" href="<?= htmlspecialchars($terminalUrl, ENT_QUOTES) ?>">Terminal</a>
+            <?php else: ?>
+                <span class="btn is-disabled" aria-disabled="true">Terminal</span>
+            <?php endif; ?>
+            <?php if ($canUseFileManager): ?>
+                <a class="btn btn--ghost" href="<?= htmlspecialchars($fileManagerUrl, ENT_QUOTES) ?>">Menedżer plików</a>
+            <?php else: ?>
+                <span class="btn is-disabled" aria-disabled="true">Menedżer plików</span>
+            <?php endif; ?>
+            <a class="btn btn--ghost" href="<?= htmlspecialchars($logErrorsUrl, ENT_QUOTES) ?>">Logi/Błędy</a>
+        <?php else: ?>
+            <span class="btn is-disabled" aria-disabled="true">Panel komunikatów</span>
+            <span class="btn is-disabled" aria-disabled="true">Terminal</span>
+            <span class="btn is-disabled" aria-disabled="true">Menedżer plików</span>
+            <span class="btn is-disabled" aria-disabled="true">Logi/Błędy</span>
+        <?php endif; ?>
+    </nav>
+    <div class="topbar__brand">
+        <div class="topbar__logo topbar__logo--image">
+            <img src="<?= htmlspecialchars($logoUrl, ENT_QUOTES) ?>" alt="RemoteAccesor" loading="lazy" />
+        </div>
+        <div>
+            <h1><?= htmlspecialchars($displayName) ?></h1>
+            <p>ID: <strong><?= htmlspecialchars($applicationId) ?></strong></p>
+        </div>
+    </div>
+    <div class="topbar__meta topbar__meta--center">
+        <span>Godzina i data: <strong data-screen-clock><?= htmlspecialchars($generatedAt->format('d.m.Y H:i:s')) ?></strong></span>
+    </div>
+</header>
+<main class="screen-shell">
+    <?php if (!$streamAvailable): ?>
+        <section class="screen-shell__section">
+            <div class="screen-block screen-block--restricted">
+                <h2>Strumień niedostępny</h2>
+                <p>Administrator zablokował podgląd ekranu dla tego komputera.</p>
+            </div>
+        </section>
+    <?php else: ?>
+        <section class="screen-shell__section">
+            <div class="screen-player" data-screen-root data-screen-mode="page">
+                <div class="screen-player__stage">
+                    <video
+                        class="screen-player__video"
+                        data-screen-video
+                        playsinline
+                        autoplay
+                        muted
+                        controls
+                    ></video>
+                    <div class="screen-player__overlay" data-screen-overlay>
+                        <p data-screen-message>Oczekiwanie na dane o monitorach…</p>
+                    </div>
+                </div>
+                <div class="screen-player__controls">
+                    <label class="screen-player__control">
+                        <span>Monitor</span>
+                        <select data-monitor-select aria-label="Wybierz monitor"></select>
+                    </label>
+                    <label class="screen-player__control">
+                        <span>FPS</span>
+                        <select data-fps-select aria-label="Wybierz liczbę klatek na sekundę"></select>
+                    </label>
+                </div>
+                <div class="screen-player__meta">
+                    <span data-screen-resolution>Rozdzielczość: —</span>
+                    <span data-screen-status>Status: —</span>
+                    <span data-screen-fps>FPS strumienia: —</span>
+                    <span data-screen-updated>Ostatnia aktualizacja: —</span>
+                </div>
+                <p class="screen-player__empty" data-screen-empty hidden>Brak danych o monitorach.</p>
+            </div>
+        </section>
+    <?php endif; ?>
+</main>
+<footer class="screen-footer">© 2025 RemoteAccesor. Wszelkie prawa zastrzeżone.</footer>
+</body>
+<?php endif; ?>
 </html>

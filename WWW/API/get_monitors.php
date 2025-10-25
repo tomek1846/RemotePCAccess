@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../bootstrap.php';
 require_once __DIR__ . '/../lib/utils.php';
+require_once __DIR__ . '/../lib/computers.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -26,6 +27,27 @@ if ($applicationId === '') {
     return;
 }
 
+try {
+    $pdo = remoteaccesor_pdo();
+    $computer = fetch_computer($pdo, $applicationId);
+} catch (Throwable $exception) {
+    http_response_code(500);
+    echo json_encode([
+        'success' => false,
+        'error' => 'database_error',
+        'message' => 'Nie udało się pobrać informacji o monitorach.',
+    ], JSON_THROW_ON_ERROR);
+    return;
+}
+
+$monitorsFromHardware = [];
+$hardwareMonitors = normalize_monitor_payload($computer['monitors'] ?? null);
+foreach ($hardwareMonitors as $index => $monitor) {
+    $monitorsFromHardware[(int) $index] = $monitor;
+}
+
+$monitorCountDeclared = isset($computer['monitor_count']) ? (int) $computer['monitor_count'] : null;
+
 $storageDirectory = __DIR__ . '/../storage/stream_status';
 $sanitizedId = preg_replace('~[^a-zA-Z0-9_-]+~', '_', $applicationId);
 $filePath = $storageDirectory . '/' . $sanitizedId . '.json';
@@ -41,22 +63,20 @@ if (is_file($filePath)) {
 }
 
 $now = time();
-$monitors = [];
+$statusById = [];
+$maxStatusId = -1;
 foreach ($statusData as $entry) {
     if (!is_array($entry)) {
         continue;
     }
-    $monitorId = (int) ($entry['id'] ?? 0);
-    $lastSeen = isset($entry['last_seen']) && is_numeric($entry['last_seen']) ? (int) $entry['last_seen'] : 0;
-    $online = ($now - $lastSeen) <= 15;
-    $monitors[$monitorId] = [
-        'id' => $monitorId,
-        'status' => $online ? 'online' : 'offline',
-        'fps' => (int) ($entry['fps'] ?? 0),
-        'resolution' => sprintf('%dx%d', (int) ($entry['width'] ?? 0), (int) ($entry['height'] ?? 0)),
-        'last_seen' => $lastSeen,
-        'playlist' => null,
-    ];
+    $monitorId = isset($entry['id']) && is_numeric($entry['id']) ? (int) $entry['id'] : null;
+    if ($monitorId === null || $monitorId < 0) {
+        continue;
+    }
+    $statusById[$monitorId] = $entry;
+    if ($monitorId > $maxStatusId) {
+        $maxStatusId = $monitorId;
+    }
 }
 
 $segmentsRoot = realpath(__DIR__ . '/../RemoteAccesor/StreamSegments');
@@ -64,6 +84,8 @@ if ($segmentsRoot === false) {
     $segmentsRoot = __DIR__ . '/../RemoteAccesor/StreamSegments';
 }
 
+$playlistById = [];
+$maxPlaylistId = -1;
 if (is_dir($segmentsRoot)) {
     $pattern = rtrim($segmentsRoot, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'monitor-*';
     foreach (glob($pattern, GLOB_ONLYDIR) ?: [] as $directory) {
@@ -76,22 +98,66 @@ if (is_dir($segmentsRoot)) {
         }
         $monitorId = (int) $matches[1];
         $relative = '/RemoteAccesor/StreamSegments/monitor-' . $monitorId . '/playlist.m3u8';
-        if (!isset($monitors[$monitorId])) {
-            $monitors[$monitorId] = [
-                'id' => $monitorId,
-                'status' => 'online',
-                'fps' => 0,
-                'resolution' => '0x0',
-                'last_seen' => 0,
-                'playlist' => $relative,
-            ];
-        } else {
-            $monitors[$monitorId]['playlist'] = $relative;
+        $playlistById[$monitorId] = $relative;
+        if ($monitorId > $maxPlaylistId) {
+            $maxPlaylistId = $monitorId;
         }
     }
 }
 
-ksort($monitors);
+$maxHardwareIndex = $monitorsFromHardware ? max(array_keys($monitorsFromHardware)) : -1;
+$declaredCount = $monitorCountDeclared !== null ? max(0, $monitorCountDeclared) : 0;
+$maxIndex = max($declaredCount - 1, $maxHardwareIndex, $maxStatusId, $maxPlaylistId);
+
+$monitors = [];
+if ($maxIndex < 0 && $declaredCount > 0) {
+    $maxIndex = $declaredCount - 1;
+}
+
+for ($i = 0; $i <= $maxIndex; $i++) {
+    $monitorId = $i;
+    $hardware = $monitorsFromHardware[$i] ?? [];
+    $status = $statusById[$monitorId] ?? [];
+
+    $lastSeen = isset($status['last_seen']) && is_numeric($status['last_seen']) ? (int) $status['last_seen'] : 0;
+    $online = false;
+    if ($lastSeen > 0 && ($now - $lastSeen) <= 20) {
+        $online = true;
+    }
+    if (!$online && isset($playlistById[$monitorId])) {
+        $online = true;
+    }
+
+    $width = isset($status['width']) && is_numeric($status['width']) ? (int) $status['width'] : null;
+    $height = isset($status['height']) && is_numeric($status['height']) ? (int) $status['height'] : null;
+    $resolution = null;
+    if (!empty($hardware['resolution'])) {
+        $resolution = (string) $hardware['resolution'];
+    } elseif ($width && $height) {
+        $resolution = $width . 'x' . $height;
+    }
+
+    $label = '';
+    if (!empty($hardware['label'])) {
+        $label = (string) $hardware['label'];
+    }
+    if ($label === '') {
+        $label = 'Monitor ' . ($i + 1);
+    }
+
+    $monitors[] = [
+        'id' => $monitorId,
+        'display_number' => $i + 1,
+        'label' => $label,
+        'status' => $online ? 'online' : 'offline',
+        'fps' => isset($status['fps']) ? (int) $status['fps'] : 0,
+        'resolution' => $resolution,
+        'width' => $width,
+        'height' => $height,
+        'last_seen' => $lastSeen,
+        'playlist' => $playlistById[$monitorId] ?? null,
+    ];
+}
 
 $response = [
     'success' => true,
