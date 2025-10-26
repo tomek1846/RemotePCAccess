@@ -66,6 +66,36 @@ function lockscreen_prepare_lines($values, int $limit = 6): array
     return $lines;
 }
 
+function lockscreen_normalize_percentage($value, int $default = 100): int
+{
+    if ($value === null || $value === '') {
+        return $default;
+    }
+
+    if (is_string($value)) {
+        $trimmed = trim($value);
+        if ($trimmed === '') {
+            return $default;
+        }
+        if (is_numeric($trimmed)) {
+            $value = $trimmed;
+        }
+    }
+
+    if (is_numeric($value)) {
+        $percentage = (int) round((float) $value);
+        if ($percentage < 0) {
+            return 0;
+        }
+        if ($percentage > 100) {
+            return 100;
+        }
+        return $percentage;
+    }
+
+    return $default;
+}
+
 function lockscreen_normalize_angle($value, int $default = 135): int
 {
     if (is_numeric($value)) {
@@ -173,6 +203,11 @@ function lockscreen_build_configuration(array $input, array $files, array $defau
 
     $backgroundColor = lockscreen_normalize_hex_color($input['lock_background_color'] ?? ($backgroundDefaults['color'] ?? '#ffffff'), '#ffffff');
 
+    $backgroundOpacityDefault = lockscreen_normalize_percentage($backgroundDefaults['opacity'] ?? 100, 100);
+    $backgroundTransparencyInput = $input['lock_background_transparency'] ?? (100 - $backgroundOpacityDefault);
+    $backgroundTransparency = lockscreen_normalize_percentage($backgroundTransparencyInput, 100 - $backgroundOpacityDefault);
+    $backgroundOpacity = 100 - $backgroundTransparency;
+
     $gradientDefaults = is_array($backgroundDefaults['gradient'] ?? null) ? $backgroundDefaults['gradient'] : [];
     $gradientType = strtolower(trim((string) ($input['lock_gradient_type'] ?? ($gradientDefaults['type'] ?? 'linear'))));
     if (!in_array($gradientType, ['linear', 'radial'], true)) {
@@ -198,6 +233,7 @@ function lockscreen_build_configuration(array $input, array $files, array $defau
         'background' => [
             'mode' => $backgroundMode,
             'color' => $backgroundColor,
+            'opacity' => $backgroundOpacity,
             'gradient' => $backgroundMode === 'gradient' ? [
                 'type' => $gradientType,
                 'start' => $gradientStart,

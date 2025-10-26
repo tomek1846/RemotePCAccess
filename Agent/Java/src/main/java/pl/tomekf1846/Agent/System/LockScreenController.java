@@ -262,11 +262,15 @@ public final class LockScreenController {
             if (background == null) {
                 background = LockScreenConfiguration.fromPayload(Collections.emptyMap()).getBackground();
             }
-            Color base = parseColor(background.getColor(), Color.WHITE);
+            Color baseColor = parseColor(background.getColor(), Color.WHITE);
+            int opacity = Math.max(0, Math.min(100, background.getOpacity()));
+            Color base = applyOpacity(baseColor, opacity);
             if ("gradient".equalsIgnoreCase(background.getMode()) && background.getGradient() != null) {
                 LockScreenConfiguration.Gradient gradient = background.getGradient();
-                Color start = parseColor(gradient.getStart(), base);
-                Color end = parseColor(gradient.getEnd(), start);
+                Color startBase = parseColor(gradient.getStart(), baseColor);
+                Color endBase = parseColor(gradient.getEnd(), startBase);
+                Color start = applyOpacity(startBase, opacity);
+                Color end = applyOpacity(endBase, opacity);
                 if ("radial".equalsIgnoreCase(gradient.getType())) {
                     float radius = Math.max(width, height);
                     Point center = new Point(width / 2, height / 2);
@@ -299,6 +303,12 @@ public final class LockScreenController {
                 return "";
             }
             return "<html><div style='text-align:center;'>" + escapeHtml(text) + "</div></html>";
+        }
+
+        private static Color applyOpacity(Color color, int opacityPercentage) {
+            int clamped = Math.max(0, Math.min(100, opacityPercentage));
+            int alpha = Math.round((clamped / 100f) * 255f);
+            return new Color(color.getRed(), color.getGreen(), color.getBlue(), alpha);
         }
 
         private static Color parseColor(String value, Color fallback) {
