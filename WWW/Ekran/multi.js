@@ -249,7 +249,7 @@
             emptyEl.hidden = state.monitors.length > 0;
             if (!emptyEl.hidden) {
                 if (isAgentOffline()) {
-                    let subtitle = 'Agent jest offline – strumień niedostępny.';
+                    let subtitle = 'Agent zgłosił rozłączenie. Czekamy na wznowienie strumienia.';
                     if (state.agentLastHeartbeatLabel) {
                         subtitle += ` Ostatni heartbeat: ${state.agentLastHeartbeatLabel}.`;
                     }
@@ -291,9 +291,15 @@
                 } else {
                     setPlayerSource(player, null);
                     player.overlay.classList.add('is-visible');
-                    player.overlayMessage.textContent = isAgentOffline()
-                        ? 'Agent offline – strumień niedostępny.'
-                        : `Brak aktywnego strumienia dla „${monitor.label}”.`;
+                    if (isAgentOffline()) {
+                        let offlineMessage = 'Agent zgłosił rozłączenie. Czekamy na wznowienie strumienia.';
+                        if (state.agentLastHeartbeatLabel) {
+                            offlineMessage += ` Ostatni heartbeat: ${state.agentLastHeartbeatLabel}.`;
+                        }
+                        player.overlayMessage.textContent = offlineMessage;
+                    } else {
+                        player.overlayMessage.textContent = `Brak aktywnego strumienia dla „${monitor.label}”.`;
+                    }
                 }
             });
 
