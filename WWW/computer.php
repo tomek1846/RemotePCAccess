@@ -384,19 +384,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             redirect_to_computer($applicationId, ['error' => $errorKey]);
         }
     } elseif ($formAction === 'lock_computer_apply') {
-        $existingOverlay = [];
         $agentId = null;
         try {
             $agentId = resolve_agent_id($pdo, $applicationId);
-            if ($agentId !== null) {
-                $existingOverlay = locks_fetch_state($pdo, $agentId)['overlay'] ?? [];
-            }
         } catch (Throwable) {
-            $existingOverlay = [];
+            $agentId = null;
         }
 
         try {
-            $configuration = lockscreen_build_configuration($_POST, $_FILES, is_array($existingOverlay) ? $existingOverlay : []);
+            $configuration = lockscreen_build_configuration($_POST, $_FILES);
         } catch (Throwable $e) {
             redirect_to_computer($applicationId, ['error' => 'lock-config-invalid']);
         }
@@ -590,63 +586,29 @@ if (isset($computer['locks']) && is_array($computer['locks'])) {
 $mouseLocked = (bool) ($lockState['mouse_locked'] ?? false);
 $keyboardLocked = (bool) ($lockState['keyboard_locked'] ?? false);
 $computerLocked = (bool) ($lockState['computer_locked'] ?? false);
-$lockOverlay = [];
-if (isset($lockState['overlay']) && is_array($lockState['overlay'])) {
-    $lockOverlay = $lockState['overlay'];
-}
-
-$lockMessageDefault = lockscreen_sanitize_text($lockOverlay['message'] ?? 'Komputer został zablokowany przez Administratora', 240);
-if ($lockMessageDefault === '') {
-    $lockMessageDefault = 'Komputer został zablokowany przez Administratora';
-}
-
+$lockMessageDefault = '';
 $lockLines = [];
-if (isset($lockOverlay['lines']) && is_array($lockOverlay['lines'])) {
-    foreach ($lockOverlay['lines'] as $line) {
-        $normalized = lockscreen_sanitize_text(is_string($line) ? $line : '', 200);
-        if ($normalized !== '') {
-            $lockLines[] = $normalized;
-        }
-    }
-}
-$lockTextColor = lockscreen_normalize_hex_color($lockOverlay['text_color'] ?? '#111827', '#111827');
-
-$backgroundDefaults = isset($lockOverlay['background']) && is_array($lockOverlay['background']) ? $lockOverlay['background'] : [];
-$lockBackgroundMode = strtolower((string) ($backgroundDefaults['mode'] ?? 'solid'));
-if (!in_array($lockBackgroundMode, ['solid', 'gradient'], true)) {
-    $lockBackgroundMode = 'solid';
-}
-$lockBackgroundColor = lockscreen_normalize_hex_color($backgroundDefaults['color'] ?? '#ffffff', '#ffffff');
-$gradientDefaults = isset($backgroundDefaults['gradient']) && is_array($backgroundDefaults['gradient']) ? $backgroundDefaults['gradient'] : [];
-$lockGradientType = strtolower((string) ($gradientDefaults['type'] ?? 'linear'));
-if (!in_array($lockGradientType, ['linear', 'radial'], true)) {
-    $lockGradientType = 'linear';
-}
-$lockGradientStart = lockscreen_normalize_hex_color($gradientDefaults['start'] ?? $lockBackgroundColor, $lockBackgroundColor);
-$lockGradientEnd = lockscreen_normalize_hex_color($gradientDefaults['end'] ?? $lockGradientStart, $lockGradientStart);
-$lockGradientAngle = lockscreen_normalize_angle($gradientDefaults['angle'] ?? 135);
-
-$lockImage = isset($lockOverlay['image']) && is_array($lockOverlay['image']) ? $lockOverlay['image'] : null;
-$lockImageMode = $lockImage['mode'] ?? 'none';
-if (!in_array($lockImageMode, ['none', 'upload', 'url'], true)) {
-    $lockImageMode = 'none';
-}
+$lockTextColor = '#111827';
+$lockBackgroundMode = 'solid';
+$lockBackgroundColor = '#0f172a';
+$lockGradientType = 'linear';
+$lockGradientStart = '#0f172a';
+$lockGradientEnd = '#1e293b';
+$lockGradientAngle = 135;
+$lockImageMode = 'none';
 $lockImageUrl = '';
-if ($lockImageMode === 'url' && isset($lockImage['url']) && is_string($lockImage['url'])) {
-    $lockImageUrl = $lockImage['url'];
-}
-$showGradientControls = $lockBackgroundMode === 'gradient' && $lockImageMode === 'none';
+$showGradientControls = false;
+$lockMessageFontSize = 42;
+$lockLineFontSize = 24;
 
-$lockOverlayJson = '{}';
 try {
-    $lockOverlayJson = htmlspecialchars(json_encode($lockOverlay ?: new stdClass(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), ENT_QUOTES);
+    $lockOverlayJson = htmlspecialchars(json_encode(new stdClass(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), ENT_QUOTES);
 } catch (Throwable) {
     $lockOverlayJson = '{}';
 }
 
-$lockLinesJson = '[]';
 try {
-    $lockLinesJson = htmlspecialchars(json_encode($lockLines, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), ENT_QUOTES);
+    $lockLinesJson = htmlspecialchars(json_encode([], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), ENT_QUOTES);
 } catch (Throwable) {
     $lockLinesJson = '[]';
 }
@@ -1050,7 +1012,12 @@ $pageCsrf = auth_generate_csrf();
 </header>
 <main class="details">
     <?php if ($flash): ?>
-        <div class="alert alert--<?= htmlspecialchars($flash['type']) ?>">
+        <div
+            class="alert alert--<?= htmlspecialchars($flash['type']) ?>"
+            data-auto-dismiss="5000"
+            data-flash-alert
+            role="status"
+        >
             <?= htmlspecialchars($flash['message']) ?>
         </div>
     <?php endif; ?>
@@ -1725,7 +1692,15 @@ $pageCsrf = auth_generate_csrf();
                 <input type="hidden" name="form_action" value="lock_computer_apply">
                 <div class="modal__section">
                     <label for="lock_message">Główny komunikat</label>
-                    <input type="text" id="lock_message" name="lock_message" maxlength="240" value="<?= htmlspecialchars($lockMessageDefault) ?>" required>
+                    <input
+                        type="text"
+                        id="lock_message"
+                        name="lock_message"
+                        maxlength="240"
+                        value="<?= htmlspecialchars($lockMessageDefault) ?>"
+                        placeholder="Komputer został zablokowany przez Administratora"
+                        required
+                    >
                     <p class="modal__hint">Krótki komunikat wyświetlany na środku ekranu.</p>
                 </div>
                 <div class="modal__section lock-modal__section" data-lock-lines-container>
@@ -1752,6 +1727,32 @@ $pageCsrf = auth_generate_csrf();
                     <div>
                         <label for="lock_text_color">Kolor tekstu</label>
                         <input type="color" id="lock_text_color" name="lock_text_color" value="<?= htmlspecialchars($lockTextColor) ?>" data-lock-text-color>
+                    </div>
+                    <div>
+                        <label for="lock_message_font_size">Rozmiar głównego komunikatu</label>
+                        <input
+                            type="number"
+                            id="lock_message_font_size"
+                            name="lock_message_font_size"
+                            min="16"
+                            max="120"
+                            step="1"
+                            value="<?= (int) $lockMessageFontSize ?>"
+                            data-lock-message-font-size
+                        >
+                    </div>
+                    <div>
+                        <label for="lock_line_font_size">Rozmiar dodatkowych komunikatów</label>
+                        <input
+                            type="number"
+                            id="lock_line_font_size"
+                            name="lock_line_font_size"
+                            min="10"
+                            max="72"
+                            step="1"
+                            value="<?= (int) $lockLineFontSize ?>"
+                            data-lock-line-font-size
+                        >
                     </div>
                     <div data-lock-background-settings <?= $lockImageMode === 'none' ? '' : 'hidden' ?>>
                         <label for="lock_background_mode">Tło</label>
