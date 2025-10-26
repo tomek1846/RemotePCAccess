@@ -38,6 +38,24 @@ public final class LockScreenController {
     private final Object overlayLock = new Object();
     private final List<OverlayWindow> overlays = new ArrayList<>();
 
+    private static final String LOCK_SCREEN_FONT_FAMILY = "Segoe UI";
+    private static final int DEFAULT_MESSAGE_FONT_SIZE = 42;
+    private static final int DEFAULT_LINE_FONT_SIZE = 24;
+    private static final int MESSAGE_FONT_MIN = 16;
+    private static final int MESSAGE_FONT_MAX = 120;
+    private static final int LINE_FONT_MIN = 10;
+    private static final int LINE_FONT_MAX = 72;
+
+    private static Font createFont(int style, int size, int min, int max) {
+        int normalized = size;
+        if (normalized < min) {
+            normalized = min;
+        } else if (normalized > max) {
+            normalized = max;
+        }
+        return new Font(LOCK_SCREEN_FONT_FAMILY, style, normalized);
+    }
+
     public void show(LockScreenConfiguration config) {
         if (config == null) {
             config = LockScreenConfiguration.defaultConfiguration();
@@ -132,8 +150,6 @@ public final class LockScreenController {
 
     private static final class LockScreenPanel extends JPanel {
         private static final Color DEFAULT_TEXT_COLOR = new Color(0x11, 0x18, 0x27);
-        private static final Font MESSAGE_FONT = new Font("Segoe UI", Font.BOLD, 42);
-        private static final Font LINE_FONT = new Font("Segoe UI", Font.PLAIN, 24);
 
         private final JLabel messageLabel = new JLabel();
         private final JPanel linesPanel = new JPanel();
@@ -151,7 +167,7 @@ public final class LockScreenController {
             content.setOpaque(false);
             content.setLayout(new BoxLayout(content, BoxLayout.Y_AXIS));
 
-            messageLabel.setFont(MESSAGE_FONT);
+            messageLabel.setFont(createFont(Font.BOLD, DEFAULT_MESSAGE_FONT_SIZE, MESSAGE_FONT_MIN, MESSAGE_FONT_MAX));
             messageLabel.setHorizontalAlignment(SwingConstants.CENTER);
             messageLabel.setAlignmentX(Component.CENTER_ALIGNMENT);
 
@@ -183,18 +199,26 @@ public final class LockScreenController {
         private void updateContent() {
             Color textColor = parseColor(configuration.getTextColor(), DEFAULT_TEXT_COLOR);
             messageLabel.setForeground(textColor);
-            messageLabel.setFont(MESSAGE_FONT);
+            int messageFontSize = configuration.getMessageFontSize();
+            if (messageFontSize <= 0) {
+                messageFontSize = DEFAULT_MESSAGE_FONT_SIZE;
+            }
+            messageLabel.setFont(createFont(Font.BOLD, messageFontSize, MESSAGE_FONT_MIN, MESSAGE_FONT_MAX));
             messageLabel.setText(wrapCentered(configuration.getMessage()));
 
             linesPanel.removeAll();
             List<String> lines = configuration.getLines();
             if (lines != null && !lines.isEmpty()) {
+                int lineFontSize = configuration.getLineFontSize();
+                if (lineFontSize <= 0) {
+                    lineFontSize = DEFAULT_LINE_FONT_SIZE;
+                }
                 for (String line : lines) {
                     JLabel label = new JLabel(wrapCentered(line));
                     label.setAlignmentX(Component.CENTER_ALIGNMENT);
                     label.setHorizontalAlignment(SwingConstants.CENTER);
                     label.setForeground(textColor);
-                    label.setFont(LINE_FONT);
+                    label.setFont(createFont(Font.PLAIN, lineFontSize, LINE_FONT_MIN, LINE_FONT_MAX));
                     linesPanel.add(label);
                     linesPanel.add(Box.createVerticalStrut(8));
                 }

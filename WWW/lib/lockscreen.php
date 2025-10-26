@@ -109,6 +109,39 @@ function lockscreen_normalize_angle($value, int $default = 135): int
     return $default;
 }
 
+function lockscreen_normalize_font_size($value, int $default, int $min, int $max): int
+{
+    $min = max(1, $min);
+    $max = max($min, $max);
+
+    if ($value === null || $value === '') {
+        return $default;
+    }
+
+    if (is_string($value)) {
+        $trimmed = trim($value);
+        if ($trimmed === '') {
+            return $default;
+        }
+        if (is_numeric($trimmed)) {
+            $value = $trimmed;
+        }
+    }
+
+    if (is_numeric($value)) {
+        $size = (int) round((float) $value);
+        if ($size < $min) {
+            return $min;
+        }
+        if ($size > $max) {
+            return $max;
+        }
+        return $size;
+    }
+
+    return $default;
+}
+
 function lockscreen_handle_uploaded_image(?array $file): array
 {
     if (!$file || ($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
@@ -195,6 +228,15 @@ function lockscreen_build_configuration(array $input, array $files, array $defau
 
     $textColor = lockscreen_normalize_hex_color($input['lock_text_color'] ?? ($defaults['text_color'] ?? '#111827'), '#111827');
 
+    $messageFontDefault = isset($defaults['message_font_size']) && is_numeric($defaults['message_font_size'])
+        ? (int) $defaults['message_font_size']
+        : 42;
+    $lineFontDefault = isset($defaults['line_font_size']) && is_numeric($defaults['line_font_size'])
+        ? (int) $defaults['line_font_size']
+        : 24;
+    $messageFontSize = lockscreen_normalize_font_size($input['lock_message_font_size'] ?? $messageFontDefault, $messageFontDefault, 16, 120);
+    $lineFontSize = lockscreen_normalize_font_size($input['lock_line_font_size'] ?? $lineFontDefault, $lineFontDefault, 10, 72);
+
     $backgroundDefaults = is_array($defaults['background'] ?? null) ? $defaults['background'] : [];
     $backgroundMode = strtolower(trim((string) ($input['lock_background_mode'] ?? ($backgroundDefaults['mode'] ?? 'solid'))));
     if (!in_array($backgroundMode, ['solid', 'gradient'], true)) {
@@ -245,6 +287,8 @@ function lockscreen_build_configuration(array $input, array $files, array $defau
         'message' => $message,
         'lines' => $lines,
         'text_color' => $textColor,
+        'message_font_size' => $messageFontSize,
+        'line_font_size' => $lineFontSize,
         'background' => [
             'mode' => $backgroundMode,
             'color' => $backgroundColor,

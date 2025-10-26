@@ -956,6 +956,13 @@ body.layout--auth {
     display: flex;
     flex-direction: column;
     gap: 0.4rem;
+    transition: opacity 0.3s ease, transform 0.3s ease;
+}
+
+.alert.is-dismissed {
+    opacity: 0;
+    transform: translateY(-6px);
+    pointer-events: none;
 }
 
 [data-alert-stack] {

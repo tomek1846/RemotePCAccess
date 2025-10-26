@@ -13,17 +13,23 @@ public final class LockScreenConfiguration {
     private final String message;
     private final List<String> lines;
     private final String textColor;
+    private final int messageFontSize;
+    private final int lineFontSize;
     private final Background background;
     private final ImageDefinition image;
 
     private LockScreenConfiguration(String message,
                                     List<String> lines,
                                     String textColor,
+                                    int messageFontSize,
+                                    int lineFontSize,
                                     Background background,
                                     ImageDefinition image) {
         this.message = message;
         this.lines = Collections.unmodifiableList(new ArrayList<>(lines));
         this.textColor = textColor;
+        this.messageFontSize = messageFontSize;
+        this.lineFontSize = lineFontSize;
         this.background = background;
         this.image = image;
     }
@@ -40,6 +46,14 @@ public final class LockScreenConfiguration {
         return textColor;
     }
 
+    public int getMessageFontSize() {
+        return messageFontSize;
+    }
+
+    public int getLineFontSize() {
+        return lineFontSize;
+    }
+
     public Background getBackground() {
         return background;
     }
@@ -53,6 +67,8 @@ public final class LockScreenConfiguration {
         map.put("message", message);
         map.put("lines", new ArrayList<>(lines));
         map.put("text_color", textColor);
+        map.put("message_font_size", messageFontSize);
+        map.put("line_font_size", lineFontSize);
         map.put("background", background.toMap());
         if (image != null) {
             map.put("image", image.toMap());
@@ -69,11 +85,13 @@ public final class LockScreenConfiguration {
         String rawMessage = sanitizeText(data.get("message"), DEFAULT_MESSAGE, 240);
         List<String> parsedLines = parseLines(data.get("lines"));
         String textColor = normalizeColor(data.get("text_color"), "#111827");
+        int messageFontSize = sanitizeFontSize(data.get("message_font_size"), 42, 16, 120);
+        int lineFontSize = sanitizeFontSize(data.get("line_font_size"), 24, 10, 72);
 
         Background background = Background.fromPayload(asMap(data.get("background")));
         ImageDefinition image = ImageDefinition.fromPayload(asMap(data.get("image")));
 
-        return new LockScreenConfiguration(rawMessage, parsedLines, textColor, background, image);
+        return new LockScreenConfiguration(rawMessage, parsedLines, textColor, messageFontSize, lineFontSize, background, image);
     }
 
     private static Map<String, Object> asMap(Object value) {
@@ -130,6 +148,40 @@ public final class LockScreenConfiguration {
             }
         }
         return fallback;
+    }
+
+    private static int sanitizeFontSize(Object value, int fallback, int min, int max) {
+        int lowerBound = Math.max(1, min);
+        int upperBound = Math.max(lowerBound, max);
+        int candidate = fallback;
+
+        if (value instanceof Number number) {
+            candidate = Math.round(number.floatValue());
+        } else if (value instanceof String text) {
+            String trimmed = text.trim();
+            if (trimmed.isEmpty()) {
+                return clamp(fallback, lowerBound, upperBound);
+            }
+            try {
+                candidate = Math.round(Float.parseFloat(trimmed));
+            } catch (NumberFormatException ex) {
+                return clamp(fallback, lowerBound, upperBound);
+            }
+        } else {
+            return clamp(fallback, lowerBound, upperBound);
+        }
+
+        return clamp(candidate, lowerBound, upperBound);
+    }
+
+    private static int clamp(int value, int min, int max) {
+        if (value < min) {
+            return min;
+        }
+        if (value > max) {
+            return max;
+        }
+        return value;
     }
 
     public static final class Background {

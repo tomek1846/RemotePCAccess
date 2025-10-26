@@ -1403,6 +1403,47 @@
         element.textContent = label;
     };
 
+    const FLASH_AUTO_DISMISS_MS = 5000;
+    const FLASH_FADE_DURATION_MS = 280;
+    const flashDismissTimers = new WeakMap();
+
+    const clearFlashDismissTimers = (element) => {
+        if (!element) {
+            return;
+        }
+        const timers = flashDismissTimers.get(element);
+        if (timers?.hide) {
+            window.clearTimeout(timers.hide);
+        }
+        if (timers?.remove) {
+            window.clearTimeout(timers.remove);
+        }
+        flashDismissTimers.delete(element);
+    };
+
+    const scheduleFlashDismiss = (element, delay = FLASH_AUTO_DISMISS_MS) => {
+        if (!element) {
+            return;
+        }
+        const attrDelay = Number.parseInt(element.getAttribute('data-auto-dismiss') || '', 10);
+        const timeout = Number.isFinite(attrDelay)
+            ? Math.max(attrDelay, 0)
+            : (Number.isFinite(delay) ? Math.max(delay, 0) : FLASH_AUTO_DISMISS_MS);
+        clearFlashDismissTimers(element);
+        element.classList.remove('is-dismissed');
+        const hide = window.setTimeout(() => {
+            element.classList.add('is-dismissed');
+            const remove = window.setTimeout(() => {
+                if (element.parentElement) {
+                    element.remove();
+                }
+                flashDismissTimers.delete(element);
+            }, FLASH_FADE_DURATION_MS);
+            flashDismissTimers.set(element, { hide, remove });
+        }, timeout);
+        flashDismissTimers.set(element, { hide, remove: null });
+    };
+
     const showFlashMessage = (type, message) => {
         if (!message) {
             return;
@@ -1423,7 +1464,11 @@
             }
         }
         container.className = `alert alert--${type}`;
+        container.setAttribute('role', 'status');
+        container.setAttribute('aria-live', 'polite');
+        container.setAttribute('data-auto-dismiss', String(FLASH_AUTO_DISMISS_MS));
         container.textContent = message;
+        scheduleFlashDismiss(container, FLASH_AUTO_DISMISS_MS);
         window.scrollTo({ top: 0, behavior: 'smooth' });
     };
 
@@ -2918,6 +2963,10 @@
             return;
         }
 
+        document.querySelectorAll('[data-auto-dismiss]').forEach((element) => {
+            scheduleFlashDismiss(element);
+        });
+
         autostartModal = document.querySelector('[data-autostart-modal]');
         if (autostartModal) {
             autostartForm = autostartModal.querySelector('[data-autostart-form]');
@@ -3222,6 +3271,8 @@
             const linesContainer = form?.querySelector('[data-lock-lines]') ?? null;
             const addLineButton = form?.querySelector('[data-lock-add-line]') ?? null;
             const textColorInput = form?.querySelector('[data-lock-text-color]') ?? null;
+            const messageFontSizeInput = form?.querySelector('[data-lock-message-font-size]') ?? null;
+            const lineFontSizeInput = form?.querySelector('[data-lock-line-font-size]') ?? null;
             const backgroundModeSelect = form?.querySelector('[data-lock-background-mode]') ?? null;
             const backgroundColorInput = form?.querySelector('[data-lock-background-color]') ?? null;
             const solidColorWrapper = form?.querySelector('[data-lock-solid-color]') ?? null;
@@ -3248,6 +3299,12 @@
 
             const DEFAULT_IMAGE_OVERLAY_COLOR = '#0f172a';
             const DEFAULT_IMAGE_OVERLAY_OPACITY = 55;
+            const DEFAULT_MESSAGE_FONT_SIZE = 42;
+            const DEFAULT_LINE_FONT_SIZE = 24;
+            const MESSAGE_FONT_MIN = 16;
+            const MESSAGE_FONT_MAX = 120;
+            const LINE_FONT_MIN = 10;
+            const LINE_FONT_MAX = 72;
 
             if (!form || !linesContainer || !preview || !previewMessage || !previewLines) {
                 return;
@@ -3381,6 +3438,29 @@
                 return `rgba(${r}, ${g}, ${b}, ${clampedAlpha.toFixed(2)})`;
             };
 
+            const clampNumber = (value, min, max, fallback) => {
+                if (!Number.isFinite(value)) {
+                    return fallback;
+                }
+                if (value < min) {
+                    return min;
+                }
+                if (value > max) {
+                    return max;
+                }
+                return value;
+            };
+
+            const getMessageFontSize = () => {
+                const raw = messageFontSizeInput ? Number.parseInt(messageFontSizeInput.value, 10) : Number.NaN;
+                return clampNumber(raw, MESSAGE_FONT_MIN, MESSAGE_FONT_MAX, DEFAULT_MESSAGE_FONT_SIZE);
+            };
+
+            const getLineFontSize = () => {
+                const raw = lineFontSizeInput ? Number.parseInt(lineFontSizeInput.value, 10) : Number.NaN;
+                return clampNumber(raw, LINE_FONT_MIN, LINE_FONT_MAX, DEFAULT_LINE_FONT_SIZE);
+            };
+
             const updateBackgroundVisibility = () => {
                 const imageActive = getActiveImageMode() !== 'none';
                 const mode = backgroundModeSelect?.value === 'gradient' ? 'gradient' : 'solid';
@@ -3458,6 +3538,10 @@
                         previewLines.appendChild(li);
                     }
                 });
+                const messageFontSize = getMessageFontSize();
+                const lineFontSize = getLineFontSize();
+                previewMessage.style.fontSize = `${messageFontSize}px`;
+                previewLines.style.fontSize = `${lineFontSize}px`;
                 preview.style.color = textColorInput?.value || '#111827';
                 applyPreviewImage();
                 updateOverlay();
@@ -3529,12 +3613,37 @@
                 refreshPreview();
             };
 
+            const resetFormToDefaults = () => {
+                if (!form) {
+                    return;
+                }
+                form.reset();
+                delete form.dataset.lockSubmitting;
+                if (linesContainer) {
+                    linesContainer.innerHTML = '';
+                    ensureAtLeastOneLine();
+                }
+                if (imageFileInput) {
+                    imageFileInput.value = '';
+                }
+                if (imageUrlInput) {
+                    imageUrlInput.value = '';
+                }
+                uploadPreviewData = null;
+                currentImageSource = null;
+                initialBackgroundOpacity = null;
+                initialBackgroundColor = null;
+                initialBackgroundOpacityProvided = false;
+                initialBackgroundColorProvided = false;
+                updateImageModeUI();
+            };
+
             const openModal = () => {
+                resetFormToDefaults();
                 modal.hidden = false;
                 window.requestAnimationFrame(() => {
                     modal.classList.add('is-open');
                 });
-                refreshPreview();
             };
 
             const closeModal = () => {
@@ -3618,9 +3727,7 @@
                 });
             }
 
-            ensureAtLeastOneLine();
-            updateBackgroundMode();
-            updateImageModeUI();
+            resetFormToDefaults();
 
             openers.forEach((button) => {
                 button.addEventListener('click', () => {
@@ -3654,6 +3761,12 @@
             }
             if (textColorInput) {
                 textColorInput.addEventListener('input', refreshPreview);
+            }
+            if (messageFontSizeInput) {
+                messageFontSizeInput.addEventListener('input', refreshPreview);
+            }
+            if (lineFontSizeInput) {
+                lineFontSizeInput.addEventListener('input', refreshPreview);
             }
             if (backgroundModeSelect) {
                 backgroundModeSelect.addEventListener('change', updateBackgroundMode);
