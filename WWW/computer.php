@@ -617,9 +617,6 @@ if (!in_array($lockBackgroundMode, ['solid', 'gradient'], true)) {
     $lockBackgroundMode = 'solid';
 }
 $lockBackgroundColor = lockscreen_normalize_hex_color($backgroundDefaults['color'] ?? '#ffffff', '#ffffff');
-$lockBackgroundOpacity = lockscreen_normalize_percentage($backgroundDefaults['opacity'] ?? ($lockImageMode === 'none' ? 100 : 0));
-$lockBackgroundTransparency = 100 - $lockBackgroundOpacity;
-$hasStoredLockOpacity = array_key_exists('opacity', $backgroundDefaults);
 $gradientDefaults = isset($backgroundDefaults['gradient']) && is_array($backgroundDefaults['gradient']) ? $backgroundDefaults['gradient'] : [];
 $lockGradientType = strtolower((string) ($gradientDefaults['type'] ?? 'linear'));
 if (!in_array($lockGradientType, ['linear', 'radial'], true)) {
@@ -638,6 +635,7 @@ $lockImageUrl = '';
 if ($lockImageMode === 'url' && isset($lockImage['url']) && is_string($lockImage['url'])) {
     $lockImageUrl = $lockImage['url'];
 }
+$showGradientControls = $lockBackgroundMode === 'gradient' && $lockImageMode === 'none';
 
 $lockOverlayJson = '{}';
 try {
@@ -1755,38 +1753,20 @@ $pageCsrf = auth_generate_csrf();
                         <label for="lock_text_color">Kolor tekstu</label>
                         <input type="color" id="lock_text_color" name="lock_text_color" value="<?= htmlspecialchars($lockTextColor) ?>" data-lock-text-color>
                     </div>
-                    <div>
+                    <div data-lock-background-settings <?= $lockImageMode === 'none' ? '' : 'hidden' ?>>
                         <label for="lock_background_mode">Tło</label>
                         <select id="lock_background_mode" name="lock_background_mode" data-lock-background-mode>
                             <option value="solid" <?= $lockBackgroundMode === 'solid' ? 'selected' : '' ?>>Kolor jednolity</option>
                             <option value="gradient" <?= $lockBackgroundMode === 'gradient' ? 'selected' : '' ?>>Gradient</option>
                         </select>
                     </div>
-                    <div data-lock-solid-color <?= $lockBackgroundMode === 'gradient' ? 'hidden' : '' ?>>
+                    <div data-lock-solid-color <?= $lockBackgroundMode === 'gradient' || $lockImageMode !== 'none' ? 'hidden' : '' ?>>
                         <label for="lock_background_color">Kolor tła</label>
                         <input type="color" id="lock_background_color" name="lock_background_color" value="<?= htmlspecialchars($lockBackgroundColor) ?>" data-lock-background-color>
                     </div>
                 </div>
-                <div class="modal__section lock-modal__transparency">
-                    <label for="lock_background_transparency">Przezroczystość tła</label>
-                    <div class="lock-modal__range">
-                        <input
-                            type="range"
-                            id="lock_background_transparency"
-                            name="lock_background_transparency"
-                            min="0"
-                            max="100"
-                            value="<?= $lockBackgroundTransparency ?>"
-                            data-lock-background-transparency
-                            data-lock-transparency-initial="<?= $lockBackgroundTransparency ?>"
-                            data-lock-transparency-image-default="100"
-                            data-lock-transparency-has-value="<?= $hasStoredLockOpacity ? '1' : '0' ?>"
-                        >
-                        <span class="lock-modal__range-value" data-lock-transparency-value><?= $lockBackgroundTransparency ?>%</span>
-                    </div>
-                    <p class="modal__hint">0% oznacza pełne krycie tła, 100% – całkowitą przezroczystość.</p>
-                </div>
-                <div class="modal__section lock-modal__gradient" data-lock-gradient-section <?= $lockBackgroundMode === 'gradient' ? '' : 'hidden' ?>>
+                <p class="modal__hint" data-lock-background-disabled <?= $lockImageMode === 'none' ? 'hidden' : '' ?>>Ustawienia tła i gradientu są niedostępne, gdy wybrano obraz.</p>
+                <div class="modal__section lock-modal__gradient" data-lock-gradient-section <?= ($showGradientControls && $lockImageMode === 'none') ? '' : 'hidden' ?>>
                     <div>
                         <label for="lock_gradient_type">Typ gradientu</label>
                         <select id="lock_gradient_type" name="lock_gradient_type" data-lock-gradient-type>

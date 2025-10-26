@@ -39,9 +39,6 @@ public final class InputLockManager {
     private volatile boolean mouseLocked;
     private volatile boolean keyboardLocked;
     private volatile boolean computerLocked;
-    private volatile boolean mouseLockedBeforeComputer;
-    private volatile boolean keyboardLockedBeforeComputer;
-
     private volatile LockScreenConfiguration activeConfiguration;
     private volatile WinDef.POINT lockedCursorPosition;
     private volatile boolean cursorClipped;
@@ -67,9 +64,6 @@ public final class InputLockManager {
             return ActionOutcome.failure("Nie udało się zainicjować blokady urządzeń wejściowych.");
         }
         synchronized (stateLock) {
-            if (computerLocked) {
-                return ActionOutcome.success("Komputer jest już zablokowany, myszka pozostaje zablokowana.");
-            }
             if (mouseLocked) {
                 refreshMouseConstraints();
                 return ActionOutcome.success("Myszka była już zablokowana.");
@@ -85,9 +79,6 @@ public final class InputLockManager {
             return ActionOutcome.failure("Blokada myszy jest obsługiwana wyłącznie w systemie Windows.");
         }
         synchronized (stateLock) {
-            if (computerLocked) {
-                return ActionOutcome.failure("Najpierw odblokuj komputer, aby przywrócić działanie myszy.");
-            }
             if (!mouseLocked) {
                 refreshMouseConstraints();
                 return ActionOutcome.success("Myszka była już odblokowana.");
@@ -106,9 +97,6 @@ public final class InputLockManager {
             return ActionOutcome.failure("Nie udało się zainicjować blokady urządzeń wejściowych.");
         }
         synchronized (stateLock) {
-            if (computerLocked) {
-                return ActionOutcome.success("Komputer jest już zablokowany, klawiatura pozostaje zablokowana.");
-            }
             if (keyboardLocked) {
                 return ActionOutcome.success("Klawiatura była już zablokowana.");
             }
@@ -122,9 +110,6 @@ public final class InputLockManager {
             return ActionOutcome.failure("Blokada klawiatury jest obsługiwana wyłącznie w systemie Windows.");
         }
         synchronized (stateLock) {
-            if (computerLocked) {
-                return ActionOutcome.failure("Najpierw odblokuj komputer, aby przywrócić działanie klawiatury.");
-            }
             if (!keyboardLocked) {
                 return ActionOutcome.success("Klawiatura była już odblokowana.");
             }
@@ -148,14 +133,10 @@ public final class InputLockManager {
         synchronized (stateLock) {
             activeConfiguration = applied;
             if (computerLocked) {
-                refreshMouseConstraints();
                 lockScreenController.show(applied);
                 return ActionOutcome.success("Zmieniono konfigurację blokady komputera.");
             }
-            mouseLockedBeforeComputer = mouseLocked;
-            keyboardLockedBeforeComputer = keyboardLocked;
             computerLocked = true;
-            refreshMouseConstraints();
         }
 
         lockScreenController.show(applied);
@@ -174,12 +155,7 @@ public final class InputLockManager {
                 return ActionOutcome.success("Komputer był już odblokowany.");
             }
             computerLocked = false;
-            mouseLocked = mouseLockedBeforeComputer;
-            keyboardLocked = keyboardLockedBeforeComputer;
-            mouseLockedBeforeComputer = false;
-            keyboardLockedBeforeComputer = false;
             activeConfiguration = null;
-            refreshMouseConstraints();
         }
 
         if (wasLocked) {
@@ -194,8 +170,8 @@ public final class InputLockManager {
         Map<String, Object> keyboard = new HashMap<>();
         Map<String, Object> computer = new HashMap<>();
 
-        boolean effectiveMouse = mouseLocked || computerLocked;
-        boolean effectiveKeyboard = keyboardLocked || computerLocked;
+        boolean effectiveMouse = mouseLocked;
+        boolean effectiveKeyboard = keyboardLocked;
 
         mouse.put("locked", effectiveMouse);
         keyboard.put("locked", effectiveKeyboard);
@@ -238,7 +214,7 @@ public final class InputLockManager {
     }
 
     private void refreshMouseConstraints() {
-        boolean shouldLock = mouseLocked || computerLocked;
+        boolean shouldLock = mouseLocked;
         if (!WINDOWS) {
             return;
         }
@@ -315,11 +291,11 @@ public final class InputLockManager {
     }
 
     private boolean shouldBlockKeyboard() {
-        return WINDOWS && (keyboardLocked || computerLocked);
+        return WINDOWS && keyboardLocked;
     }
 
     private boolean shouldBlockMouse() {
-        return WINDOWS && (mouseLocked || computerLocked);
+        return WINDOWS && mouseLocked;
     }
 
     private final WinUser.LowLevelKeyboardProc keyboardProc = (nCode, wParam, info) -> {

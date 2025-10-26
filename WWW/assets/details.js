@@ -1823,6 +1823,133 @@
         lastMapSignature = signature;
     };
 
+    const createLockComputerButton = () => {
+        const wrapper = document.createElement('div');
+        wrapper.className = 'lock-control';
+        wrapper.setAttribute('data-lock-computer-form', '');
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn btn--primary';
+        button.textContent = 'Zablokuj komputer';
+        button.setAttribute('data-lock-modal-open', '');
+        button.disabled = !canManageLocks || remoteActionsDisabled;
+        button.addEventListener('click', () => {
+            if (button.disabled || button.getAttribute('aria-disabled') === 'true') {
+                return;
+            }
+            const modal = document.querySelector('[data-lock-modal]');
+            if (modal && typeof modal.__lockModalOpen === 'function') {
+                modal.__lockModalOpen();
+            }
+        });
+        wrapper.appendChild(button);
+        return wrapper;
+    };
+
+    const createUnlockComputerForm = () => {
+        const form = document.createElement('form');
+        form.method = 'post';
+        form.className = 'lock-control';
+        form.setAttribute('data-lock-computer-unlock', '');
+        const actionInput = document.createElement('input');
+        actionInput.type = 'hidden';
+        actionInput.name = 'form_action';
+        actionInput.value = 'unlock_computer_lock';
+        form.appendChild(actionInput);
+        const button = document.createElement('button');
+        button.type = 'submit';
+        button.className = 'btn btn--danger';
+        button.textContent = 'Odblokuj komputer';
+        button.disabled = !canManageLocks || remoteActionsDisabled;
+        form.appendChild(button);
+        return form;
+    };
+
+    const updateToggleLockForm = (form, { locked, lockLabel, unlockLabel }) => {
+        if (!form) {
+            return;
+        }
+        const input = form.querySelector('input[name="target_state"]');
+        if (input) {
+            input.value = locked ? 'unlock' : 'lock';
+        }
+        const button = form.querySelector('button');
+        if (button) {
+            button.textContent = locked ? unlockLabel : lockLabel;
+            button.disabled = !canManageLocks || remoteActionsDisabled;
+        }
+    };
+
+    const updateLockControls = (locks) => {
+        if (!lockControlsContainer) {
+            return;
+        }
+        const state = locks || {};
+        const mouseLocked = Boolean(state.mouse_locked);
+        const keyboardLocked = Boolean(state.keyboard_locked);
+        const computerLocked = Boolean(state.computer_locked);
+
+        const mouseForm = lockControlsContainer.querySelector('[data-lock-mouse-form]');
+        const keyboardForm = lockControlsContainer.querySelector('[data-lock-keyboard-form]');
+        updateToggleLockForm(mouseForm, {
+            locked: mouseLocked,
+            lockLabel: 'Zablokuj myszkę',
+            unlockLabel: 'Odblokuj myszkę',
+        });
+        updateToggleLockForm(keyboardForm, {
+            locked: keyboardLocked,
+            lockLabel: 'Zablokuj klawiaturę',
+            unlockLabel: 'Odblokuj klawiaturę',
+        });
+
+        let lockForm = lockControlsContainer.querySelector('[data-lock-computer-form]');
+        let unlockForm = lockControlsContainer.querySelector('[data-lock-computer-unlock]');
+        if (computerLocked) {
+            if (!unlockForm) {
+                const replacement = createUnlockComputerForm();
+                if (lockForm && lockForm.parentElement === lockControlsContainer) {
+                    lockControlsContainer.replaceChild(replacement, lockForm);
+                } else {
+                    lockControlsContainer.appendChild(replacement);
+                }
+                unlockForm = replacement;
+                lockForm = null;
+            }
+            const button = unlockForm?.querySelector('button');
+            if (button) {
+                button.disabled = !canManageLocks || remoteActionsDisabled;
+            }
+        } else {
+            if (!lockForm) {
+                const replacement = createLockComputerButton();
+                if (unlockForm && unlockForm.parentElement === lockControlsContainer) {
+                    lockControlsContainer.replaceChild(replacement, unlockForm);
+                } else {
+                    lockControlsContainer.appendChild(replacement);
+                }
+                lockForm = replacement;
+                unlockForm = null;
+            }
+            const button = lockForm?.querySelector('button');
+            if (button) {
+                button.disabled = !canManageLocks || remoteActionsDisabled;
+            }
+        }
+
+        lastKnownLocks = {
+            mouse_locked: mouseLocked,
+            keyboard_locked: keyboardLocked,
+            computer_locked: computerLocked,
+            overlay: state.overlay ?? null,
+            reported_at: state.reported_at ?? null,
+        };
+
+        const modalSubmit = document.querySelector('[data-lock-modal-form] button[type="submit"]');
+        if (modalSubmit) {
+            modalSubmit.disabled = !canManageLocks || remoteActionsDisabled;
+        }
+    };
+
     const updateAgentInfo = (computer) => {
         const agent = computer.agent || {};
         const versionWrapper = document.querySelector('[data-agent-version]');
@@ -2429,6 +2556,7 @@
 
             const computer = payload.computer || {};
             lastKnownComputer = computer;
+            updateLockControls(computer.locks || null);
             const status = payload.status || computer.status || {};
 
             updateTopbar(computer);
@@ -2609,6 +2737,7 @@
     let isStatusRefreshing = false;
     let lastKnownStatus = null;
     let lastKnownComputer = null;
+    let lastKnownLocks = null;
     let activeLocationSource = 'ip';
 
     const otherRefreshButtons = [];
@@ -2616,6 +2745,9 @@
     const remoteActionOverlays = [];
     const adminRestrictedButtons = new Map();
     let remoteActionsDisabled = false;
+
+    const canManageLocks = document.body?.getAttribute('data-can-manage') === 'true';
+    const lockControlsContainer = document.querySelector('[data-lock-controls]');
 
     const AUTOSTART_SUBMIT_LABEL = 'Zapisz ustawienia';
     const AUTOSTART_SUBMIT_PENDING_LABEL = 'Zapisywanie...';
@@ -2747,6 +2879,8 @@
                 entry.element.tabIndex = -1;
             }
         });
+
+        updateLockControls(lastKnownLocks);
     };
 
     const setStatusState = (state) => {
@@ -3091,8 +3225,10 @@
             const backgroundModeSelect = form?.querySelector('[data-lock-background-mode]') ?? null;
             const backgroundColorInput = form?.querySelector('[data-lock-background-color]') ?? null;
             const solidColorWrapper = form?.querySelector('[data-lock-solid-color]') ?? null;
-            const backgroundTransparencyInput = form?.querySelector('[data-lock-background-transparency]') ?? null;
-            const backgroundTransparencyValue = form?.querySelector('[data-lock-transparency-value]') ?? null;
+            const backgroundSettingElements = form
+                ? Array.from(form.querySelectorAll('[data-lock-background-settings]'))
+                : [];
+            const backgroundDisabledHint = form?.querySelector('[data-lock-background-disabled]') ?? null;
             const gradientSection = form?.querySelector('[data-lock-gradient-section]') ?? null;
             const gradientTypeSelect = form?.querySelector('[data-lock-gradient-type]') ?? null;
             const gradientStartInput = form?.querySelector('[data-lock-gradient-start]') ?? null;
@@ -3110,6 +3246,9 @@
             const previewImage = modal.querySelector('[data-lock-preview-image]');
             const overlayLayer = modal.querySelector('[data-lock-preview-overlay]');
 
+            const DEFAULT_IMAGE_OVERLAY_COLOR = '#0f172a';
+            const DEFAULT_IMAGE_OVERLAY_OPACITY = 55;
+
             if (!form || !linesContainer || !preview || !previewMessage || !previewLines) {
                 return;
             }
@@ -3119,25 +3258,54 @@
             const overlay = modal.querySelector('.modal__overlay');
 
             let uploadPreviewData = null;
+            let initialBackgroundOpacity = null;
+            let initialBackgroundColor = null;
+            let initialBackgroundOpacityProvided = false;
+            let initialBackgroundColorProvided = false;
             try {
                 const initialOverlayAttr = modal.getAttribute('data-lock-initial-overlay');
                 if (initialOverlayAttr) {
                     const parsed = JSON.parse(initialOverlayAttr);
-                    if (parsed && typeof parsed === 'object' && parsed.image && typeof parsed.image === 'object') {
-                        if (parsed.image.mode === 'upload' && typeof parsed.image.data_uri === 'string') {
-                            uploadPreviewData = parsed.image.data_uri;
+                    if (parsed && typeof parsed === 'object') {
+                        if (parsed.image && typeof parsed.image === 'object') {
+                            if (parsed.image.mode === 'upload' && typeof parsed.image.data_uri === 'string') {
+                                uploadPreviewData = parsed.image.data_uri;
+                            }
+                            if (
+                                parsed.image.mode === 'url'
+                                && typeof parsed.image.url === 'string'
+                                && imageUrlInput
+                                && !imageUrlInput.value
+                            ) {
+                                imageUrlInput.value = parsed.image.url;
+                            }
                         }
-                        if (parsed.image.mode === 'url' && typeof parsed.image.url === 'string' && imageUrlInput && !imageUrlInput.value) {
-                            imageUrlInput.value = parsed.image.url;
+                        if (parsed.background && typeof parsed.background === 'object') {
+                            const bg = parsed.background;
+                            if (typeof bg.opacity === 'number') {
+                                initialBackgroundOpacity = bg.opacity;
+                                initialBackgroundOpacityProvided = true;
+                            }
+                            if (typeof bg.color === 'string' && bg.color.trim() !== '') {
+                                initialBackgroundColor = bg.color.trim();
+                                initialBackgroundColorProvided = true;
+                            }
                         }
                     }
                 }
             } catch (error) {
                 uploadPreviewData = null;
+                initialBackgroundOpacity = null;
+                initialBackgroundColor = null;
+                initialBackgroundOpacityProvided = false;
+                initialBackgroundColorProvided = false;
+            }
+
+            if (backgroundColorInput && !initialBackgroundColorProvided && !initialBackgroundColor) {
+                initialBackgroundColor = backgroundColorInput.value;
             }
 
             const MAX_LINES = 6;
-            const clamp = (value, min, max) => Math.min(Math.max(value, min), max);
 
             const getLineInputs = () => Array.from(linesContainer.querySelectorAll('input[name="lock_extra_text[]"]'));
 
@@ -3170,7 +3338,6 @@
             };
 
             let currentImageSource = null;
-            let transparencyModified = backgroundTransparencyInput?.dataset?.lockTransparencyHasValue === '1';
 
             const applyPreviewImage = () => {
                 if (!previewImage) {
@@ -3185,22 +3352,82 @@
                 }
             };
 
-            const updateTransparencyLabel = (value) => {
-                if (backgroundTransparencyValue) {
-                    backgroundTransparencyValue.textContent = `${value}%`;
+            const getActiveImageMode = () => imageModeOptions.find((radio) => radio.checked)?.value || 'none';
+
+            const normalizeHexColor = (value, fallback = DEFAULT_IMAGE_OVERLAY_COLOR) => {
+                const candidate = (value || '').toString().trim();
+                if (!candidate) {
+                    return fallback;
+                }
+                let normalized = candidate.startsWith('#') ? candidate.slice(1) : candidate;
+                if (normalized.length === 3) {
+                    normalized = normalized
+                        .split('')
+                        .map((char) => char + char)
+                        .join('');
+                }
+                if (!/^[0-9a-fA-F]{6}$/.test(normalized)) {
+                    return fallback;
+                }
+                return `#${normalized.toLowerCase()}`;
+            };
+
+            const hexToRgba = (hex, alpha) => {
+                const normalized = normalizeHexColor(hex, DEFAULT_IMAGE_OVERLAY_COLOR).slice(1);
+                const r = Number.parseInt(normalized.slice(0, 2), 16);
+                const g = Number.parseInt(normalized.slice(2, 4), 16);
+                const b = Number.parseInt(normalized.slice(4, 6), 16);
+                const clampedAlpha = Math.min(Math.max(alpha, 0), 1);
+                return `rgba(${r}, ${g}, ${b}, ${clampedAlpha.toFixed(2)})`;
+            };
+
+            const updateBackgroundVisibility = () => {
+                const imageActive = getActiveImageMode() !== 'none';
+                const mode = backgroundModeSelect?.value === 'gradient' ? 'gradient' : 'solid';
+                backgroundSettingElements.forEach((element) => {
+                    if (imageActive) {
+                        element.setAttribute('hidden', '');
+                    } else {
+                        element.removeAttribute('hidden');
+                    }
+                });
+                if (solidColorWrapper) {
+                    if (imageActive || mode === 'gradient') {
+                        solidColorWrapper.setAttribute('hidden', '');
+                    } else {
+                        solidColorWrapper.removeAttribute('hidden');
+                    }
+                }
+                if (gradientSection) {
+                    if (!imageActive && mode === 'gradient') {
+                        gradientSection.removeAttribute('hidden');
+                    } else {
+                        gradientSection.setAttribute('hidden', '');
+                    }
+                }
+                if (backgroundDisabledHint) {
+                    backgroundDisabledHint.hidden = !imageActive;
                 }
             };
 
             const updateOverlay = () => {
-                const transparencyValue = backgroundTransparencyInput
-                    ? clamp(Number.parseInt(backgroundTransparencyInput.value, 10) || 0, 0, 100)
-                    : 0;
-                updateTransparencyLabel(transparencyValue);
                 if (!overlayLayer) {
                     return;
                 }
-                const opacity = 1 - transparencyValue / 100;
-                overlayLayer.style.opacity = opacity.toFixed(2);
+                const imageActive = getActiveImageMode() !== 'none';
+                overlayLayer.style.opacity = '1';
+                if (imageActive) {
+                    const colorCandidate = initialBackgroundColorProvided
+                        ? initialBackgroundColor
+                        : (initialBackgroundColor || backgroundColorInput?.value);
+                    const baseColor = normalizeHexColor(colorCandidate, DEFAULT_IMAGE_OVERLAY_COLOR);
+                    const opacityValue = Number.isFinite(Number(initialBackgroundOpacity))
+                        ? Number(initialBackgroundOpacity)
+                        : DEFAULT_IMAGE_OVERLAY_OPACITY;
+                    const normalizedOpacity = Math.max(0, Math.min(opacityValue, 100)) / 100;
+                    overlayLayer.style.background = hexToRgba(baseColor, normalizedOpacity);
+                    return;
+                }
                 const mode = backgroundModeSelect?.value === 'gradient' ? 'gradient' : 'solid';
                 if (mode === 'gradient') {
                     const type = gradientTypeSelect?.value === 'radial' ? 'radial' : 'linear';
@@ -3236,38 +3463,8 @@
                 updateOverlay();
             };
 
-            const setTransparencyValue = (value, { markModified = false, refresh = true } = {}) => {
-                if (!backgroundTransparencyInput) {
-                    return;
-                }
-                const numeric = clamp(Number.parseInt(value, 10) || 0, 0, 100);
-                backgroundTransparencyInput.value = String(numeric);
-                updateTransparencyLabel(numeric);
-                if (markModified) {
-                    transparencyModified = true;
-                    backgroundTransparencyInput.dataset.lockTransparencyHasValue = '1';
-                }
-                if (refresh) {
-                    refreshPreview();
-                }
-            };
-
             const updateBackgroundMode = () => {
-                const mode = backgroundModeSelect?.value === 'gradient' ? 'gradient' : 'solid';
-                if (gradientSection) {
-                    if (mode === 'gradient') {
-                        gradientSection.removeAttribute('hidden');
-                    } else {
-                        gradientSection.setAttribute('hidden', '');
-                    }
-                }
-                if (solidColorWrapper) {
-                    if (mode === 'gradient') {
-                        solidColorWrapper.setAttribute('hidden', '');
-                    } else {
-                        solidColorWrapper.removeAttribute('hidden');
-                    }
-                }
+                updateBackgroundVisibility();
                 refreshPreview();
             };
 
@@ -3305,6 +3502,14 @@
 
             const updateImageModeUI = () => {
                 const active = imageModeOptions.find((radio) => radio.checked)?.value || 'none';
+                if (active !== 'none') {
+                    if (!initialBackgroundOpacityProvided) {
+                        initialBackgroundOpacity = DEFAULT_IMAGE_OVERLAY_OPACITY;
+                    }
+                    if (!initialBackgroundColorProvided) {
+                        initialBackgroundColor = DEFAULT_IMAGE_OVERLAY_COLOR;
+                    }
+                }
                 if (imageUploadWrapper) {
                     if (active === 'upload') {
                         imageUploadWrapper.removeAttribute('hidden');
@@ -3319,15 +3524,7 @@
                         imageUrlWrapper.setAttribute('hidden', '');
                     }
                 }
-                if (backgroundTransparencyInput) {
-                    const hasValue = backgroundTransparencyInput.dataset.lockTransparencyHasValue === '1';
-                    if (!hasValue && !transparencyModified) {
-                        const defaultValue = active === 'none'
-                            ? backgroundTransparencyInput.dataset.lockTransparencyInitial ?? backgroundTransparencyInput.value
-                            : backgroundTransparencyInput.dataset.lockTransparencyImageDefault ?? '100';
-                        setTransparencyValue(defaultValue, { markModified: false, refresh: false });
-                    }
-                }
+                updateBackgroundVisibility();
                 updateImagePreview(active);
                 refreshPreview();
             };
@@ -3349,13 +3546,79 @@
                 }, 200);
             };
 
-            ensureAtLeastOneLine();
-            if (backgroundTransparencyInput) {
-                setTransparencyValue(backgroundTransparencyInput.value, {
-                    markModified: transparencyModified,
-                    refresh: false,
+            modal.__lockModalOpen = openModal;
+            modal.__lockModalClose = closeModal;
+
+            let lockSubmitButton = null;
+            let lockSubmitLabel = 'Zastosuj blokadę';
+            if (form) {
+                lockSubmitButton = form.querySelector('button[type="submit"]');
+                if (lockSubmitButton && lockSubmitButton.textContent) {
+                    lockSubmitLabel = lockSubmitButton.textContent;
+                }
+                if (lockSubmitButton) {
+                    lockSubmitButton.disabled = !canManageLocks || remoteActionsDisabled;
+                }
+                form.addEventListener('submit', async (event) => {
+                    event.preventDefault();
+                    if (form.dataset.lockSubmitting === 'true') {
+                        return;
+                    }
+                    form.dataset.lockSubmitting = 'true';
+                    if (lockSubmitButton) {
+                        lockSubmitButton.disabled = true;
+                        lockSubmitButton.textContent = 'Wysyłanie...';
+                    }
+                    try {
+                        const formData = new FormData(form);
+                        formData.set('form_action', 'lock_computer_apply');
+                        const response = await fetch(window.location.href, {
+                            method: 'POST',
+                            body: formData,
+                            redirect: 'follow',
+                        });
+                        const finalUrl = response.url || '';
+                        let notice = null;
+                        let error = null;
+                        try {
+                            const parsedUrl = new URL(finalUrl, window.location.origin);
+                            notice = parsedUrl.searchParams.get('notice');
+                            error = parsedUrl.searchParams.get('error');
+                        } catch (parseError) {
+                            notice = null;
+                            error = null;
+                        }
+                        if (!response.ok || error) {
+                            let message = 'Nie udało się wysłać blokady komputera. Spróbuj ponownie.';
+                            if (error === 'manage-locked') {
+                                message = 'Zarządzanie tym komputerem jest zablokowane.';
+                            } else if (error === 'lock-config-invalid') {
+                                message = 'Konfiguracja ekranu blokady jest nieprawidłowa. Sprawdź wprowadzone dane.';
+                            }
+                            showFlashMessage('error', message);
+                            return;
+                        }
+                        if (!notice || notice === 'computer-lock-queued') {
+                            showFlashMessage('success', 'Konfiguracja blokady komputera została wysłana do agenta.');
+                        }
+                        if (typeof modal.__lockModalClose === 'function') {
+                            modal.__lockModalClose();
+                        }
+                        await fetchAndUpdate({ allowMapUpdate: false, markOfflineOnFailure: true });
+                    } catch (error) {
+                        console.error('Nie udało się wysłać blokady komputera:', error);
+                        showFlashMessage('error', 'Nie udało się wysłać blokady komputera. Spróbuj ponownie.');
+                    } finally {
+                        if (lockSubmitButton) {
+                            lockSubmitButton.disabled = !canManageLocks || remoteActionsDisabled;
+                            lockSubmitButton.textContent = lockSubmitLabel;
+                        }
+                        delete form.dataset.lockSubmitting;
+                    }
                 });
             }
+
+            ensureAtLeastOneLine();
             updateBackgroundMode();
             updateImageModeUI();
 
@@ -3397,11 +3660,6 @@
             }
             if (backgroundColorInput) {
                 backgroundColorInput.addEventListener('input', refreshPreview);
-            }
-            if (backgroundTransparencyInput) {
-                backgroundTransparencyInput.addEventListener('input', (event) => {
-                    setTransparencyValue(event.target.value, { markModified: true });
-                });
             }
             if (gradientTypeSelect) {
                 gradientTypeSelect.addEventListener('change', refreshPreview);

@@ -6,7 +6,6 @@ import pl.tomekf1846.Agent.Logging.LogCategory;
 import javax.imageio.ImageIO;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
-import javax.swing.ImageIcon;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JWindow;
@@ -138,10 +137,10 @@ public final class LockScreenController {
 
         private final JLabel messageLabel = new JLabel();
         private final JPanel linesPanel = new JPanel();
-        private final JLabel imageLabel = new JLabel();
-
         private LockScreenConfiguration configuration = LockScreenConfiguration.defaultConfiguration();
         private BufferedImage image;
+        private BufferedImage scaledImage;
+        private Dimension scaledImageSize;
         private Rectangle availableBounds;
 
         LockScreenPanel() {
@@ -159,12 +158,7 @@ public final class LockScreenController {
             linesPanel.setOpaque(false);
             linesPanel.setLayout(new BoxLayout(linesPanel, BoxLayout.Y_AXIS));
 
-            imageLabel.setHorizontalAlignment(SwingConstants.CENTER);
-            imageLabel.setAlignmentX(Component.CENTER_ALIGNMENT);
-
             content.add(Box.createVerticalGlue());
-            content.add(imageLabel);
-            content.add(Box.createVerticalStrut(32));
             content.add(messageLabel);
             content.add(Box.createVerticalStrut(16));
             content.add(linesPanel);
@@ -180,6 +174,8 @@ public final class LockScreenController {
             this.configuration = config;
             this.availableBounds = bounds != null ? new Rectangle(bounds) : null;
             this.image = loadImage(config.getImage());
+            this.scaledImage = null;
+            this.scaledImageSize = null;
             updateContent();
             repaint();
         }
@@ -208,39 +204,6 @@ public final class LockScreenController {
             }
             linesPanel.revalidate();
             linesPanel.repaint();
-
-            updateImageLabel();
-        }
-
-        private void updateImageLabel() {
-            if (image == null) {
-                imageLabel.setVisible(false);
-                imageLabel.setIcon(null);
-                return;
-            }
-            Rectangle bounds = availableBounds != null ? availableBounds : getBounds();
-            if (bounds == null) {
-                bounds = new Rectangle(new Dimension(1280, 720));
-            }
-            int maxWidth = (int) Math.round(bounds.getWidth() * 0.6);
-            int maxHeight = (int) Math.round(bounds.getHeight() * 0.45);
-            if (maxWidth <= 0 || maxHeight <= 0) {
-                maxWidth = image.getWidth();
-                maxHeight = image.getHeight();
-            }
-            double scale = Math.min(1.0,
-                    Math.min((double) maxWidth / image.getWidth(), (double) maxHeight / image.getHeight()));
-            int targetWidth = Math.max(1, (int) Math.round(image.getWidth() * scale));
-            int targetHeight = Math.max(1, (int) Math.round(image.getHeight() * scale));
-
-            BufferedImage scaled = new BufferedImage(targetWidth, targetHeight, BufferedImage.TYPE_INT_ARGB);
-            Graphics2D g2 = scaled.createGraphics();
-            g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
-            g2.drawImage(image, 0, 0, targetWidth, targetHeight, null);
-            g2.dispose();
-
-            imageLabel.setIcon(new ImageIcon(scaled));
-            imageLabel.setVisible(true);
         }
 
         @Override
@@ -258,6 +221,7 @@ public final class LockScreenController {
             if (width <= 0 || height <= 0) {
                 return;
             }
+            paintBackgroundImage(g2d, width, height);
             LockScreenConfiguration.Background background = configuration.getBackground();
             if (background == null) {
                 background = LockScreenConfiguration.fromPayload(Collections.emptyMap()).getBackground();
@@ -265,6 +229,10 @@ public final class LockScreenController {
             Color baseColor = parseColor(background.getColor(), Color.WHITE);
             int opacity = Math.max(0, Math.min(100, background.getOpacity()));
             Color base = applyOpacity(baseColor, opacity);
+            if (image != null) {
+                applyImageOverlay(g2d, opacity);
+                return;
+            }
             if ("gradient".equalsIgnoreCase(background.getMode()) && background.getGradient() != null) {
                 LockScreenConfiguration.Gradient gradient = background.getGradient();
                 Color startBase = parseColor(gradient.getStart(), baseColor);
@@ -309,6 +277,47 @@ public final class LockScreenController {
             int clamped = Math.max(0, Math.min(100, opacityPercentage));
             int alpha = Math.round((clamped / 100f) * 255f);
             return new Color(color.getRed(), color.getGreen(), color.getBlue(), alpha);
+        }
+
+        private void paintBackgroundImage(Graphics2D g2d, int width, int height) {
+            if (image == null || width <= 0 || height <= 0) {
+                return;
+            }
+            if (scaledImage == null || scaledImageSize == null
+                    || scaledImageSize.width != width || scaledImageSize.height != height) {
+                scaledImage = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+                Graphics2D g2 = scaledImage.createGraphics();
+                g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+                double scale = Math.max((double) width / image.getWidth(), (double) height / image.getHeight());
+                int targetWidth = (int) Math.round(image.getWidth() * scale);
+                int targetHeight = (int) Math.round(image.getHeight() * scale);
+                int x = (width - targetWidth) / 2;
+                int y = (height - targetHeight) / 2;
+                g2.drawImage(image, x, y, targetWidth, targetHeight, null);
+                g2.dispose();
+                scaledImageSize = new Dimension(width, height);
+            }
+            g2d.drawImage(scaledImage, 0, 0, null);
+        }
+
+        private void applyImageOverlay(Graphics2D g2d, int opacity) {
+            int width = getWidth();
+            int height = getHeight();
+            if (width <= 0 || height <= 0) {
+                return;
+            }
+            int effectiveOpacity = Math.max(0, Math.min(100, opacity));
+            if (effectiveOpacity <= 0) {
+                return;
+            }
+            LockScreenConfiguration.Background background = configuration.getBackground();
+            if (background == null) {
+                background = LockScreenConfiguration.fromPayload(Collections.emptyMap()).getBackground();
+            }
+            Color baseColor = parseColor(background.getColor(), new Color(15, 23, 42));
+            Color overlayColor = applyOpacity(baseColor, effectiveOpacity);
+            g2d.setColor(overlayColor);
+            g2d.fillRect(0, 0, width, height);
         }
 
         private static Color parseColor(String value, Color fallback) {
