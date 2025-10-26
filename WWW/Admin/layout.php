@@ -47,9 +47,9 @@ function admin_nav_items(): array
         ],
         [
             'id' => 'tools',
-            'label' => 'Baza Danych',
-            'description' => 'Bezpośredni dostęp do bazy danych',
-            'href' => 'https://remoteaccesor.tomekf1846.pl/Admin/Bazadanych',
+            'label' => 'Inne narzędzia',
+            'description' => 'Przydatne skróty i moduły',
+            'href' => remoteaccesor_url('Admin/index.php#narzedzia'),
         ],
     ];
 }
