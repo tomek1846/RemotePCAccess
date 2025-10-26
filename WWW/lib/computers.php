@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../bootstrap.php';
 require_once __DIR__ . '/utils.php';
+require_once __DIR__ . '/locks.php';
 
 class ComputerPermissionException extends RuntimeException
 {
@@ -680,6 +681,28 @@ function fetch_computer(PDO $pdo, string $applicationId): ?array
         }
     } catch (Throwable) {
         /* Status table missing – ignore. */
+    }
+
+    if (isset($agent['id'])) {
+        try {
+            $agent['locks'] = locks_fetch_state($pdo, (int) $agent['id']);
+        } catch (Throwable) {
+            $agent['locks'] = [
+                'mouse_locked' => false,
+                'keyboard_locked' => false,
+                'computer_locked' => false,
+                'overlay' => null,
+                'reported_at' => null,
+            ];
+        }
+    } else {
+        $agent['locks'] = [
+            'mouse_locked' => false,
+            'keyboard_locked' => false,
+            'computer_locked' => false,
+            'overlay' => null,
+            'reported_at' => null,
+        ];
     }
 
     if (isset($agent['id'])) {

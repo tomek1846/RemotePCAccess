@@ -3076,6 +3076,334 @@
 
         updateRefreshLocks();
         updateAdminRestrictedButtons({ force: true });
+
+        const setupLockModal = () => {
+            const modal = document.querySelector('[data-lock-modal]');
+            if (!modal) {
+                return;
+            }
+
+            const form = modal.querySelector('[data-lock-modal-form]');
+            const messageInput = form?.querySelector('#lock_message') ?? null;
+            const linesContainer = form?.querySelector('[data-lock-lines]') ?? null;
+            const addLineButton = form?.querySelector('[data-lock-add-line]') ?? null;
+            const textColorInput = form?.querySelector('[data-lock-text-color]') ?? null;
+            const backgroundModeSelect = form?.querySelector('[data-lock-background-mode]') ?? null;
+            const backgroundColorInput = form?.querySelector('[data-lock-background-color]') ?? null;
+            const gradientSection = form?.querySelector('[data-lock-gradient-section]') ?? null;
+            const gradientTypeSelect = form?.querySelector('[data-lock-gradient-type]') ?? null;
+            const gradientStartInput = form?.querySelector('[data-lock-gradient-start]') ?? null;
+            const gradientEndInput = form?.querySelector('[data-lock-gradient-end]') ?? null;
+            const gradientAngleInput = form?.querySelector('[data-lock-gradient-angle]') ?? null;
+            const imageModeOptions = form ? Array.from(form.querySelectorAll('[data-lock-image-option]')) : [];
+            const imageUploadWrapper = form?.querySelector('[data-lock-image-upload]') ?? null;
+            const imageUrlWrapper = form?.querySelector('[data-lock-image-url]') ?? null;
+            const imageFileInput = form?.querySelector('input[name="lock_image_file"]') ?? null;
+            const imageUrlInput = imageUrlWrapper ? imageUrlWrapper.querySelector('input[name="lock_image_url"]') : null;
+
+            const preview = modal.querySelector('[data-lock-preview-target]');
+            const previewMessage = modal.querySelector('[data-lock-preview-message]');
+            const previewLines = modal.querySelector('[data-lock-preview-lines]');
+            const previewImage = modal.querySelector('[data-lock-preview-image]');
+
+            if (!form || !linesContainer || !preview || !previewMessage || !previewLines) {
+                return;
+            }
+
+            const openers = document.querySelectorAll('[data-lock-modal-open]');
+            const closers = modal.querySelectorAll('[data-lock-modal-close]');
+            const overlay = modal.querySelector('.modal__overlay');
+
+            let uploadPreviewData = null;
+            try {
+                const initialOverlayAttr = modal.getAttribute('data-lock-initial-overlay');
+                if (initialOverlayAttr) {
+                    const parsed = JSON.parse(initialOverlayAttr);
+                    if (parsed && typeof parsed === 'object' && parsed.image && typeof parsed.image === 'object') {
+                        if (parsed.image.mode === 'upload' && typeof parsed.image.data_uri === 'string') {
+                            uploadPreviewData = parsed.image.data_uri;
+                        }
+                        if (parsed.image.mode === 'url' && typeof parsed.image.url === 'string' && imageUrlInput && !imageUrlInput.value) {
+                            imageUrlInput.value = parsed.image.url;
+                        }
+                    }
+                }
+            } catch (error) {
+                uploadPreviewData = null;
+            }
+
+            const MAX_LINES = 6;
+
+            const getLineInputs = () => Array.from(linesContainer.querySelectorAll('input[name="lock_extra_text[]"]'));
+
+            const ensureAtLeastOneLine = () => {
+                if (linesContainer.children.length === 0) {
+                    const emptyLine = createLine('');
+                    linesContainer.appendChild(emptyLine);
+                }
+            };
+
+            const createLine = (value) => {
+                const wrapper = document.createElement('div');
+                wrapper.className = 'lock-modal__line';
+                wrapper.setAttribute('data-lock-line', '');
+                const input = document.createElement('input');
+                input.type = 'text';
+                input.name = 'lock_extra_text[]';
+                input.maxLength = 200;
+                input.value = value || '';
+                input.placeholder = 'Dodaj dodatkowy komunikat';
+                const removeButton = document.createElement('button');
+                removeButton.type = 'button';
+                removeButton.className = 'btn btn--ghost btn--small';
+                removeButton.setAttribute('data-lock-remove-line', '');
+                removeButton.setAttribute('aria-label', 'Usuń');
+                removeButton.textContent = '×';
+                wrapper.appendChild(input);
+                wrapper.appendChild(removeButton);
+                return wrapper;
+            };
+
+            const updateImageModeUI = () => {
+                const active = imageModeOptions.find((radio) => radio.checked)?.value || 'none';
+                if (imageUploadWrapper) {
+                    if (active === 'upload') {
+                        imageUploadWrapper.removeAttribute('hidden');
+                    } else {
+                        imageUploadWrapper.setAttribute('hidden', '');
+                    }
+                }
+                if (imageUrlWrapper) {
+                    if (active === 'url') {
+                        imageUrlWrapper.removeAttribute('hidden');
+                    } else {
+                        imageUrlWrapper.setAttribute('hidden', '');
+                    }
+                }
+                updateImagePreview();
+            };
+
+            const updateImagePreview = () => {
+                if (!previewImage) {
+                    return;
+                }
+                const active = imageModeOptions.find((radio) => radio.checked)?.value || 'none';
+                if (active === 'none') {
+                    previewImage.hidden = true;
+                    previewImage.style.backgroundImage = '';
+                    return;
+                }
+                if (active === 'url') {
+                    const url = imageUrlInput?.value.trim();
+                    if (url) {
+                        previewImage.hidden = false;
+                        previewImage.style.backgroundImage = `url(${url})`;
+                    } else {
+                        previewImage.hidden = true;
+                        previewImage.style.backgroundImage = '';
+                    }
+                    return;
+                }
+                const file = imageFileInput?.files?.[0] ?? null;
+                if (file) {
+                    const reader = new FileReader();
+                    reader.addEventListener('load', () => {
+                        previewImage.hidden = false;
+                        previewImage.style.backgroundImage = `url(${reader.result})`;
+                    });
+                    reader.readAsDataURL(file);
+                    return;
+                }
+                if (uploadPreviewData) {
+                    previewImage.hidden = false;
+                    previewImage.style.backgroundImage = `url(${uploadPreviewData})`;
+                } else {
+                    previewImage.hidden = true;
+                    previewImage.style.backgroundImage = '';
+                }
+            };
+
+            const updateBackgroundMode = () => {
+                if (!gradientSection || !backgroundModeSelect) {
+                    return;
+                }
+                const mode = backgroundModeSelect.value === 'gradient' ? 'gradient' : 'solid';
+                if (mode === 'gradient') {
+                    gradientSection.removeAttribute('hidden');
+                } else {
+                    gradientSection.setAttribute('hidden', '');
+                }
+                updatePreview();
+            };
+
+            const updatePreview = () => {
+                const message = messageInput ? messageInput.value.trim() : '';
+                previewMessage.textContent = message || 'Komputer został zablokowany przez Administratora';
+                previewLines.innerHTML = '';
+                getLineInputs().forEach((input) => {
+                    const value = input.value.trim();
+                    if (value) {
+                        const li = document.createElement('li');
+                        li.textContent = value;
+                        previewLines.appendChild(li);
+                    }
+                });
+                preview.style.color = textColorInput?.value || '#111827';
+
+                const mode = backgroundModeSelect?.value || 'solid';
+                if (mode === 'gradient') {
+                    const type = gradientTypeSelect?.value === 'radial' ? 'radial' : 'linear';
+                    const start = gradientStartInput?.value || '#ffffff';
+                    const end = gradientEndInput?.value || start;
+                    if (type === 'radial') {
+                        preview.style.background = `radial-gradient(circle, ${start}, ${end})`;
+                    } else {
+                        const angleRaw = Number.parseInt(gradientAngleInput?.value, 10);
+                        const angle = Number.isFinite(angleRaw) ? angleRaw % 360 : 0;
+                        preview.style.background = `linear-gradient(${angle}deg, ${start}, ${end})`;
+                    }
+                } else {
+                    const color = backgroundColorInput?.value || '#ffffff';
+                    preview.style.background = color;
+                }
+
+                updateImagePreview();
+            };
+
+            const openModal = () => {
+                modal.hidden = false;
+                window.requestAnimationFrame(() => {
+                    modal.classList.add('is-open');
+                });
+                updatePreview();
+            };
+
+            const closeModal = () => {
+                modal.classList.remove('is-open');
+                window.setTimeout(() => {
+                    if (!modal.classList.contains('is-open')) {
+                        modal.hidden = true;
+                    }
+                }, 200);
+            };
+
+            ensureAtLeastOneLine();
+            updateBackgroundMode();
+            updateImageModeUI();
+            updatePreview();
+
+            openers.forEach((button) => {
+                button.addEventListener('click', () => {
+                    if (button.disabled || button.getAttribute('aria-disabled') === 'true') {
+                        return;
+                    }
+                    openModal();
+                });
+            });
+
+            closers.forEach((button) => {
+                button.addEventListener('click', () => {
+                    closeModal();
+                });
+            });
+
+            if (overlay) {
+                overlay.addEventListener('click', () => {
+                    closeModal();
+                });
+            }
+
+            modal.addEventListener('click', (event) => {
+                if (event.target === modal) {
+                    closeModal();
+                }
+            });
+
+            if (messageInput) {
+                messageInput.addEventListener('input', updatePreview);
+            }
+            if (textColorInput) {
+                textColorInput.addEventListener('input', updatePreview);
+            }
+            if (backgroundModeSelect) {
+                backgroundModeSelect.addEventListener('change', updateBackgroundMode);
+            }
+            if (backgroundColorInput) {
+                backgroundColorInput.addEventListener('input', updatePreview);
+            }
+            if (gradientTypeSelect) {
+                gradientTypeSelect.addEventListener('change', updatePreview);
+            }
+            if (gradientStartInput) {
+                gradientStartInput.addEventListener('input', updatePreview);
+            }
+            if (gradientEndInput) {
+                gradientEndInput.addEventListener('input', updatePreview);
+            }
+            if (gradientAngleInput) {
+                gradientAngleInput.addEventListener('input', updatePreview);
+            }
+
+            imageModeOptions.forEach((radio) => {
+                radio.addEventListener('change', updateImageModeUI);
+            });
+
+            if (imageFileInput) {
+                imageFileInput.addEventListener('change', () => {
+                    uploadPreviewData = null;
+                    updateImagePreview();
+                });
+            }
+            if (imageUrlInput) {
+                imageUrlInput.addEventListener('input', updateImagePreview);
+            }
+
+            if (linesContainer) {
+                linesContainer.addEventListener('input', (event) => {
+                    if (event.target && event.target.matches('input[name="lock_extra_text[]"]')) {
+                        updatePreview();
+                    }
+                });
+
+                linesContainer.addEventListener('click', (event) => {
+                    const removeButton = event.target?.closest('[data-lock-remove-line]');
+                    if (!removeButton) {
+                        return;
+                    }
+                    const line = removeButton.closest('[data-lock-line]');
+                    if (!line) {
+                        return;
+                    }
+                    if (linesContainer.children.length <= 1) {
+                        const input = line.querySelector('input[name="lock_extra_text[]"]');
+                        if (input) {
+                            input.value = '';
+                            updatePreview();
+                        }
+                        return;
+                    }
+                    line.remove();
+                    updatePreview();
+                });
+            }
+
+            if (addLineButton) {
+                addLineButton.addEventListener('click', () => {
+                    if (linesContainer.children.length >= MAX_LINES) {
+                        return;
+                    }
+                    const line = createLine('');
+                    linesContainer.appendChild(line);
+                    const input = line.querySelector('input');
+                    if (input) {
+                        input.focus();
+                    }
+                    updatePreview();
+                });
+            }
+        };
+
+        setupLockModal();
         document.querySelectorAll('[data-copy-text]').forEach((button) => {
             button.addEventListener('click', async () => {
                 const text = button.getAttribute('data-copy-text') || '';

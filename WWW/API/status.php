@@ -2,6 +2,36 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../bootstrap.php';
+require_once __DIR__ . '/../lib/locks.php';
+
+if (!function_exists('locks_normalize_flag')) {
+    function locks_normalize_flag($value): ?bool
+    {
+        if ($value === null) {
+            return null;
+        }
+        if (is_bool($value)) {
+            return $value;
+        }
+        if (is_int($value) || is_float($value)) {
+            return ((int) $value) !== 0;
+        }
+        if (is_string($value)) {
+            $trimmed = trim($value);
+            if ($trimmed === '') {
+                return null;
+            }
+            $normalized = function_exists('mb_strtolower') ? mb_strtolower($trimmed) : strtolower($trimmed);
+            if (in_array($normalized, ['1', 'true', 'yes', 'tak', 'on', 'locked', 'enabled'], true)) {
+                return true;
+            }
+            if (in_array($normalized, ['0', 'false', 'no', 'nie', 'off', 'unlocked', 'disabled'], true)) {
+                return false;
+            }
+        }
+        return null;
+    }
+}
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -172,6 +202,52 @@ try {
             . ' WHERE agent_id = :id ORDER BY updated_at DESC LIMIT 1';
         $updateFlags = $pdo->prepare($sql);
         $updateFlags->execute($params);
+    }
+
+    $lockState = [];
+    $overlayPayload = null;
+    if (isset($payload['locks']) && is_array($payload['locks'])) {
+        $locks = $payload['locks'];
+        if (array_key_exists('mouse', $locks)) {
+            $mouseBlock = $locks['mouse'];
+            if (is_array($mouseBlock) && array_key_exists('locked', $mouseBlock)) {
+                $lockState['mouse_locked'] = locks_normalize_flag($mouseBlock['locked']);
+            } else {
+                $lockState['mouse_locked'] = locks_normalize_flag($mouseBlock);
+            }
+        }
+        if (array_key_exists('keyboard', $locks)) {
+            $keyboardBlock = $locks['keyboard'];
+            if (is_array($keyboardBlock) && array_key_exists('locked', $keyboardBlock)) {
+                $lockState['keyboard_locked'] = locks_normalize_flag($keyboardBlock['locked']);
+            } else {
+                $lockState['keyboard_locked'] = locks_normalize_flag($keyboardBlock);
+            }
+        }
+        if (array_key_exists('computer', $locks)) {
+            $computerLock = $locks['computer'];
+            if (is_array($computerLock)) {
+                if (array_key_exists('locked', $computerLock)) {
+                    $lockState['computer_locked'] = locks_normalize_flag($computerLock['locked']);
+                }
+                if (isset($computerLock['overlay']) && is_array($computerLock['overlay'])) {
+                    $overlayPayload = $computerLock['overlay'];
+                }
+            } else {
+                $lockState['computer_locked'] = locks_normalize_flag($computerLock);
+            }
+        }
+    } else {
+        foreach (['mouse_locked', 'keyboard_locked', 'computer_locked'] as $key) {
+            if (array_key_exists($key, $payload)) {
+                $lockState[$key] = locks_normalize_flag($payload[$key]);
+            }
+        }
+    }
+
+    $lockState = array_filter($lockState, static fn($value) => $value !== null);
+    if ($lockState || $overlayPayload !== null) {
+        locks_save_state($pdo, $agentId, $lockState, $overlayPayload, $statusTimestamp);
     }
 
     $pdo->commit();

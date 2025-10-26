@@ -1,6 +1,7 @@
 package pl.tomekf1846.Agent.Runtime;
 
 import pl.tomekf1846.Agent.Main;
+import pl.tomekf1846.Agent.System.InputLockManager;
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -23,6 +24,7 @@ public final class AgentRuntimeInfo {
         data.put("agent_is_admin", isRunningAsAdmin());
         data.put("agent_autostart_enabled", isAutostartEnabled());
         data.put("screen_streaming_enabled", isScreenStreamingEnabled());
+        data.put("locks", InputLockManager.getInstance().toPayload());
         return data;
     }
 
