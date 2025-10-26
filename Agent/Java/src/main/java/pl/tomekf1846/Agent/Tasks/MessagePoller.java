@@ -29,6 +29,7 @@ import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Supplier;
 
 public final class MessagePoller implements Runnable, AutoCloseable {
     private static final ObjectMapper MAPPER = new ObjectMapper();
@@ -300,6 +301,34 @@ public final class MessagePoller implements Runnable, AutoCloseable {
                 Map<String, Object> payload = action.get("payload") instanceof Map
                         ? (Map<String, Object>) action.get("payload") : null;
                 executeTerminalAction(appId, tok, actionId, payload);
+            } else if ("LOCK_MOUSE".equalsIgnoreCase(type)) {
+                handleLockAction(appId, tok, actionId, "LOCK_MOUSE",
+                        () -> InputLockManager.getInstance().lockMouse());
+            } else if ("UNLOCK_MOUSE".equalsIgnoreCase(type)) {
+                handleLockAction(appId, tok, actionId, "UNLOCK_MOUSE",
+                        () -> InputLockManager.getInstance().unlockMouse());
+            } else if ("LOCK_KEYBOARD".equalsIgnoreCase(type)) {
+                handleLockAction(appId, tok, actionId, "LOCK_KEYBOARD",
+                        () -> InputLockManager.getInstance().lockKeyboard());
+            } else if ("UNLOCK_KEYBOARD".equalsIgnoreCase(type)) {
+                handleLockAction(appId, tok, actionId, "UNLOCK_KEYBOARD",
+                        () -> InputLockManager.getInstance().unlockKeyboard());
+            } else if ("LOCK_COMPUTER".equalsIgnoreCase(type)) {
+                Map<String, Object> payload = action.get("payload") instanceof Map
+                        ? (Map<String, Object>) action.get("payload") : Map.of();
+                LockScreenConfiguration configuration = null;
+                Object configPayload = payload != null ? payload.get("configuration") : null;
+                if (configPayload instanceof Map<?, ?> configMap) {
+                    @SuppressWarnings("unchecked")
+                    Map<String, Object> cast = (Map<String, Object>) configMap;
+                    configuration = LockScreenConfiguration.fromPayload(cast);
+                }
+                LockScreenConfiguration finalConfiguration = configuration;
+                handleLockAction(appId, tok, actionId, "LOCK_COMPUTER",
+                        () -> InputLockManager.getInstance().lockComputer(finalConfiguration));
+            } else if ("UNLOCK_COMPUTER".equalsIgnoreCase(type)) {
+                handleLockAction(appId, tok, actionId, "UNLOCK_COMPUTER",
+                        () -> InputLockManager.getInstance().unlockComputer());
             } else if (type != null && type.toUpperCase(Locale.ROOT).startsWith("FILE_")) {
                 Map<String, Object> payload = action.get("payload") instanceof Map
                         ? (Map<String, Object>) action.get("payload") : null;
@@ -307,6 +336,34 @@ public final class MessagePoller implements Runnable, AutoCloseable {
             } else {
                 acknowledgeAction(appId, tok, actionId, "failed", "Unsupported action: " + type);
             }
+        }
+    }
+
+    private void handleLockAction(String appId,
+                                   String tok,
+                                   int actionId,
+                                   String eventType,
+                                   Supplier<InputLockManager.ActionOutcome> operation) {
+        InputLockManager.ActionOutcome outcome;
+        try {
+            outcome = operation.get();
+        } catch (Exception e) {
+            String message = e.getMessage();
+            if (message == null || message.isBlank()) {
+                message = e.getClass().getSimpleName();
+            }
+            AgentLogger.log(LogCategory.ERROR, eventType + " failed: " + message, e);
+            acknowledgeAction(appId, tok, actionId, "failed", message);
+            reportLifecycleEvent(appId, tok, eventType, false, message);
+            return;
+        }
+
+        boolean success = outcome.success();
+        String message = outcome.message();
+        acknowledgeAction(appId, tok, actionId, success ? "completed" : "failed", message);
+        reportLifecycleEvent(appId, tok, eventType, success, message);
+        if (success) {
+            triggerStatusRefresh(appId, tok);
         }
     }
 

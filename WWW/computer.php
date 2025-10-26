@@ -6,6 +6,8 @@ require_once __DIR__ . '/auth_guard.php';
 require_once __DIR__ . '/lib/computers.php';
 require_once __DIR__ . '/lib/utils.php';
 require_once __DIR__ . '/lib/RemoteCommand.php';
+require_once __DIR__ . '/lib/locks.php';
+require_once __DIR__ . '/lib/lockscreen.php';
 
 if (!function_exists('redirect_to_computer')) {
     function redirect_to_computer(string $applicationId, array $params = []): void
@@ -331,6 +333,118 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } catch (Throwable $e) {
             redirect_to_computer($applicationId, ['error' => 'command-failed', 'command' => $command]);
         }
+    } elseif ($formAction === 'toggle_mouse_lock') {
+        $targetState = strtolower(trim((string) ($_POST['target_state'] ?? 'lock')));
+        $desired = $targetState === 'unlock' ? 'unlock' : 'lock';
+        $actionType = $desired === 'lock' ? 'LOCK_MOUSE' : 'UNLOCK_MOUSE';
+
+        try {
+            queue_remote_action(
+                $pdo,
+                $applicationId,
+                $actionType,
+                [
+                    'source' => 'dashboard',
+                    'queued_at' => gmdate('c'),
+                    'requested_state' => $desired,
+                ],
+                'panel'
+            );
+            $noticeKey = $desired === 'lock' ? 'mouse-lock-queued' : 'mouse-unlock-queued';
+            redirect_to_computer($applicationId, ['notice' => $noticeKey]);
+        } catch (ComputerPermissionException $e) {
+            redirect_to_computer($applicationId, ['error' => 'manage-locked']);
+        } catch (Throwable $e) {
+            $errorKey = $desired === 'lock' ? 'mouse-lock-failed' : 'mouse-unlock-failed';
+            redirect_to_computer($applicationId, ['error' => $errorKey]);
+        }
+    } elseif ($formAction === 'toggle_keyboard_lock') {
+        $targetState = strtolower(trim((string) ($_POST['target_state'] ?? 'lock')));
+        $desired = $targetState === 'unlock' ? 'unlock' : 'lock';
+        $actionType = $desired === 'lock' ? 'LOCK_KEYBOARD' : 'UNLOCK_KEYBOARD';
+
+        try {
+            queue_remote_action(
+                $pdo,
+                $applicationId,
+                $actionType,
+                [
+                    'source' => 'dashboard',
+                    'queued_at' => gmdate('c'),
+                    'requested_state' => $desired,
+                ],
+                'panel'
+            );
+            $noticeKey = $desired === 'lock' ? 'keyboard-lock-queued' : 'keyboard-unlock-queued';
+            redirect_to_computer($applicationId, ['notice' => $noticeKey]);
+        } catch (ComputerPermissionException $e) {
+            redirect_to_computer($applicationId, ['error' => 'manage-locked']);
+        } catch (Throwable $e) {
+            $errorKey = $desired === 'lock' ? 'keyboard-lock-failed' : 'keyboard-unlock-failed';
+            redirect_to_computer($applicationId, ['error' => $errorKey]);
+        }
+    } elseif ($formAction === 'lock_computer_apply') {
+        $existingOverlay = [];
+        $agentId = null;
+        try {
+            $agentId = resolve_agent_id($pdo, $applicationId);
+            if ($agentId !== null) {
+                $existingOverlay = locks_fetch_state($pdo, $agentId)['overlay'] ?? [];
+            }
+        } catch (Throwable) {
+            $existingOverlay = [];
+        }
+
+        try {
+            $configuration = lockscreen_build_configuration($_POST, $_FILES, is_array($existingOverlay) ? $existingOverlay : []);
+        } catch (Throwable $e) {
+            redirect_to_computer($applicationId, ['error' => 'lock-config-invalid']);
+        }
+
+        if ($agentId !== null) {
+            try {
+                locks_save_state($pdo, $agentId, [], $configuration, null);
+            } catch (Throwable) {
+                /* Ignore storage errors. */
+            }
+        }
+
+        try {
+            queue_remote_action(
+                $pdo,
+                $applicationId,
+                'LOCK_COMPUTER',
+                [
+                    'source' => 'dashboard',
+                    'queued_at' => gmdate('c'),
+                    'configuration' => $configuration,
+                ],
+                'panel'
+            );
+            redirect_to_computer($applicationId, ['notice' => 'computer-lock-queued']);
+        } catch (ComputerPermissionException $e) {
+            redirect_to_computer($applicationId, ['error' => 'manage-locked']);
+        } catch (Throwable $e) {
+            redirect_to_computer($applicationId, ['error' => 'computer-lock-failed']);
+        }
+    } elseif ($formAction === 'unlock_computer_lock') {
+        try {
+            queue_remote_action(
+                $pdo,
+                $applicationId,
+                'UNLOCK_COMPUTER',
+                [
+                    'source' => 'dashboard',
+                    'queued_at' => gmdate('c'),
+                ],
+                'panel'
+            );
+            redirect_to_computer($applicationId, ['notice' => 'computer-unlock-queued']);
+        } catch (ComputerPermissionException $e) {
+            redirect_to_computer($applicationId, ['error' => 'manage-locked']);
+        } catch (Throwable $e) {
+            redirect_to_computer($applicationId, ['error' => 'computer-unlock-failed']);
+        }
     } elseif ($formAction === 'request_admin_privileges') {
         try {
             queue_remote_action(
@@ -455,6 +569,73 @@ if (!$canAccessHome) {
     $fileManagerOpenText = false;
     $fileManagerEditText = false;
     $fileManagerOpenMedia = false;
+}
+
+$lockState = [];
+if (isset($computer['locks']) && is_array($computer['locks'])) {
+    $lockState = $computer['locks'];
+}
+$mouseLocked = (bool) ($lockState['mouse_locked'] ?? false);
+$keyboardLocked = (bool) ($lockState['keyboard_locked'] ?? false);
+$computerLocked = (bool) ($lockState['computer_locked'] ?? false);
+$lockOverlay = [];
+if (isset($lockState['overlay']) && is_array($lockState['overlay'])) {
+    $lockOverlay = $lockState['overlay'];
+}
+
+$lockMessageDefault = lockscreen_sanitize_text($lockOverlay['message'] ?? 'Komputer został zablokowany przez Administratora', 240);
+if ($lockMessageDefault === '') {
+    $lockMessageDefault = 'Komputer został zablokowany przez Administratora';
+}
+
+$lockLines = [];
+if (isset($lockOverlay['lines']) && is_array($lockOverlay['lines'])) {
+    foreach ($lockOverlay['lines'] as $line) {
+        $normalized = lockscreen_sanitize_text(is_string($line) ? $line : '', 200);
+        if ($normalized !== '') {
+            $lockLines[] = $normalized;
+        }
+    }
+}
+$lockTextColor = lockscreen_normalize_hex_color($lockOverlay['text_color'] ?? '#111827', '#111827');
+
+$backgroundDefaults = isset($lockOverlay['background']) && is_array($lockOverlay['background']) ? $lockOverlay['background'] : [];
+$lockBackgroundMode = strtolower((string) ($backgroundDefaults['mode'] ?? 'solid'));
+if (!in_array($lockBackgroundMode, ['solid', 'gradient'], true)) {
+    $lockBackgroundMode = 'solid';
+}
+$lockBackgroundColor = lockscreen_normalize_hex_color($backgroundDefaults['color'] ?? '#ffffff', '#ffffff');
+$gradientDefaults = isset($backgroundDefaults['gradient']) && is_array($backgroundDefaults['gradient']) ? $backgroundDefaults['gradient'] : [];
+$lockGradientType = strtolower((string) ($gradientDefaults['type'] ?? 'linear'));
+if (!in_array($lockGradientType, ['linear', 'radial'], true)) {
+    $lockGradientType = 'linear';
+}
+$lockGradientStart = lockscreen_normalize_hex_color($gradientDefaults['start'] ?? $lockBackgroundColor, $lockBackgroundColor);
+$lockGradientEnd = lockscreen_normalize_hex_color($gradientDefaults['end'] ?? $lockGradientStart, $lockGradientStart);
+$lockGradientAngle = lockscreen_normalize_angle($gradientDefaults['angle'] ?? 135);
+
+$lockImage = isset($lockOverlay['image']) && is_array($lockOverlay['image']) ? $lockOverlay['image'] : null;
+$lockImageMode = $lockImage['mode'] ?? 'none';
+if (!in_array($lockImageMode, ['none', 'upload', 'url'], true)) {
+    $lockImageMode = 'none';
+}
+$lockImageUrl = '';
+if ($lockImageMode === 'url' && isset($lockImage['url']) && is_string($lockImage['url'])) {
+    $lockImageUrl = $lockImage['url'];
+}
+
+$lockOverlayJson = '{}';
+try {
+    $lockOverlayJson = htmlspecialchars(json_encode($lockOverlay ?: new stdClass(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), ENT_QUOTES);
+} catch (Throwable) {
+    $lockOverlayJson = '{}';
+}
+
+$lockLinesJson = '[]';
+try {
+    $lockLinesJson = htmlspecialchars(json_encode($lockLines, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), ENT_QUOTES);
+} catch (Throwable) {
+    $lockLinesJson = '[]';
 }
 
 $canUseTerminal = $canManage && !$isLockdown && $canAccessHome;
@@ -696,6 +877,24 @@ if ($noticeKey) {
         case 'admin-queued':
             $flash = ['type' => 'success', 'message' => 'Polecenie podniesienia uprawnień zostało wysłane do agenta.'];
             break;
+        case 'mouse-lock-queued':
+            $flash = ['type' => 'success', 'message' => 'Polecenie zablokowania myszy zostało dodane do kolejki.'];
+            break;
+        case 'mouse-unlock-queued':
+            $flash = ['type' => 'success', 'message' => 'Polecenie odblokowania myszy zostało dodane do kolejki.'];
+            break;
+        case 'keyboard-lock-queued':
+            $flash = ['type' => 'success', 'message' => 'Polecenie zablokowania klawiatury zostało dodane do kolejki.'];
+            break;
+        case 'keyboard-unlock-queued':
+            $flash = ['type' => 'success', 'message' => 'Polecenie odblokowania klawiatury zostało dodane do kolejki.'];
+            break;
+        case 'computer-lock-queued':
+            $flash = ['type' => 'success', 'message' => 'Konfiguracja blokady komputera została wysłana do agenta.'];
+            break;
+        case 'computer-unlock-queued':
+            $flash = ['type' => 'success', 'message' => 'Polecenie odblokowania komputera zostało dodane do kolejki.'];
+            break;
     }
 }
 
@@ -730,6 +929,27 @@ if ($errorKey) {
             break;
         case 'manage-locked':
             $flash = ['type' => 'info', 'message' => 'Zarządzanie tym komputerem jest obecnie zablokowane przez administratora.'];
+            break;
+        case 'mouse-lock-failed':
+            $flash = ['type' => 'error', 'message' => 'Nie udało się zablokować myszy. Spróbuj ponownie.'];
+            break;
+        case 'mouse-unlock-failed':
+            $flash = ['type' => 'error', 'message' => 'Nie udało się odblokować myszy.'];
+            break;
+        case 'keyboard-lock-failed':
+            $flash = ['type' => 'error', 'message' => 'Nie udało się zablokować klawiatury. Spróbuj ponownie.'];
+            break;
+        case 'keyboard-unlock-failed':
+            $flash = ['type' => 'error', 'message' => 'Nie udało się odblokować klawiatury.'];
+            break;
+        case 'computer-lock-failed':
+            $flash = ['type' => 'error', 'message' => 'Nie udało się wysłać blokady komputera.'];
+            break;
+        case 'computer-unlock-failed':
+            $flash = ['type' => 'error', 'message' => 'Nie udało się wysłać polecenia odblokowania komputera.'];
+            break;
+        case 'lock-config-invalid':
+            $flash = ['type' => 'error', 'message' => 'Konfiguracja ekranu blokady jest nieprawidłowa. Sprawdź wprowadzone dane.'];
             break;
         default:
             $flash = ['type' => 'error', 'message' => 'Wystąpił nieoczekiwany błąd.'];
@@ -1053,6 +1273,36 @@ $pageCsrf = auth_generate_csrf();
                                 <?php endforeach; ?>
                             </div>
                         </form>
+                        <div class="form__actions form__actions--grid form__actions--secondary" data-lock-controls>
+                            <form method="post" class="lock-control" data-lock-mouse-form>
+                                <input type="hidden" name="form_action" value="toggle_mouse_lock">
+                                <input type="hidden" name="target_state" value="<?= $mouseLocked ? 'unlock' : 'lock' ?>">
+                                <button type="submit" class="btn btn--secondary" <?= $canManage ? '' : 'disabled' ?>>
+                                    <?= $mouseLocked ? 'Odblokuj myszkę' : 'Zablokuj myszkę' ?>
+                                </button>
+                                <p class="form__hint">Aktualny stan: <strong data-lock-mouse-state><?= $mouseLocked ? 'zablokowana' : 'aktywna' ?></strong></p>
+                            </form>
+                            <form method="post" class="lock-control" data-lock-keyboard-form>
+                                <input type="hidden" name="form_action" value="toggle_keyboard_lock">
+                                <input type="hidden" name="target_state" value="<?= $keyboardLocked ? 'unlock' : 'lock' ?>">
+                                <button type="submit" class="btn btn--secondary" <?= $canManage ? '' : 'disabled' ?>>
+                                    <?= $keyboardLocked ? 'Odblokuj klawiaturę' : 'Zablokuj klawiaturę' ?>
+                                </button>
+                                <p class="form__hint">Aktualny stan: <strong data-lock-keyboard-state><?= $keyboardLocked ? 'zablokowana' : 'aktywna' ?></strong></p>
+                            </form>
+                            <?php if ($computerLocked): ?>
+                                <form method="post" class="lock-control" data-lock-computer-unlock>
+                                    <input type="hidden" name="form_action" value="unlock_computer_lock">
+                                    <button type="submit" class="btn btn--danger" <?= $canManage ? '' : 'disabled' ?>>Odblokuj komputer</button>
+                                    <p class="form__hint">Komputer jest obecnie zablokowany.</p>
+                                </form>
+                            <?php else: ?>
+                                <div class="lock-control" data-lock-computer-form>
+                                    <button type="button" class="btn btn--primary" data-lock-modal-open <?= $canManage ? '' : 'disabled' ?>>Zablokuj komputer</button>
+                                    <p class="form__hint">Skonfiguruj ekran blokady i zastosuj go na wszystkich monitorach.</p>
+                                </div>
+                            <?php endif; ?>
+                        </div>
                         <p class="form__hint">Polecenia są dodawane do kolejki i zostaną wykonane po odebraniu przez agenta. Przyciski są dostępne tylko, gdy komputer jest online<?php if (!$canManage): ?> i gdy zarządzanie nie jest zablokowane<?php endif; ?>.</p>
                     </div>
                 </details>
@@ -1447,6 +1697,123 @@ $pageCsrf = auth_generate_csrf();
         </div>
     </div>
 <?php endif; ?>
+<div
+    class="modal"
+    data-lock-modal
+    hidden
+    data-lock-initial-overlay="<?= $lockOverlayJson ?>"
+    data-lock-initial-lines="<?= $lockLinesJson ?>"
+>
+    <div class="modal__overlay" data-lock-modal-close></div>
+    <div class="modal__dialog modal__dialog--wide" role="dialog" aria-modal="true" aria-labelledby="lock-modal-title">
+        <button type="button" class="modal__close" aria-label="Zamknij" data-lock-modal-close></button>
+        <header class="modal__header">
+            <h2 id="lock-modal-title">Blokada komputera</h2>
+            <p>Skonfiguruj ekran blokady wyświetlany na wszystkich monitorach.</p>
+        </header>
+        <section class="modal__body">
+            <form class="modal__form lock-modal__form" method="post" enctype="multipart/form-data" data-lock-modal-form>
+                <input type="hidden" name="form_action" value="lock_computer_apply">
+                <div class="modal__section">
+                    <label for="lock_message">Główny komunikat</label>
+                    <input type="text" id="lock_message" name="lock_message" maxlength="240" value="<?= htmlspecialchars($lockMessageDefault) ?>" required>
+                    <p class="modal__hint">Krótki komunikat wyświetlany na środku ekranu.</p>
+                </div>
+                <div class="modal__section lock-modal__section" data-lock-lines-container>
+                    <label>Dodatkowe komunikaty</label>
+                    <div class="lock-modal__lines" data-lock-lines>
+                        <?php if ($lockLines): ?>
+                            <?php foreach ($lockLines as $line): ?>
+                                <div class="lock-modal__line" data-lock-line>
+                                    <input type="text" name="lock_extra_text[]" value="<?= htmlspecialchars($line) ?>" maxlength="200" placeholder="Dodaj dodatkowy komunikat">
+                                    <button type="button" class="btn btn--ghost btn--small" data-lock-remove-line aria-label="Usuń">&times;</button>
+                                </div>
+                            <?php endforeach; ?>
+                        <?php else: ?>
+                            <div class="lock-modal__line" data-lock-line>
+                                <input type="text" name="lock_extra_text[]" value="" maxlength="200" placeholder="Dodaj dodatkowy komunikat">
+                                <button type="button" class="btn btn--ghost btn--small" data-lock-remove-line aria-label="Usuń">&times;</button>
+                            </div>
+                        <?php endif; ?>
+                    </div>
+                    <button type="button" class="btn btn--ghost btn--small" data-lock-add-line>Dodaj wiersz</button>
+                    <p class="modal__hint">Możesz dodać do 6 dodatkowych komunikatów.</p>
+                </div>
+                <div class="modal__section lock-modal__grid">
+                    <div>
+                        <label for="lock_text_color">Kolor tekstu</label>
+                        <input type="color" id="lock_text_color" name="lock_text_color" value="<?= htmlspecialchars($lockTextColor) ?>" data-lock-text-color>
+                    </div>
+                    <div>
+                        <label for="lock_background_mode">Tło</label>
+                        <select id="lock_background_mode" name="lock_background_mode" data-lock-background-mode>
+                            <option value="solid" <?= $lockBackgroundMode === 'solid' ? 'selected' : '' ?>>Kolor jednolity</option>
+                            <option value="gradient" <?= $lockBackgroundMode === 'gradient' ? 'selected' : '' ?>>Gradient</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="lock_background_color">Kolor tła</label>
+                        <input type="color" id="lock_background_color" name="lock_background_color" value="<?= htmlspecialchars($lockBackgroundColor) ?>" data-lock-background-color>
+                    </div>
+                </div>
+                <div class="modal__section lock-modal__gradient" data-lock-gradient-section <?= $lockBackgroundMode === 'gradient' ? '' : 'hidden' ?>>
+                    <div>
+                        <label for="lock_gradient_type">Typ gradientu</label>
+                        <select id="lock_gradient_type" name="lock_gradient_type" data-lock-gradient-type>
+                            <option value="linear" <?= $lockGradientType === 'linear' ? 'selected' : '' ?>>Liniowy</option>
+                            <option value="radial" <?= $lockGradientType === 'radial' ? 'selected' : '' ?>>Radialny</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="lock_gradient_start">Kolor początkowy</label>
+                        <input type="color" id="lock_gradient_start" name="lock_gradient_start" value="<?= htmlspecialchars($lockGradientStart) ?>" data-lock-gradient-start>
+                    </div>
+                    <div>
+                        <label for="lock_gradient_end">Kolor końcowy</label>
+                        <input type="color" id="lock_gradient_end" name="lock_gradient_end" value="<?= htmlspecialchars($lockGradientEnd) ?>" data-lock-gradient-end>
+                    </div>
+                    <div>
+                        <label for="lock_gradient_angle">Kąt (°)</label>
+                        <input type="number" id="lock_gradient_angle" name="lock_gradient_angle" min="0" max="360" value="<?= (int) $lockGradientAngle ?>" data-lock-gradient-angle>
+                    </div>
+                </div>
+                <div class="modal__section lock-modal__image">
+                    <span>Obraz</span>
+                    <div class="lock-modal__image-options">
+                        <label class="lock-modal__radio"><input type="radio" name="lock_image_mode" value="none" <?= $lockImageMode === 'none' ? 'checked' : '' ?> data-lock-image-option="none">Bez obrazu</label>
+                        <label class="lock-modal__radio"><input type="radio" name="lock_image_mode" value="upload" <?= $lockImageMode === 'upload' ? 'checked' : '' ?> data-lock-image-option="upload">Prześlij plik</label>
+                        <label class="lock-modal__radio"><input type="radio" name="lock_image_mode" value="url" <?= $lockImageMode === 'url' ? 'checked' : '' ?> data-lock-image-option="url">Adres URL</label>
+                    </div>
+                    <div class="lock-modal__upload" data-lock-image-upload <?= $lockImageMode === 'upload' ? '' : 'hidden' ?>>
+                        <input type="file" name="lock_image_file" accept="image/png,image/jpeg,image/webp,image/gif">
+                        <p class="modal__hint">Obsługiwane formaty: PNG, JPG, GIF, WebP. Maksymalnie 6 MB.</p>
+                    </div>
+                    <div class="lock-modal__url" data-lock-image-url <?= $lockImageMode === 'url' ? '' : 'hidden' ?>>
+                        <input type="url" name="lock_image_url" value="<?= htmlspecialchars($lockImageUrl) ?>" placeholder="https://example.com/obraz.png">
+                    </div>
+                </div>
+                <div class="modal__section lock-modal__preview" data-lock-preview>
+                    <div class="lock-preview" data-lock-preview-target>
+                        <div class="lock-preview__content">
+                            <h3 class="lock-preview__message" data-lock-preview-message><?= htmlspecialchars($lockMessageDefault) ?></h3>
+                            <ul class="lock-preview__list" data-lock-preview-lines>
+                                <?php foreach ($lockLines as $line): ?>
+                                    <li><?= htmlspecialchars($line) ?></li>
+                                <?php endforeach; ?>
+                            </ul>
+                        </div>
+                        <div class="lock-preview__image" data-lock-preview-image <?= $lockImageMode === 'none' ? 'hidden' : '' ?>></div>
+                    </div>
+                    <p class="modal__hint">Podgląd blokady aktualizuje się automatycznie podczas edycji ustawień.</p>
+                </div>
+                <div class="modal__actions">
+                    <button type="submit" class="btn btn--primary" <?= $canManage ? '' : 'disabled' ?>>Zastosuj blokadę</button>
+                    <button type="button" class="btn btn--ghost" data-lock-modal-close>Anuluj</button>
+                </div>
+            </form>
+        </section>
+    </div>
+</div>
 <footer class="footer">
     <small>&copy; <?= date('Y') ?> RemoteAccesor. Wszelkie prawa zastrzeżone.</small>
 </footer>

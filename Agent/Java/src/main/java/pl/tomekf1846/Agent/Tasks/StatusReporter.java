@@ -56,6 +56,9 @@ public final class StatusReporter {
             Map<String, Object> runtime = AgentRuntimeInfo.collect();
             payload.put("agent_is_admin", runtime.get("agent_is_admin"));
             payload.put("agent_autostart_enabled", runtime.get("agent_autostart_enabled"));
+            if (runtime.get("locks") != null) {
+                payload.put("locks", runtime.get("locks"));
+            }
 
             String json = MAPPER.writeValueAsString(payload);
             String response = HttpUtil.postJson(baseUrl + "/status.php", json);
