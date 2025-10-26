@@ -204,9 +204,15 @@ function lockscreen_build_configuration(array $input, array $files, array $defau
     $backgroundColor = lockscreen_normalize_hex_color($input['lock_background_color'] ?? ($backgroundDefaults['color'] ?? '#ffffff'), '#ffffff');
 
     $backgroundOpacityDefault = lockscreen_normalize_percentage($backgroundDefaults['opacity'] ?? 100, 100);
-    $backgroundTransparencyInput = $input['lock_background_transparency'] ?? (100 - $backgroundOpacityDefault);
-    $backgroundTransparency = lockscreen_normalize_percentage($backgroundTransparencyInput, 100 - $backgroundOpacityDefault);
-    $backgroundOpacity = 100 - $backgroundTransparency;
+    if (array_key_exists('lock_background_transparency', $input)) {
+        $backgroundTransparency = lockscreen_normalize_percentage(
+            $input['lock_background_transparency'],
+            100 - $backgroundOpacityDefault
+        );
+        $backgroundOpacity = 100 - $backgroundTransparency;
+    } else {
+        $backgroundOpacity = $backgroundOpacityDefault;
+    }
 
     $gradientDefaults = is_array($backgroundDefaults['gradient'] ?? null) ? $backgroundDefaults['gradient'] : [];
     $gradientType = strtolower(trim((string) ($input['lock_gradient_type'] ?? ($gradientDefaults['type'] ?? 'linear'))));
@@ -223,6 +229,15 @@ function lockscreen_build_configuration(array $input, array $files, array $defau
         $image = lockscreen_normalize_image_config($input, $files, $imageDefaults);
     } elseif ($imageDefaults) {
         $image = $imageDefaults;
+    }
+
+    if ($image && !array_key_exists('lock_background_transparency', $input)) {
+        if (!array_key_exists('opacity', $backgroundDefaults)) {
+            $backgroundOpacity = 55;
+        }
+        if (!array_key_exists('color', $backgroundDefaults)) {
+            $backgroundColor = '#0f172a';
+        }
     }
 
     $configuration = [

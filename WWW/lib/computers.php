@@ -1059,6 +1059,15 @@ function serialize_computer_payload(array $computer, ?string $preferredTimezone 
         'map_url' => $ipMapUrl,
         'monitor_count' => isset($computer['monitor_count']) ? (int) $computer['monitor_count'] : null,
         'monitors' => normalize_monitor_payload($computer['monitors'] ?? null),
+        'locks' => [
+            'mouse_locked' => isset($computer['locks']['mouse_locked']) ? (bool) $computer['locks']['mouse_locked'] : false,
+            'keyboard_locked' => isset($computer['locks']['keyboard_locked']) ? (bool) $computer['locks']['keyboard_locked'] : false,
+            'computer_locked' => isset($computer['locks']['computer_locked']) ? (bool) $computer['locks']['computer_locked'] : false,
+            'overlay' => isset($computer['locks']['overlay']) && is_array($computer['locks']['overlay'])
+                ? $computer['locks']['overlay']
+                : null,
+            'reported_at' => $computer['locks']['reported_at'] ?? null,
+        ],
         'permissions' => $computer['permissions'] ?? default_computer_permissions(),
     ];
 }
