@@ -401,14 +401,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             redirect_to_computer($applicationId, ['error' => 'lock-config-invalid']);
         }
 
-        if ($agentId !== null) {
-            try {
-                locks_save_state($pdo, $agentId, [], $configuration, null);
-            } catch (Throwable) {
-                /* Ignore storage errors. */
-            }
-        }
-
         try {
             queue_remote_action(
                 $pdo,
@@ -421,6 +413,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ],
                 'panel'
             );
+            if ($agentId !== null) {
+                try {
+                    locks_save_state($pdo, $agentId, ['computer_locked' => true], $configuration, null);
+                } catch (Throwable) {
+                    /* Ignore storage errors. */
+                }
+            }
             redirect_to_computer($applicationId, ['notice' => 'computer-lock-queued']);
         } catch (ComputerPermissionException $e) {
             redirect_to_computer($applicationId, ['error' => 'manage-locked']);
@@ -428,6 +427,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             redirect_to_computer($applicationId, ['error' => 'computer-lock-failed']);
         }
     } elseif ($formAction === 'unlock_computer_lock') {
+        $agentId = null;
+        try {
+            $agentId = resolve_agent_id($pdo, $applicationId);
+        } catch (Throwable) {
+            $agentId = null;
+        }
         try {
             queue_remote_action(
                 $pdo,
@@ -439,6 +444,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ],
                 'panel'
             );
+            if ($agentId !== null) {
+                try {
+                    locks_save_state($pdo, $agentId, ['computer_locked' => false], null, null);
+                } catch (Throwable) {
+                    /* Ignore storage errors. */
+                }
+            }
             redirect_to_computer($applicationId, ['notice' => 'computer-unlock-queued']);
         } catch (ComputerPermissionException $e) {
             redirect_to_computer($applicationId, ['error' => 'manage-locked']);
@@ -605,6 +617,9 @@ if (!in_array($lockBackgroundMode, ['solid', 'gradient'], true)) {
     $lockBackgroundMode = 'solid';
 }
 $lockBackgroundColor = lockscreen_normalize_hex_color($backgroundDefaults['color'] ?? '#ffffff', '#ffffff');
+$lockBackgroundOpacity = lockscreen_normalize_percentage($backgroundDefaults['opacity'] ?? ($lockImageMode === 'none' ? 100 : 0));
+$lockBackgroundTransparency = 100 - $lockBackgroundOpacity;
+$hasStoredLockOpacity = array_key_exists('opacity', $backgroundDefaults);
 $gradientDefaults = isset($backgroundDefaults['gradient']) && is_array($backgroundDefaults['gradient']) ? $backgroundDefaults['gradient'] : [];
 $lockGradientType = strtolower((string) ($gradientDefaults['type'] ?? 'linear'));
 if (!in_array($lockGradientType, ['linear', 'radial'], true)) {
@@ -1280,7 +1295,6 @@ $pageCsrf = auth_generate_csrf();
                                 <button type="submit" class="btn btn--secondary" <?= $canManage ? '' : 'disabled' ?>>
                                     <?= $mouseLocked ? 'Odblokuj myszkę' : 'Zablokuj myszkę' ?>
                                 </button>
-                                <p class="form__hint">Aktualny stan: <strong data-lock-mouse-state><?= $mouseLocked ? 'zablokowana' : 'aktywna' ?></strong></p>
                             </form>
                             <form method="post" class="lock-control" data-lock-keyboard-form>
                                 <input type="hidden" name="form_action" value="toggle_keyboard_lock">
@@ -1288,18 +1302,15 @@ $pageCsrf = auth_generate_csrf();
                                 <button type="submit" class="btn btn--secondary" <?= $canManage ? '' : 'disabled' ?>>
                                     <?= $keyboardLocked ? 'Odblokuj klawiaturę' : 'Zablokuj klawiaturę' ?>
                                 </button>
-                                <p class="form__hint">Aktualny stan: <strong data-lock-keyboard-state><?= $keyboardLocked ? 'zablokowana' : 'aktywna' ?></strong></p>
                             </form>
                             <?php if ($computerLocked): ?>
                                 <form method="post" class="lock-control" data-lock-computer-unlock>
                                     <input type="hidden" name="form_action" value="unlock_computer_lock">
                                     <button type="submit" class="btn btn--danger" <?= $canManage ? '' : 'disabled' ?>>Odblokuj komputer</button>
-                                    <p class="form__hint">Komputer jest obecnie zablokowany.</p>
                                 </form>
                             <?php else: ?>
                                 <div class="lock-control" data-lock-computer-form>
                                     <button type="button" class="btn btn--primary" data-lock-modal-open <?= $canManage ? '' : 'disabled' ?>>Zablokuj komputer</button>
-                                    <p class="form__hint">Skonfiguruj ekran blokady i zastosuj go na wszystkich monitorach.</p>
                                 </div>
                             <?php endif; ?>
                         </div>
@@ -1751,10 +1762,29 @@ $pageCsrf = auth_generate_csrf();
                             <option value="gradient" <?= $lockBackgroundMode === 'gradient' ? 'selected' : '' ?>>Gradient</option>
                         </select>
                     </div>
-                    <div>
+                    <div data-lock-solid-color <?= $lockBackgroundMode === 'gradient' ? 'hidden' : '' ?>>
                         <label for="lock_background_color">Kolor tła</label>
                         <input type="color" id="lock_background_color" name="lock_background_color" value="<?= htmlspecialchars($lockBackgroundColor) ?>" data-lock-background-color>
                     </div>
+                </div>
+                <div class="modal__section lock-modal__transparency">
+                    <label for="lock_background_transparency">Przezroczystość tła</label>
+                    <div class="lock-modal__range">
+                        <input
+                            type="range"
+                            id="lock_background_transparency"
+                            name="lock_background_transparency"
+                            min="0"
+                            max="100"
+                            value="<?= $lockBackgroundTransparency ?>"
+                            data-lock-background-transparency
+                            data-lock-transparency-initial="<?= $lockBackgroundTransparency ?>"
+                            data-lock-transparency-image-default="100"
+                            data-lock-transparency-has-value="<?= $hasStoredLockOpacity ? '1' : '0' ?>"
+                        >
+                        <span class="lock-modal__range-value" data-lock-transparency-value><?= $lockBackgroundTransparency ?>%</span>
+                    </div>
+                    <p class="modal__hint">0% oznacza pełne krycie tła, 100% – całkowitą przezroczystość.</p>
                 </div>
                 <div class="modal__section lock-modal__gradient" data-lock-gradient-section <?= $lockBackgroundMode === 'gradient' ? '' : 'hidden' ?>>
                     <div>
@@ -1794,6 +1824,8 @@ $pageCsrf = auth_generate_csrf();
                 </div>
                 <div class="modal__section lock-modal__preview" data-lock-preview>
                     <div class="lock-preview" data-lock-preview-target>
+                        <div class="lock-preview__image" data-lock-preview-image <?= $lockImageMode === 'none' ? 'hidden' : '' ?>></div>
+                        <div class="lock-preview__overlay" data-lock-preview-overlay></div>
                         <div class="lock-preview__content">
                             <h3 class="lock-preview__message" data-lock-preview-message><?= htmlspecialchars($lockMessageDefault) ?></h3>
                             <ul class="lock-preview__list" data-lock-preview-lines>
@@ -1802,7 +1834,6 @@ $pageCsrf = auth_generate_csrf();
                                 <?php endforeach; ?>
                             </ul>
                         </div>
-                        <div class="lock-preview__image" data-lock-preview-image <?= $lockImageMode === 'none' ? 'hidden' : '' ?>></div>
                     </div>
                     <p class="modal__hint">Podgląd blokady aktualizuje się automatycznie podczas edycji ustawień.</p>
                 </div>

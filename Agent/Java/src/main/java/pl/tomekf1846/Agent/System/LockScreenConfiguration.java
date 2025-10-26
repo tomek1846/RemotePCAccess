@@ -136,11 +136,13 @@ public final class LockScreenConfiguration {
         private final String mode;
         private final String color;
         private final Gradient gradient;
+        private final int opacity;
 
-        private Background(String mode, String color, Gradient gradient) {
+        private Background(String mode, String color, Gradient gradient, int opacity) {
             this.mode = mode;
             this.color = color;
             this.gradient = gradient;
+            this.opacity = opacity;
         }
 
         public String getMode() {
@@ -155,10 +157,15 @@ public final class LockScreenConfiguration {
             return gradient;
         }
 
+        public int getOpacity() {
+            return opacity;
+        }
+
         public Map<String, Object> toMap() {
             Map<String, Object> map = new HashMap<>();
             map.put("mode", mode);
             map.put("color", color);
+            map.put("opacity", opacity);
             if (gradient != null) {
                 map.put("gradient", gradient.toMap());
             }
@@ -170,7 +177,8 @@ public final class LockScreenConfiguration {
             String mode = sanitizeMode(data.get("mode"));
             String color = normalizeColor(data.get("color"), "#ffffff");
             Gradient gradient = Gradient.fromPayload(asMap(data.get("gradient")), color);
-            return new Background(mode, color, gradient);
+            int opacity = sanitizeOpacity(data.get("opacity"));
+            return new Background(mode, color, gradient, opacity);
         }
 
         private static String sanitizeMode(Object value) {
@@ -181,6 +189,33 @@ public final class LockScreenConfiguration {
                 }
             }
             return "solid";
+        }
+
+        private static int sanitizeOpacity(Object value) {
+            int candidate;
+            if (value instanceof Number number) {
+                candidate = Math.round(number.floatValue());
+            } else if (value instanceof String text) {
+                String trimmed = text.trim();
+                if (trimmed.isEmpty()) {
+                    return 100;
+                }
+                try {
+                    candidate = Math.round(Float.parseFloat(trimmed));
+                } catch (NumberFormatException ex) {
+                    return 100;
+                }
+            } else {
+                return 100;
+            }
+
+            if (candidate < 0) {
+                return 0;
+            }
+            if (candidate > 100) {
+                return 100;
+            }
+            return candidate;
         }
     }
 

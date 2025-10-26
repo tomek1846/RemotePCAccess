@@ -3090,6 +3090,9 @@
             const textColorInput = form?.querySelector('[data-lock-text-color]') ?? null;
             const backgroundModeSelect = form?.querySelector('[data-lock-background-mode]') ?? null;
             const backgroundColorInput = form?.querySelector('[data-lock-background-color]') ?? null;
+            const solidColorWrapper = form?.querySelector('[data-lock-solid-color]') ?? null;
+            const backgroundTransparencyInput = form?.querySelector('[data-lock-background-transparency]') ?? null;
+            const backgroundTransparencyValue = form?.querySelector('[data-lock-transparency-value]') ?? null;
             const gradientSection = form?.querySelector('[data-lock-gradient-section]') ?? null;
             const gradientTypeSelect = form?.querySelector('[data-lock-gradient-type]') ?? null;
             const gradientStartInput = form?.querySelector('[data-lock-gradient-start]') ?? null;
@@ -3105,6 +3108,7 @@
             const previewMessage = modal.querySelector('[data-lock-preview-message]');
             const previewLines = modal.querySelector('[data-lock-preview-lines]');
             const previewImage = modal.querySelector('[data-lock-preview-image]');
+            const overlayLayer = modal.querySelector('[data-lock-preview-overlay]');
 
             if (!form || !linesContainer || !preview || !previewMessage || !previewLines) {
                 return;
@@ -3133,15 +3137,9 @@
             }
 
             const MAX_LINES = 6;
+            const clamp = (value, min, max) => Math.min(Math.max(value, min), max);
 
             const getLineInputs = () => Array.from(linesContainer.querySelectorAll('input[name="lock_extra_text[]"]'));
-
-            const ensureAtLeastOneLine = () => {
-                if (linesContainer.children.length === 0) {
-                    const emptyLine = createLine('');
-                    linesContainer.appendChild(emptyLine);
-                }
-            };
 
             const createLine = (value) => {
                 const wrapper = document.createElement('div');
@@ -3164,6 +3162,147 @@
                 return wrapper;
             };
 
+            const ensureAtLeastOneLine = () => {
+                if (linesContainer.children.length === 0) {
+                    const emptyLine = createLine('');
+                    linesContainer.appendChild(emptyLine);
+                }
+            };
+
+            let currentImageSource = null;
+            let transparencyModified = backgroundTransparencyInput?.dataset?.lockTransparencyHasValue === '1';
+
+            const applyPreviewImage = () => {
+                if (!previewImage) {
+                    return;
+                }
+                if (currentImageSource) {
+                    previewImage.hidden = false;
+                    previewImage.style.backgroundImage = `url(${currentImageSource})`;
+                } else {
+                    previewImage.hidden = true;
+                    previewImage.style.backgroundImage = '';
+                }
+            };
+
+            const updateTransparencyLabel = (value) => {
+                if (backgroundTransparencyValue) {
+                    backgroundTransparencyValue.textContent = `${value}%`;
+                }
+            };
+
+            const updateOverlay = () => {
+                const transparencyValue = backgroundTransparencyInput
+                    ? clamp(Number.parseInt(backgroundTransparencyInput.value, 10) || 0, 0, 100)
+                    : 0;
+                updateTransparencyLabel(transparencyValue);
+                if (!overlayLayer) {
+                    return;
+                }
+                const opacity = 1 - transparencyValue / 100;
+                overlayLayer.style.opacity = opacity.toFixed(2);
+                const mode = backgroundModeSelect?.value === 'gradient' ? 'gradient' : 'solid';
+                if (mode === 'gradient') {
+                    const type = gradientTypeSelect?.value === 'radial' ? 'radial' : 'linear';
+                    const start = gradientStartInput?.value || '#ffffff';
+                    const end = gradientEndInput?.value || start;
+                    if (type === 'radial') {
+                        overlayLayer.style.background = `radial-gradient(circle, ${start}, ${end})`;
+                    } else {
+                        const angleRaw = Number.parseInt(gradientAngleInput?.value, 10);
+                        const angle = Number.isFinite(angleRaw) ? ((angleRaw % 360) + 360) % 360 : 0;
+                        overlayLayer.style.background = `linear-gradient(${angle}deg, ${start}, ${end})`;
+                    }
+                } else {
+                    const color = backgroundColorInput?.value || '#ffffff';
+                    overlayLayer.style.background = color;
+                }
+            };
+
+            const refreshPreview = () => {
+                const message = messageInput ? messageInput.value.trim() : '';
+                previewMessage.textContent = message || 'Komputer został zablokowany przez Administratora';
+                previewLines.innerHTML = '';
+                getLineInputs().forEach((input) => {
+                    const value = input.value.trim();
+                    if (value) {
+                        const li = document.createElement('li');
+                        li.textContent = value;
+                        previewLines.appendChild(li);
+                    }
+                });
+                preview.style.color = textColorInput?.value || '#111827';
+                applyPreviewImage();
+                updateOverlay();
+            };
+
+            const setTransparencyValue = (value, { markModified = false, refresh = true } = {}) => {
+                if (!backgroundTransparencyInput) {
+                    return;
+                }
+                const numeric = clamp(Number.parseInt(value, 10) || 0, 0, 100);
+                backgroundTransparencyInput.value = String(numeric);
+                updateTransparencyLabel(numeric);
+                if (markModified) {
+                    transparencyModified = true;
+                    backgroundTransparencyInput.dataset.lockTransparencyHasValue = '1';
+                }
+                if (refresh) {
+                    refreshPreview();
+                }
+            };
+
+            const updateBackgroundMode = () => {
+                const mode = backgroundModeSelect?.value === 'gradient' ? 'gradient' : 'solid';
+                if (gradientSection) {
+                    if (mode === 'gradient') {
+                        gradientSection.removeAttribute('hidden');
+                    } else {
+                        gradientSection.setAttribute('hidden', '');
+                    }
+                }
+                if (solidColorWrapper) {
+                    if (mode === 'gradient') {
+                        solidColorWrapper.setAttribute('hidden', '');
+                    } else {
+                        solidColorWrapper.removeAttribute('hidden');
+                    }
+                }
+                refreshPreview();
+            };
+
+            const updateImagePreview = (mode) => {
+                const active = mode || imageModeOptions.find((radio) => radio.checked)?.value || 'none';
+                if (active === 'none') {
+                    currentImageSource = null;
+                    applyPreviewImage();
+                    return;
+                }
+                if (active === 'url') {
+                    const url = imageUrlInput?.value.trim();
+                    currentImageSource = url || null;
+                    applyPreviewImage();
+                    return;
+                }
+                if (active === 'upload') {
+                    const file = imageFileInput?.files?.[0] ?? null;
+                    if (file) {
+                        const reader = new FileReader();
+                        reader.addEventListener('load', () => {
+                            if (typeof reader.result === 'string') {
+                                currentImageSource = reader.result;
+                                applyPreviewImage();
+                                refreshPreview();
+                            }
+                        });
+                        reader.readAsDataURL(file);
+                        return;
+                    }
+                    currentImageSource = uploadPreviewData || null;
+                    applyPreviewImage();
+                }
+            };
+
             const updateImageModeUI = () => {
                 const active = imageModeOptions.find((radio) => radio.checked)?.value || 'none';
                 if (imageUploadWrapper) {
@@ -3180,94 +3319,17 @@
                         imageUrlWrapper.setAttribute('hidden', '');
                     }
                 }
-                updateImagePreview();
-            };
-
-            const updateImagePreview = () => {
-                if (!previewImage) {
-                    return;
-                }
-                const active = imageModeOptions.find((radio) => radio.checked)?.value || 'none';
-                if (active === 'none') {
-                    previewImage.hidden = true;
-                    previewImage.style.backgroundImage = '';
-                    return;
-                }
-                if (active === 'url') {
-                    const url = imageUrlInput?.value.trim();
-                    if (url) {
-                        previewImage.hidden = false;
-                        previewImage.style.backgroundImage = `url(${url})`;
-                    } else {
-                        previewImage.hidden = true;
-                        previewImage.style.backgroundImage = '';
+                if (backgroundTransparencyInput) {
+                    const hasValue = backgroundTransparencyInput.dataset.lockTransparencyHasValue === '1';
+                    if (!hasValue && !transparencyModified) {
+                        const defaultValue = active === 'none'
+                            ? backgroundTransparencyInput.dataset.lockTransparencyInitial ?? backgroundTransparencyInput.value
+                            : backgroundTransparencyInput.dataset.lockTransparencyImageDefault ?? '100';
+                        setTransparencyValue(defaultValue, { markModified: false, refresh: false });
                     }
-                    return;
                 }
-                const file = imageFileInput?.files?.[0] ?? null;
-                if (file) {
-                    const reader = new FileReader();
-                    reader.addEventListener('load', () => {
-                        previewImage.hidden = false;
-                        previewImage.style.backgroundImage = `url(${reader.result})`;
-                    });
-                    reader.readAsDataURL(file);
-                    return;
-                }
-                if (uploadPreviewData) {
-                    previewImage.hidden = false;
-                    previewImage.style.backgroundImage = `url(${uploadPreviewData})`;
-                } else {
-                    previewImage.hidden = true;
-                    previewImage.style.backgroundImage = '';
-                }
-            };
-
-            const updateBackgroundMode = () => {
-                if (!gradientSection || !backgroundModeSelect) {
-                    return;
-                }
-                const mode = backgroundModeSelect.value === 'gradient' ? 'gradient' : 'solid';
-                if (mode === 'gradient') {
-                    gradientSection.removeAttribute('hidden');
-                } else {
-                    gradientSection.setAttribute('hidden', '');
-                }
-                updatePreview();
-            };
-
-            const updatePreview = () => {
-                const message = messageInput ? messageInput.value.trim() : '';
-                previewMessage.textContent = message || 'Komputer został zablokowany przez Administratora';
-                previewLines.innerHTML = '';
-                getLineInputs().forEach((input) => {
-                    const value = input.value.trim();
-                    if (value) {
-                        const li = document.createElement('li');
-                        li.textContent = value;
-                        previewLines.appendChild(li);
-                    }
-                });
-                preview.style.color = textColorInput?.value || '#111827';
-
-                const mode = backgroundModeSelect?.value || 'solid';
-                if (mode === 'gradient') {
-                    const type = gradientTypeSelect?.value === 'radial' ? 'radial' : 'linear';
-                    const start = gradientStartInput?.value || '#ffffff';
-                    const end = gradientEndInput?.value || start;
-                    if (type === 'radial') {
-                        preview.style.background = `radial-gradient(circle, ${start}, ${end})`;
-                    } else {
-                        const angleRaw = Number.parseInt(gradientAngleInput?.value, 10);
-                        const angle = Number.isFinite(angleRaw) ? angleRaw % 360 : 0;
-                        preview.style.background = `linear-gradient(${angle}deg, ${start}, ${end})`;
-                    }
-                } else {
-                    const color = backgroundColorInput?.value || '#ffffff';
-                    preview.style.background = color;
-                }
-
-                updateImagePreview();
+                updateImagePreview(active);
+                refreshPreview();
             };
 
             const openModal = () => {
@@ -3275,7 +3337,7 @@
                 window.requestAnimationFrame(() => {
                     modal.classList.add('is-open');
                 });
-                updatePreview();
+                refreshPreview();
             };
 
             const closeModal = () => {
@@ -3288,9 +3350,14 @@
             };
 
             ensureAtLeastOneLine();
+            if (backgroundTransparencyInput) {
+                setTransparencyValue(backgroundTransparencyInput.value, {
+                    markModified: transparencyModified,
+                    refresh: false,
+                });
+            }
             updateBackgroundMode();
             updateImageModeUI();
-            updatePreview();
 
             openers.forEach((button) => {
                 button.addEventListener('click', () => {
@@ -3320,28 +3387,33 @@
             });
 
             if (messageInput) {
-                messageInput.addEventListener('input', updatePreview);
+                messageInput.addEventListener('input', refreshPreview);
             }
             if (textColorInput) {
-                textColorInput.addEventListener('input', updatePreview);
+                textColorInput.addEventListener('input', refreshPreview);
             }
             if (backgroundModeSelect) {
                 backgroundModeSelect.addEventListener('change', updateBackgroundMode);
             }
             if (backgroundColorInput) {
-                backgroundColorInput.addEventListener('input', updatePreview);
+                backgroundColorInput.addEventListener('input', refreshPreview);
+            }
+            if (backgroundTransparencyInput) {
+                backgroundTransparencyInput.addEventListener('input', (event) => {
+                    setTransparencyValue(event.target.value, { markModified: true });
+                });
             }
             if (gradientTypeSelect) {
-                gradientTypeSelect.addEventListener('change', updatePreview);
+                gradientTypeSelect.addEventListener('change', refreshPreview);
             }
             if (gradientStartInput) {
-                gradientStartInput.addEventListener('input', updatePreview);
+                gradientStartInput.addEventListener('input', refreshPreview);
             }
             if (gradientEndInput) {
-                gradientEndInput.addEventListener('input', updatePreview);
+                gradientEndInput.addEventListener('input', refreshPreview);
             }
             if (gradientAngleInput) {
-                gradientAngleInput.addEventListener('input', updatePreview);
+                gradientAngleInput.addEventListener('input', refreshPreview);
             }
 
             imageModeOptions.forEach((radio) => {
@@ -3352,40 +3424,42 @@
                 imageFileInput.addEventListener('change', () => {
                     uploadPreviewData = null;
                     updateImagePreview();
+                    refreshPreview();
                 });
             }
             if (imageUrlInput) {
-                imageUrlInput.addEventListener('input', updateImagePreview);
-            }
-
-            if (linesContainer) {
-                linesContainer.addEventListener('input', (event) => {
-                    if (event.target && event.target.matches('input[name="lock_extra_text[]"]')) {
-                        updatePreview();
-                    }
-                });
-
-                linesContainer.addEventListener('click', (event) => {
-                    const removeButton = event.target?.closest('[data-lock-remove-line]');
-                    if (!removeButton) {
-                        return;
-                    }
-                    const line = removeButton.closest('[data-lock-line]');
-                    if (!line) {
-                        return;
-                    }
-                    if (linesContainer.children.length <= 1) {
-                        const input = line.querySelector('input[name="lock_extra_text[]"]');
-                        if (input) {
-                            input.value = '';
-                            updatePreview();
-                        }
-                        return;
-                    }
-                    line.remove();
-                    updatePreview();
+                imageUrlInput.addEventListener('input', () => {
+                    updateImagePreview();
+                    refreshPreview();
                 });
             }
+
+            linesContainer.addEventListener('input', (event) => {
+                if (event.target && event.target.matches('input[name="lock_extra_text[]"]')) {
+                    refreshPreview();
+                }
+            });
+
+            linesContainer.addEventListener('click', (event) => {
+                const removeButton = event.target?.closest('[data-lock-remove-line]');
+                if (!removeButton) {
+                    return;
+                }
+                const line = removeButton.closest('[data-lock-line]');
+                if (!line) {
+                    return;
+                }
+                if (linesContainer.children.length <= 1) {
+                    const input = line.querySelector('input[name="lock_extra_text[]"]');
+                    if (input) {
+                        input.value = '';
+                        refreshPreview();
+                    }
+                    return;
+                }
+                line.remove();
+                refreshPreview();
+            });
 
             if (addLineButton) {
                 addLineButton.addEventListener('click', () => {
@@ -3398,7 +3472,7 @@
                     if (input) {
                         input.focus();
                     }
-                    updatePreview();
+                    refreshPreview();
                 });
             }
         };
