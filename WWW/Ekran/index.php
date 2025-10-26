@@ -60,13 +60,9 @@ if (!$computer) {
 }
 
 $permissions = $computer['permissions'] ?? default_computer_permissions();
-$canManage = (bool) ($permissions['can_manage'] ?? true);
 $canAccessHome = (bool) ($permissions['home_access'] ?? true);
 $mediaZoneAllowed = (bool) ($permissions['home_media_zone'] ?? true);
-$fileManagerAccess = (bool) ($permissions['file_manager_access'] ?? true);
 $isLockdown = !empty($permissions['global_lockdown']);
-$canUseTerminal = $canManage && !$isLockdown && $canAccessHome;
-$canUseFileManager = !$isLockdown && $canAccessHome && $fileManagerAccess;
 $streamAvailable = $mediaZoneAllowed && $canAccessHome && !$isLockdown;
 
 $customName = $computer['custom_display_name'] ?? null;
@@ -79,10 +75,38 @@ $scriptsVersion = @filemtime(__DIR__ . '/viewer.js') ?: time();
 $baseStylesVersion = @filemtime(__DIR__ . '/../assets/styles.css') ?: time();
 $hlsScriptVersion = @filemtime(__DIR__ . '/../assets/hls.min.js') ?: time();
 
-$notificationsUrl = remoteaccesor_url('Komunikaty/index.php') . '?application_id=' . urlencode($applicationId);
-$terminalUrl = remoteaccesor_url('Terminal/index.php') . '?application_id=' . urlencode($applicationId);
-$fileManagerUrl = remoteaccesor_url('FileManager/index.php') . '?application_id=' . urlencode($applicationId);
-$logErrorsUrl = remoteaccesor_url('LogErrors/index.php') . '?application_id=' . urlencode($applicationId);
+$statusSummary = $computer['status_summary']
+    ?? determine_status($computer, max((int) ($computer['status']['heartbeat_interval_seconds'] ?? 0), 7));
+$initialAgentState = strtolower((string) ($statusSummary['state'] ?? 'unknown'));
+if (!in_array($initialAgentState, ['online', 'offline', 'unknown'], true)) {
+    $initialAgentState = 'unknown';
+}
+
+$initialAgentOfflineReason = $statusSummary['offline_reason'] ?? null;
+if (!is_string($initialAgentOfflineReason) || $initialAgentOfflineReason === '') {
+    $initialAgentOfflineReason = null;
+}
+
+$lastHeartbeat = $statusSummary['last_heartbeat'] ?? null;
+$initialAgentLastHeartbeatLabel = null;
+if ($lastHeartbeat instanceof DateTimeImmutable) {
+    $initialAgentLastHeartbeatLabel = format_datetime($lastHeartbeat, $computer['timezone'] ?? null);
+}
+
+$initialOfflineSubtitle = 'Oczekiwanie na ponowne połączenie…';
+if ($initialAgentOfflineReason === 'heartbeat') {
+    $initialOfflineSubtitle = 'Brak odpowiedzi agenta – sprawdź połączenie sieciowe.';
+} elseif ($initialAgentOfflineReason === 'reported') {
+    $initialOfflineSubtitle = 'Agent zgłosił rozłączenie. Czekamy na wznowienie strumienia.';
+}
+if ($initialAgentState === 'offline' && $initialAgentLastHeartbeatLabel) {
+    $initialOfflineSubtitle .= ' Ostatni heartbeat: ' . $initialAgentLastHeartbeatLabel . '.';
+}
+
+$overlayShowsWaiting = $initialAgentState !== 'offline';
+$overlayStatusAttributes = $overlayShowsWaiting ? ' aria-hidden="false"' : ' hidden aria-hidden="true"';
+$spinnerAttributes = $overlayShowsWaiting ? ' aria-hidden="false"' : ' hidden aria-hidden="true"';
+$offlineBannerAttributes = $initialAgentState === 'offline' ? ' aria-hidden="false"' : ' hidden aria-hidden="true"';
 
 $apiMonitorsUrl = remoteaccesor_url('API/get_monitors.php') . '?application_id=' . urlencode($applicationId);
 
@@ -117,6 +141,9 @@ $assetBase = remoteaccesor_asset('styles.css') . '?v=' . urlencode((string) $bas
         data-application-id="<?= htmlspecialchars($applicationId, ENT_QUOTES) ?>"
         data-monitors-url="<?= htmlspecialchars($apiMonitorsUrl, ENT_QUOTES) ?>"
         data-view-mode="<?= $isEmbed ? 'embed' : 'page' ?>"
+        data-agent-state="<?= htmlspecialchars($initialAgentState, ENT_QUOTES) ?>"
+        data-agent-offline-reason="<?= htmlspecialchars($initialAgentOfflineReason ?? '', ENT_QUOTES) ?>"
+        data-agent-last-heartbeat-label="<?= htmlspecialchars($initialAgentLastHeartbeatLabel ?? '', ENT_QUOTES) ?>"
     ></script>
 </head>
 <?php if ($isEmbed): ?>
@@ -136,16 +163,16 @@ $assetBase = remoteaccesor_asset('styles.css') . '?v=' . urlencode((string) $bas
                     muted
                 ></video>
                 <div class="screen-embed__overlay" data-screen-overlay>
-                    <div class="screen-player__overlay-status screen-player__overlay-status--embed" data-screen-status>
-                        <div class="screen-player__spinner" data-screen-spinner aria-hidden="true"></div>
+                    <div class="screen-player__overlay-status screen-player__overlay-status--embed" data-screen-status<?= $overlayStatusAttributes ?>>
+                        <div class="screen-player__spinner" data-screen-spinner<?= $spinnerAttributes ?>></div>
                         <p data-screen-message>Oczekiwanie na dane o monitorach…</p>
                     </div>
-                    <div class="screen-player__offline screen-player__offline--embed" data-screen-offline-banner hidden>
+                    <div class="screen-player__offline screen-player__offline--embed" data-screen-offline-banner<?= $offlineBannerAttributes ?>>
                         <div class="screen-player__offline-icon-wrapper" aria-hidden="true">
                             <span class="screen-player__offline-icon"></span>
                         </div>
                         <h3 class="screen-player__offline-title" data-screen-offline-title>Agent jest offline</h3>
-                        <p class="screen-player__offline-subtitle" data-screen-offline-subtitle>Oczekiwanie na ponowne połączenie…</p>
+                        <p class="screen-player__offline-subtitle" data-screen-offline-subtitle><?= htmlspecialchars($initialAgentState === 'offline' ? $initialOfflineSubtitle : 'Oczekiwanie na ponowne połączenie…', ENT_QUOTES) ?></p>
                     </div>
                 </div>
                 <div class="screen-embed__controls" data-screen-controls>
@@ -192,25 +219,6 @@ $assetBase = remoteaccesor_asset('styles.css') . '?v=' . urlencode((string) $bas
         >
             Historia nagrań
         </a>
-        <?php if ($streamAvailable): ?>
-            <a class="btn" href="<?= htmlspecialchars($notificationsUrl, ENT_QUOTES) ?>">Panel komunikatów</a>
-            <?php if ($canUseTerminal): ?>
-                <a class="btn" href="<?= htmlspecialchars($terminalUrl, ENT_QUOTES) ?>">Terminal</a>
-            <?php else: ?>
-                <span class="btn is-disabled" aria-disabled="true">Terminal</span>
-            <?php endif; ?>
-            <?php if ($canUseFileManager): ?>
-                <a class="btn" href="<?= htmlspecialchars($fileManagerUrl, ENT_QUOTES) ?>">Menedżer plików</a>
-            <?php else: ?>
-                <span class="btn is-disabled" aria-disabled="true">Menedżer plików</span>
-            <?php endif; ?>
-            <a class="btn" href="<?= htmlspecialchars($logErrorsUrl, ENT_QUOTES) ?>">Logi/Błędy</a>
-        <?php else: ?>
-            <span class="btn is-disabled" aria-disabled="true">Panel komunikatów</span>
-            <span class="btn is-disabled" aria-disabled="true">Terminal</span>
-            <span class="btn is-disabled" aria-disabled="true">Menedżer plików</span>
-            <span class="btn is-disabled" aria-disabled="true">Logi/Błędy</span>
-        <?php endif; ?>
     </nav>
 </header>
 <main class="screen-shell">
@@ -241,16 +249,16 @@ $assetBase = remoteaccesor_asset('styles.css') . '?v=' . urlencode((string) $bas
                         ⤢
                     </button>
                     <div class="screen-player__overlay" data-screen-overlay>
-                        <div class="screen-player__overlay-status" data-screen-status>
-                            <div class="screen-player__spinner" data-screen-spinner aria-hidden="true"></div>
+                        <div class="screen-player__overlay-status" data-screen-status<?= $overlayStatusAttributes ?>>
+                            <div class="screen-player__spinner" data-screen-spinner<?= $spinnerAttributes ?>></div>
                             <p data-screen-message>Oczekiwanie na dane o monitorach…</p>
                         </div>
-                        <div class="screen-player__offline" data-screen-offline-banner hidden>
+                        <div class="screen-player__offline" data-screen-offline-banner<?= $offlineBannerAttributes ?>>
                             <div class="screen-player__offline-icon-wrapper" aria-hidden="true">
                                 <span class="screen-player__offline-icon"></span>
                             </div>
                             <h3 class="screen-player__offline-title" data-screen-offline-title>Agent jest offline</h3>
-                            <p class="screen-player__offline-subtitle" data-screen-offline-subtitle>Nie otrzymujemy danych z komputera.</p>
+                            <p class="screen-player__offline-subtitle" data-screen-offline-subtitle><?= htmlspecialchars($initialAgentState === 'offline' ? $initialOfflineSubtitle : 'Nie otrzymujemy danych z komputera.', ENT_QUOTES) ?></p>
                         </div>
                     </div>
                 </div>
