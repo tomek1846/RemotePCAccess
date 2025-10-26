@@ -16,6 +16,7 @@ if (!defined('REMOTEACCESOR_STREAM_DEFAULTS')) {
         'fps' => 60,
         'bitrate' => '6M',
         'segment_duration_ms' => 250,
+        'latency_ms' => 0,
         'monitors' => [],
     ]);
 }
@@ -39,6 +40,21 @@ if (!defined('REMOTEACCESOR_STREAM_ALLOWED_FPS')) {
     define('REMOTEACCESOR_STREAM_ALLOWED_FPS', [15, 30, 45, 60, 75, 90, 120, 144]);
 }
 
+if (!defined('REMOTEACCESOR_STREAM_ALLOWED_LATENCIES')) {
+    define('REMOTEACCESOR_STREAM_ALLOWED_LATENCIES', [
+        0 => 'Najmniejsze opóźnienie',
+        1000 => '1 s',
+        2000 => '2 s',
+        3000 => '3 s',
+        4000 => '4 s',
+        5000 => '5 s',
+        10000 => '10 s',
+        15000 => '15 s',
+        20000 => '20 s',
+        25000 => '25 s',
+    ]);
+}
+
 if (!defined('REMOTEACCESOR_STREAM_PREFERENCES_TABLE')) {
     define('REMOTEACCESOR_STREAM_PREFERENCES_TABLE', 'screen_stream_preferences');
 }
@@ -56,6 +72,32 @@ function remoteaccesor_stream_allowed_resolutions(): array
 function remoteaccesor_stream_allowed_fps(): array
 {
     return REMOTEACCESOR_STREAM_ALLOWED_FPS;
+}
+
+function remoteaccesor_stream_allowed_latencies(): array
+{
+    $allowed = [];
+    foreach (REMOTEACCESOR_STREAM_ALLOWED_LATENCIES as $milliseconds => $label) {
+        $allowed[(int) $milliseconds] = (string) $label;
+    }
+
+    return $allowed;
+}
+
+function remoteaccesor_stream_latency_options(): array
+{
+    $options = [];
+    foreach (remoteaccesor_stream_allowed_latencies() as $milliseconds => $label) {
+        $options[] = [
+            'latency_ms' => (int) $milliseconds,
+            'label' => $label,
+            'value' => (string) $milliseconds,
+        ];
+    }
+
+    usort($options, static fn($a, $b) => ($a['latency_ms'] ?? 0) <=> ($b['latency_ms'] ?? 0));
+
+    return $options;
 }
 
 function remoteaccesor_stream_sanitize_application_id(string $applicationId): string
@@ -103,6 +145,12 @@ function remoteaccesor_stream_load_configuration(string $applicationId): array
         }
         $defaults = remoteaccesor_stream_configuration_defaults();
         $merged = array_merge($defaults, array_intersect_key($data, $defaults));
+        $allowedLatencies = remoteaccesor_stream_allowed_latencies();
+        $latency = isset($merged['latency_ms']) ? (int) $merged['latency_ms'] : 0;
+        if (!array_key_exists($latency, $allowedLatencies)) {
+            $latency = 0;
+        }
+        $merged['latency_ms'] = $latency;
         if (!isset($merged['monitors']) || !is_array($merged['monitors'])) {
             $merged['monitors'] = [];
         } else {
@@ -128,8 +176,23 @@ function remoteaccesor_stream_save_configuration(string $applicationId, array $c
     $dir = remoteaccesor_stream_ensure_storage_dir($applicationId);
     $path = $dir . '/' . REMOTEACCESOR_STREAM_CONFIG_FILE;
     $payload = $config;
+    $allowedLatencies = remoteaccesor_stream_allowed_latencies();
+    $latency = isset($payload['latency_ms']) ? (int) $payload['latency_ms'] : 0;
+    if (!array_key_exists($latency, $allowedLatencies)) {
+        $latency = 0;
+    }
+    $payload['latency_ms'] = $latency;
     if (!isset($payload['monitors']) || !is_array($payload['monitors'])) {
         $payload['monitors'] = [];
+    } else {
+        $normalized = [];
+        foreach ($payload['monitors'] as $key => $value) {
+            if (!is_array($value)) {
+                continue;
+            }
+            $normalized[(string) $key] = remoteaccesor_stream_normalize_preference($value);
+        }
+        $payload['monitors'] = $normalized;
     }
     file_put_contents($path, json_encode($payload, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT), LOCK_EX);
 }
@@ -163,6 +226,18 @@ function remoteaccesor_stream_normalize_preference(array $data): array
     $height = isset($data['height']) ? (int) $data['height'] : 0;
     $fps = isset($data['fps']) ? (int) $data['fps'] : 0;
     $bitrate = isset($data['bitrate']) ? (string) $data['bitrate'] : '';
+    $latencyRaw = $data['latency_ms'] ?? $data['latencyMs'] ?? $data['latency'] ?? null;
+    if ($latencyRaw === null && isset($data['latencySeconds'])) {
+        $latencyRaw = (int) $data['latencySeconds'] * 1000;
+    }
+    $latencyMs = (int) (is_numeric($latencyRaw) ? $latencyRaw : 0);
+    if ($latencyMs < 0) {
+        $latencyMs = 0;
+    }
+    $allowedLatencies = remoteaccesor_stream_allowed_latencies();
+    if (!array_key_exists($latencyMs, $allowedLatencies)) {
+        $latencyMs = 0;
+    }
 
     return [
         'width' => $width > 0 ? $width : 0,
@@ -170,6 +245,7 @@ function remoteaccesor_stream_normalize_preference(array $data): array
         'fps' => $fps > 0 ? $fps : 0,
         'bitrate' => $bitrate !== '' ? $bitrate : null,
         'resolution' => remoteaccesor_stream_detect_resolution_key_from_values($width, $height),
+        'latency_ms' => $latencyMs,
     ];
 }
 
@@ -210,6 +286,7 @@ CREATE TABLE IF NOT EXISTS `{$table}` (
     `width` INT NOT NULL DEFAULT 0,
     `height` INT NOT NULL DEFAULT 0,
     `fps` INT NOT NULL DEFAULT 0,
+    `latency_ms` INT NOT NULL DEFAULT 0,
     `bitrate` VARCHAR(32) DEFAULT NULL,
     `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -220,6 +297,15 @@ CREATE TABLE IF NOT EXISTS `{$table}` (
 SQL;
 
     $pdo->exec($sql);
+    try {
+        $columnStmt = $pdo->prepare("SHOW COLUMNS FROM `{$table}` LIKE 'latency_ms'");
+        $columnStmt->execute();
+        if ($columnStmt->fetchColumn() === false) {
+            $pdo->exec("ALTER TABLE `{$table}` ADD COLUMN `latency_ms` INT NOT NULL DEFAULT 0 AFTER `fps`");
+        }
+    } catch (Throwable $exception) {
+        error_log('RemoteAccesor: failed to ensure latency_ms column: ' . $exception->getMessage());
+    }
     $ensured = true;
 }
 
@@ -234,13 +320,14 @@ function remoteaccesor_stream_save_user_preference(
 
     $table = REMOTEACCESOR_STREAM_PREFERENCES_TABLE;
     $sql = <<<SQL
-INSERT INTO `{$table}` (account_id, application_id, monitor_id, resolution_key, width, height, fps, bitrate)
-VALUES (:account_id, :application_id, :monitor_id, :resolution_key, :width, :height, :fps, :bitrate)
+INSERT INTO `{$table}` (account_id, application_id, monitor_id, resolution_key, width, height, fps, latency_ms, bitrate)
+VALUES (:account_id, :application_id, :monitor_id, :resolution_key, :width, :height, :fps, :latency_ms, :bitrate)
 ON DUPLICATE KEY UPDATE
     resolution_key = VALUES(resolution_key),
     width = VALUES(width),
     height = VALUES(height),
     fps = VALUES(fps),
+    latency_ms = VALUES(latency_ms),
     bitrate = VALUES(bitrate),
     updated_at = CURRENT_TIMESTAMP
 SQL;
@@ -254,6 +341,7 @@ SQL;
         ':width' => (int) ($preference['width'] ?? 0),
         ':height' => (int) ($preference['height'] ?? 0),
         ':fps' => (int) ($preference['fps'] ?? 0),
+        ':latency_ms' => (int) ($preference['latency_ms'] ?? 0),
         ':bitrate' => $preference['bitrate'] ?? null,
     ]);
 }
@@ -264,7 +352,7 @@ function remoteaccesor_stream_fetch_user_preferences(PDO $pdo, int $accountId, s
 
     $table = REMOTEACCESOR_STREAM_PREFERENCES_TABLE;
     $stmt = $pdo->prepare(<<<SQL
-SELECT monitor_id, resolution_key, width, height, fps, bitrate
+SELECT monitor_id, resolution_key, width, height, fps, latency_ms, bitrate
 FROM `{$table}`
 WHERE account_id = :account_id AND application_id = :application_id
 ORDER BY monitor_id ASC
@@ -287,6 +375,11 @@ SQL);
             'fps' => isset($row['fps']) ? (int) $row['fps'] : 0,
             'bitrate' => isset($row['bitrate']) && $row['bitrate'] !== '' ? (string) $row['bitrate'] : null,
         ];
+        $latency = isset($row['latency_ms']) ? max(0, (int) $row['latency_ms']) : 0;
+        if (!array_key_exists($latency, remoteaccesor_stream_allowed_latencies())) {
+            $latency = 0;
+        }
+        $preferences[$monitorId]['latency_ms'] = $latency;
     }
 
     return $preferences;

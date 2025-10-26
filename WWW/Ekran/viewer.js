@@ -66,6 +66,7 @@
         height: null,
         fps: null,
         bitrate: null,
+        latencyMs: 0,
     });
 
     const normalizePreference = (input) => {
@@ -76,6 +77,18 @@
         const numericWidth = Number.isFinite(Number(input.width)) ? Number(input.width) : null;
         const numericHeight = Number.isFinite(Number(input.height)) ? Number(input.height) : null;
         const numericFps = Number.isFinite(Number(input.fps)) ? Number(input.fps) : null;
+        const numericLatency = (() => {
+            if (Number.isFinite(Number(input.latency_ms))) {
+                return Number(input.latency_ms);
+            }
+            if (Number.isFinite(Number(input.latencyMs))) {
+                return Number(input.latencyMs);
+            }
+            if (Number.isFinite(Number(input.latency))) {
+                return Number(input.latency);
+            }
+            return null;
+        })();
         const width = numericWidth && numericWidth > 0 ? numericWidth : null;
         const height = numericHeight && numericHeight > 0 ? numericHeight : null;
         const fps = numericFps && numericFps > 0 ? numericFps : null;
@@ -87,14 +100,44 @@
         const bitrate = typeof input.bitrate === 'string' && input.bitrate.trim() !== ''
             ? input.bitrate.trim()
             : null;
+        const latencyMs = numericLatency !== null && Number.isFinite(numericLatency) && numericLatency >= 0 ? numericLatency : 0;
 
         preference.resolution = resolution;
         preference.width = width;
         preference.height = height;
         preference.fps = fps;
         preference.bitrate = bitrate;
+        preference.latencyMs = latencyMs;
 
         return preference;
+    };
+
+    const describeLatencySetting = (latencyMs) => {
+        if (!Number.isFinite(latencyMs) || latencyMs <= 0) {
+            return 'Opóźnienie: najmniejsze';
+        }
+        return `Opóźnienie: ${formatLatency(latencyMs)}`;
+    };
+
+    const formatLatencyOptionLabel = (latencyMs, customLabel) => {
+        if (typeof customLabel === 'string' && customLabel.trim() !== '') {
+            return customLabel.trim();
+        }
+        if (!Number.isFinite(latencyMs) || latencyMs <= 0) {
+            return 'Najmniejsze opóźnienie';
+        }
+        return formatLatency(latencyMs);
+    };
+
+    const parseHeartbeatTimestamp = (value) => {
+        if (typeof value !== 'string' || value.trim() === '') {
+            return null;
+        }
+        const timestamp = Date.parse(value);
+        if (Number.isNaN(timestamp)) {
+            return null;
+        }
+        return timestamp;
     };
 
     const ensureLivePlayback = (videoEl) => {
@@ -102,32 +145,46 @@
             return;
         }
 
+        const readTargetLatencyMs = () => {
+            const raw = Number(videoEl.dataset.latencyTargetMs);
+            if (Number.isFinite(raw) && raw >= 0) {
+                return raw;
+            }
+            return 0;
+        };
+
+        const desiredLatencySeconds = () => {
+            const targetMs = readTargetLatencyMs();
+            if (!Number.isFinite(targetMs) || targetMs <= 0) {
+                return 0.2;
+            }
+            return Math.max(targetMs / 1000, 0.2);
+        };
+
         const resumePlayback = () => {
             if (videoEl.paused && !videoEl.ended) {
                 videoEl.play().catch(() => {});
             }
         };
 
-        const seekToLiveEdge = () => {
+        const adjustToTargetLatency = () => {
             const seekable = videoEl.seekable;
             if (!seekable || seekable.length === 0) {
                 return;
             }
             const liveEdge = seekable.end(seekable.length - 1);
-            if (!Number.isFinite(liveEdge)) {
+            if (!Number.isFinite(liveEdge) || !Number.isFinite(videoEl.currentTime)) {
                 return;
             }
-            const diff = liveEdge - videoEl.currentTime;
-            if (!Number.isFinite(diff)) {
-                return;
-            }
-            if (diff > 0.9) {
-                videoEl.currentTime = liveEdge - 0.25;
+            const latencySeconds = desiredLatencySeconds();
+            const targetTime = Math.max(0, liveEdge - latencySeconds);
+            if (Math.abs(videoEl.currentTime - targetTime) > 0.3) {
+                videoEl.currentTime = targetTime;
             }
         };
 
         const handleSeeking = () => {
-            seekToLiveEdge();
+            adjustToTargetLatency();
             resumePlayback();
         };
 
@@ -135,8 +192,17 @@
             const seekable = videoEl.seekable;
             if (seekable && seekable.length > 0) {
                 const liveEdge = seekable.end(seekable.length - 1);
-                if (Number.isFinite(liveEdge) && liveEdge - videoEl.currentTime > 1.25) {
-                    videoEl.currentTime = liveEdge - 0.2;
+                if (Number.isFinite(liveEdge) && Number.isFinite(videoEl.currentTime)) {
+                    const currentLatency = liveEdge - videoEl.currentTime;
+                    const latencySeconds = desiredLatencySeconds();
+                    const tolerance = Math.max(0.3, latencySeconds * 0.5);
+                    if (
+                        !Number.isFinite(currentLatency) ||
+                        currentLatency < latencySeconds - tolerance ||
+                        currentLatency > latencySeconds + Math.max(0.6, tolerance)
+                    ) {
+                        videoEl.currentTime = Math.max(0, liveEdge - latencySeconds);
+                    }
                 }
             }
             resumePlayback();
@@ -147,6 +213,7 @@
         videoEl.setAttribute('controlsList', 'nodownload noplaybackrate noremoteplayback');
         videoEl.setAttribute('disablePictureInPicture', 'true');
         videoEl.dataset.liveGuard = 'true';
+        videoEl._remoteAccesorAdjustLatency = adjustToTargetLatency;
 
         videoEl.addEventListener('pause', resumePlayback);
         videoEl.addEventListener('waiting', guardPlayback);
@@ -284,6 +351,8 @@
         const offlineTitle = overlay ? overlay.querySelector('[data-screen-offline-title]') : null;
         const offlineSubtitle = overlay ? overlay.querySelector('[data-screen-offline-subtitle]') : null;
         const spinner = overlay ? overlay.querySelector('[data-screen-spinner]') : null;
+        const offlineNotice = root.querySelector('[data-screen-offline]');
+        const offlineNoticeTextEl = offlineNotice ? offlineNotice.querySelector('[data-screen-offline-text]') : null;
 
         const emptyEl = root.querySelector('[data-screen-empty]');
         const monitorLabel = root.querySelector('[data-monitor-label]');
@@ -301,6 +370,7 @@
         const settingsPanel = root.querySelector('[data-screen-settings]');
         const resolutionSelect = settingsPanel ? settingsPanel.querySelector('[data-screen-resolution]') : null;
         const fpsSelect = settingsPanel ? settingsPanel.querySelector('[data-screen-fps]') : null;
+        const latencySelect = settingsPanel ? settingsPanel.querySelector('[data-screen-latency]') : null;
         const qualityLabel = settingsPanel ? settingsPanel.querySelector('[data-screen-quality-label]') : null;
         const latencyIndicator = settingsPanel ? settingsPanel.querySelector('[data-screen-latency-indicator]') : null;
 
@@ -308,6 +378,11 @@
         const initialAgentStateAttr = (script.dataset.agentState || '').toLowerCase();
         const initialAgentOfflineReasonAttr = (script.dataset.agentOfflineReason || '').trim();
         const initialAgentLastHeartbeatLabelAttr = (script.dataset.agentLastHeartbeatLabel || '').trim();
+        const initialAgentLastHeartbeatAttr = (script.dataset.agentLastHeartbeat || '').trim();
+        const initialAgentHeartbeatThresholdAttr = Number.parseInt(
+            script.dataset.agentHeartbeatThreshold || '',
+            10
+        );
 
         if (settingsPanel && !isPage) {
             settingsPanel.hidden = true;
@@ -325,10 +400,13 @@
             agentState: 'unknown',
             agentOfflineReason: null,
             agentLastHeartbeatLabel: null,
+            agentLastHeartbeatAt: null,
+            agentHeartbeatThresholdMs: null,
             viewMode: 'single',
             multiPlayers: new Map(),
             allowedResolutions: [],
             allowedFps: [],
+            allowedLatencies: [],
             defaultPreferences: createEmptyPreference(),
             appliedPreferences: new Map(),
             userPreferences: new Map(),
@@ -343,6 +421,13 @@
         }
         if (initialAgentLastHeartbeatLabelAttr !== '') {
             state.agentLastHeartbeatLabel = initialAgentLastHeartbeatLabelAttr;
+        }
+        const initialHeartbeatTimestamp = parseHeartbeatTimestamp(initialAgentLastHeartbeatAttr);
+        if (initialHeartbeatTimestamp !== null) {
+            state.agentLastHeartbeatAt = initialHeartbeatTimestamp;
+        }
+        if (Number.isFinite(initialAgentHeartbeatThresholdAttr) && initialAgentHeartbeatThresholdAttr > 0) {
+            state.agentHeartbeatThresholdMs = initialAgentHeartbeatThresholdAttr * 1000;
         }
 
         ensureLivePlayback(video);
@@ -415,9 +500,138 @@
             state.appliedPreferences = next;
         };
 
+        const adjustVideoLatency = (videoEl) => {
+            if (!videoEl) {
+                return;
+            }
+            if (typeof videoEl._remoteAccesorAdjustLatency === 'function') {
+                try {
+                    videoEl._remoteAccesorAdjustLatency();
+                } catch (error) {
+                    // Ignore adjustment errors – playback guard will recover.
+                }
+            }
+        };
+
+        const updateVideoLatencyTarget = (videoEl, latencyMs) => {
+            if (!videoEl) {
+                return;
+            }
+            if (Number.isFinite(latencyMs) && latencyMs >= 0) {
+                videoEl.dataset.latencyTargetMs = String(latencyMs);
+            } else {
+                delete videoEl.dataset.latencyTargetMs;
+            }
+            adjustVideoLatency(videoEl);
+        };
+
+        const configureHlsLatency = (hlsInstance, latencyMs) => {
+            if (!hlsInstance) {
+                return;
+            }
+            const config = {};
+            if (Number.isFinite(latencyMs) && latencyMs >= 1000) {
+                const seconds = Math.max(1, latencyMs / 1000);
+                config.lowLatencyMode = false;
+                config.liveSyncDuration = seconds;
+                config.liveMaxLatencyDuration = Math.max(seconds + 2, seconds * 1.5);
+                config.maxLiveSyncPlaybackRate = 1;
+            } else {
+                config.lowLatencyMode = true;
+                config.maxLiveSyncPlaybackRate = 1.5;
+                config.liveSyncDuration = undefined;
+                config.liveMaxLatencyDuration = undefined;
+            }
+            if (typeof hlsInstance.configure === 'function') {
+                hlsInstance.configure(config);
+                if (config.liveSyncDuration === undefined && hlsInstance.config) {
+                    delete hlsInstance.config.liveSyncDuration;
+                }
+                if (config.liveMaxLatencyDuration === undefined && hlsInstance.config) {
+                    delete hlsInstance.config.liveMaxLatencyDuration;
+                }
+            } else if (hlsInstance.config && typeof hlsInstance.config === 'object') {
+                if (config.lowLatencyMode !== undefined) {
+                    hlsInstance.config.lowLatencyMode = config.lowLatencyMode;
+                }
+                if (config.maxLiveSyncPlaybackRate !== undefined) {
+                    hlsInstance.config.maxLiveSyncPlaybackRate = config.maxLiveSyncPlaybackRate;
+                }
+                if (config.liveSyncDuration === undefined) {
+                    delete hlsInstance.config.liveSyncDuration;
+                } else if (config.liveSyncDuration !== undefined) {
+                    hlsInstance.config.liveSyncDuration = config.liveSyncDuration;
+                }
+                if (config.liveMaxLatencyDuration === undefined) {
+                    delete hlsInstance.config.liveMaxLatencyDuration;
+                } else if (config.liveMaxLatencyDuration !== undefined) {
+                    hlsInstance.config.liveMaxLatencyDuration = config.liveMaxLatencyDuration;
+                }
+            }
+        };
+
+        const buildHlsConfig = (latencyMs) => {
+            const config = { lowLatencyMode: true, backBufferLength: 45, maxLiveSyncPlaybackRate: 1.5 };
+            if (Number.isFinite(latencyMs) && latencyMs >= 1000) {
+                const seconds = Math.max(1, latencyMs / 1000);
+                config.lowLatencyMode = false;
+                config.liveSyncDuration = seconds;
+                config.liveMaxLatencyDuration = Math.max(seconds + 2, seconds * 1.5);
+                config.maxLiveSyncPlaybackRate = 1;
+            }
+            return config;
+        };
+
+        const getLatencyPreferenceMs = (monitorId) => {
+            const preference = getPreferenceForMonitor(monitorId);
+            if (preference && Number.isFinite(Number(preference.latencyMs))) {
+                const latency = Number(preference.latencyMs);
+                if (latency >= 0) {
+                    return latency;
+                }
+            }
+            if (state.defaultPreferences && Number.isFinite(Number(state.defaultPreferences.latencyMs))) {
+                const fallback = Number(state.defaultPreferences.latencyMs);
+                if (fallback >= 0) {
+                    return fallback;
+                }
+            }
+            return 0;
+        };
+
         let latencyTimer = null;
 
-        const isAgentOffline = () => state.agentState === 'offline';
+        const heartbeatThresholdMs = () => {
+            const value = Number(state.agentHeartbeatThresholdMs);
+            if (Number.isFinite(value) && value > 0) {
+                return value;
+            }
+            return 60000;
+        };
+
+        const hasRecentHeartbeat = () => {
+            const timestamp = Number(state.agentLastHeartbeatAt);
+            if (!Number.isFinite(timestamp)) {
+                return false;
+            }
+            const diff = Date.now() - timestamp;
+            if (!Number.isFinite(diff) || diff < 0) {
+                return false;
+            }
+            return diff <= heartbeatThresholdMs();
+        };
+
+        const isAgentOffline = () => {
+            if (state.agentState !== 'offline') {
+                return false;
+            }
+            if (hasRecentHeartbeat()) {
+                return false;
+            }
+            return true;
+        };
+
+        const isAgentStateOffline = () => state.agentState === 'offline';
 
         const hasOnlineMonitor = () => state.monitors.some((entry) => entry.status === 'online');
 
@@ -537,7 +751,7 @@
             state.multiPlayers.clear();
         };
 
-        const setOverlayState = ({ visible, message, offline, subtitle }) => {
+        const setOverlayState = ({ visible, message, offline, subtitle, offlineTitleText, offlineNoticeMessage }) => {
             if (!overlay) {
                 return;
             }
@@ -563,11 +777,38 @@
                     overlayMessage.textContent = '';
                 }
             }
-            if (offline && offlineTitle) {
-                offlineTitle.textContent = 'Agent jest offline';
+            if (offlineTitle) {
+                if (offline) {
+                    const titleText =
+                        typeof offlineTitleText === 'string' && offlineTitleText.trim() !== ''
+                            ? offlineTitleText
+                            : 'Agent jest offline';
+                    offlineTitle.textContent = titleText;
+                } else if (typeof offlineTitleText === 'string' && offlineTitleText.trim() !== '') {
+                    offlineTitle.textContent = offlineTitleText;
+                }
             }
-            if (offline && offlineSubtitle && typeof subtitle === 'string') {
-                offlineSubtitle.textContent = subtitle;
+            if (offlineSubtitle) {
+                if (offline && typeof subtitle === 'string') {
+                    offlineSubtitle.textContent = subtitle;
+                } else if (!offline) {
+                    offlineSubtitle.textContent = '';
+                }
+            }
+            if (offlineNotice) {
+                offlineNotice.hidden = !offline;
+                offlineNotice.setAttribute('aria-hidden', offline ? 'false' : 'true');
+                if (offline && offlineNoticeTextEl) {
+                    const noticeText =
+                        typeof offlineNoticeMessage === 'string' && offlineNoticeMessage.trim() !== ''
+                            ? offlineNoticeMessage
+                            : offlineTitle && typeof offlineTitle.textContent === 'string'
+                            ? offlineTitle.textContent
+                            : 'Strumień niedostępny.';
+                    offlineNoticeTextEl.textContent = noticeText;
+                } else if (!offline && offlineNoticeTextEl) {
+                    offlineNoticeTextEl.textContent = '';
+                }
             }
         };
 
@@ -582,11 +823,41 @@
         };
 
         const showOfflineOverlay = () => {
-            let subtitle = 'Agent zgłosił rozłączenie. Czekamy na wznowienie strumienia.';
+            const agentOffline = isAgentOffline();
+            const agentReportedOffline = isAgentStateOffline();
+            let title = 'Agent jest offline';
+            let subtitle;
+            let noticeMessage;
+            if (agentOffline) {
+                const reason = (state.agentOfflineReason || '').toLowerCase();
+                subtitle =
+                    reason === 'heartbeat'
+                        ? 'Agent przestał odpowiadać (brak heartbeat). Czekamy na ponowne połączenie.'
+                        : reason === 'reported'
+                        ? 'Agent zgłosił wyłączenie strumienia. Oczekiwanie na ponowne uruchomienie.'
+                        : 'Agent zgłosił rozłączenie. Czekamy na wznowienie strumienia.';
+                noticeMessage = 'Agent jest offline – podgląd ekranów jest chwilowo niedostępny.';
+            } else {
+                title = 'Strumień tymczasowo niedostępny';
+                if (agentReportedOffline) {
+                    subtitle =
+                        'Agent działa i wysyła heartbeat, ale strumień wideo jest chwilowo niedostępny. Trwa ponowna próba połączenia.';
+                    noticeMessage = 'Agent działa – przywracamy strumień wideo.';
+                } else {
+                    subtitle = 'Agent działa, ale strumień wideo jest chwilowo niedostępny. Trwa ponowna próba połączenia.';
+                    noticeMessage = 'Strumień jest chwilowo niedostępny – próbujemy przywrócić podgląd.';
+                }
+            }
             if (state.agentLastHeartbeatLabel) {
                 subtitle += ` Ostatni heartbeat: ${state.agentLastHeartbeatLabel}.`;
             }
-            setOverlayState({ visible: true, offline: true, subtitle });
+            setOverlayState({
+                visible: true,
+                offline: true,
+                subtitle,
+                offlineTitleText: title,
+                offlineNoticeMessage: noticeMessage,
+            });
         };
 
         const updateEmptyState = () => {
@@ -648,23 +919,29 @@
             if (!video) {
                 return;
             }
+            const latencyMs = getLatencyPreferenceMs(state.selectedId);
+            updateVideoLatencyTarget(video, latencyMs);
             if (!source) {
                 destroyPlayer();
                 return;
             }
             const absolute = new URL(source, window.location.origin).toString();
             if (state.currentSource === absolute) {
+                configureHlsLatency(state.hls, latencyMs);
+                adjustVideoLatency(video);
                 return;
             }
             destroyPlayer();
             if (window.Hls && window.Hls.isSupported()) {
-                const hls = new Hls({ lowLatencyMode: true, backBufferLength: 45 });
+                const hlsConfig = buildHlsConfig(latencyMs);
+                const hls = new Hls(hlsConfig);
                 hls.loadSource(absolute);
                 hls.attachMedia(video);
                 attachHlsListeners(hls, () => {
                     console.warn('[RemoteAccesor] Krytyczny błąd HLS – ponowne przeładowanie źródła.');
                     window.setTimeout(() => selectMonitor(state.selectedId), 250);
                 });
+                configureHlsLatency(hls, latencyMs);
                 state.hls = hls;
             } else if (video.canPlayType('application/vnd.apple.mpegURL')) {
                 video.src = absolute;
@@ -675,6 +952,7 @@
             video.autoplay = true;
             video.muted = true;
             video.play().catch(() => {});
+            adjustVideoLatency(video);
         };
 
         const ensureMultiPlayer = (monitor) => {
@@ -750,6 +1028,9 @@
             }
             const absolute = new URL(source, window.location.origin).toString();
             if (player.currentSource === absolute) {
+                updateVideoLatencyTarget(player.video, getLatencyPreferenceMs(player.id));
+                configureHlsLatency(player.hls, getLatencyPreferenceMs(player.id));
+                adjustVideoLatency(player.video);
                 return;
             }
             destroyMultiPlayer(player);
@@ -757,14 +1038,18 @@
             if (!videoEl) {
                 return;
             }
+            const latencyMs = getLatencyPreferenceMs(player.id);
+            updateVideoLatencyTarget(videoEl, latencyMs);
             if (window.Hls && window.Hls.isSupported()) {
-                const hls = new Hls({ lowLatencyMode: true, backBufferLength: 45 });
+                const hlsConfig = buildHlsConfig(latencyMs);
+                const hls = new Hls(hlsConfig);
                 hls.loadSource(absolute);
                 hls.attachMedia(videoEl);
                 attachHlsListeners(hls, () => {
                     console.warn('[RemoteAccesor] Krytyczny błąd HLS w trybie mozaiki – odświeżanie kafelka.');
                     window.setTimeout(() => setMultiPlayerSource(player, source), 250);
                 });
+                configureHlsLatency(hls, latencyMs);
                 player.hls = hls;
             } else if (videoEl.canPlayType('application/vnd.apple.mpegURL')) {
                 videoEl.src = absolute;
@@ -775,6 +1060,7 @@
             videoEl.autoplay = true;
             videoEl.muted = true;
             videoEl.play().catch(() => {});
+            adjustVideoLatency(videoEl);
         };
 
         const renderMultiView = () => {
@@ -798,6 +1084,7 @@
                 if (monitor.fps) {
                     metaParts.push(`${monitor.fps} FPS`);
                 }
+                const preferredLatency = getLatencyPreferenceMs(monitor.id);
                 const latencyComponents = combineLatencies(
                     computePlaybackLatency(player.video, player.hls),
                     computeTransmissionLatencyMs(monitor),
@@ -806,6 +1093,9 @@
                 const latencyLabel = formatLatencyComponents(latencyComponents);
                 if (latencyLabel) {
                     metaParts.push(`Opóźnienie: ${latencyLabel}`);
+                }
+                if (Number.isFinite(preferredLatency)) {
+                    metaParts.push(describeLatencySetting(preferredLatency));
                 }
                 player.metaEl.textContent = metaParts.join(' • ') || 'Brak danych';
 
@@ -817,7 +1107,7 @@
                     player.overlay.classList.add('is-visible');
                     player.overlayMessage.textContent = isAgentOffline()
                         ? 'Agent offline – strumień niedostępny.'
-                        : `Brak aktywnego strumienia dla „${monitor.label}”.`;
+                        : 'Strumień chwilowo niedostępny – trwa próba ponownego połączenia.';
                 }
             });
 
@@ -831,6 +1121,19 @@
                 }
                 state.multiPlayers.delete(id);
             });
+        };
+
+        const applyLatencyPreferenceToCurrentMonitor = () => {
+            if (state.viewMode === 'combined') {
+                renderMultiView();
+                return;
+            }
+            const latencyMs = getLatencyPreferenceMs(state.selectedId);
+            updateVideoLatencyTarget(video, latencyMs);
+            if (state.hls) {
+                configureHlsLatency(state.hls, latencyMs);
+            }
+            adjustVideoLatency(video);
         };
 
         const updateQualityLabel = () => {
@@ -860,6 +1163,9 @@
                 if (preference.fps) {
                     preferenceParts.push(`${preference.fps} FPS`);
                 }
+                if (Number.isFinite(Number(preference.latencyMs))) {
+                    preferenceParts.push(describeLatencySetting(Number(preference.latencyMs)));
+                }
                 if (preference.bitrate) {
                     preferenceParts.push(`Bitrate: ${preference.bitrate}`);
                 }
@@ -880,6 +1186,9 @@
             }
             const resolutions = Array.isArray(state.allowedResolutions) ? state.allowedResolutions : [];
             const fpsList = Array.isArray(state.allowedFps) ? state.allowedFps : [];
+            const latencyOptions = Array.isArray(state.allowedLatencies) && state.allowedLatencies.length
+                ? state.allowedLatencies
+                : [{ latencyMs: 0, label: 'Najmniejsze opóźnienie' }];
             const shouldShow = resolutions.length > 0 && fpsList.length > 0;
             settingsPanel.hidden = !shouldShow;
             settingsPanel.setAttribute('aria-hidden', shouldShow ? 'false' : 'true');
@@ -917,10 +1226,47 @@
                     fpsSelect.value = String(currentFps);
                 }
             }
+            if (latencySelect) {
+                const currentLatency = preference && Number.isFinite(Number(preference.latencyMs))
+                    ? Number(preference.latencyMs)
+                    : 0;
+                latencySelect.innerHTML = '';
+                latencyOptions.forEach((entry) => {
+                    const latencyValue = Number(
+                        entry && typeof entry.latencyMs !== 'undefined'
+                            ? entry.latencyMs
+                            : entry && typeof entry.value !== 'undefined'
+                            ? entry.value
+                            : entry
+                    );
+                    if (!Number.isFinite(latencyValue) || latencyValue < 0) {
+                        return;
+                    }
+                    const option = document.createElement('option');
+                    option.value = String(latencyValue);
+                    option.textContent = formatLatencyOptionLabel(latencyValue, entry && entry.label);
+                    latencySelect.appendChild(option);
+                });
+                const hasMatch = latencyOptions.some((entry) => {
+                    const value = Number(
+                        entry && typeof entry.latencyMs !== 'undefined'
+                            ? entry.latencyMs
+                            : entry && typeof entry.value !== 'undefined'
+                            ? entry.value
+                            : entry
+                    );
+                    return Number.isFinite(value) && value === Number(currentLatency);
+                });
+                if (hasMatch) {
+                    latencySelect.value = String(currentLatency);
+                } else if (latencySelect.options.length > 0) {
+                    latencySelect.value = latencySelect.options[0].value;
+                }
+            }
             updateQualityLabel();
         };
 
-        const requestPreferenceUpdate = async (resolutionValue, fpsValue) => {
+        const requestPreferenceUpdate = async (resolutionValue, fpsValue, latencyValue) => {
             if (!isPage || !applicationId || !resolutionValue || !fpsValue) {
                 return;
             }
@@ -929,12 +1275,19 @@
                 : state.monitors.length
                 ? Number(state.monitors[0].id)
                 : 0;
+            const parsedLatency = Number.parseInt(latencyValue ?? '', 10);
+            const latencyMs = Number.isFinite(parsedLatency) && parsedLatency >= 0
+                ? parsedLatency
+                : getLatencyPreferenceMs(targetMonitorId);
             try {
                 if (resolutionSelect) {
                     resolutionSelect.disabled = true;
                 }
                 if (fpsSelect) {
                     fpsSelect.disabled = true;
+                }
+                if (latencySelect) {
+                    latencySelect.disabled = true;
                 }
                 const response = await fetch(mediaStreamEndpoint.toString(), {
                     method: 'POST',
@@ -948,6 +1301,7 @@
                         application_id: applicationId,
                         resolution: resolutionValue,
                         fps: Number(fpsValue),
+                        latency_ms: latencyMs,
                         monitor: Number.isFinite(targetMonitorId) ? targetMonitorId : 0,
                     }),
                 });
@@ -968,6 +1322,7 @@
                         width: resolutionDefinition ? Number(resolutionDefinition.width) : null,
                         height: resolutionDefinition ? Number(resolutionDefinition.height) : null,
                         fps: Number(fpsValue),
+                        latency: latencyMs,
                     });
                     const monitorPreference = payload.monitor_configuration
                         ? normalizePreference(payload.monitor_configuration)
@@ -979,8 +1334,10 @@
                         height: fallbackPreference.height,
                         fps: Number(fpsValue),
                         bitrate: fallbackPreference.bitrate,
+                        latency_ms: latencyMs,
                     });
                     populateQualityOptions();
+                    applyLatencyPreferenceToCurrentMonitor();
                 }
             } catch (error) {
                 console.warn('[RemoteAccesor] Nie udało się zapisać ustawień strumienia:', error);
@@ -991,6 +1348,9 @@
                 if (fpsSelect) {
                     fpsSelect.disabled = false;
                 }
+                if (latencySelect) {
+                    latencySelect.disabled = false;
+                }
             }
         };
 
@@ -998,18 +1358,31 @@
             resolutionSelect.addEventListener('change', () => {
                 const resolutionValue = resolutionSelect.value;
                 const fpsValue = fpsSelect ? fpsSelect.value : '';
+                const latencyValue = latencySelect ? latencySelect.value : '';
                 if (resolutionValue && fpsValue) {
-                    requestPreferenceUpdate(resolutionValue, fpsValue);
+                    requestPreferenceUpdate(resolutionValue, fpsValue, latencyValue);
                 }
             });
             fpsSelect.addEventListener('change', () => {
                 const preference = getPreferenceForMonitor(state.selectedId);
                 const resolutionValue = resolutionSelect ? resolutionSelect.value : preference.resolution;
                 const fpsValue = fpsSelect.value;
+                const latencyValue = latencySelect ? latencySelect.value : '';
                 if (resolutionValue && fpsValue) {
-                    requestPreferenceUpdate(resolutionValue, fpsValue);
+                    requestPreferenceUpdate(resolutionValue, fpsValue, latencyValue);
                 }
             });
+            if (latencySelect) {
+                latencySelect.addEventListener('change', () => {
+                    const preference = getPreferenceForMonitor(state.selectedId);
+                    const resolutionValue = resolutionSelect ? resolutionSelect.value : preference.resolution;
+                    const fpsValue = fpsSelect ? fpsSelect.value : preference.fps;
+                    const latencyValue = latencySelect.value;
+                    if (resolutionValue && fpsValue) {
+                        requestPreferenceUpdate(resolutionValue, fpsValue, latencyValue);
+                    }
+                });
+            }
         }
 
         const selectMonitor = (monitorId) => {
@@ -1055,6 +1428,7 @@
                 destroyPlayer();
                 showWaitingOverlay(`Brak aktywnego strumienia dla „${monitor.label}”.`);
             }
+            applyLatencyPreferenceToCurrentMonitor();
             updateLatencyIndicator();
         };
 
@@ -1165,10 +1539,43 @@
                     typeof payload.agent_last_heartbeat_label === 'string'
                         ? payload.agent_last_heartbeat_label
                         : null;
+                const heartbeatTimestamp = parseHeartbeatTimestamp(payload.agent_last_heartbeat || '');
+                state.agentLastHeartbeatAt = heartbeatTimestamp;
+                const heartbeatThresholdSeconds = Number(payload.agent_heartbeat_threshold_seconds);
+                if (Number.isFinite(heartbeatThresholdSeconds) && heartbeatThresholdSeconds > 0) {
+                    state.agentHeartbeatThresholdMs = heartbeatThresholdSeconds * 1000;
+                }
                 state.allowedResolutions = Array.isArray(payload.allowed_resolutions) ? payload.allowed_resolutions : [];
                 state.allowedFps = Array.isArray(payload.allowed_fps)
                     ? payload.allowed_fps.map((value) => Number(value)).filter((value) => Number.isFinite(value))
                     : [];
+                state.allowedLatencies = Array.isArray(payload.allowed_latencies)
+                    ? payload.allowed_latencies
+                          .map((entry) => {
+                              const latencyValue = Number(
+                                  entry && typeof entry.latency_ms !== 'undefined'
+                                      ? entry.latency_ms
+                                      : entry && typeof entry.value !== 'undefined'
+                                      ? entry.value
+                                      : entry
+                              );
+                              if (!Number.isFinite(latencyValue) || latencyValue < 0) {
+                                  return null;
+                              }
+                              return {
+                                  latencyMs: latencyValue,
+                                  label:
+                                      entry && typeof entry.label === 'string' && entry.label.trim() !== ''
+                                          ? entry.label
+                                          : undefined,
+                              };
+                          })
+                          .filter((entry) => entry !== null)
+                          .sort((a, b) => (a.latencyMs ?? 0) - (b.latencyMs ?? 0))
+                    : [];
+                if (!state.allowedLatencies.length) {
+                    state.allowedLatencies = [{ latencyMs: 0, label: 'Najmniejsze opóźnienie' }];
+                }
                 ingestConfiguration(payload.stream_preferences || {});
                 applyUserPreferences(payload.user_stream_preferences || {});
 

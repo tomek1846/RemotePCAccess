@@ -44,6 +44,17 @@
         return `${seconds.toFixed(1)} s`;
     };
 
+    const parseHeartbeatTimestamp = (value) => {
+        if (typeof value !== 'string' || value.trim() === '') {
+            return null;
+        }
+        const timestamp = Date.parse(value);
+        if (Number.isNaN(timestamp)) {
+            return null;
+        }
+        return timestamp;
+    };
+
     const normalizeMonitor = (monitor, index) => {
         const rawId = monitor && monitor.id !== undefined ? Number(monitor.id) : index;
         const id = Number.isNaN(rawId) ? index : rawId;
@@ -120,9 +131,41 @@
             agentState: 'unknown',
             agentOfflineReason: null,
             agentLastHeartbeatLabel: null,
+            agentLastHeartbeatAt: null,
+            agentHeartbeatThresholdMs: null,
         };
 
-        const isAgentOffline = () => state.agentState === 'offline';
+        const heartbeatThresholdMs = () => {
+            const value = Number(state.agentHeartbeatThresholdMs);
+            if (Number.isFinite(value) && value > 0) {
+                return value;
+            }
+            return 60000;
+        };
+
+        const hasRecentHeartbeat = () => {
+            const timestamp = Number(state.agentLastHeartbeatAt);
+            if (!Number.isFinite(timestamp)) {
+                return false;
+            }
+            const diff = Date.now() - timestamp;
+            if (!Number.isFinite(diff) || diff < 0) {
+                return false;
+            }
+            return diff <= heartbeatThresholdMs();
+        };
+
+        const isAgentStateOffline = () => state.agentState === 'offline';
+
+        const isAgentOffline = () => {
+            if (!isAgentStateOffline()) {
+                return false;
+            }
+            if (hasRecentHeartbeat()) {
+                return false;
+            }
+            return true;
+        };
 
         const computeLatencyMs = (monitor) => {
             if (!monitor || typeof monitor.lastSeen !== 'number' || monitor.lastSeen <= 0) {
@@ -248,8 +291,15 @@
             }
             emptyEl.hidden = state.monitors.length > 0;
             if (!emptyEl.hidden) {
+                const agentReportedOffline = isAgentStateOffline();
                 if (isAgentOffline()) {
                     let subtitle = 'Agent zgłosił rozłączenie. Czekamy na wznowienie strumienia.';
+                    if (state.agentLastHeartbeatLabel) {
+                        subtitle += ` Ostatni heartbeat: ${state.agentLastHeartbeatLabel}.`;
+                    }
+                    emptyEl.textContent = subtitle;
+                } else if (agentReportedOffline) {
+                    let subtitle = 'Agent działa, ale strumień wideo jest chwilowo niedostępny. Trwa ponowna próba połączenia.';
                     if (state.agentLastHeartbeatLabel) {
                         subtitle += ` Ostatni heartbeat: ${state.agentLastHeartbeatLabel}.`;
                     }
@@ -297,6 +347,13 @@
                             offlineMessage += ` Ostatni heartbeat: ${state.agentLastHeartbeatLabel}.`;
                         }
                         player.overlayMessage.textContent = offlineMessage;
+                    } else if (isAgentStateOffline()) {
+                        let disruptedMessage =
+                            'Agent działa, ale strumień wideo jest chwilowo niedostępny. Trwa ponowna próba połączenia.';
+                        if (state.agentLastHeartbeatLabel) {
+                            disruptedMessage += ` Ostatni heartbeat: ${state.agentLastHeartbeatLabel}.`;
+                        }
+                        player.overlayMessage.textContent = disruptedMessage;
                     } else {
                         player.overlayMessage.textContent = `Brak aktywnego strumienia dla „${monitor.label}”.`;
                     }
@@ -341,11 +398,23 @@
                     typeof payload.agent_last_heartbeat_label === 'string'
                         ? payload.agent_last_heartbeat_label
                         : null;
+                const heartbeatTimestamp = parseHeartbeatTimestamp(payload.agent_last_heartbeat || '');
+                state.agentLastHeartbeatAt = heartbeatTimestamp;
+                const heartbeatThresholdSeconds = Number(payload.agent_heartbeat_threshold_seconds);
+                if (Number.isFinite(heartbeatThresholdSeconds) && heartbeatThresholdSeconds > 0) {
+                    state.agentHeartbeatThresholdMs = heartbeatThresholdSeconds * 1000;
+                }
 
                 if (badge) {
-                    badge.classList.toggle('badge--warning', isAgentOffline());
-                    badge.classList.toggle('badge--success', !isAgentOffline());
-                    badge.textContent = isAgentOffline() ? 'Agent offline' : 'Strumień aktywny';
+                    const offline = isAgentOffline();
+                    const reportedOffline = isAgentStateOffline();
+                    badge.classList.toggle('badge--warning', offline || reportedOffline);
+                    badge.classList.toggle('badge--success', !offline && !reportedOffline);
+                    badge.textContent = offline
+                        ? 'Agent offline'
+                        : reportedOffline
+                        ? 'Strumień zakłócony'
+                        : 'Strumień aktywny';
                 }
 
                 renderMonitors();

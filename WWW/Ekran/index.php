@@ -75,8 +75,8 @@ $scriptsVersion = @filemtime(__DIR__ . '/viewer.js') ?: time();
 $baseStylesVersion = @filemtime(__DIR__ . '/../assets/styles.css') ?: time();
 $hlsScriptVersion = @filemtime(__DIR__ . '/../assets/hls.min.js') ?: time();
 
-$statusSummary = $computer['status_summary']
-    ?? determine_status($computer, max((int) ($computer['status']['heartbeat_interval_seconds'] ?? 0), 7));
+$heartbeatThresholdSeconds = max((int) ($computer['status']['heartbeat_interval_seconds'] ?? 0), 7);
+$statusSummary = $computer['status_summary'] ?? determine_status($computer, $heartbeatThresholdSeconds);
 $initialAgentState = strtolower((string) ($statusSummary['state'] ?? 'unknown'));
 if (!in_array($initialAgentState, ['online', 'offline', 'unknown'], true)) {
     $initialAgentState = 'unknown';
@@ -89,8 +89,12 @@ if (!is_string($initialAgentOfflineReason) || $initialAgentOfflineReason === '')
 
 $lastHeartbeat = $statusSummary['last_heartbeat'] ?? null;
 $initialAgentLastHeartbeatLabel = null;
+$initialAgentLastHeartbeatIso = null;
 if ($lastHeartbeat instanceof DateTimeImmutable) {
     $initialAgentLastHeartbeatLabel = format_datetime($lastHeartbeat, $computer['timezone'] ?? null);
+    $initialAgentLastHeartbeatIso = $lastHeartbeat
+        ->setTimezone(new DateTimeZone('UTC'))
+        ->format(DATE_ATOM);
 }
 
 $initialOfflineSubtitle = 'Agent zgłosił rozłączenie. Czekamy na wznowienie strumienia.';
@@ -139,6 +143,8 @@ $assetBase = remoteaccesor_asset('styles.css') . '?v=' . urlencode((string) $bas
         data-agent-state="<?= htmlspecialchars($initialAgentState, ENT_QUOTES) ?>"
         data-agent-offline-reason="<?= htmlspecialchars($initialAgentOfflineReason ?? '', ENT_QUOTES) ?>"
         data-agent-last-heartbeat-label="<?= htmlspecialchars($initialAgentLastHeartbeatLabel ?? '', ENT_QUOTES) ?>"
+        data-agent-last-heartbeat="<?= htmlspecialchars($initialAgentLastHeartbeatIso ?? '', ENT_QUOTES) ?>"
+        data-agent-heartbeat-threshold="<?= (int) $heartbeatThresholdSeconds ?>"
     ></script>
 </head>
 <?php if ($isEmbed): ?>
@@ -281,10 +287,14 @@ $assetBase = remoteaccesor_asset('styles.css') . '?v=' . urlencode((string) $bas
                                 <span>FPS</span>
                                 <select data-screen-fps></select>
                             </label>
+                            <label class="screen-player__select">
+                                <span>Opóźnienie</span>
+                                <select data-screen-latency></select>
+                            </label>
                             <div class="screen-player__quality-info">
                                 <span data-screen-quality-label></span>
                                 <span class="screen-player__latency" data-screen-latency-indicator>Opóźnienie strumienia: --</span>
-                                <span class="screen-player__quality-hint">Obniżenie jakości zwykle zmniejsza opóźnienie strumienia.</span>
+                                <span class="screen-player__quality-hint">Zwiększenie opóźnienia zmniejsza częstotliwość zacinania się odtwarzanego filmu.</span>
                             </div>
                         </div>
                 </div>

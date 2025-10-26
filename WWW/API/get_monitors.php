@@ -213,7 +213,8 @@ $resolution = null;
     ];
 }
 
-$statusSummary = $computer['status_summary'] ?? determine_status($computer, max((int) ($computer['status']['heartbeat_interval_seconds'] ?? 0), 7));
+$heartbeatThresholdSeconds = max((int) ($computer['status']['heartbeat_interval_seconds'] ?? 0), 7);
+$statusSummary = $computer['status_summary'] ?? determine_status($computer, $heartbeatThresholdSeconds);
 $lastHeartbeat = $statusSummary['last_heartbeat'] ?? null;
 $timezone = $computer['timezone'] ?? null;
 $lastHeartbeatIso = null;
@@ -226,6 +227,7 @@ if ($lastHeartbeat instanceof DateTimeImmutable) {
 $config = remoteaccesor_stream_load_configuration($applicationId);
 $allowedResolutions = remoteaccesor_stream_allowed_resolutions();
 $allowedFps = remoteaccesor_stream_allowed_fps();
+$allowedLatencies = remoteaccesor_stream_latency_options();
 $currentResolutionKey = remoteaccesor_stream_detect_resolution_key($config);
 $monitorConfigurations = remoteaccesor_stream_configuration_monitor_map($config);
 
@@ -263,14 +265,17 @@ $response = [
     'agent_offline_reason' => $statusSummary['offline_reason'] ?? null,
     'agent_last_heartbeat' => $lastHeartbeatIso,
     'agent_last_heartbeat_label' => $lastHeartbeatLabel,
+    'agent_heartbeat_threshold_seconds' => $heartbeatThresholdSeconds,
     'allowed_resolutions' => $allowedResolutionList,
     'allowed_fps' => array_values(array_map('intval', $allowedFps)),
+    'allowed_latencies' => $allowedLatencies,
     'stream_preferences' => [
         'resolution' => $currentResolutionKey,
         'width' => (int) ($config['width'] ?? 0),
         'height' => (int) ($config['height'] ?? 0),
         'fps' => (int) ($config['fps'] ?? 0),
         'bitrate' => isset($config['bitrate']) ? (string) $config['bitrate'] : null,
+        'latency_ms' => isset($config['latency_ms']) ? (int) $config['latency_ms'] : 0,
         'monitors' => $monitorConfigurations,
     ],
     'user_stream_preferences' => $userPreferences,
