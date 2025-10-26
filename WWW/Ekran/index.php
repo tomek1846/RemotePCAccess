@@ -181,10 +181,6 @@ $assetBase = remoteaccesor_asset('styles.css') . '?v=' . urlencode((string) $bas
                     <span class="screen-embed__label" data-monitor-label>Ekran 0</span>
                     <button type="button" class="screen-embed__control" data-monitor-next aria-label="Następny ekran">▶</button>
                 </div>
-            <div class="screen-embed__notice" data-screen-offline hidden aria-hidden="true">
-                <span class="screen-embed__notice-icon" aria-hidden="true">🛑</span>
-                <span data-screen-offline-text>Agent jest offline – podgląd ekranów jest chwilowo niedostępny.</span>
-            </div>
         </div>
     <?php endif; ?>
 </div>
@@ -215,7 +211,7 @@ $assetBase = remoteaccesor_asset('styles.css') . '?v=' . urlencode((string) $bas
             ← Powrót do komputera
         </a>
         <a
-            class="btn btn--ghost"
+            class="btn btn--primary"
             href="<?= htmlspecialchars(remoteaccesor_url('Ekran/history.php') . '?application_id=' . urlencode($applicationId), ENT_QUOTES) ?>"
         >
             Historia nagrań

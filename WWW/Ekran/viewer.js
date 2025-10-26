@@ -814,40 +814,35 @@
 
         const hideOverlay = () => setOverlayState({ visible: false });
 
+        const showBufferingOverlay = (message) => {
+            const normalizedMessage =
+                typeof message === 'string' && message.trim() !== ''
+                    ? message
+                    : 'Buforowanie strumienia…';
+            setOverlayState({ visible: true, message: normalizedMessage, offline: false });
+        };
+
         const showWaitingOverlay = (message) => {
             if (isAgentOffline()) {
                 showOfflineOverlay();
                 return;
             }
-            setOverlayState({ visible: true, message: message || 'Oczekiwanie na dane obrazu…', offline: false });
+            showBufferingOverlay(message);
         };
 
         const showOfflineOverlay = () => {
-            const agentOffline = isAgentOffline();
-            const agentReportedOffline = isAgentStateOffline();
-            let title = 'Agent jest offline';
-            let subtitle;
-            let noticeMessage;
-            if (agentOffline) {
-                const reason = (state.agentOfflineReason || '').toLowerCase();
-                subtitle =
-                    reason === 'heartbeat'
-                        ? 'Agent przestał odpowiadać (brak heartbeat). Czekamy na ponowne połączenie.'
-                        : reason === 'reported'
-                        ? 'Agent zgłosił wyłączenie strumienia. Oczekiwanie na ponowne uruchomienie.'
-                        : 'Agent zgłosił rozłączenie. Czekamy na wznowienie strumienia.';
-                noticeMessage = 'Agent jest offline – podgląd ekranów jest chwilowo niedostępny.';
-            } else {
-                title = 'Strumień tymczasowo niedostępny';
-                if (agentReportedOffline) {
-                    subtitle =
-                        'Agent działa i wysyła heartbeat, ale strumień wideo jest chwilowo niedostępny. Trwa ponowna próba połączenia.';
-                    noticeMessage = 'Agent działa – przywracamy strumień wideo.';
-                } else {
-                    subtitle = 'Agent działa, ale strumień wideo jest chwilowo niedostępny. Trwa ponowna próba połączenia.';
-                    noticeMessage = 'Strumień jest chwilowo niedostępny – próbujemy przywrócić podgląd.';
-                }
+            if (!isAgentOffline()) {
+                showBufferingOverlay('Buforowanie strumienia…');
+                return;
             }
+            const reason = (state.agentOfflineReason || '').toLowerCase();
+            const subtitle =
+                reason === 'heartbeat'
+                    ? 'Agent przestał odpowiadać (brak heartbeat). Czekamy na ponowne połączenie.'
+                    : reason === 'reported'
+                    ? 'Agent zgłosił wyłączenie strumienia. Oczekiwanie na ponowne uruchomienie.'
+                    : 'Agent zgłosił rozłączenie. Czekamy na wznowienie strumienia.';
+            const noticeMessage = 'Agent jest offline – podgląd ekranów jest chwilowo niedostępny.';
             if (state.agentLastHeartbeatLabel) {
                 subtitle += ` Ostatni heartbeat: ${state.agentLastHeartbeatLabel}.`;
             }
@@ -855,7 +850,7 @@
                 visible: true,
                 offline: true,
                 subtitle,
-                offlineTitleText: title,
+                offlineTitleText: 'Agent jest offline',
                 offlineNoticeMessage: noticeMessage,
             });
         };
@@ -886,7 +881,8 @@
             const activeMonitor =
                 monitor || state.monitors.find((entry) => Number(entry.id) === state.selectedId) || state.monitors[0] || null;
             const hasAnyMonitors = state.monitors.length > 0;
-            const hasOnline = hasOnlineMonitor();
+            const agentStatusOffline = isAgentStateOffline();
+            const hasOnline = hasOnlineMonitor() && !agentStatusOffline;
 
             if (monitorLabel) {
                 if (activeMonitor) {
@@ -899,19 +895,21 @@
             }
 
             if (controls) {
-                const hideControls = !hasAnyMonitors || !hasOnline || state.viewMode === 'combined';
+                const hideControls =
+                    !hasAnyMonitors || !hasOnline || state.viewMode === 'combined' || agentStatusOffline;
                 controls.hidden = hideControls;
                 controls.setAttribute('aria-hidden', hideControls ? 'true' : 'false');
             }
 
-            const disableNavigation = state.monitors.length <= 1 || !hasOnline || state.viewMode === 'combined';
+            const disableNavigation =
+                state.monitors.length <= 1 || !hasOnline || state.viewMode === 'combined' || agentStatusOffline;
             if (prevButton) {
                 prevButton.disabled = disableNavigation;
-                prevButton.hidden = state.viewMode === 'combined' || !hasOnline;
+                prevButton.hidden = state.viewMode === 'combined' || !hasOnline || agentStatusOffline;
             }
             if (nextButton) {
                 nextButton.disabled = disableNavigation;
-                nextButton.hidden = state.viewMode === 'combined' || !hasOnline;
+                nextButton.hidden = state.viewMode === 'combined' || !hasOnline || agentStatusOffline;
             }
         };
 
@@ -1423,7 +1421,7 @@
                 showOfflineOverlay();
             } else if (monitor.status === 'online') {
                 setVideoSource(monitor.playlist);
-                showWaitingOverlay('Łączenie ze strumieniem…');
+                showWaitingOverlay('Buforowanie strumienia…');
             } else {
                 destroyPlayer();
                 showWaitingOverlay(`Brak aktywnego strumienia dla „${monitor.label}”.`);
@@ -1783,15 +1781,15 @@
                 if (isAgentOffline()) {
                     showOfflineOverlay();
                 } else {
-                    showWaitingOverlay(label || 'Oczekiwanie na dane obrazu…');
+                    showWaitingOverlay(label || 'Buforowanie strumienia…');
                 }
             };
             video.addEventListener('playing', hideIfOnline);
             video.addEventListener('loadeddata', hideIfOnline);
             video.addEventListener('loadedmetadata', hideIfOnline);
             video.addEventListener('waiting', () => showBuffering('Buforowanie strumienia…'));
-            video.addEventListener('stalled', () => showBuffering('Oczekiwanie na dane obrazu…'));
-            video.addEventListener('emptied', () => showBuffering('Oczekiwanie na dane obrazu…'));
+            video.addEventListener('stalled', () => showBuffering('Buforowanie strumienia…'));
+            video.addEventListener('emptied', () => showBuffering('Buforowanie strumienia…'));
             video.addEventListener('error', () => showBuffering('Ponowne łączenie ze strumieniem…'));
         }
 
