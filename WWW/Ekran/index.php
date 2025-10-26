@@ -93,12 +93,7 @@ if ($lastHeartbeat instanceof DateTimeImmutable) {
     $initialAgentLastHeartbeatLabel = format_datetime($lastHeartbeat, $computer['timezone'] ?? null);
 }
 
-$initialOfflineSubtitle = 'Oczekiwanie na ponowne połączenie…';
-if ($initialAgentOfflineReason === 'heartbeat') {
-    $initialOfflineSubtitle = 'Brak odpowiedzi agenta – sprawdź połączenie sieciowe.';
-} elseif ($initialAgentOfflineReason === 'reported') {
-    $initialOfflineSubtitle = 'Agent zgłosił rozłączenie. Czekamy na wznowienie strumienia.';
-}
+$initialOfflineSubtitle = 'Agent zgłosił rozłączenie. Czekamy na wznowienie strumienia.';
 if ($initialAgentState === 'offline' && $initialAgentLastHeartbeatLabel) {
     $initialOfflineSubtitle .= ' Ostatni heartbeat: ' . $initialAgentLastHeartbeatLabel . '.';
 }
@@ -172,7 +167,7 @@ $assetBase = remoteaccesor_asset('styles.css') . '?v=' . urlencode((string) $bas
                             <span class="screen-player__offline-icon"></span>
                         </div>
                         <h3 class="screen-player__offline-title" data-screen-offline-title>Agent jest offline</h3>
-                        <p class="screen-player__offline-subtitle" data-screen-offline-subtitle><?= htmlspecialchars($initialAgentState === 'offline' ? $initialOfflineSubtitle : 'Oczekiwanie na ponowne połączenie…', ENT_QUOTES) ?></p>
+                        <p class="screen-player__offline-subtitle" data-screen-offline-subtitle><?= htmlspecialchars($initialAgentState === 'offline' ? $initialOfflineSubtitle : '', ENT_QUOTES) ?></p>
                     </div>
                 </div>
                 <div class="screen-embed__controls" data-screen-controls>
@@ -258,7 +253,7 @@ $assetBase = remoteaccesor_asset('styles.css') . '?v=' . urlencode((string) $bas
                                 <span class="screen-player__offline-icon"></span>
                             </div>
                             <h3 class="screen-player__offline-title" data-screen-offline-title>Agent jest offline</h3>
-                            <p class="screen-player__offline-subtitle" data-screen-offline-subtitle><?= htmlspecialchars($initialAgentState === 'offline' ? $initialOfflineSubtitle : 'Nie otrzymujemy danych z komputera.', ENT_QUOTES) ?></p>
+                            <p class="screen-player__offline-subtitle" data-screen-offline-subtitle><?= htmlspecialchars($initialAgentState === 'offline' ? $initialOfflineSubtitle : '', ENT_QUOTES) ?></p>
                         </div>
                     </div>
                 </div>

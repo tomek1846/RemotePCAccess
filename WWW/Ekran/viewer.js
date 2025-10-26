@@ -556,8 +556,12 @@
                 spinner.hidden = !showSpinner;
                 spinner.setAttribute('aria-hidden', showSpinner ? 'false' : 'true');
             }
-            if (!offline && overlayMessage && typeof message === 'string') {
-                overlayMessage.textContent = message;
+            if (overlayMessage) {
+                if (!offline && typeof message === 'string') {
+                    overlayMessage.textContent = message;
+                } else if (offline) {
+                    overlayMessage.textContent = '';
+                }
             }
             if (offline && offlineTitle) {
                 offlineTitle.textContent = 'Agent jest offline';
@@ -578,13 +582,7 @@
         };
 
         const showOfflineOverlay = () => {
-            let subtitle = 'Oczekiwanie na ponowne połączenie…';
-            const reason = String(state.agentOfflineReason || '').toLowerCase();
-            if (reason === 'heartbeat') {
-                subtitle = 'Brak odpowiedzi agenta – sprawdź połączenie sieciowe.';
-            } else if (reason === 'reported') {
-                subtitle = 'Agent zgłosił rozłączenie. Czekamy na wznowienie strumienia.';
-            }
+            let subtitle = 'Agent zgłosił rozłączenie. Czekamy na wznowienie strumienia.';
             if (state.agentLastHeartbeatLabel) {
                 subtitle += ` Ostatni heartbeat: ${state.agentLastHeartbeatLabel}.`;
             }
