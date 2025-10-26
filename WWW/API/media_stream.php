@@ -170,6 +170,11 @@ function allowed_fps(): array
     return remoteaccesor_stream_allowed_fps();
 }
 
+function allowed_latencies(): array
+{
+    return remoteaccesor_stream_latency_options();
+}
+
 function load_configuration(string $applicationId): array
 {
     return remoteaccesor_stream_load_configuration($applicationId);
@@ -273,6 +278,7 @@ function handle_configuration(PDO $pdo, string $applicationId, string $token): v
         'configuration' => $config,
         'allowed_resolutions' => allowed_resolutions(),
         'allowed_fps' => allowed_fps(),
+        'allowed_latencies' => allowed_latencies(),
     ]);
 }
 
@@ -303,9 +309,14 @@ function handle_set_preferences(PDO $pdo, ?array $user, string $applicationId, a
     $resolutionInput = isset($payload['resolution']) ? trim((string) $payload['resolution']) : '';
     $fpsInput = isset($payload['fps']) ? (int) $payload['fps'] : 0;
     $bitrateInput = isset($payload['bitrate']) ? trim((string) $payload['bitrate']) : '';
+    $latencyInput = isset($payload['latency_ms']) ? (int) $payload['latency_ms'] : 0;
     $monitorId = isset($payload['monitor']) ? (int) $payload['monitor'] : 0;
     if ($monitorId < 0) {
         $monitorId = 0;
+    }
+
+    if ($latencyInput < 0) {
+        $latencyInput = 0;
     }
 
     $resolutions = allowed_resolutions();
@@ -328,6 +339,16 @@ function handle_set_preferences(PDO $pdo, ?array $user, string $applicationId, a
         return;
     }
 
+    $allowedLatenciesMap = remoteaccesor_stream_allowed_latencies();
+    if (!array_key_exists($latencyInput, $allowedLatenciesMap)) {
+        respond_json([
+            'success' => false,
+            'error' => 'invalid_latency',
+            'message' => 'Nieobsługiwane opóźnienie strumienia.',
+        ], 422);
+        return;
+    }
+
     $bitrate = $bitrateInput !== '' ? $bitrateInput : ($resolution['bitrate'] ?? '6M');
 
     $config = load_configuration($applicationId);
@@ -335,6 +356,7 @@ function handle_set_preferences(PDO $pdo, ?array $user, string $applicationId, a
     $config['height'] = (int) $resolution['height'];
     $config['fps'] = $fpsInput;
     $config['bitrate'] = $bitrate;
+    $config['latency_ms'] = $latencyInput;
     if (!isset($config['monitors']) || !is_array($config['monitors'])) {
         $config['monitors'] = [];
     }
@@ -344,6 +366,7 @@ function handle_set_preferences(PDO $pdo, ?array $user, string $applicationId, a
         'height' => (int) $resolution['height'],
         'fps' => $fpsInput,
         'bitrate' => $bitrate,
+        'latency_ms' => $latencyInput,
     ];
     save_configuration($applicationId, $config);
 
@@ -355,6 +378,7 @@ function handle_set_preferences(PDO $pdo, ?array $user, string $applicationId, a
                 'height' => (int) $resolution['height'],
                 'fps' => $fpsInput,
                 'bitrate' => $bitrate,
+                'latency_ms' => $latencyInput,
             ]);
         } catch (Throwable $exception) {
             error_log('RemoteAccesor: failed to persist stream preference: ' . $exception->getMessage());
@@ -536,6 +560,7 @@ function handle_describe(PDO $pdo, ?array $user, string $applicationId): void
         'monitors' => $monitors,
         'allowed_resolutions' => allowed_resolutions(),
         'allowed_fps' => allowed_fps(),
+        'allowed_latencies' => allowed_latencies(),
         'generated_at' => gmdate(DateTimeInterface::ATOM),
     ]);
 }
