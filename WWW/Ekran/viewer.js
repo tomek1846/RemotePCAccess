@@ -305,6 +305,9 @@
         const latencyIndicator = settingsPanel ? settingsPanel.querySelector('[data-screen-latency-indicator]') : null;
 
         const isPage = (script.dataset.viewMode || '') === 'page';
+        const initialAgentStateAttr = (script.dataset.agentState || '').toLowerCase();
+        const initialAgentOfflineReasonAttr = (script.dataset.agentOfflineReason || '').trim();
+        const initialAgentLastHeartbeatLabelAttr = (script.dataset.agentLastHeartbeatLabel || '').trim();
 
         if (settingsPanel && !isPage) {
             settingsPanel.hidden = true;
@@ -331,6 +334,16 @@
             userPreferences: new Map(),
             fullscreenSupported: false,
         };
+
+        if (initialAgentStateAttr === 'online' || initialAgentStateAttr === 'offline' || initialAgentStateAttr === 'unknown') {
+            state.agentState = initialAgentStateAttr;
+        }
+        if (initialAgentOfflineReasonAttr !== '') {
+            state.agentOfflineReason = initialAgentOfflineReasonAttr;
+        }
+        if (initialAgentLastHeartbeatLabelAttr !== '') {
+            state.agentLastHeartbeatLabel = initialAgentLastHeartbeatLabelAttr;
+        }
 
         ensureLivePlayback(video);
 
@@ -1379,7 +1392,11 @@
 
         updateControls(null);
         root.dataset.playerView = state.viewMode;
-        showWaitingOverlay('Oczekiwanie na dane o monitorach…');
+        if (isAgentOffline()) {
+            showOfflineOverlay();
+        } else {
+            showWaitingOverlay('Oczekiwanie na dane o monitorach…');
+        }
         updateFullscreenButton();
         updateFullscreenState();
 
