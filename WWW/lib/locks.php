@@ -8,7 +8,7 @@ function locks_ensure_table(PDO $pdo): void
 {
     try {
         $pdo->exec('CREATE TABLE IF NOT EXISTS agent_lock_states (
-            agent_id INT NOT NULL PRIMARY KEY,
+            agent_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
             mouse_locked TINYINT(1) DEFAULT 0,
             keyboard_locked TINYINT(1) DEFAULT 0,
             computer_locked TINYINT(1) DEFAULT 0,
@@ -24,7 +24,7 @@ function locks_ensure_table(PDO $pdo): void
         }
         // Fallback for databases without ON UPDATE support.
         $pdo->exec('CREATE TABLE IF NOT EXISTS agent_lock_states (
-            agent_id INT NOT NULL PRIMARY KEY,
+            agent_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
             mouse_locked TINYINT(1) DEFAULT 0,
             keyboard_locked TINYINT(1) DEFAULT 0,
             computer_locked TINYINT(1) DEFAULT 0,
