@@ -262,11 +262,15 @@ public final class LockScreenController {
             if (background == null) {
                 background = LockScreenConfiguration.fromPayload(Collections.emptyMap()).getBackground();
             }
+            double opacity = clampOpacity(background.getOpacity());
             Color base = parseColor(background.getColor(), Color.WHITE);
+            Color baseWithAlpha = applyOpacity(base, opacity);
             if ("gradient".equalsIgnoreCase(background.getMode()) && background.getGradient() != null) {
                 LockScreenConfiguration.Gradient gradient = background.getGradient();
-                Color start = parseColor(gradient.getStart(), base);
-                Color end = parseColor(gradient.getEnd(), start);
+                Color startBase = parseColor(gradient.getStart(), base);
+                Color endBase = parseColor(gradient.getEnd(), startBase);
+                Color start = applyOpacity(startBase, opacity);
+                Color end = applyOpacity(endBase, opacity);
                 if ("radial".equalsIgnoreCase(gradient.getType())) {
                     float radius = Math.max(width, height);
                     Point center = new Point(width / 2, height / 2);
@@ -289,7 +293,7 @@ public final class LockScreenController {
                     g2d.fillRect(0, 0, width, height);
                 }
             } else {
-                g2d.setColor(base);
+                g2d.setColor(baseWithAlpha);
                 g2d.fillRect(0, 0, width, height);
             }
         }
@@ -327,6 +331,19 @@ public final class LockScreenController {
                     .replace(">", "&gt;")
                     .replace("\"", "&quot;")
                     .replace("'", "&#39;");
+        }
+
+        private static double clampOpacity(double value) {
+            if (!Double.isFinite(value)) {
+                return 1.0;
+            }
+            return Math.max(0.0, Math.min(1.0, value));
+        }
+
+        private static Color applyOpacity(Color color, double opacity) {
+            Color base = color != null ? color : Color.WHITE;
+            int alpha = (int) Math.round(clampOpacity(opacity) * 255.0);
+            return new Color(base.getRed(), base.getGreen(), base.getBlue(), alpha);
         }
 
         private BufferedImage loadImage(LockScreenConfiguration.ImageDefinition imageDefinition) {

@@ -79,6 +79,32 @@ function lockscreen_normalize_angle($value, int $default = 135): int
     return $default;
 }
 
+function lockscreen_normalize_opacity($value, float $default = 1.0): float
+{
+    $normalizedDefault = max(0.0, min(1.0, $default));
+
+    $candidate = null;
+    if (is_numeric($value)) {
+        $candidate = (float) $value;
+    } elseif (is_string($value)) {
+        $trimmed = trim($value);
+        if ($trimmed !== '' && is_numeric($trimmed)) {
+            $candidate = (float) $trimmed;
+        }
+    }
+
+    if ($candidate === null) {
+        return $normalizedDefault;
+    }
+
+    if ($candidate > 1.0 || $candidate < 0.0) {
+        $candidate = max(0.0, min(100.0, $candidate));
+        $candidate = (100.0 - $candidate) / 100.0;
+    }
+
+    return max(0.0, min(1.0, round($candidate, 4)));
+}
+
 function lockscreen_handle_uploaded_image(?array $file): array
 {
     if (!$file || ($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
@@ -182,6 +208,14 @@ function lockscreen_build_configuration(array $input, array $files, array $defau
     $gradientEnd = lockscreen_normalize_hex_color($input['lock_gradient_end'] ?? ($gradientDefaults['end'] ?? $gradientStart), $gradientStart);
     $gradientAngle = lockscreen_normalize_angle($input['lock_gradient_angle'] ?? ($gradientDefaults['angle'] ?? 135));
 
+    $defaultOpacity = isset($backgroundDefaults['opacity'])
+        ? lockscreen_normalize_opacity($backgroundDefaults['opacity'], 1.0)
+        : 1.0;
+    $backgroundOpacity = $defaultOpacity;
+    if (array_key_exists('lock_background_opacity', $input)) {
+        $backgroundOpacity = lockscreen_normalize_opacity($input['lock_background_opacity'], $defaultOpacity);
+    }
+
     $imageDefaults = is_array($defaults['image'] ?? null) ? $defaults['image'] : [];
     $image = null;
     if (($input['lock_image_mode'] ?? null) !== null) {
@@ -198,6 +232,7 @@ function lockscreen_build_configuration(array $input, array $files, array $defau
         'background' => [
             'mode' => $backgroundMode,
             'color' => $backgroundColor,
+            'opacity' => $backgroundOpacity,
             'gradient' => $backgroundMode === 'gradient' ? [
                 'type' => $gradientType,
                 'start' => $gradientStart,

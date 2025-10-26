@@ -3090,11 +3090,14 @@
             const textColorInput = form?.querySelector('[data-lock-text-color]') ?? null;
             const backgroundModeSelect = form?.querySelector('[data-lock-background-mode]') ?? null;
             const backgroundColorInput = form?.querySelector('[data-lock-background-color]') ?? null;
+            const backgroundColorWrapper = form?.querySelector('[data-lock-background-color-wrapper]') ?? null;
             const gradientSection = form?.querySelector('[data-lock-gradient-section]') ?? null;
             const gradientTypeSelect = form?.querySelector('[data-lock-gradient-type]') ?? null;
             const gradientStartInput = form?.querySelector('[data-lock-gradient-start]') ?? null;
             const gradientEndInput = form?.querySelector('[data-lock-gradient-end]') ?? null;
             const gradientAngleInput = form?.querySelector('[data-lock-gradient-angle]') ?? null;
+            const backgroundOpacityInput = form?.querySelector('[data-lock-background-opacity]') ?? null;
+            const backgroundOpacityValue = form?.querySelector('[data-lock-background-opacity-value]') ?? null;
             const imageModeOptions = form ? Array.from(form.querySelectorAll('[data-lock-image-option]')) : [];
             const imageUploadWrapper = form?.querySelector('[data-lock-image-upload]') ?? null;
             const imageUrlWrapper = form?.querySelector('[data-lock-image-url]') ?? null;
@@ -3133,6 +3136,38 @@
             }
 
             const MAX_LINES = 6;
+
+            const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+
+            const hexToRgba = (hex, alpha) => {
+                if (!hex) {
+                    return null;
+                }
+                let normalized = hex.trim();
+                if (!normalized) {
+                    return null;
+                }
+                if (normalized.startsWith('#')) {
+                    normalized = normalized.slice(1);
+                }
+                if (normalized.length === 3) {
+                    normalized = normalized
+                        .split('')
+                        .map((char) => char + char)
+                        .join('');
+                }
+                if (normalized.length !== 6) {
+                    return null;
+                }
+                const r = Number.parseInt(normalized.slice(0, 2), 16);
+                const g = Number.parseInt(normalized.slice(2, 4), 16);
+                const b = Number.parseInt(normalized.slice(4, 6), 16);
+                if ([r, g, b].some((component) => Number.isNaN(component))) {
+                    return null;
+                }
+                const normalizedAlpha = clamp(Number(alpha ?? 1), 0, 1);
+                return `rgba(${r}, ${g}, ${b}, ${normalizedAlpha.toFixed(2)})`;
+            };
 
             const getLineInputs = () => Array.from(linesContainer.querySelectorAll('input[name="lock_extra_text[]"]'));
 
@@ -3191,6 +3226,7 @@
                 if (active === 'none') {
                     previewImage.hidden = true;
                     previewImage.style.backgroundImage = '';
+                    previewImage.style.opacity = '';
                     return;
                 }
                 if (active === 'url') {
@@ -3198,9 +3234,11 @@
                     if (url) {
                         previewImage.hidden = false;
                         previewImage.style.backgroundImage = `url(${url})`;
+                        previewImage.style.opacity = '1';
                     } else {
                         previewImage.hidden = true;
                         previewImage.style.backgroundImage = '';
+                        previewImage.style.opacity = '';
                     }
                     return;
                 }
@@ -3210,6 +3248,7 @@
                     reader.addEventListener('load', () => {
                         previewImage.hidden = false;
                         previewImage.style.backgroundImage = `url(${reader.result})`;
+                        previewImage.style.opacity = '1';
                     });
                     reader.readAsDataURL(file);
                     return;
@@ -3217,21 +3256,32 @@
                 if (uploadPreviewData) {
                     previewImage.hidden = false;
                     previewImage.style.backgroundImage = `url(${uploadPreviewData})`;
+                    previewImage.style.opacity = '1';
                 } else {
                     previewImage.hidden = true;
                     previewImage.style.backgroundImage = '';
+                    previewImage.style.opacity = '';
                 }
             };
 
             const updateBackgroundMode = () => {
-                if (!gradientSection || !backgroundModeSelect) {
+                if (!backgroundModeSelect) {
                     return;
                 }
                 const mode = backgroundModeSelect.value === 'gradient' ? 'gradient' : 'solid';
-                if (mode === 'gradient') {
-                    gradientSection.removeAttribute('hidden');
-                } else {
-                    gradientSection.setAttribute('hidden', '');
+                if (gradientSection) {
+                    if (mode === 'gradient') {
+                        gradientSection.removeAttribute('hidden');
+                    } else {
+                        gradientSection.setAttribute('hidden', '');
+                    }
+                }
+                if (backgroundColorWrapper) {
+                    if (mode === 'gradient') {
+                        backgroundColorWrapper.setAttribute('hidden', '');
+                    } else {
+                        backgroundColorWrapper.removeAttribute('hidden');
+                    }
                 }
                 updatePreview();
             };
@@ -3251,20 +3301,46 @@
                 preview.style.color = textColorInput?.value || '#111827';
 
                 const mode = backgroundModeSelect?.value || 'solid';
+                const transparencyPercent = clamp(Number.parseInt(backgroundOpacityInput?.value ?? '0', 10) || 0, 0, 100);
+                const opacity = 1 - transparencyPercent / 100;
+                if (backgroundOpacityValue) {
+                    backgroundOpacityValue.textContent = `${transparencyPercent}%`;
+                }
+
+                let applied = false;
                 if (mode === 'gradient') {
                     const type = gradientTypeSelect?.value === 'radial' ? 'radial' : 'linear';
                     const start = gradientStartInput?.value || '#ffffff';
                     const end = gradientEndInput?.value || start;
+                    const startRgba = hexToRgba(start, opacity);
+                    const endRgba = hexToRgba(end, opacity);
                     if (type === 'radial') {
-                        preview.style.background = `radial-gradient(circle, ${start}, ${end})`;
+                        const startColor = startRgba || start;
+                        const endColor = endRgba || end;
+                        preview.style.background = `radial-gradient(circle, ${startColor}, ${endColor})`;
+                        applied = true;
                     } else {
                         const angleRaw = Number.parseInt(gradientAngleInput?.value, 10);
                         const angle = Number.isFinite(angleRaw) ? angleRaw % 360 : 0;
-                        preview.style.background = `linear-gradient(${angle}deg, ${start}, ${end})`;
+                        const finalStart = startRgba || start;
+                        const finalEnd = endRgba || end;
+                        preview.style.background = `linear-gradient(${angle}deg, ${finalStart}, ${finalEnd})`;
+                        applied = true;
                     }
                 } else {
                     const color = backgroundColorInput?.value || '#ffffff';
-                    preview.style.background = color;
+                    const rgba = hexToRgba(color, opacity);
+                    if (rgba) {
+                        preview.style.background = rgba;
+                        applied = true;
+                    } else {
+                        preview.style.background = color;
+                        applied = true;
+                    }
+                }
+
+                if (!applied) {
+                    preview.style.background = 'transparent';
                 }
 
                 updateImagePreview();
@@ -3342,6 +3418,9 @@
             }
             if (gradientAngleInput) {
                 gradientAngleInput.addEventListener('input', updatePreview);
+            }
+            if (backgroundOpacityInput) {
+                backgroundOpacityInput.addEventListener('input', updatePreview);
             }
 
             imageModeOptions.forEach((radio) => {

@@ -136,11 +136,13 @@ public final class LockScreenConfiguration {
         private final String mode;
         private final String color;
         private final Gradient gradient;
+        private final double opacity;
 
-        private Background(String mode, String color, Gradient gradient) {
+        private Background(String mode, String color, Gradient gradient, double opacity) {
             this.mode = mode;
             this.color = color;
             this.gradient = gradient;
+            this.opacity = opacity;
         }
 
         public String getMode() {
@@ -155,10 +157,15 @@ public final class LockScreenConfiguration {
             return gradient;
         }
 
+        public double getOpacity() {
+            return opacity;
+        }
+
         public Map<String, Object> toMap() {
             Map<String, Object> map = new HashMap<>();
             map.put("mode", mode);
             map.put("color", color);
+            map.put("opacity", opacity);
             if (gradient != null) {
                 map.put("gradient", gradient.toMap());
             }
@@ -170,7 +177,8 @@ public final class LockScreenConfiguration {
             String mode = sanitizeMode(data.get("mode"));
             String color = normalizeColor(data.get("color"), "#ffffff");
             Gradient gradient = Gradient.fromPayload(asMap(data.get("gradient")), color);
-            return new Background(mode, color, gradient);
+            double opacity = sanitizeOpacity(data.get("opacity"));
+            return new Background(mode, color, gradient, opacity);
         }
 
         private static String sanitizeMode(Object value) {
@@ -181,6 +189,37 @@ public final class LockScreenConfiguration {
                 }
             }
             return "solid";
+        }
+
+        private static double sanitizeOpacity(Object value) {
+            double fallback = 1.0;
+            double candidate;
+            if (value instanceof Number number) {
+                candidate = number.doubleValue();
+            } else if (value instanceof String text && !text.isBlank()) {
+                try {
+                    candidate = Double.parseDouble(text.trim());
+                } catch (NumberFormatException ignored) {
+                    return fallback;
+                }
+            } else {
+                return fallback;
+            }
+
+            if (Double.isFinite(candidate)) {
+                if (candidate > 1.0) {
+                    candidate = candidate / 100.0;
+                }
+                if (candidate < 0.0) {
+                    candidate = 0.0;
+                }
+                if (candidate > 1.0) {
+                    candidate = 1.0;
+                }
+                return candidate;
+            }
+
+            return fallback;
         }
     }
 

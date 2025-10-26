@@ -55,6 +55,27 @@ if (!function_exists('format_agent_badge')) {
     }
 }
 
+if (!function_exists('locks_try_save_state_for_application')) {
+    function locks_try_save_state_for_application(PDO $pdo, string $applicationId, array $state, ?array $overlay = null): void
+    {
+        try {
+            $agentId = resolve_agent_id($pdo, $applicationId);
+        } catch (Throwable) {
+            return;
+        }
+
+        if ($agentId === null) {
+            return;
+        }
+
+        try {
+            locks_save_state($pdo, $agentId, $state, $overlay, null);
+        } catch (Throwable) {
+            /* Ignore persistence errors. */
+        }
+    }
+}
+
 if (!function_exists('normalize_flag_bool')) {
     function normalize_flag_bool($value): ?bool
     {
@@ -350,6 +371,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ],
                 'panel'
             );
+            if ($pdo instanceof PDO) {
+                locks_try_save_state_for_application($pdo, $applicationId, [
+                    'mouse_locked' => $desired === 'lock',
+                ]);
+            }
             $noticeKey = $desired === 'lock' ? 'mouse-lock-queued' : 'mouse-unlock-queued';
             redirect_to_computer($applicationId, ['notice' => $noticeKey]);
         } catch (ComputerPermissionException $e) {
@@ -375,6 +401,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ],
                 'panel'
             );
+            if ($pdo instanceof PDO) {
+                locks_try_save_state_for_application($pdo, $applicationId, [
+                    'keyboard_locked' => $desired === 'lock',
+                ]);
+            }
             $noticeKey = $desired === 'lock' ? 'keyboard-lock-queued' : 'keyboard-unlock-queued';
             redirect_to_computer($applicationId, ['notice' => $noticeKey]);
         } catch (ComputerPermissionException $e) {
@@ -385,7 +416,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     } elseif ($formAction === 'lock_computer_apply') {
         $existingOverlay = [];
-        $agentId = null;
         try {
             $agentId = resolve_agent_id($pdo, $applicationId);
             if ($agentId !== null) {
@@ -401,14 +431,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             redirect_to_computer($applicationId, ['error' => 'lock-config-invalid']);
         }
 
-        if ($agentId !== null) {
-            try {
-                locks_save_state($pdo, $agentId, [], $configuration, null);
-            } catch (Throwable) {
-                /* Ignore storage errors. */
-            }
-        }
-
         try {
             queue_remote_action(
                 $pdo,
@@ -421,6 +443,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ],
                 'panel'
             );
+            if ($pdo instanceof PDO) {
+                locks_try_save_state_for_application($pdo, $applicationId, [
+                    'computer_locked' => true,
+                ], $configuration);
+            }
             redirect_to_computer($applicationId, ['notice' => 'computer-lock-queued']);
         } catch (ComputerPermissionException $e) {
             redirect_to_computer($applicationId, ['error' => 'manage-locked']);
@@ -439,6 +466,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ],
                 'panel'
             );
+            if ($pdo instanceof PDO) {
+                locks_try_save_state_for_application($pdo, $applicationId, [
+                    'computer_locked' => false,
+                ]);
+            }
             redirect_to_computer($applicationId, ['notice' => 'computer-unlock-queued']);
         } catch (ComputerPermissionException $e) {
             redirect_to_computer($applicationId, ['error' => 'manage-locked']);
@@ -613,6 +645,13 @@ if (!in_array($lockGradientType, ['linear', 'radial'], true)) {
 $lockGradientStart = lockscreen_normalize_hex_color($gradientDefaults['start'] ?? $lockBackgroundColor, $lockBackgroundColor);
 $lockGradientEnd = lockscreen_normalize_hex_color($gradientDefaults['end'] ?? $lockGradientStart, $lockGradientStart);
 $lockGradientAngle = lockscreen_normalize_angle($gradientDefaults['angle'] ?? 135);
+$lockBackgroundOpacity = lockscreen_normalize_opacity($backgroundDefaults['opacity'] ?? 1.0, 1.0);
+$lockBackgroundTransparency = (int) round((1 - $lockBackgroundOpacity) * 100);
+if ($lockBackgroundTransparency < 0) {
+    $lockBackgroundTransparency = 0;
+} elseif ($lockBackgroundTransparency > 100) {
+    $lockBackgroundTransparency = 100;
+}
 
 $lockImage = isset($lockOverlay['image']) && is_array($lockOverlay['image']) ? $lockOverlay['image'] : null;
 $lockImageMode = $lockImage['mode'] ?? 'none';
@@ -1280,7 +1319,6 @@ $pageCsrf = auth_generate_csrf();
                                 <button type="submit" class="btn btn--secondary" <?= $canManage ? '' : 'disabled' ?>>
                                     <?= $mouseLocked ? 'Odblokuj myszkę' : 'Zablokuj myszkę' ?>
                                 </button>
-                                <p class="form__hint">Aktualny stan: <strong data-lock-mouse-state><?= $mouseLocked ? 'zablokowana' : 'aktywna' ?></strong></p>
                             </form>
                             <form method="post" class="lock-control" data-lock-keyboard-form>
                                 <input type="hidden" name="form_action" value="toggle_keyboard_lock">
@@ -1288,18 +1326,15 @@ $pageCsrf = auth_generate_csrf();
                                 <button type="submit" class="btn btn--secondary" <?= $canManage ? '' : 'disabled' ?>>
                                     <?= $keyboardLocked ? 'Odblokuj klawiaturę' : 'Zablokuj klawiaturę' ?>
                                 </button>
-                                <p class="form__hint">Aktualny stan: <strong data-lock-keyboard-state><?= $keyboardLocked ? 'zablokowana' : 'aktywna' ?></strong></p>
                             </form>
                             <?php if ($computerLocked): ?>
                                 <form method="post" class="lock-control" data-lock-computer-unlock>
                                     <input type="hidden" name="form_action" value="unlock_computer_lock">
                                     <button type="submit" class="btn btn--danger" <?= $canManage ? '' : 'disabled' ?>>Odblokuj komputer</button>
-                                    <p class="form__hint">Komputer jest obecnie zablokowany.</p>
                                 </form>
                             <?php else: ?>
                                 <div class="lock-control" data-lock-computer-form>
                                     <button type="button" class="btn btn--primary" data-lock-modal-open <?= $canManage ? '' : 'disabled' ?>>Zablokuj komputer</button>
-                                    <p class="form__hint">Skonfiguruj ekran blokady i zastosuj go na wszystkich monitorach.</p>
                                 </div>
                             <?php endif; ?>
                         </div>
@@ -1751,9 +1786,25 @@ $pageCsrf = auth_generate_csrf();
                             <option value="gradient" <?= $lockBackgroundMode === 'gradient' ? 'selected' : '' ?>>Gradient</option>
                         </select>
                     </div>
-                    <div>
+                    <div data-lock-background-color-wrapper<?= $lockBackgroundMode === 'gradient' ? ' hidden' : '' ?>>
                         <label for="lock_background_color">Kolor tła</label>
                         <input type="color" id="lock_background_color" name="lock_background_color" value="<?= htmlspecialchars($lockBackgroundColor) ?>" data-lock-background-color>
+                    </div>
+                    <div class="lock-modal__range">
+                        <div class="lock-modal__range-header">
+                            <label for="lock_background_opacity">Przezroczystość tła</label>
+                            <span class="lock-modal__range-value" data-lock-background-opacity-value><?= $lockBackgroundTransparency ?>%</span>
+                        </div>
+                        <input
+                            type="range"
+                            id="lock_background_opacity"
+                            name="lock_background_opacity"
+                            min="0"
+                            max="100"
+                            step="1"
+                            value="<?= $lockBackgroundTransparency ?>"
+                            data-lock-background-opacity
+                        >
                     </div>
                 </div>
                 <div class="modal__section lock-modal__gradient" data-lock-gradient-section <?= $lockBackgroundMode === 'gradient' ? '' : 'hidden' ?>>
@@ -1780,9 +1831,18 @@ $pageCsrf = auth_generate_csrf();
                 <div class="modal__section lock-modal__image">
                     <span>Obraz</span>
                     <div class="lock-modal__image-options">
-                        <label class="lock-modal__radio"><input type="radio" name="lock_image_mode" value="none" <?= $lockImageMode === 'none' ? 'checked' : '' ?> data-lock-image-option="none">Bez obrazu</label>
-                        <label class="lock-modal__radio"><input type="radio" name="lock_image_mode" value="upload" <?= $lockImageMode === 'upload' ? 'checked' : '' ?> data-lock-image-option="upload">Prześlij plik</label>
-                        <label class="lock-modal__radio"><input type="radio" name="lock_image_mode" value="url" <?= $lockImageMode === 'url' ? 'checked' : '' ?> data-lock-image-option="url">Adres URL</label>
+                        <label class="lock-modal__radio">
+                            <input type="radio" name="lock_image_mode" value="none" <?= $lockImageMode === 'none' ? 'checked' : '' ?> data-lock-image-option="none">
+                            <span>Bez obrazu</span>
+                        </label>
+                        <label class="lock-modal__radio">
+                            <input type="radio" name="lock_image_mode" value="upload" <?= $lockImageMode === 'upload' ? 'checked' : '' ?> data-lock-image-option="upload">
+                            <span>Prześlij plik</span>
+                        </label>
+                        <label class="lock-modal__radio">
+                            <input type="radio" name="lock_image_mode" value="url" <?= $lockImageMode === 'url' ? 'checked' : '' ?> data-lock-image-option="url">
+                            <span>Adres URL</span>
+                        </label>
                     </div>
                     <div class="lock-modal__upload" data-lock-image-upload <?= $lockImageMode === 'upload' ? '' : 'hidden' ?>>
                         <input type="file" name="lock_image_file" accept="image/png,image/jpeg,image/webp,image/gif">
