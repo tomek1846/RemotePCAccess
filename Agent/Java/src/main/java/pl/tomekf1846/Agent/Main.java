@@ -334,9 +334,15 @@ public final class Main {
     }
 
     private static boolean checkAgentPresence(String applicationId) {
+        return queryAgentPresence(applicationId, "application_id")
+                || queryAgentPresence(applicationId, "id");
+    }
+
+    private static boolean queryAgentPresence(String applicationId, String queryParam) {
         try {
-            String url = API_BASE_URL + "/inventory.php?application_id=" + URLEncoder.encode(applicationId, StandardCharsets.UTF_8);
-            AgentLogger.log(LogCategory.TASK, "Verifying agent presence: " + url);
+            String url = API_BASE_URL + "/inventory.php?" + queryParam + "="
+                    + URLEncoder.encode(applicationId, StandardCharsets.UTF_8);
+            AgentLogger.log(LogCategory.TASK, "Verifying agent presence using '" + queryParam + "': " + url);
             String body = HttpUtil.get(url);
             Map<String, Object> response = MAPPER.readValue(body, new TypeReference<>() {});
             if (Boolean.TRUE.equals(response.get("success"))) {
@@ -349,22 +355,28 @@ public final class Main {
         } catch (HttpRequestException e) {
             if (isAuthorizationFailure(e.statusCode()) || e.statusCode() == 404) {
                 AgentLogger.log(LogCategory.WARNING,
-                        "Agent presence verification returned status " + e.statusCode() + ". Triggering re-registration.");
+                        "Agent presence verification returned status " + e.statusCode()
+                                + " for parameter '" + queryParam + "'.");
                 return false;
             }
             AgentLogger.log(LogCategory.ERROR, "Agent presence verification failed: " + e.getMessage(), e);
         } catch (Exception e) {
             AgentLogger.log(LogCategory.ERROR, "Agent presence verification failed: " + e.getMessage(), e);
         }
-        return true;
+        return false;
     }
 
     private static boolean checkTokenValidity(String applicationId, String token) {
+        return queryTokenValidity(applicationId, token, "application_id")
+                || queryTokenValidity(applicationId, token, "id");
+    }
+
+    private static boolean queryTokenValidity(String applicationId, String token, String queryParam) {
         try {
-            String url = API_BASE_URL + "/requests.php?application_id="
+            String url = API_BASE_URL + "/requests.php?" + queryParam + "="
                     + URLEncoder.encode(applicationId, StandardCharsets.UTF_8)
                     + "&token=" + URLEncoder.encode(token, StandardCharsets.UTF_8);
-            AgentLogger.log(LogCategory.TASK, "Validating agent token: " + url);
+            AgentLogger.log(LogCategory.TASK, "Validating agent token using '" + queryParam + "': " + url);
             String body = HttpUtil.get(url);
             Map<String, Object> response = MAPPER.readValue(body, new TypeReference<>() {});
             if (Boolean.TRUE.equals(response.get("success"))) {
@@ -378,14 +390,15 @@ public final class Main {
         } catch (HttpRequestException e) {
             if (isAuthorizationFailure(e.statusCode())) {
                 AgentLogger.log(LogCategory.WARNING,
-                        "Token validation failed with status " + e.statusCode() + ". Triggering re-registration.");
+                        "Token validation failed with status " + e.statusCode()
+                                + " for parameter '" + queryParam + "'.");
                 return false;
             }
             AgentLogger.log(LogCategory.ERROR, "Token validation failed: " + e.getMessage(), e);
         } catch (Exception e) {
             AgentLogger.log(LogCategory.ERROR, "Token validation failed: " + e.getMessage(), e);
         }
-        return true;
+        return false;
     }
 
     private static boolean isAuthError(String errorCode) {
