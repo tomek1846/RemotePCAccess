@@ -952,11 +952,12 @@ function block_template_save(PDO $pdo, string $html, array $theme, ?int $account
             return block_template_get_current($pdo, false);
         }
 
-        $stmt = $pdo->prepare('INSERT INTO lock_templates (template_html, theme_json, created_by, updated_by) VALUES (:html, :theme, :account, :account)');
+        $stmt = $pdo->prepare('INSERT INTO lock_templates (template_html, theme_json, created_by, updated_by) VALUES (:html, :theme, :created_account, :updated_account)');
         $stmt->execute([
             ':html' => $cleanHtml,
             ':theme' => $themeJson,
-            ':account' => $accountId,
+            ':created_account' => $accountId,
+            ':updated_account' => $accountId,
         ]);
         $pdo->commit();
         admin_log_action('lock_template.created', ['account_id' => $accountId]);
