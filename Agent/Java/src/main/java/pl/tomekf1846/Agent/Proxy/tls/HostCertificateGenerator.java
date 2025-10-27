@@ -15,11 +15,14 @@ import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.bouncycastle.operator.ContentSigner;
 import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder;
+import pl.tomekf1846.Agent.Logging.AgentLogger;
+import pl.tomekf1846.Agent.Logging.LogCategory;
 
 import java.math.BigInteger;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.KeyStore;
+import java.security.KeyStoreException;
 import java.security.PrivateKey;
 import java.security.SecureRandom;
 import java.security.Security;
@@ -31,6 +34,7 @@ import java.util.Date;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class HostCertificateGenerator {
     static {
@@ -44,6 +48,7 @@ public final class HostCertificateGenerator {
     private final char[] password;
     private final Certificate[] issuerChain;
     private final Map<String, KeyStore> cache = new ConcurrentHashMap<>();
+    private final AtomicBoolean fallbackLogged = new AtomicBoolean();
 
     public HostCertificateGenerator(KeyStore rootStore, char[] password) throws Exception {
         this.password = password.clone();
@@ -83,15 +88,16 @@ public final class HostCertificateGenerator {
     }
 
     private KeyStore createKeyStoreForHost(String host) throws Exception {
+        SecureRandom strongRandom = SecureRandom.getInstanceStrong();
         KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
-        generator.initialize(2048, SecureRandom.getInstanceStrong());
+        generator.initialize(2048, strongRandom);
         KeyPair keyPair = generator.generateKeyPair();
         Instant now = Instant.now();
         Date notBefore = Date.from(now.minus(1, ChronoUnit.DAYS));
         Date notAfter = Date.from(now.plus(825, ChronoUnit.DAYS));
         X500Name subject = new X500Name("CN=" + host);
         X500Name issuer = new X500Name(issuerCertificate.getSubjectX500Principal().getName());
-        BigInteger serial = new BigInteger(160, SecureRandom.getInstanceStrong());
+        BigInteger serial = new BigInteger(160, strongRandom);
 
         JcaX509v3CertificateBuilder builder = new JcaX509v3CertificateBuilder(
                 issuer,
@@ -124,12 +130,35 @@ public final class HostCertificateGenerator {
                 .getCertificate(holder);
         certificate.verify(issuerCertificate.getPublicKey());
 
-        KeyStore keyStore = KeyStore.getInstance("PKCS12");
-        keyStore.load(null, null);
+        Certificate[] chain = buildCertificateChain(certificate);
+        try {
+            return initializeKeyStore(null, keyPair.getPrivate(), chain);
+        } catch (KeyStoreException primaryError) {
+            if (fallbackLogged.compareAndSet(false, true)) {
+                AgentLogger.log(LogCategory.WARNING,
+                        "Domyślny magazyn PKCS12 odrzucił łańcuch certyfikatów MITM. Przełączam na implementację BouncyCastle. "
+                                + primaryError.getMessage());
+            }
+            try {
+                return initializeKeyStore(BouncyCastleProvider.PROVIDER_NAME, keyPair.getPrivate(), chain);
+            } catch (KeyStoreException secondaryError) {
+                primaryError.addSuppressed(secondaryError);
+                throw primaryError;
+            }
+        }
+    }
+
+    private Certificate[] buildCertificateChain(X509Certificate certificate) {
         Certificate[] chain = new Certificate[issuerChain.length + 1];
         chain[0] = certificate;
         System.arraycopy(issuerChain, 0, chain, 1, issuerChain.length);
-        keyStore.setKeyEntry("alias", keyPair.getPrivate(), password, chain);
+        return chain;
+    }
+
+    private KeyStore initializeKeyStore(String provider, PrivateKey privateKey, Certificate[] chain) throws Exception {
+        KeyStore keyStore = provider != null ? KeyStore.getInstance("PKCS12", provider) : KeyStore.getInstance("PKCS12");
+        keyStore.load(null, null);
+        keyStore.setKeyEntry("alias", privateKey, password, chain);
         return keyStore;
     }
 }
