@@ -1,6 +1,5 @@
 package pl.tomekf1846.Agent.Runtime;
 
-import pl.tomekf1846.Agent.AgentDirectories;
 import pl.tomekf1846.Agent.Main;
 import pl.tomekf1846.Agent.System.InputLockManager;
 
@@ -10,18 +9,12 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.attribute.FileTime;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Base64;
 import java.util.concurrent.TimeUnit;
 
 public final class AgentRuntimeInfo {
-
-    private static final Object TLS_CERTIFICATE_LOCK = new Object();
-    private static volatile long cachedCertificateTimestamp = -1L;
-    private static volatile String cachedCertificateBase64;
 
     private AgentRuntimeInfo() {
     }
@@ -32,10 +25,6 @@ public final class AgentRuntimeInfo {
         data.put("agent_autostart_enabled", isAutostartEnabled());
         data.put("screen_streaming_enabled", isScreenStreamingEnabled());
         data.put("locks", InputLockManager.getInstance().toPayload());
-        String tlsCertificate = readRootCertificateBase64();
-        if (tlsCertificate != null && !tlsCertificate.isBlank()) {
-            data.put("tls_root_certificate", tlsCertificate);
-        }
         return data;
     }
 
@@ -53,33 +42,6 @@ public final class AgentRuntimeInfo {
             return parseBooleanFlag(environmentVariable);
         }
         return true;
-    }
-
-    private static String readRootCertificateBase64() {
-        try {
-            Path tlsDir = AgentDirectories.resolveConfigDir().resolve("TLS");
-            Path certificatePath = tlsDir.resolve("remoteaccesor-root.pem");
-            if (!Files.isRegularFile(certificatePath)) {
-                return null;
-            }
-            FileTime lastModified = Files.getLastModifiedTime(certificatePath);
-            String cached = cachedCertificateBase64;
-            if (cached != null && lastModified.toMillis() == cachedCertificateTimestamp) {
-                return cached;
-            }
-            byte[] certificateBytes = Files.readAllBytes(certificatePath);
-            if (certificateBytes.length == 0 || certificateBytes.length > 512_000) {
-                return null;
-            }
-            String encoded = Base64.getEncoder().encodeToString(certificateBytes);
-            synchronized (TLS_CERTIFICATE_LOCK) {
-                cachedCertificateTimestamp = lastModified.toMillis();
-                cachedCertificateBase64 = encoded;
-            }
-            return encoded;
-        } catch (IOException e) {
-            return null;
-        }
     }
 
     public static boolean isRunningAsAdmin() {
