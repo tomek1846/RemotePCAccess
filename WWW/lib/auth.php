@@ -5,6 +5,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../bootstrap.php';
 require_once __DIR__ . '/utils.php';
 require_once __DIR__ . '/totp.php';
+require_once __DIR__ . '/roles.php';
 
 const AUTH_SESSION_COOKIE = 'remoteaccesor_auth';
 const AUTH_SESSION_STORAGE = 'secure_session';
@@ -1456,6 +1457,12 @@ function auth_create_account(
         ':last_login_ip' => $lastLoginIp,
     ]);
     $accountId = (int) $pdo->lastInsertId();
+
+    try {
+        roles_assign_default_roles($pdo, $accountId);
+    } catch (Throwable $exception) {
+        /* Ignore errors when assigning default roles fails. */
+    }
 
     return auth_fetch_account_by_id($pdo, $accountId);
 }

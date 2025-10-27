@@ -4344,6 +4344,23 @@ body.admin-layout {
     margin-top: 0.6rem;
 }
 
+.user-roles {
+    margin-top: 1.6rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+}
+
+.user-roles__badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+}
+
+.user-roles__manage {
+    align-self: flex-start;
+}
+
 .dashboard-audit {
     margin: 0 1.6rem 2.2rem;
 }
@@ -4701,6 +4718,120 @@ body.admin-layout {
 .user-passkey-list span {
     font-size: 0.8rem;
     color: rgba(226, 232, 240, 0.7);
+}
+
+.user-permissions {
+    margin: 0 1.6rem 2.4rem;
+    display: grid;
+    gap: 1.6rem;
+}
+
+.user-permissions__card {
+    padding: 1.6rem 1.8rem;
+    border-radius: 1.1rem;
+    background: rgba(15, 23, 42, 0.55);
+    border: 1px solid rgba(148, 163, 184, 0.24);
+    display: flex;
+    flex-direction: column;
+    gap: 1.2rem;
+}
+
+.user-permissions__form {
+    display: flex;
+    flex-direction: column;
+    gap: 1.1rem;
+}
+
+.user-permissions__roles {
+    display: grid;
+    gap: 0.75rem;
+}
+
+.user-permissions__role {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0.75rem;
+    align-items: center;
+    padding: 0.85rem 1rem;
+    border-radius: 0.9rem;
+    background: rgba(15, 23, 42, 0.35);
+    border: 1px solid rgba(148, 163, 184, 0.18);
+}
+
+.user-permissions__role input[type="checkbox"] {
+    width: 1.1rem;
+    height: 1.1rem;
+}
+
+.user-permissions__role-info {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    color: rgba(226, 232, 240, 0.85);
+}
+
+.user-permissions__role-info span {
+    font-size: 0.9rem;
+    color: rgba(226, 232, 240, 0.65);
+}
+
+.user-permissions__actions {
+    display: flex;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+
+.user-permissions__summary {
+    display: grid;
+    gap: 1rem;
+}
+
+.user-permissions__summary-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+    padding: 1.1rem 1.2rem;
+    border-radius: 0.95rem;
+    border: 1px solid rgba(148, 163, 184, 0.18);
+    background: rgba(15, 23, 42, 0.4);
+}
+
+.user-permissions__summary-card h3 {
+    margin: 0;
+}
+
+.user-permissions__summary-card p {
+    margin: 0;
+    color: rgba(226, 232, 240, 0.7);
+    font-size: 0.9rem;
+}
+
+.user-permissions__summary-columns {
+    display: grid;
+    gap: 1rem;
+    grid-template-columns: repeat(2, minmax(200px, 1fr));
+}
+
+.user-permissions__summary-columns h4 {
+    margin: 0 0 0.3rem;
+}
+
+.user-permissions__summary-columns ul {
+    margin: 0;
+    padding-left: 1.1rem;
+    display: grid;
+    gap: 0.35rem;
+}
+
+@media (max-width: 900px) {
+    .user-permissions__role {
+        grid-template-columns: 1fr;
+        gap: 0.6rem;
+    }
+
+    .user-permissions__summary-columns {
+        grid-template-columns: 1fr;
+    }
 }
 
 .user-passkey-list__meta {
@@ -5538,6 +5669,16 @@ body.has-modal-open {
     cursor: pointer;
 }
 
+.role-form__group--checkbox {
+    flex-direction: row;
+    align-items: center;
+    gap: 0.6rem;
+}
+
+.role-form__group--checkbox label {
+    font-weight: 500;
+}
+
 .role-form__color-groups {
     display: grid;
     gap: 0.6rem;
@@ -5553,6 +5694,160 @@ body.has-modal-open {
     margin: 0;
     font-size: 0.85rem;
     color: rgba(226, 232, 240, 0.72);
+}
+
+.role-table-wrapper {
+    overflow-x: auto;
+}
+
+.role-table {
+    width: 100%;
+}
+
+.role-table__name {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+}
+
+.role-table__name .role-badge-wrapper {
+    flex: 0 0 auto;
+}
+
+.role-table__tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.25rem 0.6rem;
+    border-radius: 999px;
+    background: rgba(226, 232, 240, 0.12);
+    color: rgba(241, 245, 249, 0.88);
+    font-size: 0.75rem;
+    font-weight: 600;
+    width: fit-content;
+}
+
+.role-table__tag--default {
+    background: rgba(34, 197, 94, 0.2);
+    color: #bbf7d0;
+}
+
+.role-table__description {
+    margin: 0;
+    color: rgba(226, 232, 240, 0.72);
+    font-size: 0.9rem;
+    max-width: 420px;
+}
+
+.role-table__permissions {
+    vertical-align: top;
+}
+
+.role-table__muted {
+    color: rgba(148, 163, 184, 0.75);
+}
+
+.role-table__list {
+    margin: 0;
+    padding-left: 1.1rem;
+    display: grid;
+    gap: 0.25rem;
+    color: rgba(226, 232, 240, 0.88);
+}
+
+.role-table__actions {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    align-items: flex-start;
+}
+
+.role-table__delete {
+    margin: 0;
+}
+
+.role-table__delete button[disabled] {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.role-permissions {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    padding: 1.1rem;
+    border-radius: 1.1rem;
+    border: 1px solid rgba(148, 163, 184, 0.24);
+    background: rgba(15, 23, 42, 0.55);
+}
+
+.role-permissions__header {
+    display: grid;
+    grid-template-columns: minmax(200px, 1.2fr) repeat(2, minmax(160px, 1fr));
+    gap: 1rem;
+    font-weight: 600;
+    color: rgba(226, 232, 240, 0.85);
+}
+
+.role-permissions__group {
+    margin: 0;
+    font-size: 0.95rem;
+    color: rgba(94, 234, 212, 0.8);
+}
+
+.role-permissions__row {
+    display: grid;
+    grid-template-columns: minmax(200px, 1.2fr) repeat(2, minmax(160px, 1fr));
+    gap: 1rem;
+    padding: 0.75rem 0;
+    border-top: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+.role-permissions__row:first-of-type {
+    border-top: none;
+}
+
+.role-permissions__name {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+}
+
+.role-permissions__name p {
+    margin: 0;
+    color: rgba(226, 232, 240, 0.7);
+    font-size: 0.85rem;
+}
+
+.role-permissions__default label {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-weight: 500;
+}
+
+.role-permissions__existing select {
+    width: 100%;
+    border-radius: 0.8rem;
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    background: rgba(15, 23, 42, 0.6);
+    color: #f8fafc;
+    padding: 0.55rem 0.65rem;
+}
+
+@media (max-width: 900px) {
+    .role-permissions__header,
+    .role-permissions__row {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 640px) {
+    .role-table__actions {
+        flex-direction: row;
+        flex-wrap: wrap;
+        gap: 0.4rem;
+    }
 }
 
 .role-preview {
