@@ -104,6 +104,23 @@ body.layout--user-profile {
     flex-wrap: wrap;
 }
 
+.profile-banner__roles {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    margin-top: 0.35rem;
+}
+
+.profile-banner__roles .role-badge-wrapper {
+    --role-border-size: 0.12rem;
+    transform: translateZ(0);
+}
+
+.profile-banner__roles .role-badge {
+    font-size: 0.85rem;
+    padding: 0.3rem 0.75rem;
+}
+
 .profile-banner__name h2 {
     margin: 0;
     font-size: clamp(2.2rem, 5vw, 2.75rem);

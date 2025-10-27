@@ -7,6 +7,7 @@ require_once __DIR__ . '/../auth_guard.php';
 require_once __DIR__ . '/../lib/account_profile.php';
 require_once __DIR__ . '/../lib/auth.php';
 require_once __DIR__ . '/../lib/utils.php';
+require_once __DIR__ . '/../lib/roles.php';
 
 $pdo = remoteaccesor_pdo();
 auth_ensure_user_id_column($pdo);
@@ -117,7 +118,7 @@ $avatarInitialSource = $displayName !== '' ? $displayName : ($account['user_id']
 if (function_exists('mb_substr')) {
     $avatarInitial = mb_strtoupper(mb_substr($avatarInitialSource, 0, 1));
 } else {
-    $avatarInitial = strtoupper(substr($avatarInitialSource, 0, 1));
+$avatarInitial = strtoupper(substr($avatarInitialSource, 0, 1));
 }
 
 $bioRaw = (string) ($account['bio'] ?? '');
@@ -125,6 +126,19 @@ $bio = trim($bioRaw);
 $bioHtml = $bio !== ''
     ? nl2br(htmlspecialchars($bio, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), false)
     : null;
+
+$profileRoles = [];
+foreach (($account['roles'] ?? []) as $role) {
+    if (empty($role['display_in_profile'])) {
+        continue;
+    }
+    $tokens = $role['badge_tokens'] ?? roles_badge_tokens($role['badge_config'] ?? roles_default_badge_config());
+    $profileRoles[] = [
+        'display_name' => $role['display_name'] ?? '',
+        'style' => roles_style_attribute($tokens),
+        'data_attributes' => roles_badge_data_attribute_string($tokens),
+    ];
+}
 
 $discordHandle = trim((string) ($account['discord_handle'] ?? ''));
 $websiteUrl = trim((string) ($account['website_url'] ?? ''));
@@ -351,6 +365,15 @@ $profileUrl = remoteaccesor_url('Profile/profile.php');
                         </a>
                     <?php endif; ?>
                 </div>
+                <?php if ($profileRoles): ?>
+                    <div class="profile-banner__roles">
+                        <?php foreach ($profileRoles as $roleBadge): ?>
+                            <span class="role-badge-wrapper" style="<?= htmlspecialchars($roleBadge['style']) ?>"<?= $roleBadge['data_attributes'] ?>>
+                                <span class="role-badge"><?= htmlspecialchars($roleBadge['display_name']) ?></span>
+                            </span>
+                        <?php endforeach; ?>
+                    </div>
+                <?php endif; ?>
                 <p class="profile-banner__id">ID użytkownika: <strong><?= htmlspecialchars($userIdDisplay, ENT_QUOTES) ?></strong></p>
                 <div class="profile-banner__bio">
                     <?php if ($bioHtml): ?>

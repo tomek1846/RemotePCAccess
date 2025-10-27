@@ -5,6 +5,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../bootstrap.php';
 require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/totp.php';
+require_once __DIR__ . '/roles.php';
 
 const ACCOUNT_PROFILE_VERIFIED_AT = 'account_profile_verified_at';
 const ACCOUNT_PROFILE_RECOVERY_SESSION = 'account_profile_recovery_codes';
@@ -124,6 +125,13 @@ function account_profile_fetch_account(PDO $pdo, int $accountId): ?array
         $row['two_factor_recovery_codes'] = is_array($decoded) ? $decoded : [];
     } else {
         $row['two_factor_recovery_codes'] = [];
+    }
+
+    try {
+        roles_ensure_schema($pdo);
+        $row['roles'] = roles_fetch_account_roles($pdo, (int) $row['id']);
+    } catch (Throwable $exception) {
+        $row['roles'] = [];
     }
 
     return $row;

@@ -7,99 +7,52 @@
         }
     };
 
-    const parseColorList = (value) => {
+    const parseJson = (value) => {
         if (!value) {
-            return [];
+            return null;
         }
         try {
-            const parsed = JSON.parse(value);
-            if (Array.isArray(parsed)) {
-                return parsed.map((entry) => String(entry));
-            }
+            return JSON.parse(value);
         } catch (error) {
-            // Ignore malformed JSON strings.
+            return null;
         }
-        if (typeof value === 'string') {
-            return value
-                .split(',')
-                .map((item) => item.trim())
-                .filter(Boolean);
-        }
-        return [];
     };
 
     ready(() => {
+        const modal = document.querySelector('[data-role-modal]');
         const body = document.body;
-        const globalStatus = document.querySelector('[data-global-status]');
-        let statusTimeout = null;
+        const form = modal?.querySelector('[data-role-form]') ?? null;
+        if (!modal || !form) {
+            return;
+        }
 
-        const showStatus = (message, tone = 'info') => {
-            if (!globalStatus) {
-                return;
-            }
-            globalStatus.textContent = message;
-            globalStatus.dataset.tone = tone;
-            globalStatus.hidden = false;
-            if (statusTimeout !== null) {
-                window.clearTimeout(statusTimeout);
-            }
-            statusTimeout = window.setTimeout(() => {
-                globalStatus.hidden = true;
-            }, 5000);
-        };
-
-        const createModal = document.querySelector('[data-role-create-modal]');
-        const assignModal = document.querySelector('[data-role-assign-modal]');
-        const form = createModal?.querySelector('[data-role-form]') ?? null;
-        const modeField = form?.querySelector('[data-role-mode]') ?? null;
-        const modalTitle = createModal?.querySelector('[data-role-modal-title]') ?? null;
-        const submitButton = createModal?.querySelector('[data-role-submit]') ?? null;
-        const nameField = form?.querySelector('[name="role_name"]') ?? null;
-        const displayNameField = form?.querySelector('[name="role_display_name"]') ?? null;
-        const colorTypeSelect = form?.querySelector('[data-role-color-type]') ?? null;
-        const borderTypeSelect = form?.querySelector('[data-role-border-type]') ?? null;
-        const borderColorSelect = form?.querySelector('[data-role-border-color-type]') ?? null;
-        const glowSelect = form?.querySelector('[data-role-glow-type]') ?? null;
-        const previewWrapper = form?.querySelector('[data-role-preview-wrapper]') ?? null;
-        const previewBadge = form?.querySelector('[data-role-preview-badge]') ?? null;
-        const assignForm = assignModal?.querySelector('[data-role-assign-form]') ?? null;
-        const assignRoleName = assignModal?.querySelector('[data-role-assign-role]') ?? null;
-        const assignBadgeWrapper = assignModal?.querySelector('[data-role-assign-badge-wrapper]') ?? null;
-        const assignBadge = assignModal?.querySelector('[data-role-assign-badge]') ?? null;
-        const assignCount = assignModal?.querySelector('[data-role-assign-count]') ?? null;
-
-        const modalStack = [];
-        const activeModals = new Set();
-
-        const applyRoleStyle = (element, tokens = {}) => {
-            if (!element) {
-                return;
-            }
-            const background = tokens.background ?? '';
-            const borderBackground = tokens.borderBackground ?? '';
-            const borderSize = tokens.borderSize ?? '';
-            const radius = tokens.radius ?? '';
-            const glow = tokens.glow ?? '';
-
-            element.style.setProperty('--role-background', background || 'linear-gradient(135deg, #38bdf8, #6366f1)');
-            element.style.setProperty('--role-border-background', borderBackground || 'transparent');
-            element.style.setProperty('--role-border-size', borderSize || '0');
-            element.style.setProperty('--role-radius', radius || '0.9rem');
-            element.style.setProperty('--role-glow', glow || 'none');
-        };
+        const actionField = form.querySelector('[data-role-action]');
+        const idField = form.querySelector('[data-role-id]');
+        const nameField = form.querySelector('#role-name');
+        const displayNameField = form.querySelector('#role-display-name');
+        const descriptionField = form.querySelector('#role-description');
+        const displayProfileField = form.querySelector('input[name="role_display_in_profile"]');
+        const colorTypeSelect = form.querySelector('[data-role-color-type]');
+        const borderTypeSelect = form.querySelector('[data-role-border-type]');
+        const borderColorSelect = form.querySelector('[data-role-border-color-type]');
+        const glowSelect = form.querySelector('[data-role-glow-type]');
+        const previewWrapper = form.querySelector('[data-role-preview]');
+        const previewBadge = form.querySelector('[data-role-preview-badge]');
+        const modalTitle = modal.querySelector('[data-role-modal-title]');
+        const submitButton = form.querySelector('[data-role-submit]');
 
         const updateColorGroup = (target, select) => {
-            if (!form || !select) {
+            if (!select) {
                 return;
             }
             const value = select.value;
             form
                 .querySelectorAll(`[data-role-color-group][data-role-color-for="${target}"]`)
                 .forEach((group) => {
-                    const isActive = group.getAttribute('data-role-color-group') === value;
-                    group.hidden = !isActive;
+                    const active = group.getAttribute('data-role-color-group') === value;
+                    group.hidden = !active;
                     group.querySelectorAll('input[type="color"]').forEach((input) => {
-                        input.disabled = !isActive;
+                        input.disabled = !active;
                     });
                 });
         };
@@ -110,8 +63,8 @@
             updateColorGroup('glow', glowSelect);
         };
 
-        const getColors = (target, type) => {
-            if (!form || !type || type === 'none') {
+        const collectColors = (target, type) => {
+            if (!type || type === 'none') {
                 return [];
             }
             const group = form.querySelector(
@@ -130,7 +83,7 @@
             if (type === 'none') {
                 return target === 'border' ? 'transparent' : '#38bdf8';
             }
-            const colors = getColors(target, type);
+            const colors = collectColors(target, type);
             if (!colors.length) {
                 if (type === 'static') {
                     return '#38bdf8';
@@ -147,7 +100,7 @@
             if (type === 'none') {
                 return 'none';
             }
-            const colors = getColors('glow', type);
+            const colors = collectColors('glow', type);
             if (!colors.length) {
                 return 'none';
             }
@@ -159,7 +112,7 @@
                 .join(', ');
         };
 
-        const radiusForType = (type) => {
+        const borderRadiusForType = (type) => {
             switch (type) {
                 case 'pill':
                     return '999px';
@@ -172,301 +125,244 @@
 
         const borderSizeForType = (type) => (type === 'none' ? '0' : '0.18rem');
 
-        const setColorInputs = (target, type, serialized) => {
-            if (!form || !type || type === 'none') {
+        const applyPreview = () => {
+            if (!previewWrapper || !previewBadge) {
                 return;
             }
-            const group = form.querySelector(
-                `[data-role-color-group][data-role-color-for="${target}"][data-role-color-group="${type}"]`
-            );
-            if (!group) {
-                return;
-            }
-            const colors = parseColorList(serialized);
-            const inputs = Array.from(group.querySelectorAll('input[type="color"]'));
-            inputs.forEach((input, index) => {
-                const fallback = input.getAttribute('data-role-default-color') || input.value || '#38bdf8';
-                input.value = colors[index] || fallback;
-            });
-        };
-
-        const updatePreview = () => {
-            if (!form || !previewWrapper || !previewBadge) {
-                return;
-            }
-            const displayName = (displayNameField?.value || '').trim() || 'Nowa rola';
+            const displayName = displayNameField?.value?.trim() || nameField?.value?.trim() || 'Nowa rola';
             previewBadge.textContent = displayName;
             const colorType = colorTypeSelect?.value || 'static';
             const borderType = borderTypeSelect?.value || 'none';
             const borderColorType = borderColorSelect?.value || 'none';
             const glowType = glowSelect?.value || 'none';
-            const tokens = {
-                background: computeBackground('role', colorType),
-                borderBackground:
-                    borderType === 'none' ? 'transparent' : computeBackground('border', borderColorType),
-                borderSize: borderSizeForType(borderType),
-                radius: radiusForType(borderType),
-                glow: computeGlow(glowType),
-            };
-            applyRoleStyle(previewWrapper, tokens);
+            const background = computeBackground('role', colorType);
+            const borderBackground = borderType === 'none' ? 'transparent' : computeBackground('border', borderColorType);
+            const borderSize = borderSizeForType(borderType);
+            const radius = borderRadiusForType(borderType);
+            const glow = computeGlow(glowType);
+            previewWrapper.style.setProperty('--role-background', background);
+            previewWrapper.style.setProperty('--role-border-background', borderBackground);
+            previewWrapper.style.setProperty('--role-border-size', borderSize);
+            previewWrapper.style.setProperty('--role-radius', radius);
+            previewWrapper.style.setProperty('--role-glow', glow);
         };
 
-        const resetForm = (mode = 'create') => {
-            if (!form) {
-                return;
-            }
-            form.reset();
-            if (modeField) {
-                modeField.value = mode;
-            }
-            if (mode === 'create') {
+        const resetPermissions = () => {
+            form.querySelectorAll('input[type="checkbox"][name^="role_permissions_default"]').forEach((input) => {
+                input.checked = false;
+            });
+            form.querySelectorAll('select[name^="role_permissions_existing"]').forEach((select) => {
+                select.value = 'inherit';
+            });
+        };
+
+        const closeModal = () => {
+            modal.setAttribute('hidden', '');
+            body.classList.remove('has-modal-open');
+        };
+
+        const openModal = () => {
+            modal.removeAttribute('hidden');
+            body.classList.add('has-modal-open');
+        };
+
+        const setMode = (mode) => {
+            if (mode === 'edit') {
+                if (modalTitle) {
+                    modalTitle.textContent = 'Edytuj rolę';
+                }
+                if (submitButton) {
+                    submitButton.textContent = 'Zapisz zmiany';
+                }
+                if (actionField) {
+                    actionField.value = 'update_role';
+                }
+                if (nameField) {
+                    nameField.readOnly = true;
+                }
+            } else {
                 if (modalTitle) {
                     modalTitle.textContent = 'Dodaj nową rolę';
                 }
                 if (submitButton) {
                     submitButton.textContent = 'Dodaj rolę';
                 }
+                if (actionField) {
+                    actionField.value = 'create_role';
+                }
+                if (nameField) {
+                    nameField.readOnly = false;
+                }
             }
+        };
+
+        const resetForm = () => {
+            form.reset();
+            if (displayProfileField) {
+                displayProfileField.checked = true;
+            }
+            if (idField) {
+                idField.value = '';
+            }
+            resetPermissions();
             updateAllColorGroups();
-            updatePreview();
+            applyPreview();
         };
 
-        const openModal = (modal) => {
-            if (!modal || activeModals.has(modal)) {
-                return;
-            }
-            modal.removeAttribute('hidden');
-            window.requestAnimationFrame(() => {
-                modal.classList.add('is-open');
+        document.querySelectorAll('[data-role-modal-dismiss]').forEach((button) => {
+            button.addEventListener('click', (event) => {
+                event.preventDefault();
+                closeModal();
+                resetForm();
+                setMode('create');
             });
-            activeModals.add(modal);
-            modalStack.push(modal);
-            body.classList.add('has-modal-open');
-        };
-
-        const closeModal = (modal) => {
-            if (!modal || !activeModals.has(modal)) {
-                return;
-            }
-            modal.classList.remove('is-open');
-            window.setTimeout(() => {
-                modal.setAttribute('hidden', '');
-            }, 200);
-            activeModals.delete(modal);
-            const index = modalStack.lastIndexOf(modal);
-            if (index >= 0) {
-                modalStack.splice(index, 1);
-            }
-            if (modal === createModal) {
-                resetForm('create');
-            }
-            if (modal === assignModal && assignForm) {
-                assignForm.reset();
-            }
-            if (!activeModals.size) {
-                body.classList.remove('has-modal-open');
-            }
-        };
-
-        const registerModal = (modal) => {
-            modal.querySelectorAll('[data-role-modal-dismiss]').forEach((trigger) => {
-                trigger.addEventListener('click', (event) => {
-                    event.preventDefault();
-                    closeModal(modal);
-                });
-            });
-        };
-
-        document.querySelectorAll('[data-role-modal]').forEach((modal) => {
-            registerModal(modal);
         });
 
         document.addEventListener('keydown', (event) => {
-            if (event.key === 'Escape' && modalStack.length) {
-                const modal = modalStack[modalStack.length - 1];
-                closeModal(modal);
+            if (event.key === 'Escape' && !modal.hasAttribute('hidden')) {
+                closeModal();
+                resetForm();
+                setMode('create');
             }
         });
 
-        if (form) {
-            updateAllColorGroups();
-            updatePreview();
+        const handleCreate = () => {
+            resetForm();
+            setMode('create');
+            openModal();
+        };
 
-            if (displayNameField) {
-                displayNameField.addEventListener('input', updatePreview);
+        const handleEdit = (button) => {
+            resetForm();
+            setMode('edit');
+            const roleId = button.getAttribute('data-role-id') || '';
+            const nameValue = button.getAttribute('data-role-name') || '';
+            const displayValue = button.getAttribute('data-role-display') || '';
+            const descriptionValue = button.getAttribute('data-role-description') || '';
+            const displayProfileValue = button.getAttribute('data-role-display-profile') === '1';
+            if (idField) {
+                idField.value = roleId;
             }
+            if (nameField) {
+                nameField.value = nameValue;
+            }
+            if (displayNameField) {
+                displayNameField.value = displayValue;
+            }
+            if (descriptionField) {
+                descriptionField.value = descriptionValue;
+            }
+            if (displayProfileField) {
+                displayProfileField.checked = displayProfileValue;
+            }
+
             if (colorTypeSelect) {
-                colorTypeSelect.addEventListener('change', () => {
-                    updateColorGroup('role', colorTypeSelect);
-                    updatePreview();
-                });
+                colorTypeSelect.value = button.getAttribute('data-role-color-type') || 'static';
             }
             if (borderTypeSelect) {
-                borderTypeSelect.addEventListener('change', updatePreview);
+                borderTypeSelect.value = button.getAttribute('data-role-border-type') || 'none';
             }
             if (borderColorSelect) {
-                borderColorSelect.addEventListener('change', () => {
-                    updateColorGroup('border', borderColorSelect);
-                    updatePreview();
-                });
+                borderColorSelect.value = button.getAttribute('data-role-border-color-type') || 'none';
             }
             if (glowSelect) {
-                glowSelect.addEventListener('change', () => {
-                    updateColorGroup('glow', glowSelect);
-                    updatePreview();
-                });
+                glowSelect.value = button.getAttribute('data-role-glow-type') || 'none';
             }
-            form.querySelectorAll('input[type="color"]').forEach((input) => {
-                input.addEventListener('input', updatePreview);
-            });
 
-            form.addEventListener('submit', (event) => {
-                event.preventDefault();
-                const mode = modeField?.value === 'edit' ? 'edit' : 'create';
-                const displayName = (displayNameField?.value || '').trim() || (nameField?.value || '').trim() || 'nowa rola';
-                const actionMessage =
-                    mode === 'edit'
-                        ? `Rola ${displayName} została zaktualizowana (podgląd).`
-                        : `Rola ${displayName} została utworzona (podgląd).`;
-                showStatus(actionMessage, 'success');
-                closeModal(createModal);
-            });
-        }
+            updateAllColorGroups();
 
-        const handleCreateOpen = (button) => {
-            resetForm('create');
-            if (button?.hasAttribute('data-role-open-template')) {
-                const templateName = button.getAttribute('data-role-open-template');
-                if (templateName) {
-                    const templateButton = document.querySelector(
-                        `[data-role-edit][data-role-edit-name="${templateName}"]`
-                    );
-                    if (templateButton) {
-                        if (colorTypeSelect) {
-                            colorTypeSelect.value = templateButton.getAttribute('data-role-edit-color-type') || 'static';
-                        }
-                        if (borderTypeSelect) {
-                            borderTypeSelect.value = templateButton.getAttribute('data-role-edit-border-type') || 'none';
-                        }
-                        if (borderColorSelect) {
-                            borderColorSelect.value =
-                                templateButton.getAttribute('data-role-edit-border-color-type') || 'none';
-                        }
-                        if (glowSelect) {
-                            glowSelect.value = templateButton.getAttribute('data-role-edit-glow-type') || 'none';
-                        }
-                        updateAllColorGroups();
-                        setColorInputs('role', colorTypeSelect?.value || 'static', templateButton.getAttribute('data-role-edit-colors'));
-                        setColorInputs(
-                            'border',
-                            borderColorSelect?.value || 'none',
-                            templateButton.getAttribute('data-role-edit-border-colors')
-                        );
-                        setColorInputs('glow', glowSelect?.value || 'none', templateButton.getAttribute('data-role-edit-glow-colors'));
-                    }
+            const applyColors = (target, type, dataset) => {
+                const group = form.querySelector(
+                    `[data-role-color-group][data-role-color-for="${target}"][data-role-color-group="${type}"]`
+                );
+                if (!group) {
+                    return;
                 }
+                const values = Array.isArray(dataset) ? dataset : [];
+                group.querySelectorAll('input[type="color"]').forEach((input, index) => {
+                    const fallback = input.getAttribute('data-role-default-color') || input.value;
+                    input.value = values[index] || fallback;
+                });
+            };
+
+            const colorDataset = parseJson(button.getAttribute('data-role-colors')) || [];
+            applyColors('role', colorTypeSelect?.value || 'static', colorDataset);
+
+            const borderDataset = parseJson(button.getAttribute('data-role-border-colors')) || [];
+            applyColors('border', borderColorSelect?.value || 'none', borderDataset);
+
+            const glowDataset = parseJson(button.getAttribute('data-role-glow-colors')) || [];
+            applyColors('glow', glowSelect?.value || 'none', glowDataset);
+
+            resetPermissions();
+            const defaultPermissions = parseJson(button.getAttribute('data-role-permissions-default')) || {};
+            form.querySelectorAll('input[type="checkbox"][name^="role_permissions_default"]').forEach((input) => {
+                const key = input.name.replace('role_permissions_default[', '').replace(']', '');
+                input.checked = !!defaultPermissions[key];
+            });
+            const existingPermissions = parseJson(button.getAttribute('data-role-permissions-existing')) || {};
+            form.querySelectorAll('select[name^="role_permissions_existing"]').forEach((select) => {
+                const key = select.name.replace('role_permissions_existing[', '').replace(']', '');
+                const value = existingPermissions[key];
+                if (value === 'enable' || value === 'disable') {
+                    select.value = value;
+                } else {
+                    select.value = 'inherit';
+                }
+            });
+
+            if (modalTitle) {
+                const label = displayValue || nameValue || 'Wybrana rola';
+                modalTitle.textContent = `Edytuj rolę ${label}`;
             }
-            openModal(createModal);
-            updatePreview();
+
+            openModal();
+            applyPreview();
         };
 
         document.querySelectorAll('[data-role-create-open]').forEach((button) => {
             button.addEventListener('click', (event) => {
                 event.preventDefault();
-                handleCreateOpen(button);
+                handleCreate();
             });
         });
 
         document.querySelectorAll('[data-role-edit]').forEach((button) => {
             button.addEventListener('click', (event) => {
                 event.preventDefault();
-                resetForm('edit');
-                if (modeField) {
-                    modeField.value = 'edit';
-                }
-                const nameValue = button.getAttribute('data-role-edit-name') || '';
-                const displayValue = button.getAttribute('data-role-edit-display') || '';
-                if (nameField) {
-                    nameField.value = nameValue;
-                }
-                if (displayNameField) {
-                    displayNameField.value = displayValue;
-                }
-                if (colorTypeSelect) {
-                    colorTypeSelect.value = button.getAttribute('data-role-edit-color-type') || 'static';
-                }
-                if (borderTypeSelect) {
-                    borderTypeSelect.value = button.getAttribute('data-role-edit-border-type') || 'none';
-                }
-                if (borderColorSelect) {
-                    borderColorSelect.value = button.getAttribute('data-role-edit-border-color-type') || 'none';
-                }
-                if (glowSelect) {
-                    glowSelect.value = button.getAttribute('data-role-edit-glow-type') || 'none';
-                }
-                updateAllColorGroups();
-                setColorInputs('role', colorTypeSelect?.value || 'static', button.getAttribute('data-role-edit-colors'));
-                setColorInputs(
-                    'border',
-                    borderColorSelect?.value || 'none',
-                    button.getAttribute('data-role-edit-border-colors')
-                );
-                setColorInputs('glow', glowSelect?.value || 'none', button.getAttribute('data-role-edit-glow-colors'));
-                if (modalTitle) {
-                    const label = displayValue || nameValue || 'Wybrana rola';
-                    modalTitle.textContent = `Edytuj rolę ${label}`;
-                }
-                if (submitButton) {
-                    submitButton.textContent = 'Zapisz zmiany';
-                }
-                openModal(createModal);
-                updatePreview();
+                handleEdit(button);
             });
         });
 
-        document.querySelectorAll('[data-role-delete]').forEach((button) => {
-            button.addEventListener('click', () => {
-                const roleName = button.getAttribute('data-role-delete-name') || 'wybraną rolę';
-                const confirmed = window.confirm(`Czy na pewno chcesz usunąć rolę ${roleName}?`);
-                if (confirmed) {
-                    showStatus(`Rola ${roleName} została oznaczona do usunięcia (podgląd).`, 'warning');
-                }
-            });
-        });
-
-        if (assignModal) {
-            document.querySelectorAll('[data-role-assign-open]').forEach((button) => {
-                button.addEventListener('click', (event) => {
-                    event.preventDefault();
-                    const displayValue = button.getAttribute('data-role-assign-name') || 'Wybrana rola';
-                    const memberValue = button.getAttribute('data-role-assign-members') || '0';
-                    if (assignRoleName) {
-                        assignRoleName.textContent = displayValue;
-                    }
-                    if (assignBadge) {
-                        assignBadge.textContent = displayValue;
-                    }
-                    if (assignCount) {
-                        assignCount.textContent = memberValue;
-                    }
-                    applyRoleStyle(assignBadgeWrapper, {
-                        background: button.getAttribute('data-role-style-background') || '',
-                        borderBackground: button.getAttribute('data-role-style-border-background') || '',
-                        borderSize: button.getAttribute('data-role-style-border-size') || '',
-                        radius: button.getAttribute('data-role-style-radius') || '',
-                        glow: button.getAttribute('data-role-style-glow') || '',
-                    });
-                    openModal(assignModal);
-                });
-            });
-
-            assignForm?.addEventListener('submit', (event) => {
-                event.preventDefault();
-                const roleName = assignRoleName?.textContent?.trim() || 'rola';
-                const target = assignForm.querySelector('input[name="role_search"]')?.value.trim() || 'wybranych użytkowników';
-                showStatus(`Rola ${roleName} została przypisana do ${target} (podgląd).`, 'success');
-                closeModal(assignModal);
+        if (displayNameField) {
+            displayNameField.addEventListener('input', applyPreview);
+        }
+        if (colorTypeSelect) {
+            colorTypeSelect.addEventListener('change', () => {
+                updateColorGroup('role', colorTypeSelect);
+                applyPreview();
             });
         }
+        if (borderTypeSelect) {
+            borderTypeSelect.addEventListener('change', applyPreview);
+        }
+        if (borderColorSelect) {
+            borderColorSelect.addEventListener('change', () => {
+                updateColorGroup('border', borderColorSelect);
+                applyPreview();
+            });
+        }
+        if (glowSelect) {
+            glowSelect.addEventListener('change', () => {
+                updateColorGroup('glow', glowSelect);
+                applyPreview();
+            });
+        }
+        form.querySelectorAll('input[type="color"]').forEach((input) => {
+            input.addEventListener('input', applyPreview);
+        });
+
+        updateAllColorGroups();
+        applyPreview();
     });
 })();

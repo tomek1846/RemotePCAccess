@@ -10,6 +10,7 @@ require_once __DIR__ . '/../lib/admin_users.php';
 require_once __DIR__ . '/../lib/account_profile.php';
 require_once __DIR__ . '/../lib/auth.php';
 require_once __DIR__ . '/../lib/totp.php';
+require_once __DIR__ . '/../lib/roles.php';
 require_once __DIR__ . '/layout.php';
 
 $currentUser = auth_require_admin();
@@ -44,6 +45,7 @@ if (!$account) {
     echo 'Nie znaleziono konta.';
     exit;
 }
+$accountRoles = $account['roles'] ?? [];
 
 $alerts = $_SESSION['admin_user_alerts'][$accountId] ?? [];
 $errors = $_SESSION['admin_user_errors'][$accountId] ?? [];
@@ -787,6 +789,24 @@ admin_page_start(
                 <?= $account['is_admin'] ? 'Odbierz uprawnienia administratora' : 'Nadaj uprawnienia administratora' ?>
             </button>
         </form>
+        <section class="user-roles">
+            <h3>Role użytkownika</h3>
+            <?php if (!$accountRoles): ?>
+                <p class="user-hint user-hint--compact">Użytkownik nie ma przypisanych żadnych ról.</p>
+            <?php else: ?>
+                <div class="user-roles__badges">
+                    <?php foreach ($accountRoles as $role): ?>
+                        <?php $tokens = $role['badge_tokens'] ?? roles_badge_tokens($role['badge_config'] ?? []); ?>
+                        <span class="role-badge-wrapper" style="<?= htmlspecialchars(roles_style_attribute($tokens)) ?>"<?= roles_badge_data_attribute_string($tokens) ?>>
+                            <span class="role-badge"><?= htmlspecialchars($role['display_name'] ?? '') ?></span>
+                        </span>
+                    <?php endforeach; ?>
+                </div>
+            <?php endif; ?>
+            <a class="btn btn--ghost user-roles__manage" href="<?= htmlspecialchars(remoteaccesor_url('Admin/user_permissions.php'), ENT_QUOTES) ?>?id=<?= (int) $accountId ?>">
+                Zarządzaj rolami i uprawnieniami
+            </a>
+        </section>
     </article>
     <article class="user-card">
         <h2>Bezpieczeństwo logowania</h2>
