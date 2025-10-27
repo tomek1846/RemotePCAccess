@@ -39,7 +39,7 @@ public final class RuleService {
     }
 
     private RuleSet fetch(String query) {
-        String url = baseUrl + "/blocked-rules" + (query.isEmpty() ? "" : "?" + query);
+        String url = baseUrl + "/internet-rules.php" + (query.isEmpty() ? "" : "?" + query);
         try {
             String body = HttpUtil.get(url);
             JsonNode node = MAPPER.readTree(body);

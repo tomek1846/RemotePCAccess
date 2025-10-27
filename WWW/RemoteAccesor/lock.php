@@ -103,6 +103,8 @@ $context = [
     'theme_accent_color' => $escape((string) ($theme['accent_color'] ?? '#ef4444')),
     'theme_border_radius' => $escape((string) ($theme['border_radius'] ?? '28px')),
     'theme_shadow' => $escape((string) ($theme['shadow'] ?? '0 32px 80px rgba(15, 23, 42, 0.25)')),
+    'app_version' => $escape(remoteaccesor_app_version()),
+    'year' => $escape((string) date('Y')),
 ];
 
 $templateHtml = (string) ($template['template_html'] ?? block_template_default_html());

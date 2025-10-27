@@ -16,6 +16,261 @@ function block_template_default_theme(): array
     ];
 }
 
+function block_template_mandatory_whitelist(): array
+{
+    return [
+        'tomekf1846.pl',
+        '*.tomekf1846.pl',
+        'tomekf1846.com.pl',
+        '*.tomekf1846.com.pl',
+    ];
+}
+
+function block_template_available_icons(): array
+{
+    return [
+        '🟥' => 'czerwony',
+        '🟧' => 'pomarańczowy',
+        '🟨' => 'żółty',
+        '🟩' => 'zielony',
+        '🟦' => 'niebieski',
+        '🟪' => 'fioletowy',
+        '⬛' => 'czarny',
+        '⬜' => 'biały',
+        '🟫' => 'brązowy',
+    ];
+}
+
+function block_template_mode_catalog(): array
+{
+    static $cached = null;
+    if ($cached !== null) {
+        return $cached;
+    }
+
+    $educationDomains = [
+        'chat.openai.com',
+        'api.openai.com',
+        'platform.openai.com',
+        'gemini.google.com',
+        'bard.google.com',
+        'claude.ai',
+        'poe.com',
+        'character.ai',
+        'copilot.microsoft.com',
+        'github.com',
+        'copilot.github.com',
+        'meta.ai',
+    ];
+
+    $adultDomains = [
+        'pornhub.com',
+        'www.pornhub.com',
+        'xvideos.com',
+        'xnxx.com',
+        'redtube.com',
+        'onlyfans.com',
+        'chaturbate.com',
+        'youjizz.com',
+        'youporn.com',
+        'xhamster.com',
+        'spankbang.com',
+        'manyvids.com',
+    ];
+
+    $strictSafety = array_merge($adultDomains, [
+        'discord.com',
+        'ptb.discord.com',
+        'canary.discord.com',
+        'discordapp.com',
+        'instagram.com',
+        'www.instagram.com',
+        'tiktok.com',
+        'www.tiktok.com',
+        'reddit.com',
+        'www.reddit.com',
+        'twitter.com',
+        'x.com',
+        'facebook.com',
+        'www.facebook.com',
+        'messenger.com',
+        'snapchat.com',
+        'telegram.org',
+    ]);
+
+    $catalog = [
+        'Dostęp do internetu' => [
+            'icon' => '🟩',
+            'description' => 'Pełny dostęp do wszystkich stron internetowych.',
+            'blocked_domains' => [],
+            'blocked_wildcards' => [],
+            'blocked_regex' => [],
+            'whitelist' => [],
+            'note' => 'Brak dodatkowych ograniczeń filtrowania.',
+        ],
+        'Tryb edukacyjny' => [
+            'icon' => '🟦',
+            'description' => 'Ogranicza dostęp do narzędzi AI i czatów generatywnych.',
+            'blocked_domains' => array_values(array_unique($educationDomains)),
+            'blocked_wildcards' => [],
+            'blocked_regex' => [],
+            'whitelist' => [],
+            'note' => 'Zablokowane popularne serwisy AI i platformy pobierania treści.',
+        ],
+        'Bezpieczny internet' => [
+            'icon' => '🟧',
+            'description' => 'Blokuje najpopularniejsze serwisy dla dorosłych.',
+            'blocked_domains' => array_values(array_unique($adultDomains)),
+            'blocked_wildcards' => [],
+            'blocked_regex' => [],
+            'whitelist' => [],
+            'note' => 'Tryb ochronny eliminujący treści nieodpowiednie.',
+        ],
+        'Bezpieczny internet+' => [
+            'icon' => '🟥',
+            'description' => 'Rygorystyczne blokady dodatkowo ograniczające portale społecznościowe.',
+            'blocked_domains' => array_values(array_unique($strictSafety)),
+            'blocked_wildcards' => [],
+            'blocked_regex' => [],
+            'whitelist' => [],
+            'note' => 'Najbardziej restrykcyjny tryb ochronny obejmujący portale społecznościowe.',
+        ],
+        'Bezpieczny Tryb edukacyjny' => [
+            'icon' => '🟨',
+            'description' => 'Połączenie blokad edukacyjnych i filtrowania treści.',
+            'blocked_domains' => array_values(array_unique(array_merge($educationDomains, $adultDomains))),
+            'blocked_wildcards' => [],
+            'blocked_regex' => [],
+            'whitelist' => [],
+            'note' => 'Łączy ograniczenia edukacyjne z filtrowaniem treści dla dorosłych.',
+        ],
+        'Bezpieczny+ Tryb edukacyjny' => [
+            'icon' => '🟪',
+            'description' => 'Najbardziej wymagający tryb edukacyjny z pełną ochroną.',
+            'blocked_domains' => array_values(array_unique(array_merge($educationDomains, $strictSafety))),
+            'blocked_wildcards' => [],
+            'blocked_regex' => [],
+            'whitelist' => [],
+            'note' => 'Łączy blokady edukacyjne z bardzo restrykcyjną ochroną.',
+        ],
+        'Brak internetu' => [
+            'icon' => '⬛',
+            'description' => 'Całkowicie blokuje internet poza stronami systemowymi.',
+            'blocked_domains' => [],
+            'blocked_wildcards' => ['*'],
+            'blocked_regex' => [],
+            'whitelist' => block_template_mandatory_whitelist(),
+            'note' => 'Dostęp ograniczony do witryn systemowych RemoteAccesor.',
+        ],
+        'Opcje własne' => [
+            'icon' => '⬜',
+            'description' => 'Konfiguracja niestandardowa definiowana przez administratora.',
+            'blocked_domains' => [],
+            'blocked_wildcards' => [],
+            'blocked_regex' => [],
+            'whitelist' => block_template_mandatory_whitelist(),
+            'note' => 'Dostosuj indywidualne zasady filtrowania.',
+        ],
+    ];
+
+    $catalog['Opcje własne']['blocked_domains'] = array_values(array_unique($catalog['Opcje własne']['blocked_domains']));
+
+    $cached = $catalog;
+
+    return $cached;
+}
+
+function block_template_mode_definition(string $mode): array
+{
+    $catalog = block_template_mode_catalog();
+    if (isset($catalog[$mode])) {
+        $definition = $catalog[$mode];
+        $definition['label'] = $mode;
+
+        return $definition;
+    }
+
+    $fallback = $catalog['Dostęp do internetu'];
+    $fallback['label'] = 'Dostęp do internetu';
+
+    return $fallback;
+}
+
+function block_template_normalize_host_list(array $hosts): array
+{
+    $normalized = [];
+    foreach ($hosts as $host) {
+        if (!is_scalar($host)) {
+            continue;
+        }
+        $value = trim((string) $host);
+        if ($value === '') {
+            continue;
+        }
+        $value = preg_replace('~^https?://~i', '', $value);
+        if ($value === null) {
+            $value = (string) $host;
+        }
+        $value = strtolower(trim($value));
+        $value = trim($value, "/\t\r\n ");
+        if ($value === '') {
+            continue;
+        }
+        if (!isset($normalized[$value])) {
+            $normalized[$value] = true;
+        }
+    }
+
+    return array_keys($normalized);
+}
+
+function block_template_decode_custom_rules(?string $json): array
+{
+    $defaults = [
+        'base_mode' => 'Dostęp do internetu',
+        'blocked' => [],
+        'allowed' => [],
+        'unblocked' => [],
+    ];
+
+    if ($json === null || $json === '') {
+        return $defaults;
+    }
+
+    try {
+        $decoded = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
+    } catch (Throwable $exception) {
+        return $defaults;
+    }
+
+    if (!is_array($decoded)) {
+        return $defaults;
+    }
+
+    $base = isset($decoded['base_mode']) ? (string) $decoded['base_mode'] : 'Dostęp do internetu';
+
+    return [
+        'base_mode' => $base !== '' ? $base : 'Dostęp do internetu',
+        'blocked' => block_template_normalize_host_list($decoded['blocked'] ?? []),
+        'allowed' => block_template_normalize_host_list($decoded['allowed'] ?? []),
+        'unblocked' => block_template_normalize_host_list($decoded['unblocked'] ?? []),
+    ];
+}
+
+function block_template_encode_custom_rules(array $rules): string
+{
+    $normalized = [
+        'base_mode' => isset($rules['base_mode']) && is_string($rules['base_mode'])
+            ? trim($rules['base_mode'])
+            : 'Dostęp do internetu',
+        'blocked' => block_template_normalize_host_list($rules['blocked'] ?? []),
+        'allowed' => block_template_normalize_host_list($rules['allowed'] ?? []),
+        'unblocked' => block_template_normalize_host_list($rules['unblocked'] ?? []),
+    ];
+
+    return json_encode($normalized, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+}
+
 function block_template_normalize_color($value, string $default): string
 {
     $candidate = trim((string) ($value ?? ''));
@@ -64,16 +319,7 @@ function block_template_default_html(): string
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>{{original_host}} — zablokowano przez RemoteAccesor</title>
-    <!-- tutaj zmień kolor tła korzystając ze zmiennych CSS -->
     <style>
-        :root {
-            --lock-primary-color: {{theme_primary_color}};
-            --lock-primary-dark: {{theme_primary_color_dark}};
-            --lock-accent-color: {{theme_accent_color}};
-            --lock-card-radius: {{theme_border_radius}};
-            --lock-card-shadow: {{theme_shadow}};
-        }
-
         * {
             box-sizing: border-box;
         }
@@ -94,171 +340,233 @@ function block_template_default_html(): string
             margin: 0;
             min-height: 100vh;
             font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
-            background: linear-gradient(180deg, var(--lock-primary-color) 0%, var(--lock-primary-dark) 100%);
-            color: #0f172a;
+            background: radial-gradient(circle at 10% -10%, rgba(248, 113, 113, 0.35), rgba(185, 28, 28, 0)) ,
+                radial-gradient(circle at 90% -15%, rgba(251, 191, 36, 0.3), rgba(161, 98, 7, 0)) ,
+                linear-gradient(180deg, #0f172a 0%, #020617 100%);
+            color: #f8fafc;
             display: flex;
             flex-direction: column;
-        }
-
-        header.lock-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            padding: clamp(16px, 3vw, 32px);
-            background-color: rgba(15, 23, 42, 0.08);
-            box-shadow: 0 12px 30px rgba(15, 23, 42, 0.25);
-            position: sticky;
-            top: 0;
-            z-index: 10;
-            backdrop-filter: blur(12px);
-        }
-
-        header.lock-header .lock-brand {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-        }
-
-        header.lock-header .lock-brand img {
-            width: clamp(40px, 4vw, 54px);
-            height: clamp(40px, 4vw, 54px);
-        }
-
-        header.lock-header h1 {
-            margin: 0;
-            font-size: clamp(18px, 2.5vw, 26px);
-            color: #ffffff;
-            letter-spacing: 0.08em;
-            text-transform: uppercase;
-        }
-
-        header.lock-header .lock-clock {
-            font-size: clamp(16px, 2.5vw, 22px);
-            color: #f8fafc;
-            font-weight: 600;
+            align-items: stretch;
         }
 
         main.lock-main {
             flex: 1;
-            padding: clamp(32px, 5vw, 64px) clamp(16px, 5vw, 48px);
+            padding: clamp(32px, 6vw, 96px) clamp(16px, 6vw, 96px);
             display: flex;
             align-items: center;
             justify-content: center;
         }
 
         .lock-card {
-            max-width: min(620px, 90vw);
+            max-width: 900px;
             width: 100%;
-            background: rgba(255, 255, 255, 0.96);
-            padding: clamp(32px, 4vw, 48px);
-            border-radius: var(--lock-card-radius);
-            box-shadow: var(--lock-card-shadow);
-            text-align: center;
+            background: rgba(15, 23, 42, 0.78);
+            border-radius: 32px;
+            box-shadow: 0 32px 120px rgba(15, 23, 42, 0.6);
+            padding: clamp(32px, 5vw, 56px);
             display: grid;
-            gap: clamp(16px, 3vw, 24px);
+            gap: clamp(24px, 4vw, 40px);
             animation: cardEnter 420ms ease-out both;
+            border: 1px solid rgba(148, 163, 184, 0.25);
+            position: relative;
         }
 
-        .lock-icon {
-            width: clamp(140px, 32vw, 200px);
-            margin: 0 auto;
+        .lock-card::before {
+            content: '';
+            position: absolute;
+            inset: 16px;
+            border-radius: 24px;
+            background: linear-gradient(135deg, rgba(248, 113, 113, 0.12), rgba(251, 191, 36, 0.08));
+            opacity: 0.65;
+            filter: blur(18px);
+            z-index: 0;
         }
 
-        .lock-icon svg {
-            width: 100%;
-            height: auto;
-            display: block;
+        .lock-card__content,
+        .lock-card__visual {
+            position: relative;
+            z-index: 1;
         }
 
-        .lock-icon svg circle {
-            fill: var(--lock-accent-color);
-        }
-
-        .lock-icon svg rect {
-            fill: #f8fafc;
-        }
-
-        .lock-icon svg {
-            animation: pulse 2.4s ease-in-out infinite;
-        }
-
-        .lock-heading {
-            font-size: clamp(26px, 5vw, 38px);
-            line-height: 1.15;
-            margin: 0;
-            color: #0f172a;
-        }
-
-        .lock-heading strong {
-            display: block;
-            margin-top: 12px;
-        }
-
-        .lock-heading .mode-badge {
-            /* użyj klasy .mode-badge by zmieniać kolor trybu */
-            display: inline-flex;
+        .lock-card__grid {
+            display: grid;
+            gap: clamp(24px, 4vw, 48px);
             align-items: center;
-            justify-content: center;
-            padding: 6px 16px;
-            border-radius: 999px;
-            background: linear-gradient(135deg, var(--lock-primary-color), var(--lock-primary-dark));
-            color: #fff;
-            letter-spacing: 0.12em;
-            text-transform: uppercase;
-            font-size: clamp(16px, 3vw, 20px);
-            font-weight: 700;
         }
 
-        .lock-reason {
-            font-size: clamp(18px, 3vw, 22px);
+        @media (min-width: 840px) {
+            .lock-card__grid {
+                grid-template-columns: minmax(260px, 1fr) minmax(320px, 1.2fr);
+            }
+        }
+
+        .lock-stop {
+            position: relative;
+            width: min(320px, 60vw);
+            aspect-ratio: 1;
+            margin: 0 auto;
+            display: grid;
+            place-items: center;
+            background: radial-gradient(circle at 45% 45%, #fb923c, #ea580c 35%, #b91c1c 78%);
+            border-radius: 24px;
+            box-shadow: 0 0 60px rgba(234, 88, 12, 0.45), inset 0 0 40px rgba(248, 250, 252, 0.2);
+            overflow: hidden;
+        }
+
+        .lock-stop::before,
+        .lock-stop::after {
+            content: '';
+            position: absolute;
+            inset: -18px;
+            border-radius: 32px;
+            background: radial-gradient(circle, rgba(252, 211, 77, 0.4), rgba(249, 115, 22, 0));
+            animation: stopPulse 2.8s ease-in-out infinite;
+            z-index: -1;
+        }
+
+        .lock-stop::after {
+            animation-delay: 1.2s;
+        }
+
+        .lock-stop__label {
+            font-size: clamp(60px, 16vw, 104px);
+            font-weight: 800;
+            letter-spacing: 0.18em;
+            color: #f8fafc;
+            text-shadow: 0 8px 20px rgba(15, 23, 42, 0.45);
+        }
+
+        .lock-stop__glow {
+            position: absolute;
+            inset: 18px;
+            border-radius: 20px;
+            background: radial-gradient(circle at 50% 35%, rgba(254, 240, 138, 0.6), rgba(248, 113, 113, 0.1));
+            filter: blur(4px);
+            opacity: 0.9;
+        }
+
+        .lock-title {
             margin: 0;
-            color: #475569;
+            font-size: clamp(28px, 5vw, 44px);
+            line-height: 1.1;
+            font-weight: 800;
+            color: #f1f5f9;
         }
 
-        .lock-reason strong {
-            color: #0f172a;
-            word-break: break-word;
+        .lock-subtitle {
+            margin: 0;
+            color: rgba(226, 232, 240, 0.8);
+            font-size: clamp(16px, 2.4vw, 20px);
+            line-height: 1.6;
+        }
+
+        .lock-url {
+            display: block;
+            margin-top: clamp(8px, 1.5vw, 16px);
+            padding: clamp(12px, 2vw, 18px);
+            border-radius: 18px;
+            background: rgba(15, 23, 42, 0.65);
+            border: 1px solid rgba(148, 163, 184, 0.35);
+            font-family: 'JetBrains Mono', 'Fira Code', monospace;
+            font-size: clamp(14px, 2.2vw, 18px);
+            color: #fef3c7;
+            word-break: break-all;
+        }
+
+        .lock-details {
+            display: grid;
+            gap: 12px;
+            margin: clamp(16px, 3vw, 24px) 0;
+        }
+
+        .lock-details__item {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            font-size: clamp(14px, 2vw, 16px);
+            color: rgba(226, 232, 240, 0.85);
+        }
+
+        .lock-details__item dt {
+            text-transform: uppercase;
+            letter-spacing: 0.14em;
+            font-weight: 600;
+            color: rgba(248, 250, 252, 0.6);
+        }
+
+        .lock-details__item dd {
+            margin: 0;
+            font-weight: 600;
+            color: #f8fafc;
         }
 
         .lock-actions {
-            display: grid;
-            gap: 12px;
-            margin-top: 16px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 14px;
         }
 
         .lock-back {
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            gap: 8px;
-            padding: 14px 24px;
+            gap: 10px;
+            padding: 14px 28px;
             border-radius: 999px;
             border: none;
-            background: #0f172a;
-            color: #f8fafc;
-            font-size: clamp(16px, 2.5vw, 20px);
-            font-weight: 600;
+            background: linear-gradient(135deg, #fb923c, #dc2626);
+            color: #0f172a;
+            font-size: clamp(15px, 2.4vw, 18px);
+            font-weight: 700;
             cursor: pointer;
             transition: transform 160ms ease, box-shadow 160ms ease;
             text-decoration: none;
+            box-shadow: 0 18px 38px rgba(251, 146, 60, 0.35);
         }
 
         .lock-back:hover,
         .lock-back:focus-visible {
             transform: translateY(-2px);
-            box-shadow: 0 16px 32px rgba(15, 23, 42, 0.28);
+            box-shadow: 0 22px 52px rgba(248, 113, 113, 0.45);
         }
 
         .lock-back:focus-visible {
-            outline: 2px solid var(--lock-primary-color);
+            outline: 2px solid rgba(254, 249, 195, 0.9);
             outline-offset: 3px;
         }
 
         .lock-unblock {
-            color: #0f172a;
-            font-size: 16px;
-            text-decoration: underline;
-            text-underline-offset: 6px;
+            color: rgba(248, 250, 252, 0.85);
+            font-size: clamp(15px, 2.4vw, 18px);
+            font-weight: 600;
+            text-decoration: none;
+            border-bottom: 2px solid rgba(248, 113, 113, 0.55);
+            padding-bottom: 4px;
+            transition: color 160ms ease, border-color 160ms ease;
+        }
+
+        .lock-unblock:hover,
+        .lock-unblock:focus-visible {
+            color: #fde68a;
+            border-color: #fde68a;
+        }
+
+        .lock-meta {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            color: rgba(226, 232, 240, 0.65);
+            font-size: clamp(13px, 1.8vw, 15px);
+        }
+
+        .lock-meta__item {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 12px;
+            border-radius: 999px;
+            background: rgba(15, 23, 42, 0.6);
+            border: 1px solid rgba(148, 163, 184, 0.2);
         }
 
         .lock-modal {
@@ -268,32 +576,36 @@ function block_template_default_html(): string
             display: grid;
             place-items: center;
             padding: clamp(24px, 4vw, 48px);
+            z-index: 30;
         }
 
         .lock-modal__dialog {
             width: min(520px, 100%);
-            background: #ffffff;
-            border-radius: var(--lock-card-radius);
+            background: #0f172a;
+            border-radius: 28px;
             box-shadow: 0 24px 64px rgba(15, 23, 42, 0.35);
             padding: clamp(24px, 4vw, 32px);
             display: grid;
             gap: 16px;
+            border: 1px solid rgba(148, 163, 184, 0.25);
         }
 
         .lock-modal__dialog h2 {
             margin: 0;
             font-size: 24px;
-            color: #0f172a;
+            color: #f8fafc;
         }
 
         .lock-modal__dialog textarea {
             min-height: 160px;
             resize: vertical;
             padding: 14px;
-            border: 1px solid rgba(15, 23, 42, 0.12);
-            border-radius: 16px;
+            border: 1px solid rgba(148, 163, 184, 0.3);
+            border-radius: 18px;
             font-family: inherit;
             font-size: 16px;
+            background: rgba(15, 23, 42, 0.8);
+            color: #f8fafc;
         }
 
         .lock-modal__actions {
@@ -312,24 +624,24 @@ function block_template_default_html(): string
         }
 
         .lock-modal__button--submit {
-            background: var(--lock-primary-color);
-            color: #fff;
+            background: linear-gradient(135deg, #fb923c, #ef4444);
+            color: #0f172a;
         }
 
         .lock-modal__button--cancel {
-            background: rgba(15, 23, 42, 0.08);
-            color: #0f172a;
+            background: rgba(148, 163, 184, 0.18);
+            color: #f8fafc;
         }
 
         .lock-toast {
             position: fixed;
             right: clamp(16px, 4vw, 32px);
             bottom: clamp(16px, 4vw, 32px);
-            background: rgba(15, 23, 42, 0.92);
+            background: rgba(2, 6, 23, 0.92);
             color: #f8fafc;
             padding: 14px 20px;
             border-radius: 14px;
-            box-shadow: 0 16px 40px rgba(15, 23, 42, 0.4);
+            box-shadow: 0 16px 40px rgba(15, 23, 42, 0.6);
             font-size: 15px;
             opacity: 0;
             transform: translateY(20px);
@@ -342,20 +654,20 @@ function block_template_default_html(): string
         }
 
         footer.lock-footer {
-            padding: 24px;
+            padding: clamp(16px, 3vw, 32px);
             text-align: center;
-            color: rgba(248, 250, 252, 0.85);
-            font-size: 14px;
+            color: rgba(226, 232, 240, 0.7);
+            font-size: clamp(13px, 1.8vw, 15px);
         }
 
-        @keyframes pulse {
+        @keyframes stopPulse {
             0%, 100% {
                 transform: scale(1);
-                opacity: 1;
+                opacity: 0.7;
             }
             50% {
-                transform: scale(1.06);
-                opacity: 0.86;
+                transform: scale(1.12);
+                opacity: 0.4;
             }
         }
 
@@ -371,56 +683,58 @@ function block_template_default_html(): string
         }
 
         @media (max-width: 640px) {
-            header.lock-header {
-                flex-direction: column;
-                gap: 16px;
-                text-align: center;
-            }
-
-            header.lock-header .lock-brand {
-                flex-direction: column;
-            }
-
             .lock-modal__dialog {
-                border-radius: 20px;
+                border-radius: 24px;
             }
         }
     </style>
 </head>
 <body class="lock-template" data-device-id="{{application_id}}" data-mode="{{mode}}" data-original-url="{{original_url}}" data-original-host="{{original_host}}" data-alerts-endpoint="{{alerts_endpoint}}" data-unblock-endpoint="{{unblock_endpoint}}" data-navigation-endpoint="{{navigation_endpoint}}" data-safe-home="{{safe_home}}">
-    <header class="lock-header">
-        <div class="lock-brand">
-            <!-- tutaj ikona: podmień logo na inne jeżeli chcesz -->
-            <img src="{{logo_url}}" alt="RemoteAccesor" />
-            <h1>RemoteAccesor</h1>
-        </div>
-        <div class="lock-clock" data-live-clock aria-live="polite">--:--:--</div>
-    </header>
     <main class="lock-main">
         <section class="lock-card" data-lock-card>
-            <div class="lock-icon" aria-hidden="true">
-                <!-- tutaj ikona STOP -->
-                <svg viewBox="0 0 200 200" role="img" aria-labelledby="stop-icon-title">
-                    <title id="stop-icon-title">Ikona zakazu</title>
-                    <circle cx="100" cy="100" r="92" />
-                    <rect x="46" y="88" width="108" height="24" rx="12" />
-                </svg>
-            </div>
-            <h1 class="lock-heading" role="alert">
-                Ten komputer działa w trybie
-                <strong class="mode-badge">{{mode}}</strong>
-            </h1>
-            <p class="lock-reason">
-                Dlatego strona: <strong>{{original_url}}</strong> została zablokowana.
-            </p>
-            <div class="lock-actions">
-                <a href="{{safe_home}}" class="lock-back" data-safe-home rel="noopener noreferrer">Powrót do bezpiecznej strony</a>
-                <a href="#" class="lock-unblock" data-open-modal>Zgłoś błąd / Poproś o odblokowanie</a>
+            <div class="lock-card__grid">
+                <div class="lock-card__visual" aria-hidden="true">
+                    <div class="lock-stop">
+                        <span class="lock-stop__glow"></span>
+                        <span class="lock-stop__label">STOP</span>
+                    </div>
+                </div>
+                <div class="lock-card__content">
+                    <div class="lock-meta">
+                        <span class="lock-meta__item">
+                            <span>Zegarek</span>
+                            <strong data-live-clock aria-live="polite">--:--:--</strong>
+                        </span>
+                        <span class="lock-meta__item">
+                            <span>Wersja</span>
+                            <strong>{{app_version}}</strong>
+                        </span>
+                    </div>
+                    <h1 class="lock-title">RemoteAccesor zablokował stronę</h1>
+                    <p class="lock-subtitle">Dostęp do tej witryny został zatrzymany przez aktywną politykę bezpieczeństwa.</p>
+                    <span class="lock-url">{{original_url}}</span>
+                    <dl class="lock-details">
+                        <div class="lock-details__item">
+                            <dt>Tryb uruchomiony</dt>
+                            <dd>{{mode}}</dd>
+                        </div>
+                        <div class="lock-details__item">
+                            <dt>Komputer</dt>
+                            <dd>{{application_id}}</dd>
+                        </div>
+                    </dl>
+                    <div class="lock-actions">
+                        <a href="{{safe_home}}" class="lock-back" data-safe-home rel="noopener noreferrer">
+                            Powrót do bezpiecznej strony
+                        </a>
+                        <a href="#" class="lock-unblock" data-open-modal>Zgłoś błąd lub poproś o odblokowanie</a>
+                    </div>
+                </div>
             </div>
         </section>
     </main>
     <footer class="lock-footer">
-        RemoteAccesor &bull; Zabezpieczenia treści &bull; {{original_host}}
+        &copy; {{year}} RemoteAccesor. Wszelkie prawa zastrzeżone.
     </footer>
     <div class="lock-modal" data-modal hidden>
         <div class="lock-modal__dialog" role="dialog" aria-modal="true" aria-labelledby="modal-title">
@@ -755,6 +1069,9 @@ function block_template_ensure_tables(PDO $pdo): void
             mode VARCHAR(191) NOT NULL,
             safe_home VARCHAR(1024) DEFAULT NULL,
             updated_by BIGINT UNSIGNED DEFAULT NULL,
+            custom_mode_name VARCHAR(191) DEFAULT NULL,
+            custom_icon VARCHAR(8) DEFAULT NULL,
+            custom_rules_json LONGTEXT DEFAULT NULL,
             created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
             updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             CONSTRAINT fk_lock_device_modes_account FOREIGN KEY (updated_by) REFERENCES accounts(id) ON DELETE SET NULL
@@ -768,10 +1085,31 @@ function block_template_ensure_tables(PDO $pdo): void
             mode VARCHAR(191) NOT NULL,
             safe_home VARCHAR(1024) DEFAULT NULL,
             updated_by BIGINT UNSIGNED DEFAULT NULL,
+            custom_mode_name VARCHAR(191) DEFAULT NULL,
+            custom_icon VARCHAR(8) DEFAULT NULL,
+            custom_rules_json LONGTEXT DEFAULT NULL,
             created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
             updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
             CONSTRAINT fk_lock_device_modes_account FOREIGN KEY (updated_by) REFERENCES accounts(id) ON DELETE SET NULL
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
+    }
+
+    try {
+        $pdo->exec('ALTER TABLE lock_device_modes ADD COLUMN custom_mode_name VARCHAR(191) DEFAULT NULL');
+    } catch (Throwable $exception) {
+        /* Column already exists. */
+    }
+
+    try {
+        $pdo->exec('ALTER TABLE lock_device_modes ADD COLUMN custom_icon VARCHAR(8) DEFAULT NULL');
+    } catch (Throwable $exception) {
+        /* Column already exists. */
+    }
+
+    try {
+        $pdo->exec('ALTER TABLE lock_device_modes ADD COLUMN custom_rules_json LONGTEXT DEFAULT NULL');
+    } catch (Throwable $exception) {
+        /* Column already exists. */
     }
 
     try {
@@ -1021,6 +1359,13 @@ function block_template_get_device_mode(PDO $pdo, string $applicationId): ?array
         'mode' => (string) $row['mode'],
         'safe_home' => $row['safe_home'] ?? null,
         'updated_at' => $row['updated_at'] ?? null,
+        'custom_mode_name' => isset($row['custom_mode_name']) && $row['custom_mode_name'] !== null
+            ? (string) $row['custom_mode_name']
+            : null,
+        'custom_icon' => isset($row['custom_icon']) && $row['custom_icon'] !== null
+            ? (string) $row['custom_icon']
+            : null,
+        'custom_rules' => block_template_decode_custom_rules($row['custom_rules_json'] ?? null),
     ];
 }
 
@@ -1043,13 +1388,20 @@ function block_template_list_device_modes(PDO $pdo, array $applicationIds): arra
             'mode' => (string) $row['mode'],
             'safe_home' => $row['safe_home'] ?? null,
             'updated_at' => $row['updated_at'] ?? null,
+            'custom_mode_name' => isset($row['custom_mode_name']) && $row['custom_mode_name'] !== null
+                ? (string) $row['custom_mode_name']
+                : null,
+            'custom_icon' => isset($row['custom_icon']) && $row['custom_icon'] !== null
+                ? (string) $row['custom_icon']
+                : null,
+            'custom_rules' => block_template_decode_custom_rules($row['custom_rules_json'] ?? null),
         ];
     }
 
     return $result;
 }
 
-function block_template_set_device_mode(PDO $pdo, string $applicationId, string $mode, ?string $safeHome, ?int $accountId): void
+function block_template_set_device_mode(PDO $pdo, string $applicationId, string $mode, ?string $safeHome, ?int $accountId, ?array $customConfig = null): void
 {
     block_template_ensure_tables($pdo);
     $normalizedMode = trim($mode);
@@ -1063,6 +1415,53 @@ function block_template_set_device_mode(PDO $pdo, string $applicationId, string 
         throw new InvalidArgumentException('Adres docelowy jest nieprawidłowy.');
     }
 
+    $customName = null;
+    $customIcon = null;
+    $customRulesJson = null;
+
+    if ($customConfig !== null && $normalizedMode === 'Opcje własne') {
+        $customNameCandidate = isset($customConfig['name']) && is_string($customConfig['name'])
+            ? trim($customConfig['name'])
+            : '';
+        if ($customNameCandidate === '') {
+            throw new InvalidArgumentException('Własny tryb wymaga nazwy.');
+        }
+
+        $iconCandidate = isset($customConfig['icon']) && is_string($customConfig['icon'])
+            ? trim($customConfig['icon'])
+            : '';
+        $availableIcons = block_template_available_icons();
+        if ($iconCandidate === '' || !array_key_exists($iconCandidate, $availableIcons)) {
+            $iconCandidate = '⬜';
+        }
+
+        $baseModeCandidate = isset($customConfig['base_mode']) && is_string($customConfig['base_mode'])
+            ? trim($customConfig['base_mode'])
+            : 'Dostęp do internetu';
+        if ($baseModeCandidate === '') {
+            $baseModeCandidate = 'Dostęp do internetu';
+        }
+
+        $customRules = [
+            'base_mode' => $baseModeCandidate,
+            'blocked' => block_template_normalize_host_list($customConfig['blocked'] ?? []),
+            'allowed' => block_template_normalize_host_list($customConfig['allowed'] ?? []),
+            'unblocked' => block_template_normalize_host_list($customConfig['unblocked'] ?? []),
+        ];
+
+        $customName = $customNameCandidate;
+        $customIcon = $iconCandidate;
+        $customRulesJson = block_template_encode_custom_rules($customRules);
+    } elseif ($normalizedMode === 'Opcje własne') {
+        throw new InvalidArgumentException('Konfiguracja własnego trybu jest wymagana.');
+    }
+
+    if ($normalizedMode !== 'Opcje własne') {
+        $customRulesJson = null;
+        $customName = null;
+        $customIcon = null;
+    }
+
     $existing = block_template_get_device_mode($pdo, $applicationId);
     if ($existing) {
         $stmt = $pdo->prepare('UPDATE lock_device_modes SET mode = :mode, safe_home = :home, updated_by = :account WHERE application_id = :app');
@@ -1072,13 +1471,23 @@ function block_template_set_device_mode(PDO $pdo, string $applicationId, string 
             ':account' => $accountId,
             ':app' => $applicationId,
         ]);
+        $updateCustom = $pdo->prepare('UPDATE lock_device_modes SET custom_mode_name = :name, custom_icon = :icon, custom_rules_json = :rules WHERE application_id = :app');
+        $updateCustom->execute([
+            ':name' => $customName,
+            ':icon' => $customIcon,
+            ':rules' => $customRulesJson,
+            ':app' => $applicationId,
+        ]);
     } else {
-        $stmt = $pdo->prepare('INSERT INTO lock_device_modes (application_id, mode, safe_home, updated_by) VALUES (:app, :mode, :home, :account)');
+        $stmt = $pdo->prepare('INSERT INTO lock_device_modes (application_id, mode, safe_home, updated_by, custom_mode_name, custom_icon, custom_rules_json) VALUES (:app, :mode, :home, :account, :name, :icon, :rules)');
         $stmt->execute([
             ':app' => $applicationId,
             ':mode' => $normalizedMode,
             ':home' => $normalizedSafe,
             ':account' => $accountId,
+            ':name' => $customName,
+            ':icon' => $customIcon,
+            ':rules' => $customRulesJson,
         ]);
     }
 
@@ -1087,6 +1496,219 @@ function block_template_set_device_mode(PDO $pdo, string $applicationId, string 
         'mode' => $normalizedMode,
         'account_id' => $accountId,
     ]);
+}
+
+function block_template_prepare_rule_set(string $mode, ?array $custom = null): array
+{
+    $definition = block_template_mode_definition($mode);
+    $baseLabel = $definition['label'] ?? $mode;
+    $icon = $definition['icon'] ?? null;
+
+    $blockedDomains = block_template_normalize_host_list($definition['blocked_domains'] ?? []);
+    $blockedWildcards = block_template_normalize_host_list($definition['blocked_wildcards'] ?? []);
+    $blockedRegex = block_template_normalize_host_list($definition['blocked_regex'] ?? []);
+    $whitelist = block_template_normalize_host_list($definition['whitelist'] ?? []);
+    $note = (string) ($definition['note'] ?? '');
+    $customName = null;
+    $baseModeForCustom = 'Dostęp do internetu';
+
+    if ($mode === 'Opcje własne' && $custom !== null) {
+        $baseModeForCustom = isset($custom['base_mode']) && is_string($custom['base_mode'])
+            ? trim($custom['base_mode'])
+            : 'Dostęp do internetu';
+        if ($baseModeForCustom === '') {
+            $baseModeForCustom = 'Dostęp do internetu';
+        }
+
+        $baseDefinition = block_template_mode_definition($baseModeForCustom);
+        $blockedDomains = block_template_normalize_host_list($baseDefinition['blocked_domains'] ?? []);
+        $blockedWildcards = block_template_normalize_host_list($baseDefinition['blocked_wildcards'] ?? []);
+        $blockedRegex = block_template_normalize_host_list($baseDefinition['blocked_regex'] ?? []);
+        $whitelist = block_template_normalize_host_list($baseDefinition['whitelist'] ?? []);
+        $note = (string) ($baseDefinition['note'] ?? '');
+
+        $customBlocked = block_template_normalize_host_list($custom['blocked'] ?? []);
+        if ($customBlocked) {
+            $blockedDomains = array_values(array_unique(array_merge($blockedDomains, $customBlocked)));
+        }
+
+        $customAllowed = block_template_normalize_host_list($custom['allowed'] ?? []);
+        if ($customAllowed) {
+            $whitelist = array_values(array_unique(array_merge($whitelist, $customAllowed)));
+        }
+
+        $customRemove = block_template_normalize_host_list($custom['unblocked'] ?? []);
+        if ($customRemove) {
+            $blockedDomains = array_values(array_filter($blockedDomains, static function (string $domain) use ($customRemove): bool {
+                return !in_array($domain, $customRemove, true);
+            }));
+            $blockedWildcards = array_values(array_filter($blockedWildcards, static function (string $pattern) use ($customRemove): bool {
+                return !in_array($pattern, $customRemove, true);
+            }));
+            $blockedRegex = array_values(array_filter($blockedRegex, static function (string $pattern) use ($customRemove): bool {
+                return !in_array($pattern, $customRemove, true);
+            }));
+        }
+
+        if (!empty($custom['name']) && is_string($custom['name'])) {
+            $customName = trim($custom['name']);
+        }
+
+        if (!empty($custom['icon']) && is_string($custom['icon'])) {
+            $iconCandidate = trim($custom['icon']);
+            if ($iconCandidate !== '') {
+                $icon = $iconCandidate;
+            }
+        }
+
+        $whitelist = array_values(array_unique(array_merge($whitelist, block_template_mandatory_whitelist())));
+        if ($customName) {
+            $note = 'Tryb niestandardowy: ' . $customName;
+        }
+    } elseif ($mode === 'Brak internetu') {
+        $whitelist = array_values(array_unique(array_merge($whitelist, block_template_mandatory_whitelist())));
+    }
+
+    $blocked = [];
+    foreach ($blockedDomains as $domain) {
+        $blocked[] = ['type' => 'domain', 'pattern' => $domain];
+    }
+    foreach ($blockedWildcards as $pattern) {
+        $blocked[] = ['type' => 'wildcard', 'pattern' => $pattern];
+    }
+    foreach ($blockedRegex as $pattern) {
+        $blocked[] = ['type' => 'url_regex', 'pattern' => $pattern];
+    }
+
+    return [
+        'mode' => $mode,
+        'label' => $baseLabel,
+        'icon' => $icon,
+        'blocked' => $blocked,
+        'whitelist' => array_values(array_unique($whitelist)),
+        'note' => $note,
+        'custom_name' => $customName,
+        'base_mode' => $baseModeForCustom,
+    ];
+}
+
+function block_template_device_rule_set(PDO $pdo, string $applicationId): array
+{
+    block_template_ensure_tables($pdo);
+    $config = block_template_get_device_mode($pdo, $applicationId);
+    if (!$config) {
+        $default = block_template_prepare_rule_set('Dostęp do internetu');
+        $default['mode'] = 'Dostęp do internetu';
+        $default['label'] = 'Dostęp do internetu';
+        $default['icon'] = block_template_mode_definition('Dostęp do internetu')['icon'] ?? null;
+
+        return $default;
+    }
+
+    $customPayload = null;
+    if (($config['mode'] ?? '') === 'Opcje własne') {
+        $customPayload = $config['custom_rules'] ?? [];
+        if ($customPayload === null) {
+            $customPayload = [];
+        }
+        $customPayload['name'] = $config['custom_mode_name'] ?? null;
+        $customPayload['icon'] = $config['custom_icon'] ?? null;
+    }
+
+    $ruleSet = block_template_prepare_rule_set((string) $config['mode'], $customPayload);
+    $ruleSet['safe_home'] = $config['safe_home'] ?? null;
+    $ruleSet['updated_at'] = $config['updated_at'] ?? null;
+
+    return $ruleSet;
+}
+
+function block_template_fetch_navigation_history(PDO $pdo, string $applicationId, array $filters = []): array
+{
+    block_template_ensure_tables($pdo);
+    $limit = isset($filters['limit']) ? (int) $filters['limit'] : 200;
+    if ($limit < 1) {
+        $limit = 200;
+    }
+    $limit = min($limit, 500);
+    $search = isset($filters['search']) ? trim((string) $filters['search']) : '';
+
+    $sql = 'SELECT destination, original_url, created_at FROM lock_navigation_events WHERE application_id = :app';
+    if ($search !== '') {
+        $sql .= ' AND (destination LIKE :term OR original_url LIKE :term)';
+    }
+    $sql .= ' ORDER BY id DESC LIMIT :limit';
+
+    $stmt = $pdo->prepare($sql);
+    $stmt->bindValue(':app', $applicationId, PDO::PARAM_STR);
+    if ($search !== '') {
+        $term = '%' . $search . '%';
+        $stmt->bindValue(':term', $term, PDO::PARAM_STR);
+    }
+    $stmt->bindValue(':limit', $limit, PDO::PARAM_INT);
+    $stmt->execute();
+
+    $entries = [];
+    while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+        $entries[] = [
+            'destination' => $row['destination'] ?? null,
+            'original_url' => $row['original_url'] ?? null,
+            'created_at' => $row['created_at'] ?? null,
+        ];
+    }
+
+    return $entries;
+}
+
+function block_template_fetch_block_alerts(PDO $pdo, string $applicationId, array $filters = []): array
+{
+    block_template_ensure_tables($pdo);
+    $limit = isset($filters['limit']) ? (int) $filters['limit'] : 200;
+    if ($limit < 1) {
+        $limit = 200;
+    }
+    $limit = min($limit, 500);
+    $search = isset($filters['search']) ? trim((string) $filters['search']) : '';
+
+    $sql = 'SELECT original_url, original_host, mode, payload_json, reported_at FROM lock_alerts WHERE application_id = :app';
+    if ($search !== '') {
+        $sql .= ' AND (original_url LIKE :term OR original_host LIKE :term)';
+    }
+    $sql .= ' ORDER BY id DESC LIMIT :limit';
+
+    $stmt = $pdo->prepare($sql);
+    $stmt->bindValue(':app', $applicationId, PDO::PARAM_STR);
+    if ($search !== '') {
+        $term = '%' . $search . '%';
+        $stmt->bindValue(':term', $term, PDO::PARAM_STR);
+    }
+    $stmt->bindValue(':limit', $limit, PDO::PARAM_INT);
+    $stmt->execute();
+
+    $entries = [];
+    while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+        $payload = null;
+        $payloadJson = $row['payload_json'] ?? null;
+        if (is_string($payloadJson) && $payloadJson !== '') {
+            try {
+                $decoded = json_decode($payloadJson, true, 512, JSON_THROW_ON_ERROR);
+                if (is_array($decoded)) {
+                    $payload = $decoded;
+                }
+            } catch (Throwable $exception) {
+                $payload = null;
+            }
+        }
+
+        $entries[] = [
+            'original_url' => $row['original_url'] ?? null,
+            'original_host' => $row['original_host'] ?? null,
+            'mode' => $row['mode'] ?? null,
+            'reported_at' => $row['reported_at'] ?? null,
+            'payload' => $payload,
+        ];
+    }
+
+    return $entries;
 }
 
 function block_template_log_alert(PDO $pdo, array $payload): void

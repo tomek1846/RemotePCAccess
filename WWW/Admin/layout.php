@@ -40,12 +40,6 @@ function admin_nav_items(): array
             'href' => remoteaccesor_url('Admin/roles.php'),
         ],
         [
-            'id' => 'lock-template',
-            'label' => 'Szablon blokady',
-            'description' => 'Strona blokady i tryby urządzeń',
-            'href' => remoteaccesor_url('Admin/lock_template.php'),
-        ],
-        [
             'id' => 'agents',
             'label' => 'Zarządzanie agentami',
             'description' => 'Uprawnienia i widoczność komputerów',
