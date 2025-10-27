@@ -24,6 +24,7 @@ public final class SystemProxyManager implements AutoCloseable {
     private final boolean allowMachineProxy;
     private ProxySnapshot persistedSnapshot;
     private boolean applied;
+    private boolean warnedAboutWinHttpPermissions;
 
     public SystemProxyManager(int port) throws IOException {
         this.port = port;
@@ -235,6 +236,17 @@ public final class SystemProxyManager implements AutoCloseable {
     }
 
     private void importWinHttpSettings() throws Exception {
+        if (!isWindows()) {
+            return;
+        }
+        if (!allowMachineProxy) {
+            if (!warnedAboutWinHttpPermissions) {
+                AgentLogger.log(LogCategory.INFO,
+                        "Pominięto synchronizację ustawień WinHTTP — wymagane są uprawnienia administratora.");
+                warnedAboutWinHttpPermissions = true;
+            }
+            return;
+        }
         PowershellRunner.Result result = CmdRunner.runCommand("netsh winhttp import proxy source=ie");
         if (!result.isSuccess()) {
             AgentLogger.log(LogCategory.WARNING,

@@ -63,9 +63,7 @@ public final class HttpUtil {
         HttpResponse<String> response = sendWithRetry(req, HttpResponse.BodyHandlers.ofString());
         int status = response.statusCode();
         String body = response.body();
-        if (status < 200 || status >= 300) {
-            throw new IOException("HTTP " + status + " while fetching " + url + ": " + body);
-        }
+        ensureSuccessfulStatus(url, status, body);
         System.out.println("[HTTP] <== " + url + " (" + body.length() + " bytes)");
         return body;
     }
@@ -78,9 +76,7 @@ public final class HttpUtil {
                 .build();
         HttpResponse<byte[]> response = sendWithRetry(req, HttpResponse.BodyHandlers.ofByteArray());
         int status = response.statusCode();
-        if (status < 200 || status >= 300) {
-            throw new IOException("HTTP " + status + " while fetching " + url);
-        }
+        ensureSuccessfulStatus(url, status, null);
         byte[] body = response.body();
         System.out.println("[HTTP] <== " + url + " (" + body.length + " bytes)");
         return body;
@@ -95,7 +91,41 @@ public final class HttpUtil {
                 .build();
         HttpResponse<String> response = sendWithRetry(req, HttpResponse.BodyHandlers.ofString());
         String body = response.body();
+        ensureSuccessfulStatus(url, response.statusCode(), body);
         System.out.println("[HTTP] <== " + url + " (" + body.length() + " bytes)");
         return body;
+    }
+
+    private static void ensureSuccessfulStatus(String url, int status, String body) throws HttpRequestException {
+        if (status >= 200 && status < 300) {
+            return;
+        }
+        StringBuilder message = new StringBuilder("HTTP ")
+                .append(status)
+                .append(" while fetching ")
+                .append(url);
+        if (body != null && !body.isBlank()) {
+            message.append(": ").append(body);
+        }
+        throw new HttpRequestException(status, body, message.toString());
+    }
+
+    public static final class HttpRequestException extends IOException {
+        private final int statusCode;
+        private final String responseBody;
+
+        public HttpRequestException(int statusCode, String responseBody, String message) {
+            super(message);
+            this.statusCode = statusCode;
+            this.responseBody = responseBody;
+        }
+
+        public int statusCode() {
+            return statusCode;
+        }
+
+        public String responseBody() {
+            return responseBody;
+        }
     }
 }

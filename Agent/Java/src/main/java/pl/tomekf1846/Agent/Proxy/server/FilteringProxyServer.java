@@ -121,7 +121,10 @@ public final class FilteringProxyServer implements AutoCloseable {
             if (httpObject instanceof HttpRequest request) {
                 handleMitmPassthrough(request);
                 offlineResponseActive = false;
-                return evaluateRequest(request);
+                if (HttpMethod.CONNECT.equals(request.getMethod())) {
+                    return null;
+                }
+                return evaluateStandardRequest(request);
             }
             return null;
         }
@@ -138,9 +141,9 @@ public final class FilteringProxyServer implements AutoCloseable {
             }
         }
 
-        private HttpResponse evaluateRequest(HttpRequest request) {
-            String url = request.getUri();
+        private HttpResponse evaluateStandardRequest(HttpRequest request) {
             String host = hostFromRequest(request);
+            String url = buildDisplayUrl(request, host);
             Optional<RuleMatch> match = ruleEngine.shouldBlock(url, host);
             FilterMode mode = modeManager.currentMode();
             if (match.isPresent()) {
@@ -156,6 +159,36 @@ public final class FilteringProxyServer implements AutoCloseable {
             AgentLogger.log(LogCategory.INFO, "Przepuszczono " + url);
             reportNavigation(mode, url, host);
             return null;
+        }
+
+        private String buildDisplayUrl(HttpRequest request, String host) {
+            String uri = request.getUri();
+            if (uri == null || uri.isBlank()) {
+                return buildUrlFromHost(host);
+            }
+            if (uri.startsWith("http://") || uri.startsWith("https://")) {
+                return uri;
+            }
+            if (host == null || host.isBlank()) {
+                return uri;
+            }
+            String scheme = isHttpsTunnel() ? "https" : "http";
+            if (uri.startsWith("/")) {
+                return scheme + "://" + host + uri;
+            }
+            return scheme + "://" + host + "/" + uri;
+        }
+
+        private String buildUrlFromHost(String host) {
+            if (host == null || host.isBlank()) {
+                return "";
+            }
+            String scheme = isHttpsTunnel() ? "https" : "http";
+            return scheme + "://" + host;
+        }
+
+        private boolean isHttpsTunnel() {
+            return originalRequest != null && HttpMethod.CONNECT.equals(originalRequest.getMethod());
         }
 
         private void reportNavigation(FilterMode mode, String url, String host) {
