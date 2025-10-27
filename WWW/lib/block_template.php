@@ -224,6 +224,16 @@ function block_template_normalize_host_list(array $hosts): array
     return array_keys($normalized);
 }
 
+function block_template_classify_block_entry(string $host): array
+{
+    $type = str_contains($host, '*') ? 'wildcard' : 'domain';
+
+    return [
+        'type' => $type,
+        'pattern' => $host,
+    ];
+}
+
 function block_template_decode_custom_rules(?string $json): array
 {
     $defaults = [
@@ -269,6 +279,91 @@ function block_template_encode_custom_rules(array $rules): string
     ];
 
     return json_encode($normalized, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+}
+
+function block_template_list_device_blocks(PDO $pdo, string $applicationId): array
+{
+    block_template_ensure_tables($pdo);
+    $stmt = $pdo->prepare('SELECT id, block_type, pattern, created_at FROM lock_device_blocks WHERE application_id = :app ORDER BY created_at DESC, id DESC');
+    $stmt->execute([':app' => $applicationId]);
+
+    $entries = [];
+    while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+        $entries[] = [
+            'id' => isset($row['id']) ? (int) $row['id'] : null,
+            'type' => isset($row['block_type']) ? (string) $row['block_type'] : 'domain',
+            'pattern' => isset($row['pattern']) ? (string) $row['pattern'] : '',
+            'created_at' => $row['created_at'] ?? null,
+        ];
+    }
+
+    return $entries;
+}
+
+function block_template_add_device_blocks(PDO $pdo, string $applicationId, array $hosts, ?int $accountId = null): array
+{
+    block_template_ensure_tables($pdo);
+    $normalized = block_template_normalize_host_list($hosts);
+    if (!$normalized) {
+        return [];
+    }
+
+    $stmt = $pdo->prepare('INSERT INTO lock_device_blocks (application_id, block_type, pattern) VALUES (:app, :type, :pattern)');
+    $added = [];
+
+    foreach ($normalized as $host) {
+        $classification = block_template_classify_block_entry($host);
+        try {
+            $stmt->execute([
+                ':app' => $applicationId,
+                ':type' => $classification['type'],
+                ':pattern' => $classification['pattern'],
+            ]);
+        } catch (Throwable $exception) {
+            if (!($exception instanceof PDOException) || $exception->getCode() !== '23000') {
+                throw $exception;
+            }
+            continue;
+        }
+
+        $added[] = [
+            'id' => (int) $pdo->lastInsertId(),
+            'type' => $classification['type'],
+            'pattern' => $classification['pattern'],
+        ];
+    }
+
+    if ($added) {
+        admin_log_action('lock_template.device_block_added', [
+            'application_id' => $applicationId,
+            'count' => count($added),
+            'account_id' => $accountId,
+        ]);
+    }
+
+    return $added;
+}
+
+function block_template_remove_device_block(PDO $pdo, string $applicationId, int $blockId, ?int $accountId = null): bool
+{
+    block_template_ensure_tables($pdo);
+    $stmt = $pdo->prepare('DELETE FROM lock_device_blocks WHERE id = :id AND application_id = :app');
+    $stmt->execute([
+        ':id' => $blockId,
+        ':app' => $applicationId,
+    ]);
+
+    if ($stmt->rowCount() > 0) {
+        admin_log_action('lock_template.device_block_removed', [
+            'application_id' => $applicationId,
+            'block_id' => $blockId,
+            'account_id' => $accountId,
+        ]);
+
+        return true;
+    }
+
+    return false;
 }
 
 function block_template_normalize_color($value, string $default): string
@@ -1183,6 +1278,29 @@ function block_template_ensure_tables(PDO $pdo): void
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
     }
 
+    try {
+        $pdo->exec('CREATE TABLE IF NOT EXISTS lock_device_blocks (
+            id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            application_id VARCHAR(191) NOT NULL,
+            block_type VARCHAR(32) NOT NULL DEFAULT "domain",
+            pattern VARCHAR(255) NOT NULL,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE KEY uq_device_block (application_id, block_type, pattern)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
+    } catch (Throwable $exception) {
+        if (!($exception instanceof PDOException) || $exception->getCode() !== '42000') {
+            throw $exception;
+        }
+        $pdo->exec('CREATE TABLE IF NOT EXISTS lock_device_blocks (
+            id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            application_id VARCHAR(191) NOT NULL,
+            block_type VARCHAR(32) NOT NULL DEFAULT "domain",
+            pattern VARCHAR(255) NOT NULL,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE KEY uq_device_block (application_id, block_type, pattern)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
+    }
+
     $ensured = true;
 }
 
@@ -1592,17 +1710,73 @@ function block_template_prepare_rule_set(string $mode, ?array $custom = null): a
     ];
 }
 
+function block_template_merge_quick_blocks(array $ruleSet, array $quickBlocks): array
+{
+    $ruleSet['quick_blocks'] = [];
+    $existingKeys = [];
+
+    foreach ($ruleSet['blocked'] as $entry) {
+        if (!is_array($entry)) {
+            continue;
+        }
+        $type = isset($entry['type']) ? (string) $entry['type'] : 'domain';
+        $pattern = isset($entry['pattern']) ? strtolower((string) $entry['pattern']) : '';
+        if ($pattern !== '') {
+            $existingKeys[$type . '|' . $pattern] = true;
+        }
+    }
+
+    foreach ($quickBlocks as $block) {
+        if (!is_array($block) || !isset($block['pattern'])) {
+            continue;
+        }
+        $pattern = (string) $block['pattern'];
+        if ($pattern === '') {
+            continue;
+        }
+        $type = isset($block['type']) && in_array($block['type'], ['domain', 'wildcard', 'url_regex'], true)
+            ? (string) $block['type']
+            : 'domain';
+
+        $ruleSet['quick_blocks'][] = [
+            'id' => isset($block['id']) ? (int) $block['id'] : null,
+            'type' => $type,
+            'pattern' => $pattern,
+            'created_at' => $block['created_at'] ?? null,
+        ];
+
+        $key = $type . '|' . strtolower($pattern);
+        if (!isset($existingKeys[$key])) {
+            $entry = [
+                'type' => $type,
+                'pattern' => $pattern,
+                'source' => 'device',
+            ];
+            if (isset($block['id'])) {
+                $entry['id'] = (int) $block['id'];
+            }
+            $ruleSet['blocked'][] = $entry;
+            $existingKeys[$key] = true;
+        }
+    }
+
+    return $ruleSet;
+}
+
 function block_template_device_rule_set(PDO $pdo, string $applicationId): array
 {
     block_template_ensure_tables($pdo);
     $config = block_template_get_device_mode($pdo, $applicationId);
+    $quickBlocks = block_template_list_device_blocks($pdo, $applicationId);
     if (!$config) {
         $default = block_template_prepare_rule_set('Dostęp do internetu');
         $default['mode'] = 'Dostęp do internetu';
         $default['label'] = 'Dostęp do internetu';
         $default['icon'] = block_template_mode_definition('Dostęp do internetu')['icon'] ?? null;
+        $default['safe_home'] = null;
+        $default['updated_at'] = null;
 
-        return $default;
+        return block_template_merge_quick_blocks($default, $quickBlocks);
     }
 
     $customPayload = null;
@@ -1619,7 +1793,7 @@ function block_template_device_rule_set(PDO $pdo, string $applicationId): array
     $ruleSet['safe_home'] = $config['safe_home'] ?? null;
     $ruleSet['updated_at'] = $config['updated_at'] ?? null;
 
-    return $ruleSet;
+    return block_template_merge_quick_blocks($ruleSet, $quickBlocks);
 }
 
 function block_template_fetch_navigation_history(PDO $pdo, string $applicationId, array $filters = []): array
@@ -1705,6 +1879,8 @@ function block_template_fetch_block_alerts(PDO $pdo, string $applicationId, arra
             'mode' => $row['mode'] ?? null,
             'reported_at' => $row['reported_at'] ?? null,
             'payload' => $payload,
+            'reason' => isset($payload['reason']) ? (string) $payload['reason'] : null,
+            'client_ip' => isset($payload['client_ip']) ? (string) $payload['client_ip'] : null,
         ];
     }
 
@@ -1714,12 +1890,16 @@ function block_template_fetch_block_alerts(PDO $pdo, string $applicationId, arra
 function block_template_log_alert(PDO $pdo, array $payload): void
 {
     block_template_ensure_tables($pdo);
+    $host = isset($payload['original_host']) ? (string) $payload['original_host'] : null;
+    if ($host === null && isset($payload['host'])) {
+        $host = (string) $payload['host'];
+    }
     $stmt = $pdo->prepare('INSERT INTO lock_alerts (application_id, mode, original_url, original_host, payload_json) VALUES (:app, :mode, :url, :host, :payload)');
     $stmt->execute([
         ':app' => isset($payload['application_id']) ? (string) $payload['application_id'] : null,
         ':mode' => isset($payload['mode']) ? (string) $payload['mode'] : null,
         ':url' => isset($payload['original_url']) ? (string) $payload['original_url'] : null,
-        ':host' => isset($payload['original_host']) ? (string) $payload['original_host'] : null,
+        ':host' => $host,
         ':payload' => json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
     ]);
 }
@@ -1744,12 +1924,32 @@ function block_template_log_unblock_request(PDO $pdo, array $payload): array
 function block_template_log_navigation(PDO $pdo, array $payload): void
 {
     block_template_ensure_tables($pdo);
-    $stmt = $pdo->prepare('INSERT INTO lock_navigation_events (application_id, destination, original_url) VALUES (:app, :destination, :original)');
-    $stmt->execute([
-        ':app' => isset($payload['application_id']) ? (string) $payload['application_id'] : null,
-        ':destination' => isset($payload['destination']) ? (string) $payload['destination'] : null,
-        ':original' => isset($payload['original_url']) ? (string) $payload['original_url'] : null,
-    ]);
+    $created = null;
+    if (!empty($payload['clicked_at'])) {
+        try {
+            $timestamp = new DateTimeImmutable((string) $payload['clicked_at']);
+            $created = $timestamp->format('Y-m-d H:i:s');
+        } catch (Throwable $exception) {
+            $created = null;
+        }
+    }
+
+    if ($created !== null) {
+        $stmt = $pdo->prepare('INSERT INTO lock_navigation_events (application_id, destination, original_url, created_at) VALUES (:app, :destination, :original, :created)');
+        $stmt->execute([
+            ':app' => isset($payload['application_id']) ? (string) $payload['application_id'] : null,
+            ':destination' => isset($payload['destination']) ? (string) $payload['destination'] : null,
+            ':original' => isset($payload['original_url']) ? (string) $payload['original_url'] : null,
+            ':created' => $created,
+        ]);
+    } else {
+        $stmt = $pdo->prepare('INSERT INTO lock_navigation_events (application_id, destination, original_url) VALUES (:app, :destination, :original)');
+        $stmt->execute([
+            ':app' => isset($payload['application_id']) ? (string) $payload['application_id'] : null,
+            ':destination' => isset($payload['destination']) ? (string) $payload['destination'] : null,
+            ':original' => isset($payload['original_url']) ? (string) $payload['original_url'] : null,
+        ]);
+    }
 }
 
 function block_template_render(string $templateHtml, array $context): string

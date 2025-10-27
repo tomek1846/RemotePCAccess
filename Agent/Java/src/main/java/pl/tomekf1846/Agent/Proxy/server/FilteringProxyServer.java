@@ -13,6 +13,8 @@ import pl.tomekf1846.Agent.Main;
 import pl.tomekf1846.Agent.Proxy.FilterMode;
 import pl.tomekf1846.Agent.Proxy.alerts.BlockAlertDispatcher;
 import pl.tomekf1846.Agent.Proxy.alerts.BlockEvent;
+import pl.tomekf1846.Agent.Proxy.events.NavigationEvent;
+import pl.tomekf1846.Agent.Proxy.events.NavigationEventDispatcher;
 import pl.tomekf1846.Agent.Proxy.logging.FilteringAuditLog;
 import pl.tomekf1846.Agent.Proxy.mode.ModeManager;
 import pl.tomekf1846.Agent.Proxy.network.ClientIpResolver;
@@ -32,6 +34,7 @@ import java.util.Optional;
 public final class FilteringProxyServer implements AutoCloseable {
     private final RuleEngine ruleEngine;
     private final BlockAlertDispatcher alertDispatcher;
+    private final NavigationEventDispatcher navigationDispatcher;
     private final FilteringAuditLog auditLog;
     private final BlockPageRenderer renderer;
     private final ModeManager modeManager;
@@ -41,10 +44,12 @@ public final class FilteringProxyServer implements AutoCloseable {
     private HttpProxyServer server;
     private RemoteAccesorMitmManager mitmManager;
 
-    public FilteringProxyServer(RuleEngine ruleEngine, BlockAlertDispatcher alertDispatcher, FilteringAuditLog auditLog,
-            BlockPageRenderer renderer, ModeManager modeManager, RuleSynchronizer synchronizer, String applicationId, int port) {
+    public FilteringProxyServer(RuleEngine ruleEngine, BlockAlertDispatcher alertDispatcher,
+            NavigationEventDispatcher navigationDispatcher, FilteringAuditLog auditLog, BlockPageRenderer renderer,
+            ModeManager modeManager, RuleSynchronizer synchronizer, String applicationId, int port) {
         this.ruleEngine = ruleEngine;
         this.alertDispatcher = alertDispatcher;
+        this.navigationDispatcher = navigationDispatcher;
         this.auditLog = auditLog;
         this.renderer = renderer;
         this.modeManager = modeManager;
@@ -85,6 +90,7 @@ public final class FilteringProxyServer implements AutoCloseable {
         synchronizer.close();
         modeManager.close();
         alertDispatcher.close();
+        navigationDispatcher.close();
     }
 
     private final class Source extends HttpFiltersSourceAdapter {
@@ -137,12 +143,33 @@ public final class FilteringProxyServer implements AutoCloseable {
                 auditLog.log(applicationId, mode != null ? mode.displayName() : "nieznany", url, "blocked");
                 AgentLogger.log(LogCategory.INFO, "Zablokowano " + url + " przez regułę " + rule.rule());
                 alertDispatcher.dispatch(new BlockEvent(applicationId,
-                        mode != null ? mode.displayName() : "", url, host != null ? host : "", Instant.now(), clientIp));
+                        mode != null ? mode.displayName() : "", url != null ? url : "",
+                        host != null ? host : "", Instant.now(), clientIp, rule.reason()));
                 return buildBlockResponse(url, host, rule.reason(), mode);
             }
             auditLog.log(applicationId, mode != null ? mode.displayName() : "nieznany", url, "allowed");
             AgentLogger.log(LogCategory.INFO, "Przepuszczono " + url);
+            reportNavigation(mode, url, host);
             return null;
+        }
+
+        private void reportNavigation(FilterMode mode, String url, String host) {
+            if (navigationDispatcher == null) {
+                return;
+            }
+            String destination = host != null && !host.isBlank()
+                    ? host
+                    : (url != null ? url : "");
+            if (destination.isBlank()) {
+                return;
+            }
+            navigationDispatcher.report(new NavigationEvent(
+                    applicationId,
+                    mode != null ? mode.displayName() : "",
+                    destination,
+                    url != null ? url : destination,
+                    Instant.now(),
+                    clientIp));
         }
 
         private String hostFromRequest(HttpRequest request) {

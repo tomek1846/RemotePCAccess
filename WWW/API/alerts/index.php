@@ -56,12 +56,15 @@ $sanitize = static function ($value): ?string {
     return null;
 };
 
+$hostValue = $sanitize($data['original_host'] ?? ($data['host'] ?? null));
 $payload = [
     'application_id' => $sanitize($data['application_id'] ?? null),
     'mode' => $sanitize($data['mode'] ?? null),
     'original_url' => $sanitize($data['original_url'] ?? null),
-    'original_host' => $sanitize($data['original_host'] ?? null),
+    'original_host' => $hostValue,
     'reported_at' => $sanitize($data['ts'] ?? null) ?: gmdate('c'),
+    'reason' => $sanitize($data['reason'] ?? null),
+    'client_ip' => $sanitize($data['client_ip'] ?? null),
     'user_agent' => $sanitize($_SERVER['HTTP_USER_AGENT'] ?? null),
     'ip' => $sanitize($_SERVER['REMOTE_ADDR'] ?? null),
 ];

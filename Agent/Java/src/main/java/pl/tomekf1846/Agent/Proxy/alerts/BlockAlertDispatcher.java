@@ -6,6 +6,7 @@ import pl.tomekf1846.Agent.Logging.AgentLogger;
 import pl.tomekf1846.Agent.Logging.LogCategory;
 
 import java.time.format.DateTimeFormatter;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.Executors;
@@ -31,13 +32,16 @@ public final class BlockAlertDispatcher implements AutoCloseable {
 
     private void sendWithRetry(BlockEvent event, int attempt) {
         try {
-            Map<String, Object> payload = Map.of(
-                    "application_id", event.applicationId(),
-                    "mode", event.mode(),
-                    "original_url", event.originalUrl(),
-                    "host", event.host(),
-                    "timestamp", DateTimeFormatter.ISO_INSTANT.format(event.timestamp()),
-                    "client_ip", event.clientIp());
+            Map<String, Object> payload = new HashMap<>();
+            payload.put("application_id", event.applicationId());
+            payload.put("mode", event.mode());
+            payload.put("original_url", event.originalUrl());
+            payload.put("original_host", event.host());
+            payload.put("ts", DateTimeFormatter.ISO_INSTANT.format(event.timestamp()));
+            payload.put("client_ip", event.clientIp());
+            if (event.reason() != null && !event.reason().isBlank()) {
+                payload.put("reason", event.reason());
+            }
             String json = MAPPER.writeValueAsString(payload);
             HttpUtil.postJson(baseUrl + "/alerts", json);
             AgentLogger.log(LogCategory.INFO, "Zgłoszono blokadę: " + json);

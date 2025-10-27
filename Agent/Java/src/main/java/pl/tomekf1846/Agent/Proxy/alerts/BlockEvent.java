@@ -10,15 +10,17 @@ public final class BlockEvent {
     private final String host;
     private final Instant timestamp;
     private final String clientIp;
+    private final String reason;
 
     public BlockEvent(String applicationId, String mode, String originalUrl, String host, Instant timestamp,
-            String clientIp) {
+            String clientIp, String reason) {
         this.applicationId = Objects.requireNonNull(applicationId, "applicationId");
         this.mode = Objects.requireNonNull(mode, "mode");
         this.originalUrl = Objects.requireNonNull(originalUrl, "originalUrl");
         this.host = Objects.requireNonNull(host, "host");
         this.timestamp = Objects.requireNonNull(timestamp, "timestamp");
         this.clientIp = Objects.requireNonNull(clientIp, "clientIp");
+        this.reason = reason;
     }
 
     public String applicationId() {
@@ -43,5 +45,9 @@ public final class BlockEvent {
 
     public String clientIp() {
         return clientIp;
+    }
+
+    public String reason() {
+        return reason;
     }
 }
