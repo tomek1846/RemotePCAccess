@@ -19,6 +19,7 @@ if (!in_array($view, $validViews, true)) {
 
 $basePath = remoteaccesor_base_path();
 $accountStylesVersion = @filemtime(__DIR__ . '/account.css') ?: time();
+$currentYear = date('Y');
 
 if ($view === 'landing') {
     ?>
@@ -70,6 +71,9 @@ if ($view === 'landing') {
                 <p class="account-disclaimer">Zaufaj architekturze zero-trust i najnowszym metodom uwierzytelniania PassKey Login.</p>
             </aside>
         </main>
+        <footer class="account-footer">
+            <small>&copy; <?= htmlspecialchars($currentYear, ENT_QUOTES) ?> RemoteAccesor. Wszelkie prawa zastrzeżone.</small>
+        </footer>
     </body>
     </html>
     <?php
@@ -225,6 +229,9 @@ if ($view === 'signin') {
                 </footer>
             </section>
         </main>
+        <footer class="account-footer">
+            <small>&copy; <?= htmlspecialchars($currentYear, ENT_QUOTES) ?> RemoteAccesor. Wszelkie prawa zastrzeżone.</small>
+        </footer>
         <script defer src="<?= htmlspecialchars(remoteaccesor_url('Account/auth-flow.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $scriptVersion) ?>" data-csrf="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>"></script>
     </body>
     </html>
@@ -321,6 +328,9 @@ if ($view === 'signin') {
                 </footer>
             </section>
         </main>
+        <footer class="account-footer">
+            <small>&copy; <?= htmlspecialchars($currentYear, ENT_QUOTES) ?> RemoteAccesor. Wszelkie prawa zastrzeżone.</small>
+        </footer>
         <script defer src="<?= htmlspecialchars(remoteaccesor_url('Account/auth-flow.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $scriptVersion) ?>" data-csrf="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>"></script>
     </body>
     </html>
