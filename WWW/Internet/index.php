@@ -153,33 +153,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($action === 'set_mode') {
             $modeSelection = trim((string) ($_POST['mode'] ?? ''));
             $safeHomeInput = trim((string) ($_POST['safe_home'] ?? ''));
-            $customPayload = null;
             if ($modeSelection === '') {
                 $errors[] = 'Wybierz tryb filtrowania.';
             } elseif ($modeSelection === 'Opcje własne') {
-                $payloadJson = trim((string) ($_POST['custom_payload'] ?? ''));
-                if ($payloadJson === '') {
-                    $errors[] = 'Brakuje konfiguracji trybu własnego.';
-                } else {
-                    try {
-                        $decoded = json_decode($payloadJson, true, 512, JSON_THROW_ON_ERROR);
-                        if (!is_array($decoded)) {
-                            $errors[] = 'Nie udało się odczytać konfiguracji trybu własnego.';
-                        } else {
-                            $customPayload = [
-                                'name' => isset($decoded['name']) && is_string($decoded['name']) ? $decoded['name'] : '',
-                                'icon' => isset($decoded['icon']) && is_string($decoded['icon']) ? $decoded['icon'] : '',
-                                'base_mode' => isset($decoded['base_mode']) && is_string($decoded['base_mode'])
-                                    ? $decoded['base_mode']
-                                    : 'Dostęp do internetu',
-                                'blocked' => array_values(array_filter(is_array($decoded['blocked'] ?? []) ? $decoded['blocked'] : [])),
-                                'allowed' => array_values(array_filter(is_array($decoded['allowed'] ?? []) ? $decoded['allowed'] : [])),
-                                'unblocked' => array_values(array_filter(is_array($decoded['unblocked'] ?? []) ? $decoded['unblocked'] : [])),
-                            ];
-                        }
-                    } catch (Throwable $exception) {
-                        $errors[] = 'Nie udało się odczytać konfiguracji trybu własnego.';
-                    }
+                $errors[] = 'Tryb własny nie jest już dostępny.';
+            } else {
+                $catalog = block_template_mode_catalog();
+                if (!isset($catalog[$modeSelection])) {
+                    $errors[] = 'Wybrano nieobsługiwany tryb filtrowania.';
                 }
             }
 
@@ -191,48 +172,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $modeSelection,
                         $safeHomeInput !== '' ? $safeHomeInput : null,
                         $accountId,
-                        $customPayload
+                        null
                     );
                     redirect_to_internet_page($applicationId, ['status' => 'mode-updated']);
+                } catch (InvalidArgumentException $exception) {
+                    $errors[] = $exception->getMessage();
                 } catch (Throwable $exception) {
                     $errors[] = 'Nie udało się zapisać zmian: ' . $exception->getMessage();
-                }
-            }
-        } elseif ($action === 'save_custom_mode') {
-            $customNameInput = trim((string) ($_POST['custom_name'] ?? ''));
-            $customIconInput = trim((string) ($_POST['custom_icon'] ?? ''));
-            $customBaseInput = trim((string) ($_POST['custom_base_mode'] ?? ''));
-            $customBlockedInput = (string) ($_POST['custom_blocked'] ?? '');
-            $customAllowedInput = (string) ($_POST['custom_allowed'] ?? '');
-            $customUnblockedInput = (string) ($_POST['custom_unblocked'] ?? '');
-            $customSafeHome = trim((string) ($_POST['custom_safe_home'] ?? ''));
-
-            if ($customNameInput === '') {
-                $errors[] = 'Podaj nazwę dla trybu własnego.';
-            }
-
-            $customConfig = [
-                'name' => $customNameInput,
-                'icon' => $customIconInput,
-                'base_mode' => $customBaseInput !== '' ? $customBaseInput : 'Dostęp do internetu',
-                'blocked' => internet_parse_host_input($customBlockedInput),
-                'allowed' => internet_parse_host_input($customAllowedInput),
-                'unblocked' => internet_parse_host_input($customUnblockedInput),
-            ];
-
-            if (!$errors) {
-                try {
-                    block_template_set_device_mode(
-                        $pdo,
-                        $applicationId,
-                        'Opcje własne',
-                        $customSafeHome !== '' ? $customSafeHome : null,
-                        $accountId,
-                        $customConfig
-                    );
-                    redirect_to_internet_page($applicationId, ['status' => 'custom-saved']);
-                } catch (Throwable $exception) {
-                    $errors[] = 'Nie udało się zapisać trybu własnego: ' . $exception->getMessage();
                 }
             }
         } elseif ($action === 'add_quick_blocks') {
@@ -250,8 +196,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     } else {
                         redirect_to_internet_page($applicationId, ['status' => 'quick-block-added']);
                     }
+                } catch (InvalidArgumentException $exception) {
+                    $errors[] = $exception->getMessage();
                 } catch (Throwable $exception) {
                     $errors[] = 'Nie udało się zapisać dodatkowych blokad: ' . $exception->getMessage();
+                }
+            }
+        } elseif ($action === 'add_quick_unblocks') {
+            $unblockInput = (string) ($_POST['quick_unblocks'] ?? '');
+            $requestedUnblocks = internet_parse_host_input($unblockInput);
+            if (!$requestedUnblocks) {
+                $errors[] = 'Podaj co najmniej jeden adres do odblokowania.';
+            }
+
+            if (!$errors) {
+                try {
+                    $added = block_template_add_device_unblocks($pdo, $applicationId, $requestedUnblocks, $accountId);
+                    if (!$added) {
+                        $errors[] = 'Wszystkie wskazane adresy znajdują się już na liście wyjątków.';
+                    } else {
+                        redirect_to_internet_page($applicationId, ['status' => 'quick-unblock-added']);
+                    }
+                } catch (InvalidArgumentException $exception) {
+                    $errors[] = $exception->getMessage();
+                } catch (Throwable $exception) {
+                    $errors[] = 'Nie udało się zapisać odblokowanych stron: ' . $exception->getMessage();
                 }
             }
         } elseif ($action === 'remove_quick_block') {
@@ -271,6 +240,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $errors[] = 'Nie udało się usunąć blokady: ' . $exception->getMessage();
                 }
             }
+        } elseif ($action === 'remove_quick_unblock') {
+            $entryId = isset($_POST['unblock_id']) ? (int) $_POST['unblock_id'] : 0;
+            if ($entryId <= 0) {
+                $errors[] = 'Niepoprawny identyfikator odblokowania.';
+            }
+
+            if (!$errors) {
+                try {
+                    if (block_template_remove_device_unblock($pdo, $applicationId, $entryId, $accountId)) {
+                        redirect_to_internet_page($applicationId, ['status' => 'quick-unblock-removed']);
+                    } else {
+                        $errors[] = 'Nie znaleziono wskazanego wpisu.';
+                    }
+                } catch (Throwable $exception) {
+                    $errors[] = 'Nie udało się usunąć odblokowania: ' . $exception->getMessage();
+                }
+            }
         }
     }
 }
@@ -287,9 +273,6 @@ if (!$modeConfig) {
         'mode' => 'Dostęp do internetu',
         'safe_home' => null,
         'updated_at' => null,
-        'custom_mode_name' => null,
-        'custom_icon' => null,
-        'custom_rules' => block_template_decode_custom_rules(null),
     ];
 }
 
@@ -305,43 +288,19 @@ if (!$ruleSet) {
 }
 
 $deviceBlocks = array_values($ruleSet['quick_blocks'] ?? []);
+$deviceUnblocks = array_values($ruleSet['quick_unblocks'] ?? []);
 $quickBlockCount = count($deviceBlocks);
+$quickUnblockCount = count($deviceUnblocks);
 
 $currentMode = (string) ($modeConfig['mode'] ?? 'Dostęp do internetu');
-$currentCustomName = $modeConfig['custom_mode_name'] ?? null;
-$currentIcon = $ruleSet['icon'] ?? ($modeConfig['custom_icon'] ?? null);
-$currentBaseMode = $ruleSet['base_mode'] ?? ($modeConfig['custom_rules']['base_mode'] ?? 'Dostęp do internetu');
+$currentIcon = $ruleSet['icon'] ?? null;
+$currentBaseMode = $ruleSet['base_mode'] ?? $currentMode;
 $currentSafeHome = $modeConfig['safe_home'] ?? null;
 $mandatoryWhitelist = block_template_mandatory_whitelist();
 
-$existingCustomRules = $modeConfig['custom_rules'] ?? block_template_decode_custom_rules(null);
-if (!is_array($existingCustomRules)) {
-    $existingCustomRules = block_template_decode_custom_rules(null);
-}
-
-$existingCustomPayload = [
-    'name' => (string) ($modeConfig['custom_mode_name'] ?? ''),
-    'icon' => (string) ($modeConfig['custom_icon'] ?? ''),
-    'base_mode' => (string) ($existingCustomRules['base_mode'] ?? 'Dostęp do internetu'),
-    'blocked' => array_values($existingCustomRules['blocked'] ?? []),
-    'allowed' => array_values($existingCustomRules['allowed'] ?? []),
-    'unblocked' => array_values($existingCustomRules['unblocked'] ?? []),
-];
-if ($currentSafeHome) {
-    $existingCustomPayload['safe_home'] = $currentSafeHome;
-}
-
-try {
-    $existingCustomPayloadJson = json_encode($existingCustomPayload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-} catch (Throwable $exception) {
-    $existingCustomPayloadJson = json_encode(['base_mode' => 'Dostęp do internetu', 'blocked' => [], 'allowed' => [], 'unblocked' => []], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-}
-
 $modeCatalog = block_template_mode_catalog();
-$availableIcons = block_template_available_icons();
-$modeIcons = [];
-foreach ($modeCatalog as $name => $definition) {
-    $modeIcons[$name] = (string) ($definition['icon'] ?? '');
+if (!isset($modeCatalog[$currentMode]) && isset($modeCatalog[$currentBaseMode])) {
+    $currentMode = $currentBaseMode;
 }
 
 $historySearch = isset($_GET['history_search']) ? trim((string) $_GET['history_search']) : '';
@@ -396,28 +355,25 @@ if ($statusParam !== '') {
         case 'mode-updated':
             $flash = ['type' => 'success', 'message' => 'Zaktualizowano tryb dostępu do internetu.'];
             break;
-        case 'custom-saved':
-            $flash = ['type' => 'success', 'message' => 'Zapisano konfigurację trybu własnego.'];
-            break;
         case 'quick-block-added':
             $flash = ['type' => 'success', 'message' => 'Dodano dodatkowe blokady stron.'];
             break;
         case 'quick-block-removed':
             $flash = ['type' => 'success', 'message' => 'Usunięto blokadę strony.'];
             break;
+        case 'quick-unblock-added':
+            $flash = ['type' => 'success', 'message' => 'Dodano odblokowane strony.'];
+            break;
+        case 'quick-unblock-removed':
+            $flash = ['type' => 'success', 'message' => 'Usunięto odblokowanie strony.'];
+            break;
     }
 }
 
 $now = new DateTimeImmutable('now');
-$currentModeLabel = $currentCustomName ? $currentCustomName : $currentMode;
+$currentModeLabel = $currentMode;
 $blockedCount = count($ruleSet['blocked'] ?? []);
 $allowedCount = count($ruleSet['whitelist'] ?? []);
-
-$existingCustomBlockedText = implode("\n", $existingCustomPayload['blocked'] ?? []);
-$existingCustomAllowedText = implode("\n", $existingCustomPayload['allowed'] ?? []);
-$existingCustomUnblockedText = implode("\n", $existingCustomPayload['unblocked'] ?? []);
-
-$modeIconsJson = json_encode($modeIcons, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 $mandatoryWhitelistText = implode(', ', $mandatoryWhitelist);
 ?>
 <!DOCTYPE html>
@@ -460,8 +416,6 @@ $mandatoryWhitelistText = implode(', ', $mandatoryWhitelist);
 </header>
 <main class="internet"
       data-internet-root
-      data-mode-icons='<?= htmlspecialchars($modeIconsJson, ENT_QUOTES) ?>'
-      data-custom-config='<?= htmlspecialchars($existingCustomPayloadJson, ENT_QUOTES) ?>'
       data-safe-home="<?= htmlspecialchars((string) ($currentSafeHome ?? ''), ENT_QUOTES) ?>"
       data-current-mode="<?= htmlspecialchars($currentMode, ENT_QUOTES) ?>">
     <?php if ($flash): ?>
@@ -491,7 +445,7 @@ $mandatoryWhitelistText = implode(', ', $mandatoryWhitelist);
                 <h2>Aktualny tryb</h2>
                 <p class="internet__mode-name">
                     <strong><?= htmlspecialchars($currentModeLabel) ?></strong>
-                    <?php if ($currentMode === 'Opcje własne' && $currentBaseMode): ?>
+                    <?php if ($currentBaseMode && $currentBaseMode !== $currentMode): ?>
                         <span class="internet__mode-badge">Bazowy: <?= htmlspecialchars($currentBaseMode) ?></span>
                     <?php endif; ?>
                 </p>
@@ -502,6 +456,7 @@ $mandatoryWhitelistText = implode(', ', $mandatoryWhitelist);
                     <li><span>Zablokowane wpisy</span><strong><?= (int) $blockedCount ?></strong></li>
                     <li><span>Dozwolone wpisy</span><strong><?= (int) $allowedCount ?></strong></li>
                     <li><span>Dodatkowe blokady</span><strong><?= (int) $quickBlockCount ?></strong></li>
+                    <li><span>Odblokowane strony</span><strong><?= (int) $quickUnblockCount ?></strong></li>
                     <li><span>Ostatnia zmiana</span><strong><?= $modeUpdatedLabel ? htmlspecialchars($modeUpdatedLabel) : 'brak danych' ?></strong></li>
                 </ul>
             </div>
@@ -529,9 +484,6 @@ $mandatoryWhitelistText = implode(', ', $mandatoryWhitelist);
                     <input type="hidden" name="action" value="set_mode">
                     <input type="hidden" name="application_id" value="<?= htmlspecialchars($applicationId) ?>">
                     <input type="hidden" name="mode" value="<?= htmlspecialchars($currentMode) ?>">
-                    <?php if ($currentMode === 'Opcje własne'): ?>
-                        <input type="hidden" name="custom_payload" value='<?= htmlspecialchars($existingCustomPayloadJson, ENT_QUOTES) ?>'>
-                    <?php endif; ?>
                     <label class="internet__safe-home-field">
                         <span>Aktualizuj stronę startową</span>
                         <input type="url" name="safe_home" value="<?= htmlspecialchars((string) ($currentSafeHome ?? ''), ENT_QUOTES) ?>" placeholder="https://bezpieczna-strona.pl" />
@@ -547,59 +499,104 @@ $mandatoryWhitelistText = implode(', ', $mandatoryWhitelist);
     <section class="internet__quick-blocks" id="quick-blocks">
         <header class="internet__section-header">
             <div>
-                <h2>Dodatkowe blokady</h2>
-                <p>Zablokuj konkretne adresy niezależnie od wybranego trybu filtrowania.</p>
+                <h2>Dodatkowe blokady i odblokowania</h2>
+                <p>Zarządzaj wyjątkami niezależnie od wybranego trybu filtrowania.</p>
             </div>
         </header>
         <div class="internet__quick-blocks-grid">
             <?php if ($canManageInternet): ?>
-                <form method="post" class="internet__quick-blocks-form">
-                    <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken) ?>">
-                    <input type="hidden" name="action" value="add_quick_blocks">
-                    <input type="hidden" name="application_id" value="<?= htmlspecialchars($applicationId) ?>">
-                    <label class="internet__quick-blocks-field">
-                        <span>Dodaj blokowane strony</span>
-                        <textarea name="quick_blocks" rows="4" placeholder="np. youtube.com&#10;*.example.org"></textarea>
-                    </label>
-                    <p class="internet__quick-blocks-hint">Wpisz po jednym adresie w wierszu. Wzorzec z gwiazdką obejmie wszystkie pasujące subdomeny.</p>
-                    <button type="submit" class="btn btn--ghost">Dodaj blokady</button>
-                </form>
+                <div class="internet__quick-blocks-forms">
+                    <form method="post" class="internet__quick-blocks-form">
+                        <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken) ?>">
+                        <input type="hidden" name="action" value="add_quick_blocks">
+                        <input type="hidden" name="application_id" value="<?= htmlspecialchars($applicationId) ?>">
+                        <label class="internet__quick-blocks-field">
+                            <span>Dodaj blokowane strony</span>
+                            <textarea name="quick_blocks" rows="4" placeholder="np. youtube.com&#10;*.example.org"></textarea>
+                        </label>
+                        <p class="internet__quick-blocks-hint">Wpisz po jednym adresie w wierszu. Wzorzec z gwiazdką obejmie wszystkie pasujące subdomeny.</p>
+                        <button type="submit" class="btn btn--ghost">Dodaj blokady</button>
+                    </form>
+                    <form method="post" class="internet__quick-blocks-form">
+                        <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken) ?>">
+                        <input type="hidden" name="action" value="add_quick_unblocks">
+                        <input type="hidden" name="application_id" value="<?= htmlspecialchars($applicationId) ?>">
+                        <label class="internet__quick-blocks-field">
+                            <span>Dodaj odblokowane strony</span>
+                            <textarea name="quick_unblocks" rows="4" placeholder="np. wikipedia.org&#10;*.mojadomena.pl"></textarea>
+                        </label>
+                        <p class="internet__quick-blocks-hint">Adresy dodane w tej sekcji będą miały najwyższy priorytet i pozostaną dostępne w każdym trybie.</p>
+                        <button type="submit" class="btn btn--ghost">Dodaj odblokowania</button>
+                    </form>
+                </div>
             <?php else: ?>
                 <div class="internet__quick-blocks-form is-disabled">
-                    <p class="muted">Nie masz uprawnień do dodawania blokad dla tego komputera.</p>
+                    <p class="muted">Nie masz uprawnień do zarządzania wyjątkami dla tego komputera.</p>
                 </div>
             <?php endif; ?>
-            <div class="internet__quick-blocks-list">
-                <h3>Aktywne blokady</h3>
-                <?php if ($deviceBlocks): ?>
-                    <ul class="quick-blocks__list">
-                        <?php foreach ($deviceBlocks as $block): ?>
-                            <?php if (!isset($block['id'])) { continue; }
-                            $typeLabel = 'domena';
-                            if (($block['type'] ?? 'domain') === 'wildcard') {
-                                $typeLabel = 'wzorzec';
-                            } elseif (($block['type'] ?? 'domain') === 'url_regex') {
-                                $typeLabel = 'regex';
-                            }
-                            ?>
-                            <li class="quick-blocks__item">
-                                <code><?= htmlspecialchars((string) $block['pattern']) ?></code>
-                                <span class="quick-blocks__tag"><?= htmlspecialchars($typeLabel) ?></span>
-                                <?php if ($canManageInternet): ?>
-                                    <form method="post" class="quick-blocks__remove-form">
-                                        <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken) ?>">
-                                        <input type="hidden" name="action" value="remove_quick_block">
-                                        <input type="hidden" name="application_id" value="<?= htmlspecialchars($applicationId) ?>">
-                                        <input type="hidden" name="block_id" value="<?= (int) $block['id'] ?>">
-                                        <button type="submit" class="quick-blocks__remove" aria-label="Usuń blokadę <?= htmlspecialchars((string) $block['pattern']) ?>">×</button>
-                                    </form>
-                                <?php endif; ?>
-                            </li>
-                        <?php endforeach; ?>
-                    </ul>
-                <?php else: ?>
-                    <p class="muted">Brak dodatkowych blokad dla tego komputera.</p>
-                <?php endif; ?>
+            <div class="internet__quick-blocks-lists">
+                <div class="internet__quick-blocks-list">
+                    <h3>Aktywne blokady</h3>
+                    <?php if ($deviceBlocks): ?>
+                        <ul class="quick-blocks__list">
+                            <?php foreach ($deviceBlocks as $block): ?>
+                                <?php if (!isset($block['id'])) { continue; }
+                                $typeLabel = 'domena';
+                                if (($block['type'] ?? 'domain') === 'wildcard') {
+                                    $typeLabel = 'wzorzec';
+                                } elseif (($block['type'] ?? 'domain') === 'url_regex') {
+                                    $typeLabel = 'regex';
+                                }
+                                ?>
+                                <li class="quick-blocks__item">
+                                    <code><?= htmlspecialchars((string) $block['pattern']) ?></code>
+                                    <span class="quick-blocks__tag"><?= htmlspecialchars($typeLabel) ?></span>
+                                    <?php if ($canManageInternet): ?>
+                                        <form method="post" class="quick-blocks__remove-form">
+                                            <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken) ?>">
+                                            <input type="hidden" name="action" value="remove_quick_block">
+                                            <input type="hidden" name="application_id" value="<?= htmlspecialchars($applicationId) ?>">
+                                            <input type="hidden" name="block_id" value="<?= (int) $block['id'] ?>">
+                                            <button type="submit" class="quick-blocks__remove" aria-label="Usuń blokadę <?= htmlspecialchars((string) $block['pattern']) ?>">×</button>
+                                        </form>
+                                    <?php endif; ?>
+                                </li>
+                            <?php endforeach; ?>
+                        </ul>
+                    <?php else: ?>
+                        <p class="muted">Brak dodatkowych blokad dla tego komputera.</p>
+                    <?php endif; ?>
+                </div>
+                <div class="internet__quick-blocks-list">
+                    <h3>Odblokowane strony</h3>
+                    <?php if ($deviceUnblocks): ?>
+                        <ul class="quick-blocks__list">
+                            <?php foreach ($deviceUnblocks as $entry): ?>
+                                <?php if (!isset($entry['id'])) { continue; }
+                                $typeLabel = 'domena';
+                                if (($entry['type'] ?? 'domain') === 'wildcard') {
+                                    $typeLabel = 'wzorzec';
+                                }
+                                ?>
+                                <li class="quick-blocks__item">
+                                    <code><?= htmlspecialchars((string) $entry['pattern']) ?></code>
+                                    <span class="quick-blocks__tag"><?= htmlspecialchars($typeLabel) ?></span>
+                                    <?php if ($canManageInternet): ?>
+                                        <form method="post" class="quick-blocks__remove-form">
+                                            <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken) ?>">
+                                            <input type="hidden" name="action" value="remove_quick_unblock">
+                                            <input type="hidden" name="application_id" value="<?= htmlspecialchars($applicationId) ?>">
+                                            <input type="hidden" name="unblock_id" value="<?= (int) $entry['id'] ?>">
+                                            <button type="submit" class="quick-blocks__remove" aria-label="Usuń odblokowanie <?= htmlspecialchars((string) $entry['pattern']) ?>">×</button>
+                                        </form>
+                                    <?php endif; ?>
+                                </li>
+                            <?php endforeach; ?>
+                        </ul>
+                    <?php else: ?>
+                        <p class="muted">Brak zdefiniowanych wyjątków od blokad.</p>
+                    <?php endif; ?>
+                </div>
             </div>
         </div>
     </section>
@@ -608,7 +605,7 @@ $mandatoryWhitelistText = implode(', ', $mandatoryWhitelist);
         <header class="internet__section-header">
             <div>
                 <h2>Tryby filtrowania</h2>
-                <p>Wybierz jeden z przygotowanych trybów lub utwórz własną konfigurację.</p>
+                <p>Wybierz jeden z przygotowanych trybów filtrowania.</p>
             </div>
         </header>
         <div class="internet__modes-grid">
@@ -617,17 +614,13 @@ $mandatoryWhitelistText = implode(', ', $mandatoryWhitelist);
                 $icon = $definition['icon'] ?? '';
                 $description = $definition['description'] ?? '';
                 $note = $definition['note'] ?? '';
-                $isActive = $currentMode === $modeName || ($currentMode === 'Opcje własne' && $modeName === 'Opcje własne');
-                $defaultCustomName = $modeName . ' (niestandardowy)';
+                $isActive = $currentMode === $modeName;
                 ?>
                 <article class="internet-card<?= $isActive ? ' internet-card--active' : '' ?>">
                     <header class="internet-card__header">
                         <span class="internet-card__icon" aria-hidden="true"><?= htmlspecialchars($icon ?: '🌐') ?></span>
                         <div>
                             <h3><?= htmlspecialchars($modeName) ?></h3>
-                            <?php if ($modeName === 'Opcje własne' && $currentCustomName): ?>
-                                <p class="internet-card__subtitle">Obecna nazwa: <?= htmlspecialchars($currentCustomName) ?></p>
-                            <?php endif; ?>
                         </div>
                     </header>
                     <p class="internet-card__description"><?= htmlspecialchars($description) ?></p>
@@ -636,28 +629,16 @@ $mandatoryWhitelistText = implode(', ', $mandatoryWhitelist);
                     <?php endif; ?>
                     <footer class="internet-card__actions">
                         <?php if ($canManageInternet): ?>
-                            <?php if ($modeName !== 'Opcje własne'): ?>
-                                <form method="post">
-                                    <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken) ?>">
-                                    <input type="hidden" name="action" value="set_mode">
-                                    <input type="hidden" name="application_id" value="<?= htmlspecialchars($applicationId) ?>">
-                                    <input type="hidden" name="mode" value="<?= htmlspecialchars($modeName) ?>">
-                                    <?php if ($currentSafeHome): ?>
-                                        <input type="hidden" name="safe_home" value="<?= htmlspecialchars($currentSafeHome, ENT_QUOTES) ?>">
-                                    <?php endif; ?>
-                                    <button type="submit" class="btn">Ustaw tryb</button>
-                                </form>
-                            <?php else: ?>
-                                <button type="button"
-                                        class="btn"
-                                        data-custom-trigger
-                                        data-custom-existing="true"
-                                        data-custom-base="<?= htmlspecialchars($currentBaseMode, ENT_QUOTES) ?>"
-                                        data-custom-icon="<?= htmlspecialchars($currentIcon ?: '⬜', ENT_QUOTES) ?>"
-                                        data-custom-name="<?= htmlspecialchars($currentCustomName ?: 'Mój tryb', ENT_QUOTES) ?>">
-                                    Konfiguruj tryb własny
-                                </button>
-                            <?php endif; ?>
+                            <form method="post">
+                                <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken) ?>">
+                                <input type="hidden" name="action" value="set_mode">
+                                <input type="hidden" name="application_id" value="<?= htmlspecialchars($applicationId) ?>">
+                                <input type="hidden" name="mode" value="<?= htmlspecialchars($modeName) ?>">
+                                <?php if ($currentSafeHome): ?>
+                                    <input type="hidden" name="safe_home" value="<?= htmlspecialchars($currentSafeHome, ENT_QUOTES) ?>">
+                                <?php endif; ?>
+                                <button type="submit" class="btn">Ustaw tryb</button>
+                            </form>
                             <?php if ($isActive): ?>
                                 <span class="badge badge--active">Tryb jest obecnie aktywny</span>
                             <?php endif; ?>
@@ -769,64 +750,6 @@ $mandatoryWhitelistText = implode(', ', $mandatoryWhitelist);
 </main>
 <footer class="internet__footer">© <?= htmlspecialchars((string) date('Y')) ?> RemoteAccesor. Wszelkie prawa zastrzeżone.</footer>
 
-<dialog class="internet-modal" data-custom-modal>
-    <form method="post" class="internet-modal__form">
-        <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken) ?>">
-        <input type="hidden" name="action" value="save_custom_mode">
-        <input type="hidden" name="application_id" value="<?= htmlspecialchars($applicationId) ?>">
-        <header class="internet-modal__header">
-            <h2>Konfiguracja trybu własnego</h2>
-            <button type="button" class="internet-modal__close" data-close-modal aria-label="Zamknij">×</button>
-        </header>
-        <div class="internet-modal__body">
-            <label class="internet-modal__field">
-                <span>Nazwa trybu</span>
-                <input type="text" name="custom_name" value="<?= htmlspecialchars($existingCustomPayload['name'] ?? '') ?>" maxlength="120" required data-field="name" />
-            </label>
-            <label class="internet-modal__field">
-                <span>Tryb bazowy</span>
-                <select name="custom_base_mode" data-field="base">
-                    <?php foreach ($modeCatalog as $modeName => $definition): ?>
-                        <option value="<?= htmlspecialchars($modeName) ?>"<?= ($existingCustomPayload['base_mode'] ?? '') === $modeName ? ' selected' : '' ?>><?= htmlspecialchars($modeName) ?></option>
-                    <?php endforeach; ?>
-                </select>
-            </label>
-            <fieldset class="internet-modal__field internet-modal__icons">
-                <legend>Ikona trybu</legend>
-                <div class="icon-picker" data-icon-picker>
-                    <?php $activeIcon = $existingCustomPayload['icon'] ?? '⬜'; ?>
-                    <?php foreach ($availableIcons as $icon => $label): ?>
-                        <label class="icon-picker__option" data-icon-option>
-                            <input type="radio" name="custom_icon" value="<?= htmlspecialchars($icon) ?>"<?= $activeIcon === $icon ? ' checked' : '' ?>>
-                            <span class="icon-picker__symbol" aria-hidden="true"><?= htmlspecialchars($icon) ?></span>
-                            <span class="icon-picker__label"><?= htmlspecialchars(ucfirst($label)) ?></span>
-                        </label>
-                    <?php endforeach; ?>
-                </div>
-            </fieldset>
-            <p class="internet-modal__hint">Strony <code>tomekf1846.pl</code> oraz <code>tomekf1846.com.pl</code> i ich subdomeny są zawsze dozwolone.</p>
-            <label class="internet-modal__field">
-                <span>Dodatkowe blokowane adresy (po jednym w wierszu)</span>
-                <textarea name="custom_blocked" rows="4" data-field="blocked"><?= htmlspecialchars($existingCustomBlockedText) ?></textarea>
-            </label>
-            <label class="internet-modal__field">
-                <span>Dodatkowe dozwolone adresy (po jednym w wierszu)</span>
-                <textarea name="custom_allowed" rows="3" data-field="allowed"><?= htmlspecialchars($existingCustomAllowedText) ?></textarea>
-            </label>
-            <label class="internet-modal__field">
-                <span>Adresy do odblokowania z trybu bazowego (po jednym w wierszu)</span>
-                <textarea name="custom_unblocked" rows="3" data-field="unblocked"><?= htmlspecialchars($existingCustomUnblockedText) ?></textarea>
-            </label>
-            <label class="internet-modal__field">
-                <span>Strona domowa dla trybu własnego</span>
-                <input type="url" name="custom_safe_home" value="<?= htmlspecialchars((string) ($currentSafeHome ?? ''), ENT_QUOTES) ?>" placeholder="https://bezpieczna-strona.pl" data-field="safe-home" />
-            </label>
-        </div>
-        <footer class="internet-modal__footer">
-            <button type="button" class="btn btn--ghost" data-close-modal>Anuluj</button>
-            <button type="submit" class="btn">Zapisz tryb</button>
-        </footer>
-    </form>
-</dialog>
+
 </body>
 </html>
