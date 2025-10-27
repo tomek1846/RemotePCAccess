@@ -6,6 +6,7 @@ require_once __DIR__ . '/../auth_guard.php';
 require_once __DIR__ . '/../lib/computers.php';
 require_once __DIR__ . '/../lib/utils.php';
 require_once __DIR__ . '/../lib/admin.php';
+require_once __DIR__ . '/../lib/agent_updates.php';
 require_once __DIR__ . '/layout.php';
 
 $currentUser = auth_require_admin();
@@ -45,6 +46,12 @@ $csrfToken = $_SESSION['admin_csrf'];
 $pdo = null;
 $computers = [];
 $wantsJson = admin_request_wants_json();
+$updateFormValues = [
+    'version' => '',
+    'changelog' => '',
+    'recommended' => false,
+];
+$updateFormErrors = [];
 
 try {
     $pdo = remoteaccesor_pdo();
@@ -283,74 +290,200 @@ $formErrors = [];
 $formOverrides = [];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $token = $_POST['csrf'] ?? '';
-    $applicationId = isset($_POST['application_id']) ? trim((string) $_POST['application_id']) : '';
-    $action = isset($_POST['action']) ? strtolower(trim((string) $_POST['action'])) : 'save';
+    $updateAction = isset($_POST['update_action']) ? trim((string) $_POST['update_action']) : '';
 
-    $errors = [];
-
-    if (!hash_equals($csrfToken, $token)) {
-        $errors[] = 'Nieprawidłowy token bezpieczeństwa. Odśwież stronę i spróbuj ponownie.';
-    }
-
-    if ($applicationId === '') {
-        $errors[] = 'Brakuje identyfikatora komputera.';
-    }
-
-    if (!$pdo) {
-        $errors[] = 'Brak połączenia z bazą danych.';
-    }
-
-    if ($action === 'delete') {
-        $computerSnapshot = $applicationId !== '' && isset($computersIndex[$applicationId])
-            ? $computersIndex[$applicationId]
-            : null;
-        if (!$errors && $pdo) {
-            try {
-                delete_computer($pdo, $applicationId);
-                admin_log_action('delete_computer', [
-                    'application_id' => $applicationId,
-                    'custom_display_name' => $computerSnapshot['custom_display_name'] ?? null,
-                ]);
-                $_SESSION['admin_flash'] = 'Komputer ' . $applicationId . ' został całkowicie usunięty z systemu.';
-                header('Location: ' . $_SERVER['REQUEST_URI']);
-                exit;
-            } catch (Throwable $exception) {
-                $errors[] = 'Nie udało się usunąć komputera: ' . $exception->getMessage();
-            }
+    if ($updateAction !== '') {
+        $token = $_POST['csrf'] ?? '';
+        if (!hash_equals($csrfToken, $token)) {
+            $updateFormErrors[] = 'Nieprawidłowy token bezpieczeństwa. Odśwież stronę i spróbuj ponownie.';
         }
 
-        if ($errors) {
-            if ($applicationId !== '') {
-                $formErrors[$applicationId] = $errors;
-            } else {
-                $formErrors['_global'] = $errors;
+        if (!$pdo) {
+            $updateFormErrors[] = 'Brak połączenia z bazą danych.';
+        }
+
+        if ($updateAction === 'create') {
+            $version = isset($_POST['update_version']) ? trim((string) $_POST['update_version']) : '';
+            $changelog = isset($_POST['update_changelog']) ? trim((string) $_POST['update_changelog']) : '';
+            $recommendedFlag = !empty($_POST['update_recommended']);
+            $updateFormValues = [
+                'version' => $version,
+                'changelog' => $changelog,
+                'recommended' => $recommendedFlag,
+            ];
+
+            if ($version === '') {
+                $updateFormErrors[] = 'Podaj numer wersji aktualizacji.';
+            }
+
+            $file = $_FILES['update_archive'] ?? null;
+            if (!$file || ($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+                $updateFormErrors[] = 'Prześlij archiwum ZIP z plikami aktualizacji.';
+            }
+
+            if (!$updateFormErrors && $pdo && $file) {
+                try {
+                    $created = agent_updates_create($pdo, $version, $changelog, $recommendedFlag, $file);
+                    admin_log_action('create_agent_update', [
+                        'version' => $created['version'],
+                        'recommended' => $created['is_recommended'],
+                    ]);
+                    $_SESSION['admin_flash'] = 'Dodano aktualizację agenta ' . $created['version'] . '.';
+                    header('Location: ' . $_SERVER['REQUEST_URI']);
+                    exit;
+                } catch (Throwable $exception) {
+                    $updateFormErrors[] = 'Nie udało się zapisać aktualizacji: ' . $exception->getMessage();
+                }
+            }
+        } elseif ($updateAction === 'set_current') {
+            $updateId = isset($_POST['update_id']) ? (int) $_POST['update_id'] : 0;
+            if ($updateId <= 0) {
+                $updateFormErrors[] = 'Nieprawidłowy identyfikator aktualizacji.';
+            }
+
+            if (!$updateFormErrors && $pdo) {
+                $record = agent_updates_find($pdo, $updateId);
+                if (!$record) {
+                    $updateFormErrors[] = 'Wybrana aktualizacja nie istnieje.';
+                } else {
+                    try {
+                        agent_updates_mark_current($pdo, $updateId);
+                        admin_log_action('set_current_agent_update', [
+                            'update_id' => $updateId,
+                            'version' => $record['version'],
+                        ]);
+                        $_SESSION['admin_flash'] = 'Oznaczono aktualizację ' . $record['version'] . ' jako aktualną wersję agenta.';
+                        header('Location: ' . $_SERVER['REQUEST_URI']);
+                        exit;
+                    } catch (Throwable $exception) {
+                        $updateFormErrors[] = 'Nie udało się zaktualizować statusu: ' . $exception->getMessage();
+                    }
+                }
+            }
+        } elseif ($updateAction === 'toggle_recommended') {
+            $updateId = isset($_POST['update_id']) ? (int) $_POST['update_id'] : 0;
+            $targetState = isset($_POST['recommended_state']) && (string) $_POST['recommended_state'] === '0' ? false : true;
+            if ($updateId <= 0) {
+                $updateFormErrors[] = 'Nieprawidłowy identyfikator aktualizacji.';
+            }
+
+            if (!$updateFormErrors && $pdo) {
+                $record = agent_updates_find($pdo, $updateId);
+                if (!$record) {
+                    $updateFormErrors[] = 'Wybrana aktualizacja nie istnieje.';
+                } else {
+                    try {
+                        agent_updates_set_recommended($pdo, $updateId, $targetState);
+                        admin_log_action('set_recommended_agent_update', [
+                            'update_id' => $updateId,
+                            'version' => $record['version'],
+                            'recommended' => $targetState,
+                        ]);
+                        $_SESSION['admin_flash'] = $targetState
+                            ? 'Aktualizacja ' . $record['version'] . ' została oznaczona jako zalecana.'
+                            : 'Aktualizacja ' . $record['version'] . ' nie jest już zalecana.';
+                        header('Location: ' . $_SERVER['REQUEST_URI']);
+                        exit;
+                    } catch (Throwable $exception) {
+                        $updateFormErrors[] = 'Nie udało się zmienić statusu: ' . $exception->getMessage();
+                    }
+                }
+            }
+        } elseif ($updateAction === 'delete') {
+            $updateId = isset($_POST['update_id']) ? (int) $_POST['update_id'] : 0;
+            if ($updateId <= 0) {
+                $updateFormErrors[] = 'Nieprawidłowy identyfikator aktualizacji.';
+            }
+
+            if (!$updateFormErrors && $pdo) {
+                $record = agent_updates_find($pdo, $updateId);
+                if (!$record) {
+                    $updateFormErrors[] = 'Wybrana aktualizacja nie istnieje.';
+                } else {
+                    try {
+                        agent_updates_delete($pdo, $updateId);
+                        admin_log_action('delete_agent_update', [
+                            'update_id' => $updateId,
+                            'version' => $record['version'],
+                        ]);
+                        $_SESSION['admin_flash'] = 'Usunięto aktualizację ' . $record['version'] . '.';
+                        header('Location: ' . $_SERVER['REQUEST_URI']);
+                        exit;
+                    } catch (Throwable $exception) {
+                        $updateFormErrors[] = 'Nie udało się usunąć aktualizacji: ' . $exception->getMessage();
+                    }
+                }
             }
         }
     } else {
-        $customName = isset($_POST['custom_display_name']) ? trim((string) $_POST['custom_display_name']) : '';
-        $rawPermissions = isset($_POST['permissions']) && is_array($_POST['permissions']) ? $_POST['permissions'] : [];
-        $previousCustomName = null;
+        $token = $_POST['csrf'] ?? '';
+        $applicationId = isset($_POST['application_id']) ? trim((string) $_POST['application_id']) : '';
+        $action = isset($_POST['action']) ? strtolower(trim((string) $_POST['action'])) : 'save';
 
-        if ($customName !== '' && function_exists('mb_strlen') && mb_strlen($customName) > 120) {
-            $errors[] = 'Własna nazwa może mieć maksymalnie 120 znaków.';
+        $errors = [];
+
+        if (!hash_equals($csrfToken, $token)) {
+            $errors[] = 'Nieprawidłowy token bezpieczeństwa. Odśwież stronę i spróbuj ponownie.';
         }
 
-        if ($customName === '') {
-            $customName = null;
+        if ($applicationId === '') {
+            $errors[] = 'Brakuje identyfikatora komputera.';
         }
 
-        $currentPermissions = $defaults;
-        if ($applicationId !== '' && isset($computersIndex[$applicationId])) {
-            $existing = $computersIndex[$applicationId]['permissions'] ?? null;
-            $previousCustomName = $computersIndex[$applicationId]['custom_display_name'] ?? null;
-            if (is_array($existing)) {
-                $currentPermissions = array_merge($currentPermissions, $existing);
+        if (!$pdo) {
+            $errors[] = 'Brak połączenia z bazą danych.';
+        }
+
+        if ($action === 'delete') {
+            $computerSnapshot = $applicationId !== '' && isset($computersIndex[$applicationId])
+                ? $computersIndex[$applicationId]
+                : null;
+            if (!$errors && $pdo) {
+                try {
+                    delete_computer($pdo, $applicationId);
+                    admin_log_action('delete_computer', [
+                        'application_id' => $applicationId,
+                        'custom_display_name' => $computerSnapshot['custom_display_name'] ?? null,
+                    ]);
+                    $_SESSION['admin_flash'] = 'Komputer ' . $applicationId . ' został całkowicie usunięty z systemu.';
+                    header('Location: ' . $_SERVER['REQUEST_URI']);
+                    exit;
+                } catch (Throwable $exception) {
+                    $errors[] = 'Nie udało się usunąć komputera: ' . $exception->getMessage();
+                }
             }
-        }
 
-        $normalizedPermissions = [];
-        foreach ($defaults as $key => $default) {
+            if ($errors) {
+                if ($applicationId !== '') {
+                    $formErrors[$applicationId] = $errors;
+                } else {
+                    $formErrors['_global'] = $errors;
+                }
+            }
+        } else {
+            $customName = isset($_POST['custom_display_name']) ? trim((string) $_POST['custom_display_name']) : '';
+            $rawPermissions = isset($_POST['permissions']) && is_array($_POST['permissions']) ? $_POST['permissions'] : [];
+            $previousCustomName = null;
+
+            if ($customName !== '' && function_exists('mb_strlen') && mb_strlen($customName) > 120) {
+                $errors[] = 'Własna nazwa może mieć maksymalnie 120 znaków.';
+            }
+
+            if ($customName === '') {
+                $customName = null;
+            }
+
+            $currentPermissions = $defaults;
+            if ($applicationId !== '' && isset($computersIndex[$applicationId])) {
+                $existing = $computersIndex[$applicationId]['permissions'] ?? null;
+                $previousCustomName = $computersIndex[$applicationId]['custom_display_name'] ?? null;
+                if (is_array($existing)) {
+                    $currentPermissions = array_merge($currentPermissions, $existing);
+                }
+            }
+
+            $normalizedPermissions = [];
+            foreach ($defaults as $key => $default) {
             $currentValue = array_key_exists($key, $currentPermissions)
                 ? (bool) $currentPermissions[$key]
                 : (bool) $default;
@@ -461,21 +594,36 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
-    if (!$wantsJson && $pdo) {
-        try {
-            $computers = fetch_computers($pdo);
-        } catch (Throwable $exception) {
-            remoteaccesor_render_error(
+if (!$wantsJson && $pdo) {
+    try {
+        $computers = fetch_computers($pdo);
+    } catch (Throwable $exception) {
+        remoteaccesor_render_error(
                 'Błąd bazy danych',
                 'Nie udało się odświeżyć listy komputerów.',
                 500,
                 $exception,
                 null,
                 null,
-                remoteaccesor_url('Admin/agents.php')
-            );
-        }
+            remoteaccesor_url('Admin/agents.php')
+        );
     }
+}
+
+$agentUpdates = [];
+$currentAgentUpdate = null;
+$recommendedAgentUpdate = null;
+$latestAgentUpdate = null;
+if ($pdo) {
+    try {
+        $agentUpdates = agent_updates_fetch_all($pdo);
+        $currentAgentUpdate = agent_updates_get_current($pdo);
+        $recommendedAgentUpdate = agent_updates_get_recommended($pdo);
+        $latestAgentUpdate = agent_updates_get_latest($pdo);
+    } catch (Throwable $exception) {
+        $agentUpdates = [];
+    }
+}
 }
 
 $summary = summarize_statuses($computers);
@@ -515,6 +663,16 @@ admin_page_start(
             </ul>
         </div>
     <?php endif; ?>
+    <?php if ($updateFormErrors): ?>
+        <div class="admin-alert admin-alert--error" role="alert">
+            <strong>Nie udało się przetworzyć aktualizacji agenta.</strong>
+            <ul>
+                <?php foreach ($updateFormErrors as $error): ?>
+                    <li><?= htmlspecialchars($error) ?></li>
+                <?php endforeach; ?>
+            </ul>
+        </div>
+    <?php endif; ?>
 
     <section class="admin-overview">
         <div class="admin-overview__card">
@@ -546,6 +704,147 @@ admin_page_start(
                 </div>
             </div>
             <p>Każdy komputer ma własny panel konfiguracji. Steruj widocznością oraz blokadą dostępu, aby natychmiast reagować na zgłoszenia użytkowników.</p>
+        </div>
+        <div class="admin-overview__card admin-overview__card--updates">
+            <h2>Aktualizacje agenta</h2>
+            <?php if ($currentAgentUpdate): ?>
+                <?php
+                $currentRelease = null;
+                try {
+                    $currentRelease = $currentAgentUpdate['released_at'] ? new DateTimeImmutable((string) $currentAgentUpdate['released_at'], new DateTimeZone('UTC')) : null;
+                } catch (Throwable $ignored) {
+                    $currentRelease = null;
+                }
+                ?>
+                <p>Obecna aktywna wersja to <strong><?= htmlspecialchars($currentAgentUpdate['version']) ?></strong>
+                    <?= $currentRelease instanceof DateTimeImmutable ? '(wydana ' . htmlspecialchars(format_datetime($currentRelease)) . ')' : '' ?>.</p>
+            <?php elseif ($latestAgentUpdate): ?>
+                <p>Najświeższa dodana wersja to <strong><?= htmlspecialchars($latestAgentUpdate['version']) ?></strong>.</p>
+            <?php else: ?>
+                <p class="muted">Nie dodano jeszcze żadnych aktualizacji agenta.</p>
+            <?php endif; ?>
+
+            <form method="post" class="admin-update-form" enctype="multipart/form-data">
+                <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken) ?>">
+                <input type="hidden" name="update_action" value="create">
+                <div class="admin-update-form__grid">
+                    <label class="admin-update-form__field">
+                        <span>Wersja</span>
+                        <input type="text" name="update_version" value="<?= htmlspecialchars($updateFormValues['version']) ?>" required>
+                    </label>
+                    <label class="admin-update-form__field">
+                        <span>Lista zmian</span>
+                        <textarea name="update_changelog" rows="3" placeholder="Wypisz najważniejsze zmiany..."><?= htmlspecialchars($updateFormValues['changelog']) ?></textarea>
+                    </label>
+                    <label class="admin-update-form__field admin-update-form__field--file">
+                        <span>Archiwum ZIP</span>
+                        <input type="file" name="update_archive" accept=".zip" required>
+                    </label>
+                    <label class="admin-update-form__checkbox">
+                        <input type="checkbox" name="update_recommended" value="1" <?= $updateFormValues['recommended'] ? 'checked' : '' ?>>
+                        <span>Zalecaj aktualizację (wymuś UNG u agentów z wcześniejszą wersją)</span>
+                    </label>
+                </div>
+                <div class="admin-update-form__actions">
+                    <button type="submit" class="btn btn--primary">Dodaj aktualizację</button>
+                </div>
+            </form>
+
+            <?php if ($agentUpdates): ?>
+                <div class="admin-update-table-wrapper">
+                    <table class="admin-update-table">
+                        <thead>
+                        <tr>
+                            <th>Wersja</th>
+                            <th>Data wydania</th>
+                            <th>Changelog</th>
+                            <th>Operacje</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <?php foreach ($agentUpdates as $update): ?>
+                            <?php
+                            $isCurrent = !empty($update['is_current']);
+                            $isRecommended = !empty($update['is_recommended']);
+                            $releasedAt = null;
+                            try {
+                                $releasedAt = $update['released_at'] ? new DateTimeImmutable((string) $update['released_at'], new DateTimeZone('UTC')) : null;
+                            } catch (Throwable $ignored) {
+                                $releasedAt = null;
+                            }
+                            $releaseLabel = $releasedAt instanceof DateTimeImmutable ? format_datetime($releasedAt) : 'brak danych';
+                            $downloadUrl = !empty($update['archive_path'])
+                                ? remoteaccesor_url('Admin/download_update.php') . '?id=' . urlencode((string) $update['id'])
+                                : null;
+                            ?>
+                            <tr class="admin-update-row<?= $isCurrent ? ' is-current' : '' ?><?= $isRecommended ? ' is-recommended' : '' ?>">
+                                <td>
+                                    <strong><?= htmlspecialchars($update['version'] ?? 'brak danych') ?></strong>
+                                    <div class="admin-update-row__badges">
+                                        <?php if ($isCurrent): ?>
+                                            <span class="badge badge--success">Aktualna</span>
+                                        <?php endif; ?>
+                                        <?php if ($isRecommended): ?>
+                                            <span class="badge badge--warning">Zalecana</span>
+                                        <?php endif; ?>
+                                    </div>
+                                </td>
+                                <td>
+                                    <?php if ($releasedAt instanceof DateTimeImmutable): ?>
+                                        <time datetime="<?= htmlspecialchars($releasedAt->format(DATE_ATOM)) ?>"><?= htmlspecialchars($releaseLabel) ?></time>
+                                    <?php else: ?>
+                                        <span class="muted">brak danych</span>
+                                    <?php endif; ?>
+                                </td>
+                                <td>
+                                    <?php if (!empty($update['changelog_lines'])): ?>
+                                        <ul class="admin-update-changelog">
+                                            <?php foreach ($update['changelog_lines'] as $line): ?>
+                                                <li><?= htmlspecialchars($line) ?></li>
+                                            <?php endforeach; ?>
+                                        </ul>
+                                    <?php elseif (!empty($update['changelog'])): ?>
+                                        <pre class="admin-update-changelog admin-update-changelog--raw"><?= htmlspecialchars($update['changelog']) ?></pre>
+                                    <?php else: ?>
+                                        <span class="muted">brak zmian</span>
+                                    <?php endif; ?>
+                                </td>
+                                <td class="admin-update-actions">
+                                    <div class="admin-update-actions__group">
+                                        <?php if ($downloadUrl): ?>
+                                            <a class="btn btn--ghost btn--small" href="<?= htmlspecialchars($downloadUrl, ENT_QUOTES) ?>">Pobierz</a>
+                                        <?php endif; ?>
+                                        <form method="post" class="admin-update-inline-form">
+                                            <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken) ?>">
+                                            <input type="hidden" name="update_action" value="set_current">
+                                            <input type="hidden" name="update_id" value="<?= (int) $update['id'] ?>">
+                                            <button type="submit" class="btn btn--ghost btn--small" <?= $isCurrent ? 'disabled' : '' ?>>Ustaw jako aktualną</button>
+                                        </form>
+                                        <form method="post" class="admin-update-inline-form">
+                                            <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken) ?>">
+                                            <input type="hidden" name="update_action" value="toggle_recommended">
+                                            <input type="hidden" name="update_id" value="<?= (int) $update['id'] ?>">
+                                            <input type="hidden" name="recommended_state" value="<?= $isRecommended ? '0' : '1' ?>">
+                                            <button type="submit" class="btn btn--ghost btn--small">
+                                                <?= $isRecommended ? 'Wyłącz zalecenie' : 'Zalecaj aktualizację' ?>
+                                            </button>
+                                        </form>
+                                        <form method="post" class="admin-update-inline-form" data-confirm="Usunąć aktualizację <?= htmlspecialchars($update['version'] ?? '') ?>? Tej operacji nie można cofnąć.">
+                                            <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken) ?>">
+                                            <input type="hidden" name="update_action" value="delete">
+                                            <input type="hidden" name="update_id" value="<?= (int) $update['id'] ?>">
+                                            <button type="submit" class="btn btn--danger btn--small">Usuń</button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            <?php else: ?>
+                <p class="muted">Brak zarchiwizowanych aktualizacji.</p>
+            <?php endif; ?>
         </div>
         <div class="admin-overview__card admin-overview__card--info">
             <h2>Bezpieczeństwo i strefa administracyjna</h2>

@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../bootstrap.php';
 require_once __DIR__ . '/utils.php';
 require_once __DIR__ . '/locks.php';
+require_once __DIR__ . '/agent_updates.php';
 
 class ComputerPermissionException extends RuntimeException
 {
@@ -715,6 +716,18 @@ function fetch_computer(PDO $pdo, string $applicationId): ?array
         $agent['permissions'] = default_computer_permissions();
     }
 
+    try {
+        $agent['updates'] = agent_updates_compute_status($pdo, $agent['agent_version'] ?? null);
+    } catch (Throwable) {
+        $agent['updates'] = [
+            'is_latest' => true,
+            'requires_attention' => false,
+            'latest' => null,
+            'recommended' => null,
+            'pending' => [],
+        ];
+    }
+
     $agent['search_index'] = build_search_index($agent);
     $agent['status_summary'] = determine_status($agent, max((int) ($agent['status']['heartbeat_interval_seconds'] ?? 0), 7));
 
@@ -941,6 +954,87 @@ function permission_denied_message(string $key): string
     };
 }
 
+function serialize_agent_update_entry(?array $entry): ?array
+{
+    if (!$entry || !is_array($entry)) {
+        return null;
+    }
+
+    $changelog = $entry['changelog_lines'] ?? [];
+    if (!is_array($changelog)) {
+        $changelog = [];
+    }
+
+    $releasedIso = null;
+    $releasedLabel = null;
+    if (!empty($entry['released_at'])) {
+        try {
+            $releasedAt = new DateTimeImmutable((string) $entry['released_at'], new DateTimeZone('UTC'));
+            $releasedIso = $releasedAt->format(DATE_ATOM);
+            $releasedLabel = format_datetime($releasedAt);
+        } catch (Throwable) {
+            $releasedIso = null;
+            $releasedLabel = null;
+        }
+    }
+
+    $lines = [];
+    foreach ($changelog as $line) {
+        if (!is_string($line) && !is_numeric($line)) {
+            continue;
+        }
+        $text = trim((string) $line);
+        if ($text === '') {
+            continue;
+        }
+        $lines[] = mb_substr($text, 0, 500);
+    }
+
+    return [
+        'id' => $entry['id'] ?? null,
+        'version' => $entry['version'] ?? null,
+        'released_at' => $releasedIso,
+        'released_label' => $releasedLabel,
+        'changelog' => $lines,
+        'changelog_lines' => $lines,
+    ];
+}
+
+function serialize_agent_updates_payload($updates): array
+{
+    if (!is_array($updates)) {
+        return [
+            'is_latest' => true,
+            'requires_attention' => false,
+            'latest' => null,
+            'recommended' => null,
+            'pending' => [],
+        ];
+    }
+
+    $normalize = static function ($entry): ?array {
+        return serialize_agent_update_entry(is_array($entry) ? $entry : null);
+    };
+
+    $pending = [];
+    if (!empty($updates['pending']) && is_array($updates['pending'])) {
+        foreach ($updates['pending'] as $candidate) {
+            $normalized = $normalize($candidate);
+            if ($normalized) {
+                $pending[] = $normalized;
+            }
+        }
+    }
+
+    return [
+        'is_latest' => !empty($updates['is_latest']),
+        'requires_attention' => !empty($updates['requires_attention']),
+        'latest' => $normalize($updates['latest'] ?? null),
+        'recommended' => $normalize($updates['recommended'] ?? null),
+        'pending' => $pending,
+    ];
+}
+
 function serialize_computer_payload(array $computer, ?string $preferredTimezone = null): array
 {
     $summary = $computer['status_summary'] ?? determine_status($computer);
@@ -993,6 +1087,7 @@ function serialize_computer_payload(array $computer, ?string $preferredTimezone 
         'category_sort_order' => isset($computer['category_sort_order']) ? (int) $computer['category_sort_order'] : null,
         'hostname' => $computer['hostname'] ?? null,
         'agent_version' => $computer['agent_version'] ?? null,
+        'updates' => serialize_agent_updates_payload($computer['updates'] ?? null),
         'status' => [
             'state' => $summary['state'] ?? 'unknown',
             'label' => $summary['label'] ?? 'Brak danych',

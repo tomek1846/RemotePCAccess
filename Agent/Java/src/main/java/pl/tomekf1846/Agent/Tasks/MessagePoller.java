@@ -17,6 +17,7 @@ import pl.tomekf1846.Agent.Shell.CmdRunner;
 import pl.tomekf1846.Agent.Shell.PowershellRunner;
 import pl.tomekf1846.Agent.System.*;
 import pl.tomekf1846.Agent.Proxy.WebFilteringModule;
+import pl.tomekf1846.Agent.Update.UpdateNotificationManager;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -46,6 +47,7 @@ public final class MessagePoller implements Runnable, AutoCloseable {
     private final Map<Integer, String> persistentNotificationKeys = new ConcurrentHashMap<>();
     private final Map<String, Integer> persistentIdsByKey = new ConcurrentHashMap<>();
     private WebFilteringModule webFilteringModule;
+    private final UpdateNotificationManager updateNotificationManager = new UpdateNotificationManager();
 
     public MessagePoller(Path config, String baseUrl) {
         this.config = config;
@@ -110,6 +112,7 @@ public final class MessagePoller implements Runnable, AutoCloseable {
             webFilteringModule.close();
             webFilteringModule = null;
         }
+        updateNotificationManager.close();
     }
 
     private boolean loadConfiguration() {
@@ -261,11 +264,26 @@ public final class MessagePoller implements Runnable, AutoCloseable {
             if (commands != null) {
                 processRemoteCommands(appId, tok, commands);
             }
+
+            Map<String, Object> updatePayload = asObjectMap(parsed.get("update"));
+            updateNotificationManager.handlePayload(updatePayload);
         } catch (InterruptedException e) {
             throw e;
         } catch (Exception e) {
             AgentLogger.log(LogCategory.ERROR, "Failed to fetch requests: " + e.getMessage(), e);
         }
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> asObjectMap(Object value) {
+        if (value instanceof Map<?, ?> map) {
+            try {
+                return (Map<String, Object>) map;
+            } catch (ClassCastException ignored) {
+                return null;
+            }
+        }
+        return null;
     }
 
     private void showLegacyMessage(String type, String title, String msg, boolean closable) {

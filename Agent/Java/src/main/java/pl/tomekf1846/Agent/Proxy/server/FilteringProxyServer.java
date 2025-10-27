@@ -140,7 +140,7 @@ public final class FilteringProxyServer implements AutoCloseable {
                 return buildBlockResponse(url, host, rule.reason(), mode);
             }
             auditLog.log(applicationId, mode != null ? mode.displayName() : "nieznany", url, "allowed");
-            AgentLogger.log(LogCategory.DEBUG, "Przepuszczono " + url);
+            AgentLogger.log(LogCategory.INFO, "Przepuszczono " + url);
             return null;
         }
 

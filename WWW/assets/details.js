@@ -220,6 +220,236 @@
         return parts.length ? parts.join('; ') : null;
     };
 
+    const safeParseJson = (text, fallback = null) => {
+        if (!text || typeof text !== 'string') {
+            return fallback;
+        }
+        try {
+            return JSON.parse(text);
+        } catch (error) {
+            return fallback;
+        }
+    };
+
+    const normalizeUpdateEntry = (entry) => {
+        if (!entry || typeof entry !== 'object') {
+            return null;
+        }
+        const changelog = Array.isArray(entry.changelog)
+            ? entry.changelog.map((line) => String(line)).filter((line) => line.trim() !== '')
+            : [];
+        const releasedAt = entry.released_at ? String(entry.released_at) : null;
+        let releasedLabel = entry.released_label ? String(entry.released_label) : null;
+        if (!releasedLabel && releasedAt) {
+            const formatted = formatDateTime(releasedAt);
+            if (formatted) {
+                releasedLabel = formatted;
+            }
+        }
+        return {
+            id: typeof entry.id === 'number' ? entry.id : (entry.id ? Number(entry.id) : null),
+            version: entry.version ? String(entry.version) : null,
+            released_at: releasedAt,
+            released_label: releasedLabel,
+            changelog,
+        };
+    };
+
+    const normalizeUpdatePayload = (payload) => {
+        if (!payload || typeof payload !== 'object') {
+            return {
+                is_latest: true,
+                requires_attention: false,
+                latest: null,
+                recommended: null,
+                pending: [],
+            };
+        }
+
+        const pending = Array.isArray(payload.pending)
+            ? payload.pending.map(normalizeUpdateEntry).filter(Boolean)
+            : [];
+
+        return {
+            is_latest: Boolean(payload.is_latest),
+            requires_attention: Boolean(payload.requires_attention),
+            latest: normalizeUpdateEntry(payload.latest),
+            recommended: normalizeUpdateEntry(payload.recommended),
+            pending,
+        };
+    };
+
+    const rootBody = document.body;
+    let currentUpdateInfo = normalizeUpdatePayload(safeParseJson(rootBody?.getAttribute('data-update-info'), null));
+    const updateIndicator = document.querySelector('[data-version-indicator]');
+    const updateLatestLabel = document.querySelector('[data-agent-version-latest]');
+    const updateModal = document.querySelector('[data-update-modal]');
+    const updateModalStatusMessage = updateModal?.querySelector('[data-update-modal-status-message]');
+    const updateModalRecommendedSection = updateModal?.querySelector('[data-update-modal-recommended]');
+    const updateModalRecommendedText = updateModal?.querySelector('[data-update-modal-recommended-text]');
+    const updateModalRecommendedList = updateModal?.querySelector('[data-update-modal-recommended-list]');
+    const updateModalList = updateModal?.querySelector('[data-update-modal-list]');
+    const updateModalEmpty = updateModal?.querySelector('[data-update-modal-empty]');
+    const updateModalCloseButtons = updateModal ? updateModal.querySelectorAll('[data-update-modal-close]') : [];
+
+    const renderUpdateModalList = (entries) => {
+        if (!updateModalList || !updateModalEmpty) {
+            return;
+        }
+        updateModalList.innerHTML = '';
+        if (!entries || !entries.length) {
+            updateModalList.hidden = true;
+            updateModalEmpty.hidden = false;
+            return;
+        }
+        updateModalList.hidden = false;
+        updateModalEmpty.hidden = true;
+        entries.forEach((entry) => {
+            const card = document.createElement('article');
+            card.className = 'modal-update-card';
+
+            const header = document.createElement('header');
+            header.className = 'modal-update-card__header';
+
+            const title = document.createElement('h4');
+            title.className = 'modal-update-card__title';
+            title.textContent = entry.version ? `Wersja ${entry.version}` : 'Wersja —';
+            header.appendChild(title);
+
+            if (entry.released_label) {
+                const meta = document.createElement('time');
+                meta.className = 'modal-update-card__meta';
+                if (entry.released_at) {
+                    meta.setAttribute('datetime', entry.released_at);
+                }
+                meta.textContent = entry.released_label;
+                header.appendChild(meta);
+            }
+
+            card.appendChild(header);
+
+            if (entry.changelog && entry.changelog.length) {
+                const list = document.createElement('ul');
+                list.className = 'modal-update-card__list';
+                entry.changelog.forEach((line) => {
+                    const li = document.createElement('li');
+                    li.textContent = line;
+                    list.appendChild(li);
+                });
+                card.appendChild(list);
+            } else {
+                const paragraph = document.createElement('p');
+                paragraph.className = 'muted';
+                paragraph.textContent = 'Brak szczegółów zmian.';
+                card.appendChild(paragraph);
+            }
+
+            updateModalList.appendChild(card);
+        });
+    };
+
+    const renderUpdateInfo = (rawInfo) => {
+        currentUpdateInfo = normalizeUpdatePayload(rawInfo);
+        if (rootBody) {
+            try {
+                rootBody.setAttribute(
+                    'data-update-info',
+                    JSON.stringify(currentUpdateInfo, null, 0)
+                );
+            } catch (error) {
+                /* ignore */
+            }
+            rootBody.setAttribute('data-agent-update-required', currentUpdateInfo.requires_attention ? 'true' : 'false');
+        }
+
+        const statusLabel = currentUpdateInfo.requires_attention
+            ? 'Dostępna jest nowsza wersja agenta.'
+            : 'Agent posiada najnowszą wersję.';
+
+        if (updateIndicator) {
+            updateIndicator.classList.remove('agent-version-indicator--ok', 'agent-version-indicator--outdated');
+            updateIndicator.classList.add(
+                currentUpdateInfo.requires_attention
+                    ? 'agent-version-indicator--outdated'
+                    : 'agent-version-indicator--ok'
+            );
+            updateIndicator.setAttribute('title', statusLabel);
+            updateIndicator.setAttribute('aria-label', statusLabel);
+            const hasVersion = Boolean(document.querySelector('[data-agent-version-value]')?.textContent?.trim());
+            updateIndicator.disabled = !hasVersion;
+        }
+
+        if (updateLatestLabel) {
+            if (currentUpdateInfo.latest && currentUpdateInfo.latest.version && !currentUpdateInfo.is_latest) {
+                updateLatestLabel.textContent = `Najnowsza: ${currentUpdateInfo.latest.version}`;
+                updateLatestLabel.classList.remove('is-hidden');
+            } else {
+                updateLatestLabel.textContent = '';
+                updateLatestLabel.classList.add('is-hidden');
+            }
+        }
+
+        if (updateModal) {
+            updateModal.setAttribute('data-update-required', currentUpdateInfo.requires_attention ? 'true' : 'false');
+        }
+
+        if (updateModalStatusMessage) {
+            updateModalStatusMessage.textContent = statusLabel;
+            updateModalStatusMessage.classList.toggle('modal__feedback--warning', currentUpdateInfo.requires_attention);
+            updateModalStatusMessage.classList.toggle('modal__feedback--success', !currentUpdateInfo.requires_attention);
+        }
+
+        if (updateModalRecommendedSection && updateModalRecommendedText && updateModalRecommendedList) {
+            if (currentUpdateInfo.recommended && currentUpdateInfo.recommended.version && currentUpdateInfo.requires_attention) {
+                updateModalRecommendedSection.hidden = false;
+                const releasedLabel = currentUpdateInfo.recommended.released_label
+                    ? ` (wydana ${currentUpdateInfo.recommended.released_label})`
+                    : '';
+                updateModalRecommendedText.textContent = `Wersja ${currentUpdateInfo.recommended.version}${releasedLabel} została oznaczona jako wymagana przez administratora.`;
+                updateModalRecommendedList.innerHTML = '';
+                if (currentUpdateInfo.recommended.changelog.length) {
+                    currentUpdateInfo.recommended.changelog.forEach((line) => {
+                        const li = document.createElement('li');
+                        li.textContent = line;
+                        updateModalRecommendedList.appendChild(li);
+                    });
+                    updateModalRecommendedList.hidden = false;
+                } else {
+                    updateModalRecommendedList.hidden = true;
+                }
+            } else {
+                updateModalRecommendedSection.hidden = true;
+                updateModalRecommendedText.textContent = 'Brak wymuszonej aktualizacji.';
+                updateModalRecommendedList.innerHTML = '';
+                updateModalRecommendedList.hidden = true;
+            }
+        }
+
+        renderUpdateModalList(currentUpdateInfo.pending);
+    };
+
+    const openUpdateModal = () => {
+        if (!updateModal) {
+            return;
+        }
+        updateModal.hidden = false;
+        window.requestAnimationFrame(() => {
+            updateModal.classList.add('is-open');
+        });
+    };
+
+    const closeUpdateModal = () => {
+        if (!updateModal) {
+            return;
+        }
+        updateModal.classList.remove('is-open');
+        window.setTimeout(() => {
+            if (!updateModal.classList.contains('is-open')) {
+                updateModal.hidden = true;
+            }
+        }, 200);
+    };
+
     const buildUrl = (base, params = {}) => {
         try {
             const url = new URL(base, window.location.href);
@@ -1996,6 +2226,12 @@
     };
 
     const updateAgentInfo = (computer) => {
+        if (computer && typeof computer === 'object') {
+            const updatesPayload = computer.updates || (computer.agent && computer.agent.updates);
+            if (updatesPayload && typeof updatesPayload === 'object') {
+                renderUpdateInfo(updatesPayload);
+            }
+        }
         const agent = computer.agent || {};
         const versionWrapper = document.querySelector('[data-agent-version]');
         if (versionWrapper) {
@@ -2962,6 +3198,44 @@
         if (!body) {
             return;
         }
+
+        renderUpdateInfo(currentUpdateInfo);
+
+        const updateModalTriggers = document.querySelectorAll('[data-update-modal-trigger]');
+        const handleUpdateModalTrigger = (event) => {
+            if (event) {
+                event.preventDefault();
+            }
+            if (updateIndicator && updateIndicator.disabled) {
+                return;
+            }
+            openUpdateModal();
+        };
+        updateModalTriggers.forEach((trigger) => {
+            if (!(trigger instanceof HTMLElement)) {
+                return;
+            }
+            trigger.addEventListener('click', (event) => {
+                if (trigger.hasAttribute('disabled') || trigger.classList.contains('is-disabled')) {
+                    return;
+                }
+                handleUpdateModalTrigger(event);
+            });
+        });
+
+        if (updateModal) {
+            updateModalCloseButtons.forEach((button) => {
+                button.addEventListener('click', () => {
+                    closeUpdateModal();
+                });
+            });
+        }
+
+        document.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape' && updateModal && updateModal.classList.contains('is-open')) {
+                closeUpdateModal();
+            }
+        });
 
         document.querySelectorAll('[data-auto-dismiss]').forEach((element) => {
             scheduleFlashDismiss(element);
