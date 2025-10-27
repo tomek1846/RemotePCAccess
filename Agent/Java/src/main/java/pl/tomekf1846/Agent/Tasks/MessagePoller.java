@@ -16,6 +16,7 @@ import pl.tomekf1846.Agent.Runtime.AutostartManager;
 import pl.tomekf1846.Agent.Shell.CmdRunner;
 import pl.tomekf1846.Agent.Shell.PowershellRunner;
 import pl.tomekf1846.Agent.System.*;
+import pl.tomekf1846.Agent.Proxy.WebFilteringModule;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -44,6 +45,7 @@ public final class MessagePoller implements Runnable, AutoCloseable {
     private final Map<Integer, NotificationPayload> persistentNotifications = new ConcurrentHashMap<>();
     private final Map<Integer, String> persistentNotificationKeys = new ConcurrentHashMap<>();
     private final Map<String, Integer> persistentIdsByKey = new ConcurrentHashMap<>();
+    private WebFilteringModule webFilteringModule;
 
     public MessagePoller(Path config, String baseUrl) {
         this.config = config;
@@ -70,6 +72,7 @@ public final class MessagePoller implements Runnable, AutoCloseable {
             scheduler.scheduleWithFixedDelay("hardware-sync", this::syncHardware, 10L, 15L, TimeUnit.MINUTES);
             scheduler.scheduleWithFixedDelay("heartbeat", this::sendHeartbeat, 5L, 5L, TimeUnit.SECONDS);
             startScreenStreamingIfEnabled();
+            startWebFiltering();
             restorePersistentNotifications();
 
             while (running.get()) {
@@ -102,6 +105,10 @@ public final class MessagePoller implements Runnable, AutoCloseable {
         if (screenManager != null) {
             screenManager.close();
             screenManager = null;
+        }
+        if (webFilteringModule != null) {
+            webFilteringModule.close();
+            webFilteringModule = null;
         }
     }
 
@@ -170,6 +177,21 @@ public final class MessagePoller implements Runnable, AutoCloseable {
             screenManager = null;
             AgentLogger.log(LogCategory.ERROR,
                     "Screen streaming failed to start: " + error.getMessage(), error);
+        }
+    }
+
+    private void startWebFiltering() {
+        if (webFilteringModule != null) {
+            return;
+        }
+        if (!hasCredentials()) {
+            return;
+        }
+        try {
+            webFilteringModule = new WebFilteringModule(baseUrl, applicationId);
+            webFilteringModule.start();
+        } catch (Exception e) {
+            AgentLogger.log(LogCategory.ERROR, "Nie udało się uruchomić modułu filtrowania: " + e.getMessage(), e);
         }
     }
 
