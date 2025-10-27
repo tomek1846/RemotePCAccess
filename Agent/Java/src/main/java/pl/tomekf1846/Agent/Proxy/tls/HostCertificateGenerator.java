@@ -1,7 +1,7 @@
 package pl.tomekf1846.Agent.Proxy.tls;
 
+import org.bouncycastle.asn1.ASN1Encodable;
 import org.bouncycastle.asn1.ASN1EncodableVector;
-import org.bouncycastle.asn1.ASN1ObjectIdentifier;
 import org.bouncycastle.asn1.DERSequence;
 import org.bouncycastle.asn1.x500.X500Name;
 import org.bouncycastle.asn1.x509.Extension;
@@ -83,7 +83,7 @@ public final class HostCertificateGenerator {
         builder.addExtension(Extension.keyUsage, true,
                 new KeyUsage(KeyUsage.digitalSignature | KeyUsage.keyEncipherment));
         builder.addExtension(Extension.extendedKeyUsage, false,
-                new DERSequence(new ASN1ObjectIdentifier[] {
+                new DERSequence(new ASN1Encodable[] {
                         KeyPurposeId.id_kp_serverAuth,
                         KeyPurposeId.id_kp_clientAuth
                 }));

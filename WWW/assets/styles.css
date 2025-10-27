@@ -5665,3 +5665,250 @@ body.has-modal-open {
         align-items: flex-start;
     }
 }
+
+.panel__value--with-indicator {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+}
+
+.agent-version-indicator {
+    width: 1.1rem;
+    height: 1.1rem;
+    border-radius: 50%;
+    border: none;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(135deg, #0ea5e9, #38bdf8);
+    box-shadow: 0 0 0 0 rgba(14, 165, 233, 0.55);
+    transition: box-shadow 0.2s ease, transform 0.2s ease;
+    cursor: pointer;
+}
+
+.agent-version-indicator:focus-visible {
+    outline: 2px solid rgba(59, 130, 246, 0.6);
+    outline-offset: 3px;
+}
+
+.agent-version-indicator:disabled {
+    cursor: default;
+    opacity: 0.5;
+    box-shadow: none;
+}
+
+.agent-version-indicator--ok {
+    background: linear-gradient(135deg, #22c55e, #4ade80);
+}
+
+.agent-version-indicator--ok:not(:disabled):hover {
+    box-shadow: 0 0 0 6px rgba(34, 197, 94, 0.2);
+}
+
+.agent-version-indicator--outdated {
+    background: linear-gradient(135deg, #f97316, #ef4444);
+    animation: agent-indicator-pulse 2.8s infinite;
+}
+
+.agent-version-indicator--outdated:not(:disabled):hover {
+    box-shadow: 0 0 0 6px rgba(249, 115, 22, 0.25);
+}
+
+@keyframes agent-indicator-pulse {
+    0%, 100% {
+        box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.45);
+        transform: scale(1);
+    }
+    50% {
+        box-shadow: 0 0 0 10px rgba(239, 68, 68, 0);
+        transform: scale(1.1);
+    }
+}
+
+.agent-version-latest {
+    display: inline-block;
+    font-size: 0.85rem;
+    margin-left: 0.4rem;
+}
+
+.modal-update-list {
+    display: grid;
+    gap: 1rem;
+    margin: 0;
+    padding: 0;
+}
+
+.modal-update-card {
+    border-radius: 1rem;
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    background: rgba(15, 23, 42, 0.4);
+    padding: 1rem 1.2rem;
+    display: grid;
+    gap: 0.75rem;
+}
+
+.modal-update-card__header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0.75rem;
+}
+
+.modal-update-card__title {
+    margin: 0;
+    font-size: 1.05rem;
+    color: #e2e8f0;
+}
+
+.modal-update-card__meta {
+    font-size: 0.85rem;
+    color: rgba(226, 232, 240, 0.7);
+}
+
+.modal-update-card__list {
+    margin: 0;
+    padding-left: 1.1rem;
+    color: rgba(226, 232, 240, 0.85);
+}
+
+.modal-update-card__list li + li {
+    margin-top: 0.35rem;
+}
+
+.admin-overview__card--updates {
+    display: grid;
+    gap: 1.25rem;
+}
+
+.admin-update-form {
+    display: grid;
+    gap: 1rem;
+    padding: 0.75rem;
+    border-radius: 1rem;
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    background: rgba(15, 23, 42, 0.35);
+}
+
+.admin-update-form__grid {
+    display: grid;
+    gap: 1rem;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
+
+.admin-update-form__field span {
+    display: block;
+    margin-bottom: 0.35rem;
+    font-weight: 600;
+    color: #e2e8f0;
+}
+
+.admin-update-form__field input[type="text"],
+.admin-update-form__field textarea {
+    width: 100%;
+    border-radius: 0.75rem;
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    background: rgba(15, 23, 42, 0.5);
+    padding: 0.65rem 0.85rem;
+    color: #f1f5f9;
+    font: inherit;
+}
+
+.admin-update-form__field textarea {
+    resize: vertical;
+    min-height: 6rem;
+}
+
+.admin-update-form__field--file input[type="file"] {
+    width: 100%;
+}
+
+.admin-update-form__checkbox {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    font-size: 0.95rem;
+    color: rgba(226, 232, 240, 0.85);
+}
+
+.admin-update-form__actions {
+    display: flex;
+    justify-content: flex-end;
+}
+
+.admin-update-table-wrapper {
+    overflow-x: auto;
+    border-radius: 1rem;
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    background: rgba(15, 23, 42, 0.3);
+}
+
+.admin-update-table {
+    width: 100%;
+    border-collapse: collapse;
+    min-width: 640px;
+}
+
+.admin-update-table th,
+.admin-update-table td {
+    padding: 0.85rem 1rem;
+    text-align: left;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.15);
+    vertical-align: top;
+}
+
+.admin-update-table th {
+    font-size: 0.85rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: rgba(148, 163, 184, 0.9);
+}
+
+.admin-update-row__badges {
+    display: flex;
+    gap: 0.35rem;
+    margin-top: 0.4rem;
+}
+
+.admin-update-row.is-current {
+    background: rgba(34, 197, 94, 0.05);
+}
+
+.admin-update-row.is-recommended {
+    box-shadow: inset 0.15rem 0 0 rgba(249, 115, 22, 0.6);
+}
+
+.admin-update-actions {
+    display: flex;
+    align-items: center;
+}
+
+.admin-update-actions__group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.admin-update-inline-form {
+    display: inline;
+}
+
+.admin-update-changelog {
+    margin: 0;
+    padding-left: 1.1rem;
+    color: rgba(226, 232, 240, 0.85);
+}
+
+.admin-update-changelog--raw {
+    padding: 0.6rem 0.75rem;
+    border-radius: 0.75rem;
+    background: rgba(15, 23, 42, 0.55);
+    border: 1px solid rgba(148, 163, 184, 0.18);
+    white-space: pre-wrap;
+}
+
+@media (max-width: 960px) {
+    .admin-update-form__grid {
+        grid-template-columns: 1fr;
+    }
+}

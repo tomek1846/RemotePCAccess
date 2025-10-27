@@ -8,6 +8,7 @@ require_once __DIR__ . '/lib/utils.php';
 require_once __DIR__ . '/lib/RemoteCommand.php';
 require_once __DIR__ . '/lib/locks.php';
 require_once __DIR__ . '/lib/lockscreen.php';
+require_once __DIR__ . '/lib/agent_updates.php';
 
 if (!function_exists('redirect_to_computer')) {
     function redirect_to_computer(string $applicationId, array $params = []): void
@@ -783,6 +784,54 @@ $agentAutostartState = 'unknown';
 $agentAutostartLabel = 'Brak danych o autostarcie.';
 $canUseAdminAutostart = $agentIsAdmin === true;
 
+$updateStatus = $pdo ? agent_updates_compute_status($pdo, $agentInfo['version'] ?? null) : [
+    'is_latest' => true,
+    'requires_attention' => false,
+    'latest' => null,
+    'recommended' => null,
+    'pending' => [],
+];
+$latestAgentUpdate = serialize_agent_update_entry($updateStatus['latest'] ?? null);
+$recommendedAgentUpdate = serialize_agent_update_entry($updateStatus['recommended'] ?? null);
+$pendingAgentUpdatesRaw = is_array($updateStatus['pending'] ?? null) ? $updateStatus['pending'] : [];
+$pendingAgentUpdates = [];
+foreach ($pendingAgentUpdatesRaw as $update) {
+    $formatted = serialize_agent_update_entry($update);
+    if ($formatted) {
+        $pendingAgentUpdates[] = $formatted;
+    }
+}
+$agentHasLatestVersion = !empty($updateStatus['is_latest']);
+$agentUpdateRequiresAttention = !empty($updateStatus['requires_attention']);
+$agentUpdateIndicatorClass = $agentHasLatestVersion ? 'agent-version-indicator--ok' : 'agent-version-indicator--outdated';
+$agentUpdateIndicatorLabel = $agentHasLatestVersion
+    ? 'Agent posiada najnowszą dostępną wersję.'
+    : 'Dostępna jest nowsza wersja agenta.';
+
+$modalUpdates = $pendingAgentUpdates;
+
+try {
+    $updateClientData = json_encode([
+        'is_latest' => $agentHasLatestVersion,
+        'requires_attention' => $agentUpdateRequiresAttention,
+        'latest' => $latestAgentUpdate,
+        'recommended' => $recommendedAgentUpdate,
+        'pending' => $pendingAgentUpdates,
+    ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+} catch (Throwable) {
+    $updateClientData = json_encode([
+        'is_latest' => true,
+        'requires_attention' => false,
+        'latest' => null,
+        'recommended' => null,
+        'pending' => [],
+    ]);
+}
+
+$recommendedReleaseLabel = $recommendedAgentUpdate['released_label'] ?? null;
+$latestReleaseLabel = $latestAgentUpdate['released_label'] ?? null;
+
+
 if ($agentAutostart === true && $agentIsAdmin === true) {
     $agentAutostartMode = 'admin';
     $agentAutostartState = 'admin';
@@ -969,7 +1018,9 @@ $pageCsrf = auth_generate_csrf();
       data-home-access="<?= $canAccessHome ? 'true' : 'false' ?>"
       data-can-manage="<?= $canManage ? 'true' : 'false' ?>"
       data-agent-autostart-enabled="<?= $agentAutostart === null ? '' : ($agentAutostart ? 'true' : 'false') ?>"
-      data-agent-autostart-admin="<?= $agentIsAdmin === null ? '' : ($agentIsAdmin ? 'true' : 'false') ?>">
+      data-agent-autostart-admin="<?= $agentIsAdmin === null ? '' : ($agentIsAdmin ? 'true' : 'false') ?>"
+      data-update-info='<?= htmlspecialchars((string) $updateClientData, ENT_QUOTES) ?>'
+      data-agent-update-required="<?= $agentUpdateRequiresAttention ? 'true' : 'false' ?>">
 <?php remoteaccesor_render_block_notice(); ?>
 <header class="topbar">
     <div class="topbar__brand">
@@ -1435,9 +1486,23 @@ $pageCsrf = auth_generate_csrf();
                                         <div class="drawer__grid">
                                             <div class="drawer__row">
                                                 <span class="panel__label">Wersja agenta</span>
-                                                <p class="panel__value" data-agent-version>
+                                                <p class="panel__value panel__value--with-indicator" data-agent-version>
+                                                    <button type="button"
+                                                            class="agent-version-indicator <?= htmlspecialchars($agentUpdateIndicatorClass) ?>"
+                                                            data-version-indicator
+                                                            data-update-modal-trigger
+                                                            title="<?= htmlspecialchars($agentUpdateIndicatorLabel) ?>"
+                                                            aria-label="<?= htmlspecialchars($agentUpdateIndicatorLabel) ?>"
+                                                            <?= $agentInfo['version'] ? '' : 'disabled' ?>>
+                                                        <span class="visually-hidden">Status wersji agenta</span>
+                                                    </button>
                                                     <span data-agent-version-value class="<?= $agentInfo['version'] ? '' : 'is-hidden' ?>"><?= $agentInfo['version'] ? htmlspecialchars($agentInfo['version']) : '' ?></span>
                                                     <span class="muted <?= $agentInfo['version'] ? 'is-hidden' : '' ?>" data-agent-version-empty>brak danych</span>
+                                                    <?php if ($latestAgentUpdate && !$agentHasLatestVersion): ?>
+                                                        <span class="muted agent-version-latest" data-agent-version-latest>
+                                                            Najnowsza: <?= htmlspecialchars($latestAgentUpdate['version'] ?? '') ?>
+                                                        </span>
+                                                    <?php endif; ?>
                                                 </p>
                                             </div>
                                             <div class="drawer__row">
@@ -1579,6 +1644,69 @@ $pageCsrf = auth_generate_csrf();
     </aside>
     <?php endif; ?>
 </main>
+    <div class="modal" data-update-modal hidden data-update-required="<?= $agentUpdateRequiresAttention ? 'true' : 'false' ?>">
+        <div class="modal__overlay" data-update-modal-close></div>
+        <div class="modal__dialog modal__dialog--wide" role="dialog" aria-modal="true" aria-labelledby="update-modal-title">
+            <button type="button" class="modal__close" aria-label="Zamknij" data-update-modal-close></button>
+            <header class="modal__header" data-update-modal-status>
+                <h2 id="update-modal-title">Status aktualizacji agenta</h2>
+                <p class="modal__feedback <?= $agentUpdateRequiresAttention ? 'modal__feedback--warning' : 'modal__feedback--success' ?>"
+                   data-update-modal-status-message>
+                    <?= $agentUpdateRequiresAttention
+                        ? 'Na tym komputerze dostępna jest nowsza wersja agenta.'
+                        : 'Agent korzysta z najnowszej wersji.' ?>
+                </p>
+            </header>
+            <section class="modal__body" data-update-modal-body>
+                <div class="modal__section" data-update-modal-recommended <?= ($recommendedAgentUpdate && !$agentHasLatestVersion) ? '' : 'hidden' ?>>
+                    <h3 class="modal__section-title">Zalecana wersja</h3>
+                    <p data-update-modal-recommended-text>
+                        <?php if ($recommendedAgentUpdate && !$agentHasLatestVersion): ?>
+                            Wersja <strong><?= htmlspecialchars($recommendedAgentUpdate['version'] ?? '') ?></strong>
+                            <?= $recommendedReleaseLabel ? '(wydana ' . htmlspecialchars($recommendedReleaseLabel) . ')' : '' ?>
+                            została oznaczona jako wymagana przez administratora.
+                        <?php else: ?>
+                            Brak wymuszonej aktualizacji.
+                        <?php endif; ?>
+                    </p>
+                    <ul class="modal__list" data-update-modal-recommended-list <?= (!empty($recommendedAgentUpdate['changelog']) && !$agentHasLatestVersion) ? '' : 'hidden' ?>>
+                        <?php if ($recommendedAgentUpdate && !$agentHasLatestVersion): ?>
+                            <?php foreach ($recommendedAgentUpdate['changelog'] as $line): ?>
+                                <li><?= htmlspecialchars($line) ?></li>
+                            <?php endforeach; ?>
+                        <?php endif; ?>
+                    </ul>
+                </div>
+                <div class="modal__section">
+                    <h3 class="modal__section-title">Lista zmian</h3>
+                    <div class="modal-update-list" data-update-modal-list <?= $modalUpdates ? '' : 'hidden' ?>>
+                        <?php foreach ($modalUpdates as $entry): ?>
+                            <article class="modal-update-card">
+                                <header class="modal-update-card__header">
+                                    <h4 class="modal-update-card__title">Wersja <?= htmlspecialchars($entry['version'] ?? '—') ?></h4>
+                                    <?php if (!empty($entry['released_label'])): ?>
+                                        <time class="modal-update-card__meta" datetime="<?= htmlspecialchars($entry['released_at'] ?? '') ?>">
+                                            <?= htmlspecialchars($entry['released_label']) ?>
+                                        </time>
+                                    <?php endif; ?>
+                                </header>
+                                <?php if (!empty($entry['changelog'])): ?>
+                                    <ul class="modal-update-card__list">
+                                        <?php foreach ($entry['changelog'] as $line): ?>
+                                            <li><?= htmlspecialchars($line) ?></li>
+                                        <?php endforeach; ?>
+                                    </ul>
+                                <?php else: ?>
+                                    <p class="muted">Brak szczegółów zmian.</p>
+                                <?php endif; ?>
+                            </article>
+                        <?php endforeach; ?>
+                    </div>
+                    <p class="muted" data-update-modal-empty <?= $modalUpdates ? 'hidden' : '' ?>>Agent korzysta z najnowszej wersji. Brak dodatkowych aktualizacji.</p>
+                </div>
+            </section>
+        </div>
+    </div>
 <?php if ($showAutostartControl): ?>
     <div class="modal" data-autostart-modal hidden
          data-autostart-enabled="<?= $agentAutostart === null ? '' : ($agentAutostart ? 'true' : 'false') ?>"
