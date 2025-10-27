@@ -412,7 +412,7 @@ $mandatoryWhitelistText = implode(', ', $mandatoryWhitelist);
     </div>
     <nav class="topbar__actions">
         <span class="status-chip status-chip--<?= htmlspecialchars($statusState) ?>" data-status-chip><?= htmlspecialchars($statusLabel) ?></span>
-        <a class="btn btn--ghost" href="<?= htmlspecialchars($backUrl, ENT_QUOTES) ?>">&larr; Powrót</a>
+        <a class="btn btn--ghost" href="<?= htmlspecialchars($backUrl, ENT_QUOTES) ?>">&larr; Powrót do panelu</a>
     </nav>
 </header>
 <main class="internet"
