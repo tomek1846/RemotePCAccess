@@ -16,7 +16,6 @@ import pl.tomekf1846.Agent.Runtime.AutostartManager;
 import pl.tomekf1846.Agent.Shell.CmdRunner;
 import pl.tomekf1846.Agent.Shell.PowershellRunner;
 import pl.tomekf1846.Agent.System.*;
-import pl.tomekf1846.Agent.Update.AgentUpdateService;
 import pl.tomekf1846.Agent.Proxy.WebFilteringModule;
 
 import java.net.URLEncoder;
@@ -47,7 +46,6 @@ public final class MessagePoller implements Runnable, AutoCloseable {
     private final Map<Integer, String> persistentNotificationKeys = new ConcurrentHashMap<>();
     private final Map<String, Integer> persistentIdsByKey = new ConcurrentHashMap<>();
     private WebFilteringModule webFilteringModule;
-    private AgentUpdateService updateService;
 
     public MessagePoller(Path config, String baseUrl) {
         this.config = config;
@@ -69,18 +67,13 @@ public final class MessagePoller implements Runnable, AutoCloseable {
                 return;
             }
             AgentLogger.log(LogCategory.INFO, "Message poller starting for application " + applicationId);
-            updateService = new AgentUpdateService(baseUrl, applicationId, token, Main.AGENT_VERSION);
             scheduler = new ResilientTaskScheduler(4, "agent-executor");
             scheduler.scheduleWithFixedDelay("request-poll", this::pollRequests, 0L, 1L, TimeUnit.SECONDS);
             scheduler.scheduleWithFixedDelay("hardware-sync", this::syncHardware, 10L, 15L, TimeUnit.MINUTES);
             scheduler.scheduleWithFixedDelay("heartbeat", this::sendHeartbeat, 5L, 5L, TimeUnit.SECONDS);
-            scheduler.scheduleWithFixedDelay("update-check", this::checkForUpdates, 0L, 1L, TimeUnit.MINUTES);
             startScreenStreamingIfEnabled();
             startWebFiltering();
             restorePersistentNotifications();
-            if (updateService != null) {
-                updateService.checkForUpdates();
-            }
 
             while (running.get()) {
                 try {
@@ -116,10 +109,6 @@ public final class MessagePoller implements Runnable, AutoCloseable {
         if (webFilteringModule != null) {
             webFilteringModule.close();
             webFilteringModule = null;
-        }
-        if (updateService != null) {
-            updateService.close();
-            updateService = null;
         }
     }
 
@@ -203,12 +192,6 @@ public final class MessagePoller implements Runnable, AutoCloseable {
             webFilteringModule.start();
         } catch (Exception e) {
             AgentLogger.log(LogCategory.ERROR, "Nie udało się uruchomić modułu filtrowania: " + e.getMessage(), e);
-        }
-    }
-
-    private void checkForUpdates() {
-        if (updateService != null) {
-            updateService.checkForUpdates();
         }
     }
 
