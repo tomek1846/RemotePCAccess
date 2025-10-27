@@ -61,7 +61,11 @@ public final class HttpUtil {
                 .GET()
                 .build();
         HttpResponse<String> response = sendWithRetry(req, HttpResponse.BodyHandlers.ofString());
+        int status = response.statusCode();
         String body = response.body();
+        if (status < 200 || status >= 300) {
+            throw new IOException("HTTP " + status + " while fetching " + url + ": " + body);
+        }
         System.out.println("[HTTP] <== " + url + " (" + body.length() + " bytes)");
         return body;
     }
