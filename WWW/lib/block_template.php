@@ -26,6 +26,35 @@ function block_template_mandatory_whitelist(): array
     ];
 }
 
+function block_template_is_protected_block_target(string $pattern): bool
+{
+    $normalized = strtolower(trim($pattern));
+    if ($normalized === '') {
+        return false;
+    }
+
+    $protected = ['tomekf1846.pl', 'tomekf1846.com.pl'];
+    foreach ($protected as $domain) {
+        if ($normalized === $domain) {
+            return true;
+        }
+
+        if (str_starts_with($normalized, '*.') && substr($normalized, 2) === $domain) {
+            return true;
+        }
+
+        if (str_ends_with($normalized, '.' . $domain)) {
+            return true;
+        }
+
+        if (str_contains($normalized, $domain)) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
 function block_template_available_icons(): array
 {
     return [
@@ -162,18 +191,7 @@ function block_template_mode_catalog(): array
             'whitelist' => block_template_mandatory_whitelist(),
             'note' => 'Dostęp ograniczony do witryn systemowych RemoteAccesor.',
         ],
-        'Opcje własne' => [
-            'icon' => '⬜',
-            'description' => 'Konfiguracja niestandardowa definiowana przez administratora.',
-            'blocked_domains' => [],
-            'blocked_wildcards' => [],
-            'blocked_regex' => [],
-            'whitelist' => block_template_mandatory_whitelist(),
-            'note' => 'Dostosuj indywidualne zasady filtrowania.',
-        ],
     ];
-
-    $catalog['Opcje własne']['blocked_domains'] = array_values(array_unique($catalog['Opcje własne']['blocked_domains']));
 
     $cached = $catalog;
 
@@ -312,6 +330,10 @@ function block_template_add_device_blocks(PDO $pdo, string $applicationId, array
     $added = [];
 
     foreach ($normalized as $host) {
+        if (block_template_is_protected_block_target($host)) {
+            throw new InvalidArgumentException('Nie można zablokować stron systemowych RemoteAccesor.');
+        }
+
         $classification = block_template_classify_block_entry($host);
         try {
             $stmt->execute([
@@ -357,6 +379,91 @@ function block_template_remove_device_block(PDO $pdo, string $applicationId, int
         admin_log_action('lock_template.device_block_removed', [
             'application_id' => $applicationId,
             'block_id' => $blockId,
+            'account_id' => $accountId,
+        ]);
+
+        return true;
+    }
+
+    return false;
+}
+
+function block_template_list_device_unblocks(PDO $pdo, string $applicationId): array
+{
+    block_template_ensure_tables($pdo);
+    $stmt = $pdo->prepare('SELECT id, entry_type, pattern, created_at FROM lock_device_unblocks WHERE application_id = :app ORDER BY created_at DESC, id DESC');
+    $stmt->execute([':app' => $applicationId]);
+
+    $entries = [];
+    while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+        $entries[] = [
+            'id' => isset($row['id']) ? (int) $row['id'] : null,
+            'type' => isset($row['entry_type']) ? (string) $row['entry_type'] : 'domain',
+            'pattern' => isset($row['pattern']) ? (string) $row['pattern'] : '',
+            'created_at' => $row['created_at'] ?? null,
+        ];
+    }
+
+    return $entries;
+}
+
+function block_template_add_device_unblocks(PDO $pdo, string $applicationId, array $hosts, ?int $accountId = null): array
+{
+    block_template_ensure_tables($pdo);
+    $normalized = block_template_normalize_host_list($hosts);
+    if (!$normalized) {
+        return [];
+    }
+
+    $stmt = $pdo->prepare('INSERT INTO lock_device_unblocks (application_id, entry_type, pattern) VALUES (:app, :type, :pattern)');
+    $added = [];
+
+    foreach ($normalized as $host) {
+        $classification = block_template_classify_block_entry($host);
+        try {
+            $stmt->execute([
+                ':app' => $applicationId,
+                ':type' => $classification['type'],
+                ':pattern' => $classification['pattern'],
+            ]);
+        } catch (Throwable $exception) {
+            if (!($exception instanceof PDOException) || $exception->getCode() !== '23000') {
+                throw $exception;
+            }
+            continue;
+        }
+
+        $added[] = [
+            'id' => (int) $pdo->lastInsertId(),
+            'type' => $classification['type'],
+            'pattern' => $classification['pattern'],
+        ];
+    }
+
+    if ($added) {
+        admin_log_action('lock_template.device_unblock_added', [
+            'application_id' => $applicationId,
+            'count' => count($added),
+            'account_id' => $accountId,
+        ]);
+    }
+
+    return $added;
+}
+
+function block_template_remove_device_unblock(PDO $pdo, string $applicationId, int $entryId, ?int $accountId = null): bool
+{
+    block_template_ensure_tables($pdo);
+    $stmt = $pdo->prepare('DELETE FROM lock_device_unblocks WHERE id = :id AND application_id = :app');
+    $stmt->execute([
+        ':id' => $entryId,
+        ':app' => $applicationId,
+    ]);
+
+    if ($stmt->rowCount() > 0) {
+        admin_log_action('lock_template.device_unblock_removed', [
+            'application_id' => $applicationId,
+            'entry_id' => $entryId,
             'account_id' => $accountId,
         ]);
 
@@ -1301,6 +1408,29 @@ function block_template_ensure_tables(PDO $pdo): void
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
     }
 
+    try {
+        $pdo->exec('CREATE TABLE IF NOT EXISTS lock_device_unblocks (
+            id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            application_id VARCHAR(191) NOT NULL,
+            entry_type VARCHAR(32) NOT NULL DEFAULT "domain",
+            pattern VARCHAR(255) NOT NULL,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE KEY uq_device_unblock (application_id, entry_type, pattern)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
+    } catch (Throwable $exception) {
+        if (!($exception instanceof PDOException) || $exception->getCode() !== '42000') {
+            throw $exception;
+        }
+        $pdo->exec('CREATE TABLE IF NOT EXISTS lock_device_unblocks (
+            id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            application_id VARCHAR(191) NOT NULL,
+            entry_type VARCHAR(32) NOT NULL DEFAULT "domain",
+            pattern VARCHAR(255) NOT NULL,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE KEY uq_device_unblock (application_id, entry_type, pattern)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
+    }
+
     $ensured = true;
 }
 
@@ -1763,11 +1893,79 @@ function block_template_merge_quick_blocks(array $ruleSet, array $quickBlocks): 
     return $ruleSet;
 }
 
+function block_template_apply_device_unblocks(array $ruleSet, array $unblocks): array
+{
+    $ruleSet['quick_unblocks'] = [];
+    $blocked = $ruleSet['blocked'] ?? [];
+    $whitelist = $ruleSet['whitelist'] ?? [];
+    $whitelistLookup = [];
+
+    foreach ($whitelist as $entry) {
+        if (!is_scalar($entry)) {
+            continue;
+        }
+        $key = strtolower((string) $entry);
+        if ($key !== '') {
+            $whitelistLookup[$key] = true;
+        }
+    }
+
+    foreach ($unblocks as $entry) {
+        if (!is_array($entry) || !isset($entry['pattern'])) {
+            continue;
+        }
+        $pattern = (string) $entry['pattern'];
+        if ($pattern === '') {
+            continue;
+        }
+        $type = isset($entry['type']) && in_array($entry['type'], ['domain', 'wildcard'], true)
+            ? (string) $entry['type']
+            : 'domain';
+
+        $ruleSet['quick_unblocks'][] = [
+            'id' => isset($entry['id']) ? (int) $entry['id'] : null,
+            'type' => $type,
+            'pattern' => $pattern,
+            'created_at' => $entry['created_at'] ?? null,
+        ];
+
+        $patternLower = strtolower($pattern);
+        $blocked = array_values(array_filter($blocked, static function ($blockedEntry) use ($patternLower, $type): bool {
+            if (!is_array($blockedEntry)) {
+                return true;
+            }
+            $blockedPattern = strtolower((string) ($blockedEntry['pattern'] ?? ''));
+            if ($blockedPattern === $patternLower) {
+                return false;
+            }
+            if ($type === 'domain' && ($blockedEntry['type'] ?? '') === 'wildcard') {
+                $suffix = substr($blockedPattern, 1);
+                if ($suffix !== false && str_starts_with($blockedPattern, '*.') && str_ends_with($patternLower, $suffix)) {
+                    return false;
+                }
+            }
+
+            return true;
+        }));
+
+        if (!isset($whitelistLookup[$patternLower])) {
+            $whitelist[] = $pattern;
+            $whitelistLookup[$patternLower] = true;
+        }
+    }
+
+    $ruleSet['blocked'] = $blocked;
+    $ruleSet['whitelist'] = array_values(array_unique(array_filter($whitelist, 'is_scalar')));
+
+    return $ruleSet;
+}
+
 function block_template_device_rule_set(PDO $pdo, string $applicationId): array
 {
     block_template_ensure_tables($pdo);
     $config = block_template_get_device_mode($pdo, $applicationId);
     $quickBlocks = block_template_list_device_blocks($pdo, $applicationId);
+    $quickUnblocks = block_template_list_device_unblocks($pdo, $applicationId);
     if (!$config) {
         $default = block_template_prepare_rule_set('Dostęp do internetu');
         $default['mode'] = 'Dostęp do internetu';
@@ -1776,7 +1974,9 @@ function block_template_device_rule_set(PDO $pdo, string $applicationId): array
         $default['safe_home'] = null;
         $default['updated_at'] = null;
 
-        return block_template_merge_quick_blocks($default, $quickBlocks);
+        $merged = block_template_merge_quick_blocks($default, $quickBlocks);
+
+        return block_template_apply_device_unblocks($merged, $quickUnblocks);
     }
 
     $customPayload = null;
@@ -1793,7 +1993,9 @@ function block_template_device_rule_set(PDO $pdo, string $applicationId): array
     $ruleSet['safe_home'] = $config['safe_home'] ?? null;
     $ruleSet['updated_at'] = $config['updated_at'] ?? null;
 
-    return block_template_merge_quick_blocks($ruleSet, $quickBlocks);
+    $ruleSet = block_template_merge_quick_blocks($ruleSet, $quickBlocks);
+
+    return block_template_apply_device_unblocks($ruleSet, $quickUnblocks);
 }
 
 function block_template_fetch_navigation_history(PDO $pdo, string $applicationId, array $filters = []): array
@@ -1808,7 +2010,7 @@ function block_template_fetch_navigation_history(PDO $pdo, string $applicationId
 
     $sql = 'SELECT destination, original_url, created_at FROM lock_navigation_events WHERE application_id = :app';
     if ($search !== '') {
-        $sql .= ' AND (destination LIKE :term OR original_url LIKE :term)';
+        $sql .= ' AND (destination LIKE :term_destination OR original_url LIKE :term_original)';
     }
     $sql .= ' ORDER BY id DESC LIMIT :limit';
 
@@ -1816,7 +2018,8 @@ function block_template_fetch_navigation_history(PDO $pdo, string $applicationId
     $stmt->bindValue(':app', $applicationId, PDO::PARAM_STR);
     if ($search !== '') {
         $term = '%' . $search . '%';
-        $stmt->bindValue(':term', $term, PDO::PARAM_STR);
+        $stmt->bindValue(':term_destination', $term, PDO::PARAM_STR);
+        $stmt->bindValue(':term_original', $term, PDO::PARAM_STR);
     }
     $stmt->bindValue(':limit', $limit, PDO::PARAM_INT);
     $stmt->execute();
@@ -1845,7 +2048,7 @@ function block_template_fetch_block_alerts(PDO $pdo, string $applicationId, arra
 
     $sql = 'SELECT original_url, original_host, mode, payload_json, reported_at FROM lock_alerts WHERE application_id = :app';
     if ($search !== '') {
-        $sql .= ' AND (original_url LIKE :term OR original_host LIKE :term)';
+        $sql .= ' AND (original_url LIKE :term_url OR original_host LIKE :term_host)';
     }
     $sql .= ' ORDER BY id DESC LIMIT :limit';
 
@@ -1853,7 +2056,8 @@ function block_template_fetch_block_alerts(PDO $pdo, string $applicationId, arra
     $stmt->bindValue(':app', $applicationId, PDO::PARAM_STR);
     if ($search !== '') {
         $term = '%' . $search . '%';
-        $stmt->bindValue(':term', $term, PDO::PARAM_STR);
+        $stmt->bindValue(':term_url', $term, PDO::PARAM_STR);
+        $stmt->bindValue(':term_host', $term, PDO::PARAM_STR);
     }
     $stmt->bindValue(':limit', $limit, PDO::PARAM_INT);
     $stmt->execute();
