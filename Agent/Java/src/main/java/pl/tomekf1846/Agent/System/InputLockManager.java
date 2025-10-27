@@ -43,6 +43,7 @@ public final class InputLockManager {
     private volatile WinDef.POINT lockedCursorPosition;
     private volatile boolean cursorClipped;
     private volatile boolean cursorHidden;
+    private volatile int cursorVisibilityAdjustments;
 
     private HookThread hookThread;
     private volatile boolean hookInitializationFailed;
@@ -264,30 +265,35 @@ public final class InputLockManager {
         if (cursorHidden) {
             return;
         }
-        cursorHidden = true;
+
         int attempts = 0;
         while (attempts < 10) {
             int result = USER32.ShowCursor(false);
-            if (result < 0) {
-                break;
-            }
             attempts++;
+            if (result < 0) {
+                cursorHidden = true;
+                cursorVisibilityAdjustments = attempts;
+                return;
+            }
         }
+
+        while (attempts-- > 0) {
+            USER32.ShowCursor(true);
+        }
+        AgentLogger.log(LogCategory.WARNING, "Nie udało się ukryć kursora.");
     }
 
     private void showCursorIfNeeded() {
-        if (!cursorHidden) {
+        if (!cursorHidden && cursorVisibilityAdjustments <= 0) {
             return;
         }
-        cursorHidden = false;
-        int attempts = 0;
-        while (attempts < 10) {
-            int result = USER32.ShowCursor(true);
-            if (result >= 0) {
-                break;
-            }
-            attempts++;
+
+        int requiredCalls = Math.max(1, cursorVisibilityAdjustments);
+        for (int i = 0; i < requiredCalls; i++) {
+            USER32.ShowCursor(true);
         }
+        cursorHidden = false;
+        cursorVisibilityAdjustments = 0;
     }
 
     private boolean shouldBlockKeyboard() {
