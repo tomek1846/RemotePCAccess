@@ -2011,6 +2011,22 @@
                 versionValue.classList.add('is-hidden');
                 versionEmpty.classList.remove('is-hidden');
             }
+
+            const indicator = versionWrapper.querySelector('[data-version-indicator]');
+            if (indicator) {
+                const latest = (indicator.getAttribute('data-latest-version') || '').trim();
+                if (latest) {
+                    if (version && version.toLowerCase() === latest.toLowerCase()) {
+                        indicator.classList.remove('is-outdated');
+                        indicator.classList.add('is-current');
+                        indicator.setAttribute('title', 'Agent posiada najnowszą wersję');
+                    } else {
+                        indicator.classList.add('is-outdated');
+                        indicator.classList.remove('is-current');
+                        indicator.setAttribute('title', `Dostępna aktualizacja do wersji ${latest}`);
+                    }
+                }
+            }
         }
 
         const installedWrapper = document.querySelector('[data-agent-installed]');
@@ -2966,6 +2982,99 @@
         document.querySelectorAll('[data-auto-dismiss]').forEach((element) => {
             scheduleFlashDismiss(element);
         });
+
+        const setupAgentUpdateModal = () => {
+            const modal = document.querySelector('[data-update-modal]');
+            if (!modal) {
+                return;
+            }
+
+            const openers = Array.from(document.querySelectorAll('[data-update-modal-open]'));
+            if (!openers.length) {
+                return;
+            }
+
+            const closeButtons = Array.from(modal.querySelectorAll('[data-update-modal-close]'));
+            const focusTrapTarget = modal.querySelector('[data-update-modal-close]');
+            let isOpen = false;
+            let lastFocusedElement = null;
+
+            const closeModal = () => {
+                if (!isOpen) {
+                    return;
+                }
+
+                modal.hidden = true;
+                modal.setAttribute('aria-hidden', 'true');
+                delete body.dataset.updateModal;
+                isOpen = false;
+
+                document.removeEventListener('keydown', handleKeydown, true);
+
+                if (lastFocusedElement && typeof lastFocusedElement.focus === 'function') {
+                    lastFocusedElement.focus({ preventScroll: true });
+                }
+                lastFocusedElement = null;
+            };
+
+            function handleKeydown(event) {
+                if (event.key === 'Escape') {
+                    event.preventDefault();
+                    closeModal();
+                }
+            }
+
+            const openModal = () => {
+                if (isOpen) {
+                    return;
+                }
+
+                lastFocusedElement = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+                modal.hidden = false;
+                modal.setAttribute('aria-hidden', 'false');
+                body.dataset.updateModal = 'open';
+                isOpen = true;
+
+                if (focusTrapTarget instanceof HTMLElement) {
+                    window.setTimeout(() => {
+                        focusTrapTarget.focus({ preventScroll: true });
+                    }, 0);
+                }
+
+                document.addEventListener('keydown', handleKeydown, true);
+            };
+
+            openers.forEach((trigger) => {
+                trigger.addEventListener('click', (event) => {
+                    if (trigger instanceof HTMLButtonElement && trigger.disabled) {
+                        return;
+                    }
+                    if (event) {
+                        event.preventDefault();
+                    }
+                    openModal();
+                });
+            });
+
+            closeButtons.forEach((button) => {
+                button.addEventListener('click', (event) => {
+                    if (event) {
+                        event.preventDefault();
+                    }
+                    closeModal();
+                });
+            });
+
+            modal.addEventListener('click', (event) => {
+                if (event.target === modal) {
+                    closeModal();
+                }
+            });
+
+            modal.setAttribute('aria-hidden', modal.hidden ? 'true' : 'false');
+        };
+
+        setupAgentUpdateModal();
 
         autostartModal = document.querySelector('[data-autostart-modal]');
         if (autostartModal) {
