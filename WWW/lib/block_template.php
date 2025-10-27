@@ -702,8 +702,8 @@ function block_template_ensure_tables(PDO $pdo): void
             id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
             template_html LONGTEXT NOT NULL,
             theme_json LONGTEXT DEFAULT NULL,
-            created_by INT UNSIGNED DEFAULT NULL,
-            updated_by INT UNSIGNED DEFAULT NULL,
+            created_by BIGINT UNSIGNED DEFAULT NULL,
+            updated_by BIGINT UNSIGNED DEFAULT NULL,
             created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
             updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             CONSTRAINT fk_lock_templates_created FOREIGN KEY (created_by) REFERENCES accounts(id) ON DELETE SET NULL,
@@ -717,8 +717,8 @@ function block_template_ensure_tables(PDO $pdo): void
             id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
             template_html LONGTEXT NOT NULL,
             theme_json LONGTEXT DEFAULT NULL,
-            created_by INT UNSIGNED DEFAULT NULL,
-            updated_by INT UNSIGNED DEFAULT NULL,
+            created_by BIGINT UNSIGNED DEFAULT NULL,
+            updated_by BIGINT UNSIGNED DEFAULT NULL,
             created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
             updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
             CONSTRAINT fk_lock_templates_created FOREIGN KEY (created_by) REFERENCES accounts(id) ON DELETE SET NULL,
@@ -731,7 +731,7 @@ function block_template_ensure_tables(PDO $pdo): void
             id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
             template_html LONGTEXT NOT NULL,
             theme_json LONGTEXT DEFAULT NULL,
-            created_by INT UNSIGNED DEFAULT NULL,
+            created_by BIGINT UNSIGNED DEFAULT NULL,
             created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
             CONSTRAINT fk_lock_template_history_account FOREIGN KEY (created_by) REFERENCES accounts(id) ON DELETE SET NULL
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
@@ -743,7 +743,7 @@ function block_template_ensure_tables(PDO $pdo): void
             id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
             template_html LONGTEXT NOT NULL,
             theme_json LONGTEXT DEFAULT NULL,
-            created_by INT UNSIGNED DEFAULT NULL,
+            created_by BIGINT UNSIGNED DEFAULT NULL,
             created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
             CONSTRAINT fk_lock_template_history_account FOREIGN KEY (created_by) REFERENCES accounts(id) ON DELETE SET NULL
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
@@ -754,7 +754,7 @@ function block_template_ensure_tables(PDO $pdo): void
             application_id VARCHAR(191) NOT NULL PRIMARY KEY,
             mode VARCHAR(191) NOT NULL,
             safe_home VARCHAR(1024) DEFAULT NULL,
-            updated_by INT UNSIGNED DEFAULT NULL,
+            updated_by BIGINT UNSIGNED DEFAULT NULL,
             created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
             updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             CONSTRAINT fk_lock_device_modes_account FOREIGN KEY (updated_by) REFERENCES accounts(id) ON DELETE SET NULL
@@ -767,7 +767,7 @@ function block_template_ensure_tables(PDO $pdo): void
             application_id VARCHAR(191) NOT NULL PRIMARY KEY,
             mode VARCHAR(191) NOT NULL,
             safe_home VARCHAR(1024) DEFAULT NULL,
-            updated_by INT UNSIGNED DEFAULT NULL,
+            updated_by BIGINT UNSIGNED DEFAULT NULL,
             created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
             updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
             CONSTRAINT fk_lock_device_modes_account FOREIGN KEY (updated_by) REFERENCES accounts(id) ON DELETE SET NULL
@@ -952,11 +952,12 @@ function block_template_save(PDO $pdo, string $html, array $theme, ?int $account
             return block_template_get_current($pdo, false);
         }
 
-        $stmt = $pdo->prepare('INSERT INTO lock_templates (template_html, theme_json, created_by, updated_by) VALUES (:html, :theme, :account, :account)');
+        $stmt = $pdo->prepare('INSERT INTO lock_templates (template_html, theme_json, created_by, updated_by) VALUES (:html, :theme, :created_account, :updated_account)');
         $stmt->execute([
             ':html' => $cleanHtml,
             ':theme' => $themeJson,
-            ':account' => $accountId,
+            ':created_account' => $accountId,
+            ':updated_account' => $accountId,
         ]);
         $pdo->commit();
         admin_log_action('lock_template.created', ['account_id' => $accountId]);
