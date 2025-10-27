@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RemoteAccesor — blokada</title>
+    <style>
+        body { font-family: "Segoe UI", Arial, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 0; display: flex; align-items: center; justify-content: center; min-height: 100vh; }
+        .card { background: rgba(15, 23, 42, 0.9); border-radius: 18px; padding: 48px; max-width: 680px; box-shadow: 0 30px 60px rgba(15, 23, 42, 0.5); border: 1px solid rgba(148, 163, 184, 0.2); }
+        h1 { margin-top: 0; font-size: 32px; font-weight: 700; color: #38bdf8; }
+        p { line-height: 1.6; font-size: 16px; }
+        .label { text-transform: uppercase; font-size: 12px; letter-spacing: 2px; color: #94a3b8; margin-bottom: 8px; }
+        .mode { font-size: 18px; font-weight: 600; color: #f97316; margin-bottom: 24px; }
+        .box { background: rgba(148, 163, 184, 0.12); padding: 16px 20px; border-radius: 12px; margin-bottom: 20px; border: 1px solid rgba(148, 163, 184, 0.2); }
+        .note { font-size: 14px; color: #94a3b8; margin-top: 20px; }
+        a { color: #38bdf8; text-decoration: underline; }
+        .footer { margin-top: 30px; font-size: 13px; color: #64748b; display: flex; justify-content: space-between; align-items: center; }
+    </style>
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            try {
+                const parsed = new URL('{{original_url}}');
+                const host = parsed.host || '{{original_host}}';
+                document.title = host + ' — RemoteAccesor zablokowany';
+            } catch (err) {
+                document.title = '{{original_host}} — RemoteAccesor zablokowany';
+            }
+        });
+    </script>
+</head>
+<body>
+<div class="card">
+    <div class="label">ZABLOKOWANY ADRES</div>
+    <h1>{{original_host}}</h1>
+    <div class="mode">Aktywny tryb: {{mode}}</div>
+    <div class="box">
+        <strong>Powód blokady:</strong>
+        <p>{{reason}}</p>
+    </div>
+    <div class="box">
+        <strong>Adres URL:</strong>
+        <p><a href="{{original_url}}" rel="noopener noreferrer">{{original_url}}</a></p>
+    </div>
+    <p class="note">Zdarzenie zostało zarejestrowane dla urządzenia <strong>{{application_id}}</strong> i przekazane do administratora.</p>
+    <div class="footer">
+        <span>RemoteAccesor — ochrona w czasie rzeczywistym</span>
+        <span>&copy; {{year}}</span>
+    </div>
+</div>
+</body>
+</html>
