@@ -126,9 +126,7 @@ if (!in_array($statusState, ['online', 'offline', 'unknown'], true)) {
 }
 $statusLabel = (string) ($status['label'] ?? 'Brak danych');
 $isOnline = $statusState === 'online';
-if (!$isOnline) {
-    $canManageInternet = false;
-}
+$showOfflineNotice = !$isOnline;
 
 $customName = $computer['custom_display_name'] ?? null;
 $baseName = $computer['computer_name'] ?? $computer['hostname'] ?? 'Komputer';
@@ -237,6 +235,42 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $errors[] = 'Nie udało się zapisać trybu własnego: ' . $exception->getMessage();
                 }
             }
+        } elseif ($action === 'add_quick_blocks') {
+            $blocksInput = (string) ($_POST['quick_blocks'] ?? '');
+            $requestedBlocks = internet_parse_host_input($blocksInput);
+            if (!$requestedBlocks) {
+                $errors[] = 'Podaj co najmniej jeden adres do zablokowania.';
+            }
+
+            if (!$errors) {
+                try {
+                    $added = block_template_add_device_blocks($pdo, $applicationId, $requestedBlocks, $accountId);
+                    if (!$added) {
+                        $errors[] = 'Wszystkie wskazane adresy są już na liście blokad.';
+                    } else {
+                        redirect_to_internet_page($applicationId, ['status' => 'quick-block-added']);
+                    }
+                } catch (Throwable $exception) {
+                    $errors[] = 'Nie udało się zapisać dodatkowych blokad: ' . $exception->getMessage();
+                }
+            }
+        } elseif ($action === 'remove_quick_block') {
+            $blockId = isset($_POST['block_id']) ? (int) $_POST['block_id'] : 0;
+            if ($blockId <= 0) {
+                $errors[] = 'Niepoprawny identyfikator blokady.';
+            }
+
+            if (!$errors) {
+                try {
+                    if (block_template_remove_device_block($pdo, $applicationId, $blockId, $accountId)) {
+                        redirect_to_internet_page($applicationId, ['status' => 'quick-block-removed']);
+                    } else {
+                        $errors[] = 'Nie znaleziono wskazanej blokady.';
+                    }
+                } catch (Throwable $exception) {
+                    $errors[] = 'Nie udało się usunąć blokady: ' . $exception->getMessage();
+                }
+            }
         }
     }
 }
@@ -269,6 +303,9 @@ try {
 if (!$ruleSet) {
     $ruleSet = block_template_prepare_rule_set('Dostęp do internetu');
 }
+
+$deviceBlocks = array_values($ruleSet['quick_blocks'] ?? []);
+$quickBlockCount = count($deviceBlocks);
 
 $currentMode = (string) ($modeConfig['mode'] ?? 'Dostęp do internetu');
 $currentCustomName = $modeConfig['custom_mode_name'] ?? null;
@@ -362,6 +399,12 @@ if ($statusParam !== '') {
         case 'custom-saved':
             $flash = ['type' => 'success', 'message' => 'Zapisano konfigurację trybu własnego.'];
             break;
+        case 'quick-block-added':
+            $flash = ['type' => 'success', 'message' => 'Dodano dodatkowe blokady stron.'];
+            break;
+        case 'quick-block-removed':
+            $flash = ['type' => 'success', 'message' => 'Usunięto blokadę strony.'];
+            break;
     }
 }
 
@@ -426,6 +469,11 @@ $mandatoryWhitelistText = implode(', ', $mandatoryWhitelist);
             <?= htmlspecialchars($flash['message']) ?>
         </div>
     <?php endif; ?>
+    <?php if ($showOfflineNotice): ?>
+        <div class="alert alert--warning" role="status">
+            Agent jest obecnie offline. Zmiany zostaną zastosowane po ponownym połączeniu z komputerem.
+        </div>
+    <?php endif; ?>
     <?php if ($errors): ?>
         <div class="alert alert--error" role="alert">
             <ul>
@@ -453,6 +501,7 @@ $mandatoryWhitelistText = implode(', ', $mandatoryWhitelist);
                 <ul class="internet__summary">
                     <li><span>Zablokowane wpisy</span><strong><?= (int) $blockedCount ?></strong></li>
                     <li><span>Dozwolone wpisy</span><strong><?= (int) $allowedCount ?></strong></li>
+                    <li><span>Dodatkowe blokady</span><strong><?= (int) $quickBlockCount ?></strong></li>
                     <li><span>Ostatnia zmiana</span><strong><?= $modeUpdatedLabel ? htmlspecialchars($modeUpdatedLabel) : 'brak danych' ?></strong></li>
                 </ul>
             </div>
@@ -490,8 +539,68 @@ $mandatoryWhitelistText = implode(', ', $mandatoryWhitelist);
                     <button type="submit" class="btn">Zapisz adres</button>
                 </form>
             <?php else: ?>
-                <p class="muted">Zmiana ustawień jest niedostępna gdy komputer jest offline lub zablokowany.</p>
+                <p class="muted">Zmiana ustawień jest niedostępna dla tego komputera.</p>
             <?php endif; ?>
+        </div>
+    </section>
+
+    <section class="internet__quick-blocks" id="quick-blocks">
+        <header class="internet__section-header">
+            <div>
+                <h2>Dodatkowe blokady</h2>
+                <p>Zablokuj konkretne adresy niezależnie od wybranego trybu filtrowania.</p>
+            </div>
+        </header>
+        <div class="internet__quick-blocks-grid">
+            <?php if ($canManageInternet): ?>
+                <form method="post" class="internet__quick-blocks-form">
+                    <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken) ?>">
+                    <input type="hidden" name="action" value="add_quick_blocks">
+                    <input type="hidden" name="application_id" value="<?= htmlspecialchars($applicationId) ?>">
+                    <label class="internet__quick-blocks-field">
+                        <span>Dodaj blokowane strony</span>
+                        <textarea name="quick_blocks" rows="4" placeholder="np. youtube.com&#10;*.example.org"></textarea>
+                    </label>
+                    <p class="internet__quick-blocks-hint">Wpisz po jednym adresie w wierszu. Wzorzec z gwiazdką obejmie wszystkie pasujące subdomeny.</p>
+                    <button type="submit" class="btn btn--ghost">Dodaj blokady</button>
+                </form>
+            <?php else: ?>
+                <div class="internet__quick-blocks-form is-disabled">
+                    <p class="muted">Nie masz uprawnień do dodawania blokad dla tego komputera.</p>
+                </div>
+            <?php endif; ?>
+            <div class="internet__quick-blocks-list">
+                <h3>Aktywne blokady</h3>
+                <?php if ($deviceBlocks): ?>
+                    <ul class="quick-blocks__list">
+                        <?php foreach ($deviceBlocks as $block): ?>
+                            <?php if (!isset($block['id'])) { continue; }
+                            $typeLabel = 'domena';
+                            if (($block['type'] ?? 'domain') === 'wildcard') {
+                                $typeLabel = 'wzorzec';
+                            } elseif (($block['type'] ?? 'domain') === 'url_regex') {
+                                $typeLabel = 'regex';
+                            }
+                            ?>
+                            <li class="quick-blocks__item">
+                                <code><?= htmlspecialchars((string) $block['pattern']) ?></code>
+                                <span class="quick-blocks__tag"><?= htmlspecialchars($typeLabel) ?></span>
+                                <?php if ($canManageInternet): ?>
+                                    <form method="post" class="quick-blocks__remove-form">
+                                        <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken) ?>">
+                                        <input type="hidden" name="action" value="remove_quick_block">
+                                        <input type="hidden" name="application_id" value="<?= htmlspecialchars($applicationId) ?>">
+                                        <input type="hidden" name="block_id" value="<?= (int) $block['id'] ?>">
+                                        <button type="submit" class="quick-blocks__remove" aria-label="Usuń blokadę <?= htmlspecialchars((string) $block['pattern']) ?>">×</button>
+                                    </form>
+                                <?php endif; ?>
+                            </li>
+                        <?php endforeach; ?>
+                    </ul>
+                <?php else: ?>
+                    <p class="muted">Brak dodatkowych blokad dla tego komputera.</p>
+                <?php endif; ?>
+            </div>
         </div>
     </section>
 
@@ -538,14 +647,6 @@ $mandatoryWhitelistText = implode(', ', $mandatoryWhitelist);
                                     <?php endif; ?>
                                     <button type="submit" class="btn">Ustaw tryb</button>
                                 </form>
-                                <button type="button"
-                                        class="btn btn--ghost"
-                                        data-custom-trigger
-                                        data-custom-base="<?= htmlspecialchars($modeName, ENT_QUOTES) ?>"
-                                        data-custom-icon="<?= htmlspecialchars($icon, ENT_QUOTES) ?>"
-                                        data-custom-name="<?= htmlspecialchars($defaultCustomName, ENT_QUOTES) ?>">
-                                    Dostosuj ten tryb
-                                </button>
                             <?php else: ?>
                                 <button type="button"
                                         class="btn"
@@ -556,6 +657,9 @@ $mandatoryWhitelistText = implode(', ', $mandatoryWhitelist);
                                         data-custom-name="<?= htmlspecialchars($currentCustomName ?: 'Mój tryb', ENT_QUOTES) ?>">
                                     Konfiguruj tryb własny
                                 </button>
+                            <?php endif; ?>
+                            <?php if ($isActive): ?>
+                                <span class="badge badge--active">Tryb jest obecnie aktywny</span>
                             <?php endif; ?>
                         <?php else: ?>
                             <span class="btn is-disabled" aria-disabled="true">Brak dostępu</span>
@@ -633,6 +737,7 @@ $mandatoryWhitelistText = implode(', ', $mandatoryWhitelist);
                                 <tr>
                                     <th scope="col">Adres URL</th>
                                     <th scope="col">Tryb</th>
+                                    <th scope="col">Powód</th>
                                     <th scope="col">Czas</th>
                                 </tr>
                             </thead>
@@ -641,10 +746,14 @@ $mandatoryWhitelistText = implode(', ', $mandatoryWhitelist);
                                     <?php
                                     $reported = isset($entry['reported_at']) ? parse_datetime((string) $entry['reported_at']) : null;
                                     $reportedLabel = $reported ? format_datetime($reported, $preferredTimezone) : null;
+                                    $reasonLabel = isset($entry['reason']) && $entry['reason'] !== ''
+                                        ? (string) $entry['reason']
+                                        : (isset($entry['payload']['reason']) ? (string) $entry['payload']['reason'] : '');
                                     ?>
                                     <tr>
                                         <td><?= htmlspecialchars((string) ($entry['original_url'] ?? '—')) ?></td>
                                         <td><?= htmlspecialchars((string) ($entry['mode'] ?? '—')) ?></td>
+                                        <td><?= $reasonLabel !== '' ? htmlspecialchars($reasonLabel) : '—' ?></td>
                                         <td><?= $reportedLabel ? htmlspecialchars($reportedLabel) : '—' ?></td>
                                     </tr>
                                 <?php endforeach; ?>
