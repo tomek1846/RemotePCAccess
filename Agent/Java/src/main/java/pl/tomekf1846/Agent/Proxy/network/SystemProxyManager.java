@@ -15,9 +15,9 @@ import java.util.Locale;
 
 public final class SystemProxyManager implements AutoCloseable {
     private static final ObjectMapper MAPPER = new ObjectMapper();
-    private static final String USER_PROXY_PATH = "HKCU\\:\\Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Internet Settings";
-    private static final String MACHINE_PROXY_PATH = "HKLM\\:\\Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Internet Settings";
-    private static final String WOW6432_PROXY_PATH = "HKLM\\:\\Software\\\\WOW6432Node\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Internet Settings";
+    private static final String USER_PROXY_PATH = "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings";
+    private static final String MACHINE_PROXY_PATH = "HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings";
+    private static final String WOW6432_PROXY_PATH = "HKLM:\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Internet Settings";
     private final int port;
     private final Path stateFile;
     private ProxySnapshot persistedSnapshot;
