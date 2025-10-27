@@ -3,6 +3,7 @@ package pl.tomekf1846.Agent;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import pl.tomekf1846.Agent.API.HttpUtil;
+import pl.tomekf1846.Agent.API.HttpUtil.HttpRequestException;
 import pl.tomekf1846.Agent.Logging.AgentLogger;
 import pl.tomekf1846.Agent.Logging.CrashReportHandler;
 import pl.tomekf1846.Agent.Logging.LogCategory;
@@ -345,6 +346,13 @@ public final class Main {
             if ("not_found".equalsIgnoreCase(error) || "agent_not_found".equalsIgnoreCase(error)) {
                 return false;
             }
+        } catch (HttpRequestException e) {
+            if (isAuthorizationFailure(e.statusCode()) || e.statusCode() == 404) {
+                AgentLogger.log(LogCategory.WARNING,
+                        "Agent presence verification returned status " + e.statusCode() + ". Triggering re-registration.");
+                return false;
+            }
+            AgentLogger.log(LogCategory.ERROR, "Agent presence verification failed: " + e.getMessage(), e);
         } catch (Exception e) {
             AgentLogger.log(LogCategory.ERROR, "Agent presence verification failed: " + e.getMessage(), e);
         }
@@ -367,6 +375,13 @@ public final class Main {
             if (isAuthError(error)) {
                 return false;
             }
+        } catch (HttpRequestException e) {
+            if (isAuthorizationFailure(e.statusCode())) {
+                AgentLogger.log(LogCategory.WARNING,
+                        "Token validation failed with status " + e.statusCode() + ". Triggering re-registration.");
+                return false;
+            }
+            AgentLogger.log(LogCategory.ERROR, "Token validation failed: " + e.getMessage(), e);
         } catch (Exception e) {
             AgentLogger.log(LogCategory.ERROR, "Token validation failed: " + e.getMessage(), e);
         }
@@ -382,6 +397,10 @@ public final class Main {
                 || normalized.contains("unauthorized")
                 || normalized.contains("auth")
                 || normalized.contains("not_found");
+    }
+
+    private static boolean isAuthorizationFailure(int statusCode) {
+        return statusCode == 401 || statusCode == 403;
     }
 
     private static boolean isWindows() {
