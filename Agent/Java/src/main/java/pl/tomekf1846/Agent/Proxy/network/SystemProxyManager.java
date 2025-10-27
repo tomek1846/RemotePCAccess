@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import pl.tomekf1846.Agent.AgentDirectories;
 import pl.tomekf1846.Agent.Logging.AgentLogger;
 import pl.tomekf1846.Agent.Logging.LogCategory;
+import pl.tomekf1846.Agent.Runtime.AgentRuntimeInfo;
 import pl.tomekf1846.Agent.Shell.CmdRunner;
 import pl.tomekf1846.Agent.Shell.PowershellRunner;
 
@@ -20,6 +21,7 @@ public final class SystemProxyManager implements AutoCloseable {
     private static final String WOW6432_PROXY_PATH = "HKLM:\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Internet Settings";
     private final int port;
     private final Path stateFile;
+    private final boolean allowMachineProxy;
     private ProxySnapshot persistedSnapshot;
     private boolean applied;
 
@@ -27,6 +29,11 @@ public final class SystemProxyManager implements AutoCloseable {
         this.port = port;
         Path configDir = AgentDirectories.ensureSubDirectory(AgentDirectories.resolveConfigDir(), "WebFiltering");
         this.stateFile = configDir.resolve("proxy-state.json");
+        this.allowMachineProxy = isWindows() && AgentRuntimeInfo.isRunningAsAdmin();
+        if (!allowMachineProxy && isWindows()) {
+            AgentLogger.log(LogCategory.INFO,
+                    "Pominięto globalną konfigurację proxy — wymagane są uprawnienia administratora.");
+        }
     }
 
     public synchronized void apply() throws Exception {
@@ -78,8 +85,10 @@ public final class SystemProxyManager implements AutoCloseable {
 
     private void applyProxySettings(String server, String override) {
         applyProxyToPath(USER_PROXY_PATH, 1, server, override);
-        applyProxyToPath(MACHINE_PROXY_PATH, 1, server, override);
-        applyProxyToPath(WOW6432_PROXY_PATH, 1, server, override);
+        if (allowMachineProxy) {
+            applyProxyToPath(MACHINE_PROXY_PATH, 1, server, override);
+            applyProxyToPath(WOW6432_PROXY_PATH, 1, server, override);
+        }
     }
 
     private void applyProxyToPath(String path, int enabled, String server, String override) {
@@ -93,8 +102,10 @@ public final class SystemProxyManager implements AutoCloseable {
 
     private void restoreProxySettings(ProxySnapshot snapshot) {
         restoreProxyPath(USER_PROXY_PATH, snapshot.user);
-        restoreProxyPath(MACHINE_PROXY_PATH, snapshot.machine);
-        restoreProxyPath(WOW6432_PROXY_PATH, snapshot.wow6432);
+        if (allowMachineProxy) {
+            restoreProxyPath(MACHINE_PROXY_PATH, snapshot.machine);
+            restoreProxyPath(WOW6432_PROXY_PATH, snapshot.wow6432);
+        }
     }
 
     private void restoreProxyPath(String path, ProxyState state) {
@@ -136,8 +147,10 @@ public final class SystemProxyManager implements AutoCloseable {
     private ProxySnapshot readCurrentSnapshot() {
         ProxySnapshot snapshot = new ProxySnapshot();
         snapshot.user = safeReadState(USER_PROXY_PATH);
-        snapshot.machine = safeReadState(MACHINE_PROXY_PATH);
-        snapshot.wow6432 = safeReadState(WOW6432_PROXY_PATH);
+        if (allowMachineProxy) {
+            snapshot.machine = safeReadState(MACHINE_PROXY_PATH);
+            snapshot.wow6432 = safeReadState(WOW6432_PROXY_PATH);
+        }
         return snapshot;
     }
 
@@ -190,6 +203,25 @@ public final class SystemProxyManager implements AutoCloseable {
             AgentLogger.log(LogCategory.WARNING,
                     "Nie udało się odczytać zapisanego stanu proxy: " + error.getMessage(), error);
             return null;
+        }
+    }
+
+    public synchronized void restorePersistedState() {
+        if (!isWindows()) {
+            return;
+        }
+        try {
+            ProxySnapshot snapshot = readPersistedSnapshot();
+            if (snapshot != null) {
+                restoreProxySettings(snapshot);
+            } else {
+                restoreProxySettings(new ProxySnapshot());
+            }
+            importWinHttpSettings();
+            Files.deleteIfExists(stateFile);
+        } catch (Exception error) {
+            AgentLogger.log(LogCategory.WARNING,
+                    "Nie udało się przywrócić zapisanego stanu proxy: " + error.getMessage(), error);
         }
     }
 

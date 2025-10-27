@@ -3,10 +3,12 @@ package pl.tomekf1846.Agent.Proxy.server;
 import io.netty.buffer.Unpooled;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.handler.codec.http.*;
+import io.netty.util.ReferenceCountUtil;
 import org.littleshoot.proxy.HttpFiltersAdapter;
 import org.littleshoot.proxy.HttpFiltersSourceAdapter;
 import org.littleshoot.proxy.HttpProxyServer;
 import org.littleshoot.proxy.impl.DefaultHttpProxyServer;
+import org.littleshoot.proxy.impl.ProxyUtils;
 import pl.tomekf1846.Agent.Logging.AgentLogger;
 import pl.tomekf1846.Agent.Logging.LogCategory;
 import pl.tomekf1846.Agent.Main;
@@ -29,6 +31,7 @@ import java.net.InetSocketAddress;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Locale;
 import java.util.Optional;
 
 public final class FilteringProxyServer implements AutoCloseable {
@@ -107,6 +110,7 @@ public final class FilteringProxyServer implements AutoCloseable {
 
     private final class Filters extends HttpFiltersAdapter {
         private final String clientIp = ClientIpResolver.resolveLocalIp();
+        private boolean offlineResponseActive;
 
         Filters(HttpRequest originalRequest, ChannelHandlerContext ctx) {
             super(originalRequest, ctx);
@@ -116,6 +120,7 @@ public final class FilteringProxyServer implements AutoCloseable {
         public HttpResponse clientToProxyRequest(HttpObject httpObject) {
             if (httpObject instanceof HttpRequest request) {
                 handleMitmPassthrough(request);
+                offlineResponseActive = false;
                 return evaluateRequest(request);
             }
             return null;
@@ -209,7 +214,7 @@ public final class FilteringProxyServer implements AutoCloseable {
             placeholders.put("application_id", applicationId);
             placeholders.put("year", String.valueOf(java.time.Year.now().getValue()));
             placeholders.put("version", Main.AGENT_VERSION);
-            String html = renderer.render(placeholders);
+            String html = renderer.renderBlockPage(placeholders);
 
             DefaultFullHttpResponse response = new DefaultFullHttpResponse(HttpVersion.HTTP_1_1, HttpResponseStatus.OK,
                     Unpooled.wrappedBuffer(html.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
@@ -219,6 +224,72 @@ public final class FilteringProxyServer implements AutoCloseable {
             response.headers().set("Cache-Control", "no-store");
             response.headers().set("X-RemoteAccesor-Blocked", "1");
             response.headers().set(HttpHeaders.Names.CONNECTION, HttpHeaders.Values.CLOSE);
+            return response;
+        }
+
+        @Override
+        public HttpObject serverToProxyResponse(HttpObject httpObject) {
+            if (offlineResponseActive) {
+                ReferenceCountUtil.release(httpObject);
+                if (ProxyUtils.isLastChunk(httpObject)) {
+                    offlineResponseActive = false;
+                }
+                return null;
+            }
+
+            if (httpObject instanceof HttpResponse response) {
+                if (shouldRenderOffline(response)) {
+                    offlineResponseActive = true;
+                    ReferenceCountUtil.release(httpObject);
+                    return buildOfflineResponse(response.getStatus(), response.headers());
+                }
+            }
+            return super.serverToProxyResponse(httpObject);
+        }
+
+        private boolean shouldRenderOffline(HttpResponse response) {
+            if (response == null) {
+                return false;
+            }
+            int statusCode = response.getStatus().code();
+            if (statusCode == HttpResponseStatus.BAD_GATEWAY.code()
+                    || statusCode == HttpResponseStatus.GATEWAY_TIMEOUT.code()
+                    || statusCode == HttpResponseStatus.SERVICE_UNAVAILABLE.code()) {
+                return true;
+            }
+            String via = response.headers().get(HttpHeaders.Names.VIA);
+            return via != null && via.toLowerCase(Locale.ROOT).contains("littleproxy") && statusCode >= 520 && statusCode < 530;
+        }
+
+        private HttpResponse buildOfflineResponse(HttpResponseStatus status, HttpHeaders headers) {
+            String url = originalRequest != null ? originalRequest.getUri() : "";
+            String host = originalRequest != null ? hostFromRequest(originalRequest) : null;
+            String details = headers != null ? headers.get("X-LittleProxy-Cause") : null;
+            if (details == null || details.isBlank()) {
+                details = "Brak dodatkowych informacji";
+            }
+
+            AgentLogger.log(LogCategory.WARNING,
+                    "Nie udało się nawiązać połączenia z " + (host != null ? host : url)
+                            + ": " + details);
+
+            Map<String, String> placeholders = new HashMap<>();
+            placeholders.put("original_url", url != null ? url : "");
+            placeholders.put("original_host", host != null ? host : "");
+            placeholders.put("application_id", applicationId);
+            placeholders.put("version", Main.AGENT_VERSION);
+            placeholders.put("year", String.valueOf(java.time.Year.now().getValue()));
+            placeholders.put("status_code", String.valueOf(status != null ? status.code() : 502));
+            placeholders.put("error_details", details);
+            String html = renderer.renderOfflinePage(placeholders);
+
+            DefaultFullHttpResponse response = new DefaultFullHttpResponse(HttpVersion.HTTP_1_1, HttpResponseStatus.SERVICE_UNAVAILABLE,
+                    Unpooled.wrappedBuffer(html.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+            response.headers().set(HttpHeaders.Names.CONTENT_TYPE, "text/html; charset=UTF-8");
+            response.headers().set(HttpHeaders.Names.CONTENT_LENGTH, response.content().readableBytes());
+            response.headers().set("Cache-Control", "no-store");
+            response.headers().set(HttpHeaders.Names.CONNECTION, HttpHeaders.Values.CLOSE);
+            response.headers().set("X-RemoteAccesor-Offline", "1");
             return response;
         }
     }

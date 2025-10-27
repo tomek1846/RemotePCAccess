@@ -7,7 +7,9 @@ import pl.tomekf1846.Agent.Logging.AgentLogger;
 import pl.tomekf1846.Agent.Logging.CrashReportHandler;
 import pl.tomekf1846.Agent.Logging.LogCategory;
 import pl.tomekf1846.Agent.Panel.PanelBootstrap;
+import pl.tomekf1846.Agent.Proxy.network.SystemProxyManager;
 import pl.tomekf1846.Agent.Runtime.AgentRuntimeInfo;
+import pl.tomekf1846.Agent.Runtime.AutostartManager;
 import pl.tomekf1846.Agent.System.RemoteAccesorInfo;
 import pl.tomekf1846.Agent.System.WinAPI;
 import pl.tomekf1846.Agent.Tasks.MessagePoller;
@@ -17,10 +19,18 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -38,6 +48,11 @@ public final class Main {
     }
 
     public static void main(String[] args) throws Exception {
+        if (args != null && Arrays.stream(args).anyMatch(arg -> "remove".equalsIgnoreCase(arg))) {
+            performRemoval();
+            return;
+        }
+
         if (args != null && Arrays.stream(args).anyMatch("panel"::equalsIgnoreCase)) {
             PanelBootstrap.launchStandalone(args);
             return;
@@ -81,6 +96,85 @@ public final class Main {
             }
         }
         registerAndStart(cfg);
+    }
+
+    private static void performRemoval() {
+        RemovalLog log = new RemovalLog();
+        log.info("=== Rozpoczynanie usuwania RemoteAccesor Agent " + AGENT_VERSION + " ===");
+
+        if (!isWindows()) {
+            log.warn("Pełne usuwanie jest w pełni obsługiwane wyłącznie w systemie Windows.");
+        }
+
+        try {
+            log.info("Przywracanie ustawień proxy...");
+            try (SystemProxyManager proxyManager = new SystemProxyManager(0)) {
+                proxyManager.restorePersistedState();
+            }
+            log.info("Ustawienia proxy zostały przywrócone.");
+        } catch (Exception e) {
+            log.error("Nie udało się przywrócić ustawień proxy: " + e.getMessage());
+        }
+
+        try {
+            log.info("Wyłączanie autostartu...");
+            AutostartManager.Result result = AutostartManager.configure(AutostartManager.Mode.DISABLED);
+            log.info(result.message());
+        } catch (Exception e) {
+            log.error("Nie udało się wyłączyć autostartu: " + e.getMessage());
+        }
+
+        Path baseDir = AgentDirectories.resolveBaseDir();
+        log.info("Usuwanie katalogu danych: " + baseDir);
+        deleteRecursively(baseDir, log);
+
+        log.info("Proces usuwania został zakończony.");
+        Path report = log.flush();
+        if (report != null) {
+            System.out.println("[RemoteAccesor] Zapisano raport usuwania: " + report);
+        }
+    }
+
+    private static void deleteRecursively(Path root, RemovalLog log) {
+        if (root == null) {
+            log.warn("Pominięto usuwanie katalogu — ścieżka jest pusta.");
+            return;
+        }
+        if (!Files.exists(root)) {
+            log.info("Katalog " + root + " nie istnieje. Nie ma nic do usunięcia.");
+            return;
+        }
+
+        try {
+            Files.walkFileTree(root, new SimpleFileVisitor<>() {
+                @Override
+                public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
+                    try {
+                        Files.deleteIfExists(file);
+                        log.info("Usunięto plik: " + file);
+                    } catch (IOException e) {
+                        log.error("Nie udało się usunąć pliku " + file + ": " + e.getMessage());
+                    }
+                    return FileVisitResult.CONTINUE;
+                }
+
+                @Override
+                public FileVisitResult postVisitDirectory(Path dir, IOException exc) {
+                    if (exc != null) {
+                        log.error("Błąd podczas odwiedzania katalogu " + dir + ": " + exc.getMessage());
+                    }
+                    try {
+                        Files.deleteIfExists(dir);
+                        log.info("Usunięto katalog: " + dir);
+                    } catch (IOException e) {
+                        log.error("Nie udało się usunąć katalogu " + dir + ": " + e.getMessage());
+                    }
+                    return FileVisitResult.CONTINUE;
+                }
+            });
+        } catch (IOException e) {
+            log.error("Nie udało się przejść po katalogu " + root + ": " + e.getMessage());
+        }
     }
 
     private static void registerAndStart(Path cfg) throws Exception {
@@ -290,6 +384,10 @@ public final class Main {
                 || normalized.contains("not_found");
     }
 
+    private static boolean isWindows() {
+        return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
+    }
+
     private static void startAndWaitPoller(Path cfg) {
         MessagePoller poller = new MessagePoller(cfg, API_BASE_URL);
         Thread t = new Thread(poller, "MessagePoller");
@@ -312,6 +410,41 @@ public final class Main {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             t.interrupt();
+        }
+    }
+
+    private static final class RemovalLog {
+        private static final DateTimeFormatter FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+        private final List<String> lines = new ArrayList<>();
+
+        void info(String message) {
+            append("INFO", message);
+        }
+
+        void warn(String message) {
+            append("WARN", message);
+        }
+
+        void error(String message) {
+            append("ERROR", message);
+        }
+
+        private void append(String level, String message) {
+            String timestamp = LocalDateTime.now().format(FORMATTER);
+            String entry = String.format(Locale.ROOT, "[%s] %s %s", level, timestamp, message);
+            lines.add(entry);
+            System.out.println(entry);
+        }
+
+        Path flush() {
+            try {
+                Path target = Files.createTempFile("RemoteAccesor-removal-", ".log");
+                Files.write(target, lines, StandardCharsets.UTF_8);
+                return target;
+            } catch (IOException e) {
+                System.err.println("[RemoteAccesor] Nie udało się zapisać raportu usuwania: " + e.getMessage());
+                return null;
+            }
         }
     }
 }
