@@ -8,7 +8,6 @@ require_once __DIR__ . '/../lib/utils.php';
 require_once __DIR__ . '/../lib/computers.php';
 require_once __DIR__ . '/../lib/auth.php';
 require_once __DIR__ . '/../lib/block_template.php';
-require_once __DIR__ . '/../lib/tls_certificates.php';
 
 if (!function_exists('redirect_to_internet_page')) {
     function redirect_to_internet_page(string $applicationId, array $params = []): void
@@ -136,44 +135,6 @@ $displayName = $customName ? $customName . ' (' . $baseName . ')' : $baseName;
 $preferredTimezone = $computer['display_timezone'] ?? $computer['timezone'] ?? null;
 
 $errors = [];
-
-$tlsCertificateRecord = null;
-$tlsCertificateAvailable = false;
-$tlsCertificateFingerprint = null;
-$tlsCertificateSubject = null;
-$tlsCertificateIssuer = null;
-$tlsCertificateValidFrom = null;
-$tlsCertificateValidTo = null;
-
-try {
-    $tlsCertificateRecord = tls_certificate_fetch_by_application($pdo, $applicationId);
-} catch (Throwable $exception) {
-    $errors[] = 'Nie udało się pobrać certyfikatu filtra HTTPS: ' . $exception->getMessage();
-}
-
-if (is_array($tlsCertificateRecord) && !empty($tlsCertificateRecord['certificate_pem'])) {
-    $tlsCertificateAvailable = true;
-    $fingerprintRaw = isset($tlsCertificateRecord['fingerprint_sha256'])
-        ? (string) $tlsCertificateRecord['fingerprint_sha256']
-        : '';
-    if ($fingerprintRaw !== '') {
-        $tlsCertificateFingerprint = tls_certificate_format_fingerprint($fingerprintRaw);
-    }
-    if (!empty($tlsCertificateRecord['subject_common_name'])) {
-        $tlsCertificateSubject = (string) $tlsCertificateRecord['subject_common_name'];
-    }
-    if (!empty($tlsCertificateRecord['issuer_common_name'])) {
-        $tlsCertificateIssuer = (string) $tlsCertificateRecord['issuer_common_name'];
-    }
-    $validFromObject = parse_datetime($tlsCertificateRecord['valid_from'] ?? null);
-    $validToObject = parse_datetime($tlsCertificateRecord['valid_to'] ?? null);
-    if ($validFromObject instanceof DateTimeInterface) {
-        $tlsCertificateValidFrom = format_datetime($validFromObject, $preferredTimezone);
-    }
-    if ($validToObject instanceof DateTimeInterface) {
-        $tlsCertificateValidTo = format_datetime($validToObject, $preferredTimezone);
-    }
-}
 
 $csrfToken = auth_generate_csrf();
 $accountId = isset($currentUser['id']) ? (int) $currentUser['id'] : null;
@@ -386,11 +347,6 @@ $basePath = remoteaccesor_base_path();
 $applicationIdQuery = urlencode($applicationId);
 $backUrl = remoteaccesor_url('computer.php') . '?application_id=' . $applicationIdQuery;
 $historyClearUrl = remoteaccesor_url('Internet/index.php') . '?application_id=' . $applicationIdQuery;
-$tlsCertificateDownloadUrl = null;
-if ($tlsCertificateAvailable) {
-    $tlsCertificateDownloadUrl = remoteaccesor_url('Internet/download_certificate.php')
-        . '?application_id=' . $applicationIdQuery;
-}
 
 $statusParam = isset($_GET['status']) ? trim((string) $_GET['status']) : '';
 $flash = null;
@@ -481,73 +437,6 @@ $mandatoryWhitelistText = implode(', ', $mandatoryWhitelist);
             </ul>
         </div>
     <?php endif; ?>
-
-    <section class="internet__certificate">
-        <header class="internet__section-header">
-            <div>
-                <h2>Certyfikat filtrowania HTTPS</h2>
-                <p>Zainstaluj certyfikat agenta, aby przeglądarka ufała filtrowanym połączeniom HTTPS.</p>
-            </div>
-            <div class="internet__certificate-actions">
-                <?php if ($tlsCertificateAvailable && $tlsCertificateDownloadUrl): ?>
-                    <a class="btn" href="<?= htmlspecialchars($tlsCertificateDownloadUrl, ENT_QUOTES) ?>">Pobierz certyfikat</a>
-                <?php else: ?>
-                    <span class="btn is-disabled" aria-disabled="true">Brak certyfikatu</span>
-                <?php endif; ?>
-            </div>
-        </header>
-        <?php if ($tlsCertificateAvailable): ?>
-            <div class="internet__certificate-content">
-                <div class="internet__certificate-details">
-                    <dl>
-                        <?php if ($tlsCertificateSubject): ?>
-                            <div>
-                                <dt>Wystawiony dla</dt>
-                                <dd><?= htmlspecialchars($tlsCertificateSubject) ?></dd>
-                            </div>
-                        <?php endif; ?>
-                        <?php if ($tlsCertificateIssuer): ?>
-                            <div>
-                                <dt>Wystawiony przez</dt>
-                                <dd><?= htmlspecialchars($tlsCertificateIssuer) ?></dd>
-                            </div>
-                        <?php endif; ?>
-                        <?php if ($tlsCertificateValidFrom): ?>
-                            <div>
-                                <dt>Ważny od</dt>
-                                <dd><?= htmlspecialchars($tlsCertificateValidFrom) ?></dd>
-                            </div>
-                        <?php endif; ?>
-                        <?php if ($tlsCertificateValidTo): ?>
-                            <div>
-                                <dt>Ważny do</dt>
-                                <dd><?= htmlspecialchars($tlsCertificateValidTo) ?></dd>
-                            </div>
-                        <?php endif; ?>
-                        <?php if ($tlsCertificateFingerprint): ?>
-                            <div>
-                                <dt>Odcisk SHA-256</dt>
-                                <dd><code><?= htmlspecialchars($tlsCertificateFingerprint) ?></code></dd>
-                            </div>
-                        <?php endif; ?>
-                    </dl>
-                </div>
-                <div class="internet__certificate-instructions">
-                    <h3>Instrukcja instalacji</h3>
-                    <ol>
-                        <li>Pobierz certyfikat przyciskiem powyżej.</li>
-                        <li>Zainstaluj plik w magazynie zaufanych głównych urzędów certyfikacji na chronionym komputerze.</li>
-                        <li>Uruchom ponownie przeglądarkę, aby zastosować nowe ustawienia.</li>
-                    </ol>
-                    <p class="muted">Certyfikat należy zainstalować na każdym urządzeniu korzystającym z filtrowanego połączenia.</p>
-                </div>
-            </div>
-        <?php else: ?>
-            <div class="alert alert--warning" role="status">
-                Agent nie przesłał jeszcze certyfikatu filtra HTTPS. Upewnij się, że moduł filtrowania działa i odśwież tę stronę.
-            </div>
-        <?php endif; ?>
-    </section>
 
     <section class="internet__overview">
         <div class="internet__overview-main">

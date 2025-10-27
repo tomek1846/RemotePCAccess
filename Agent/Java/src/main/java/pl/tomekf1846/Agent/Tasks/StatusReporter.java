@@ -59,9 +59,6 @@ public final class StatusReporter {
             if (runtime.get("locks") != null) {
                 payload.put("locks", runtime.get("locks"));
             }
-            if (runtime.get("tls_root_certificate") instanceof String certificate && !certificate.isBlank()) {
-                payload.put("tls_root_certificate", certificate);
-            }
 
             String json = MAPPER.writeValueAsString(payload);
             String response = HttpUtil.postJson(baseUrl + "/status.php", json);

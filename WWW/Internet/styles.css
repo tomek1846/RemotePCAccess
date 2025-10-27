@@ -21,71 +21,6 @@
     backdrop-filter: blur(18px);
 }
 
-.internet__certificate {
-    display: grid;
-    gap: 1.5rem;
-    padding: 2rem;
-    background: var(--bg-panel);
-    border: 1px solid var(--border);
-    border-radius: calc(var(--radius) * 1.2);
-    box-shadow: var(--shadow);
-    backdrop-filter: blur(18px);
-}
-
-.internet__certificate-actions {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-}
-
-.internet__certificate-actions .btn.is-disabled {
-    cursor: not-allowed;
-    opacity: 0.6;
-    pointer-events: none;
-}
-
-.internet__certificate-content {
-    display: grid;
-    gap: 1.5rem;
-}
-
-.internet__certificate-details dl {
-    margin: 0;
-    display: grid;
-    gap: 1rem;
-}
-
-.internet__certificate-details dt {
-    margin: 0 0 0.25rem;
-    font-size: 0.85rem;
-    color: var(--text-muted);
-}
-
-.internet__certificate-details dd {
-    margin: 0;
-    font-size: 0.95rem;
-}
-
-.internet__certificate-instructions {
-    display: grid;
-    gap: 0.75rem;
-}
-
-.internet__certificate-instructions h3 {
-    margin: 0;
-}
-
-.internet__certificate-instructions ol {
-    margin: 0;
-    padding-left: 1.25rem;
-    display: grid;
-    gap: 0.5rem;
-}
-
-.internet__certificate-instructions p {
-    margin: 0;
-}
-
 .internet__overview-main {
     display: grid;
     grid-template-columns: auto 1fr;
@@ -235,11 +170,6 @@
 }
 
 @media (min-width: 960px) {
-    .internet__certificate-content {
-        grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
-        align-items: start;
-    }
-
     .internet__quick-blocks-grid {
         grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
         align-items: start;

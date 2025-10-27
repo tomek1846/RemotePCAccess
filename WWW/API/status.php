@@ -3,7 +3,6 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../bootstrap.php';
 require_once __DIR__ . '/../lib/locks.php';
-require_once __DIR__ . '/../lib/tls_certificates.php';
 
 if (!function_exists('locks_normalize_flag')) {
     function locks_normalize_flag($value): ?bool
@@ -203,21 +202,6 @@ try {
             . ' WHERE agent_id = :id ORDER BY updated_at DESC LIMIT 1';
         $updateFlags = $pdo->prepare($sql);
         $updateFlags->execute($params);
-    }
-
-    if (!empty($payload['tls_root_certificate']) && is_string($payload['tls_root_certificate'])) {
-        $rawCertificate = base64_decode($payload['tls_root_certificate'], true);
-        if ($rawCertificate !== false) {
-            $normalizedCertificate = trim($rawCertificate);
-            if ($normalizedCertificate !== '') {
-                try {
-                    tls_certificate_store_for_agent($pdo, $agentId, $normalizedCertificate);
-                } catch (Throwable $certificateError) {
-                    error_log('TLS certificate persistence failed for agent ' . $agentId . ': '
-                        . $certificateError->getMessage());
-                }
-            }
-        }
     }
 
     $lockState = [];
