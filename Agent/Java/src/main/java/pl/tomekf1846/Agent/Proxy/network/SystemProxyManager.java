@@ -1,6 +1,7 @@
 package pl.tomekf1846.Agent.Proxy.network;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.MapperFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import pl.tomekf1846.Agent.AgentDirectories;
 import pl.tomekf1846.Agent.Logging.AgentLogger;
@@ -15,7 +16,7 @@ import java.nio.file.Path;
 import java.util.Locale;
 
 public final class SystemProxyManager implements AutoCloseable {
-    private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final ObjectMapper MAPPER = createMapper();
     private static final String USER_PROXY_PATH = "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings";
     private static final String MACHINE_PROXY_PATH = "HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings";
     private static final String WOW6432_PROXY_PATH = "HKLM:\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Internet Settings";
@@ -257,6 +258,12 @@ public final class SystemProxyManager implements AutoCloseable {
     private static boolean isWindows() {
         String os = System.getProperty("os.name", "");
         return os != null && os.toLowerCase(Locale.ROOT).contains("windows");
+    }
+
+    private static ObjectMapper createMapper() {
+        ObjectMapper mapper = new ObjectMapper();
+        mapper.configure(MapperFeature.ACCEPT_CASE_INSENSITIVE_PROPERTIES, true);
+        return mapper;
     }
 
     private static String escape(String value) {
