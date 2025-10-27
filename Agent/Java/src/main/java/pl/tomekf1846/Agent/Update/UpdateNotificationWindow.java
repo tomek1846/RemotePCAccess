@@ -57,7 +57,7 @@ final class UpdateNotificationWindow {
     private static final BufferedImage LOGO_IMAGE = loadLogoImage();
     private static final double BASE_WIDTH = 1920.0;
     private static final double BASE_HEIGHT = 1080.0;
-    private static final double MIN_SCALE = 0.75;
+    private static final double MIN_SCALE = 0.35;
     private static final double MAX_SCALE = 1.75;
 
     private final Object lock = new Object();
@@ -301,6 +301,13 @@ final class UpdateNotificationWindow {
         }
     }
 
+    private static double clampScale(double value) {
+        if (Double.isNaN(value) || Double.isInfinite(value) || value <= 0) {
+            return 1.0;
+        }
+        return Math.max(MIN_SCALE, Math.min(value, MAX_SCALE));
+    }
+
     private static double calculateScale(GraphicsConfiguration configuration, Rectangle bounds) {
         if (bounds == null) {
             return 1.0;
@@ -308,6 +315,9 @@ final class UpdateNotificationWindow {
         double widthScale = bounds.getWidth() / BASE_WIDTH;
         double heightScale = bounds.getHeight() / BASE_HEIGHT;
         double scale = Math.min(widthScale, heightScale);
+        if (scale < 1.0) {
+            scale *= 0.96;
+        }
         if (configuration != null) {
             AffineTransform transform = configuration.getDefaultTransform();
             double transformScale = Math.max(transform.getScaleX(), transform.getScaleY());
@@ -315,10 +325,7 @@ final class UpdateNotificationWindow {
                 scale *= transformScale;
             }
         }
-        if (Double.isNaN(scale) || Double.isInfinite(scale) || scale <= 0) {
-            scale = 1.0;
-        }
-        return Math.max(MIN_SCALE, Math.min(scale, MAX_SCALE));
+        return clampScale(scale);
     }
 
     private static BufferedImage loadLogoImage() {
@@ -649,11 +656,52 @@ final class UpdateNotificationWindow {
         }
 
         void applyDisplayMetrics(Rectangle bounds, double newScale) {
-            double clamped = Math.max(MIN_SCALE, Math.min(newScale, MAX_SCALE));
-            if (Double.isNaN(clamped) || Double.isInfinite(clamped) || clamped <= 0) {
-                clamped = 1.0;
+            double appliedScale = clampScale(newScale);
+            int maxWidthLimit = -1;
+            int maxHeightLimit = -1;
+            if (bounds != null) {
+                if (bounds.width > 0) {
+                    maxWidthLimit = Math.round(bounds.width * 0.94f);
+                }
+                if (bounds.height > 0) {
+                    maxHeightLimit = Math.round(bounds.height * 0.94f);
+                }
             }
-            scale = clamped;
+
+            for (int attempt = 0; attempt < 3; attempt++) {
+                applyScaleInternal(bounds, appliedScale);
+                if (bounds == null) {
+                    break;
+                }
+                content.revalidate();
+                Dimension preferred = content.getPreferredSize();
+                double nextScale = appliedScale;
+                boolean adjust = false;
+                if (maxWidthLimit > 0 && preferred.width > maxWidthLimit && preferred.width > 0) {
+                    double ratio = (double) maxWidthLimit / (double) preferred.width;
+                    if (ratio < 1.0) {
+                        nextScale = Math.min(nextScale, appliedScale * ratio);
+                        adjust = true;
+                    }
+                }
+                if (maxHeightLimit > 0 && preferred.height > maxHeightLimit && preferred.height > 0) {
+                    double ratio = (double) maxHeightLimit / (double) preferred.height;
+                    if (ratio < 1.0) {
+                        nextScale = Math.min(nextScale, appliedScale * ratio);
+                        adjust = true;
+                    }
+                }
+
+                nextScale = clampScale(nextScale);
+                if (!adjust || nextScale >= appliedScale - 0.001) {
+                    break;
+                }
+                appliedScale = nextScale;
+            }
+        }
+
+        private void applyScaleInternal(Rectangle bounds, double effectiveScale) {
+            scale = effectiveScale;
             for (FontTarget target : fontTargets) {
                 target.apply(scale);
             }
@@ -671,7 +719,8 @@ final class UpdateNotificationWindow {
 
             int maxWidth = Math.round(baseContentMaxWidth * (float) scale);
             if (bounds != null && bounds.width > 0) {
-                maxWidth = Math.min(maxWidth, Math.round(bounds.width * 0.9f));
+                int limit = Math.round(bounds.width * 0.9f);
+                maxWidth = Math.min(maxWidth, limit);
             }
             int minimumWidth = Math.round(620f * (float) scale);
             if (maxWidth < minimumWidth) {
