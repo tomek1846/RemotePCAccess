@@ -71,9 +71,11 @@ public final class RootCertificateAuthority {
             generator.initialize(4096, SecureRandom.getInstanceStrong());
             KeyPair keyPair = generator.generateKeyPair();
             X500Name subject = new X500Name("CN=RemoteAccesor Root CA, O=RemoteAccesor, C=PL");
-            Instant now = Instant.now();
-            Date notBefore = Date.from(now.minus(1, ChronoUnit.DAYS));
-            Date notAfter = Date.from(now.plus(10, ChronoUnit.YEARS));
+
+            var now = java.time.ZonedDateTime.now();
+            Date notBefore = Date.from(now.minusDays(1).toInstant());
+            Date notAfter = Date.from(now.plusYears(10).toInstant());
+
             JcaX509v3CertificateBuilder builder = new JcaX509v3CertificateBuilder(
                     subject,
                     new java.math.BigInteger(64, new SecureRandom()),
@@ -81,6 +83,7 @@ public final class RootCertificateAuthority {
                     notAfter,
                     subject,
                     keyPair.getPublic());
+
             builder.addExtension(org.bouncycastle.asn1.x509.Extension.basicConstraints, true,
                     new org.bouncycastle.asn1.x509.BasicConstraints(true));
             builder.addExtension(org.bouncycastle.asn1.x509.Extension.keyUsage, true,
@@ -103,6 +106,7 @@ public final class RootCertificateAuthority {
             throw new IOException("Nie udało się wygenerować Root CA", e);
         }
     }
+
 
     private void storeKeyStore(PrivateKey privateKey, X509Certificate certificate) throws Exception {
         KeyStore keyStore = KeyStore.getInstance("PKCS12");
