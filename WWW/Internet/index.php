@@ -400,7 +400,7 @@ $mandatoryWhitelistText = implode(', ', $mandatoryWhitelist);
             <img src="<?= htmlspecialchars(remoteaccesor_asset('img/logo.png'), ENT_QUOTES) ?>" alt="RemoteAccesor" loading="lazy" />
         </div>
         <div>
-            <h1>Nazwa: <?= htmlspecialchars($displayName) ?></h1>
+            <h1><?= htmlspecialchars($displayName) ?></h1>
             <p class="topbar__alias">ID: <?= htmlspecialchars($applicationId) ?></p>
             <p class="topbar__alias<?= $customName ? '' : ' is-hidden' ?>" data-system-name>
                 <?= $customName ? 'Nazwa systemowa: ' . htmlspecialchars($baseName) : '' ?>
