@@ -616,6 +616,7 @@ try {
 
 $canUseTerminal = $canManage && !$isLockdown && $canAccessHome;
 $canUseFileManager = !$isLockdown && $canAccessHome && $fileManagerAccess;
+$canUseInternet = !$isLockdown && $canAccessHome;
 
 $status = $computer['status_summary'];
 $timezone = $computer['display_timezone'] ?? $computer['timezone'] ?? null;
@@ -991,6 +992,7 @@ $panelUrl = remoteaccesor_url('index.php');
 $notificationsUrl = remoteaccesor_url('Komunikaty/index.php') . '?application_id=' . $applicationIdQuery;
 $terminalUrl = remoteaccesor_url('Terminal/index.php') . '?application_id=' . $applicationIdQuery;
 $fileManagerUrl = remoteaccesor_url('FileManager/index.php') . '?application_id=' . $applicationIdQuery;
+$internetUrl = remoteaccesor_url('Internet/index.php') . '?application_id=' . $applicationIdQuery;
 $logErrorsUrl = remoteaccesor_url('LogErrors/index.php') . '?application_id=' . $applicationIdQuery;
 $pageCsrf = auth_generate_csrf();
 ?>
@@ -1044,6 +1046,7 @@ $pageCsrf = auth_generate_csrf();
             <span class="btn is-disabled" aria-disabled="true">Panel komunikatów</span>
             <span class="btn is-disabled" aria-disabled="true">Terminal</span>
             <span class="btn is-disabled" aria-disabled="true">Menedżer plików</span>
+            <span class="btn is-disabled" aria-disabled="true">Internet</span>
             <span class="btn is-disabled" aria-disabled="true">Logi/Błędy</span>
         <?php else: ?>
             <a class="btn" href="<?= htmlspecialchars($notificationsUrl, ENT_QUOTES) ?>">Panel komunikatów</a>
@@ -1056,6 +1059,11 @@ $pageCsrf = auth_generate_csrf();
                 <a class="btn" href="<?= htmlspecialchars($fileManagerUrl, ENT_QUOTES) ?>">Menedżer plików</a>
             <?php else: ?>
                 <span class="btn is-disabled" aria-disabled="true">Menedżer plików</span>
+            <?php endif; ?>
+            <?php if ($canUseInternet): ?>
+                <a class="btn" href="<?= htmlspecialchars($internetUrl, ENT_QUOTES) ?>">Internet</a>
+            <?php else: ?>
+                <span class="btn is-disabled" aria-disabled="true">Internet</span>
             <?php endif; ?>
             <a class="btn" href="<?= htmlspecialchars($logErrorsUrl, ENT_QUOTES) ?>">Logi/Błędy</a>
         <?php endif; ?>
@@ -1460,6 +1468,11 @@ $pageCsrf = auth_generate_csrf();
                             <a class="btn btn--full" href="<?= htmlspecialchars($fileManagerUrl, ENT_QUOTES) ?>">Menedżer plików</a>
                         <?php else: ?>
                             <span class="btn btn--full is-disabled" aria-disabled="true">Menedżer plików</span>
+                        <?php endif; ?>
+                        <?php if ($canUseInternet): ?>
+                            <a class="btn btn--full" href="<?= htmlspecialchars($internetUrl, ENT_QUOTES) ?>">Internet</a>
+                        <?php else: ?>
+                            <span class="btn btn--full is-disabled" aria-disabled="true">Internet</span>
                         <?php endif; ?>
                         <button type="button" class="btn btn--full" disabled>Ustawienia</button>
                     </div>

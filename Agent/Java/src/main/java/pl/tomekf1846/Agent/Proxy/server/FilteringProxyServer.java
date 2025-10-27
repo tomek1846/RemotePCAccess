@@ -9,6 +9,7 @@ import org.littleshoot.proxy.HttpProxyServer;
 import org.littleshoot.proxy.impl.DefaultHttpProxyServer;
 import pl.tomekf1846.Agent.Logging.AgentLogger;
 import pl.tomekf1846.Agent.Logging.LogCategory;
+import pl.tomekf1846.Agent.Main;
 import pl.tomekf1846.Agent.Proxy.FilterMode;
 import pl.tomekf1846.Agent.Proxy.alerts.BlockAlertDispatcher;
 import pl.tomekf1846.Agent.Proxy.alerts.BlockEvent;
@@ -180,6 +181,7 @@ public final class FilteringProxyServer implements AutoCloseable {
             placeholders.put("reason", reason);
             placeholders.put("application_id", applicationId);
             placeholders.put("year", String.valueOf(java.time.Year.now().getValue()));
+            placeholders.put("version", Main.AGENT_VERSION);
             String html = renderer.render(placeholders);
 
             DefaultFullHttpResponse response = new DefaultFullHttpResponse(HttpVersion.HTTP_1_1, HttpResponseStatus.OK,

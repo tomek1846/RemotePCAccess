@@ -10,11 +10,9 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.net.http.WebSocket;
 import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
-import java.util.concurrent.CompletionStage;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -26,14 +24,12 @@ public final class ModeManager implements AutoCloseable {
     private final String applicationId;
     private final HttpClient client;
     private final List<ModeChangeListener> listeners = new CopyOnWriteArrayList<>();
-    private final ScheduledExecutorService reconnectExecutor = Executors.newSingleThreadScheduledExecutor(r -> {
-        Thread t = new Thread(r, "mode-ws-reconnect");
+    private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(r -> {
+        Thread t = new Thread(r, "mode-refresh");
         t.setDaemon(true);
         return t;
     });
     private volatile FilterMode currentMode;
-    private volatile WebSocket socket;
-    private volatile boolean closed;
 
     public ModeManager(String baseUrl, String applicationId) {
         this.baseUrl = Objects.requireNonNull(baseUrl, "baseUrl");
@@ -44,11 +40,8 @@ public final class ModeManager implements AutoCloseable {
     }
 
     public synchronized void start() {
-        if (closed) {
-            throw new IllegalStateException("Mode manager is closed");
-        }
         refreshMode();
-        openWebSocket();
+        scheduler.scheduleAtFixedRate(this::refreshMode, 60, 60, TimeUnit.SECONDS);
     }
 
     public void addListener(ModeChangeListener listener) {
@@ -60,7 +53,7 @@ public final class ModeManager implements AutoCloseable {
     }
 
     private void refreshMode() {
-        String url = baseUrl + "/device/" + applicationId + "/mode";
+        String url = baseUrl + "/internet-mode.php?application_id=" + urlEncodedApplicationId();
         try {
             HttpRequest request = HttpRequest.newBuilder(URI.create(url))
                     .header("Accept", "application/json")
@@ -77,27 +70,6 @@ public final class ModeManager implements AutoCloseable {
             AgentLogger.log(LogCategory.ERROR,
                     "Nie udało się pobrać trybu urządzenia z " + url + ": " + e.getMessage(), e);
         }
-    }
-
-    private void openWebSocket() {
-        try {
-            URI uri = URI.create(baseUrl.replaceFirst("^http", "ws") + "/device/" + applicationId + "/mode/ws");
-            socket = client.newWebSocketBuilder()
-                    .connectTimeout(Duration.ofSeconds(10))
-                    .buildAsync(uri, new Listener())
-                    .join();
-        } catch (Exception e) {
-            AgentLogger.log(LogCategory.ERROR,
-                    "Nie udało się nawiązać połączenia WebSocket: " + e.getMessage(), e);
-            scheduleReconnect();
-        }
-    }
-
-    private void scheduleReconnect() {
-        if (closed) {
-            return;
-        }
-        reconnectExecutor.schedule(this::openWebSocket, 5, TimeUnit.SECONDS);
     }
 
     private void updateMode(FilterMode newMode) {
@@ -121,46 +93,10 @@ public final class ModeManager implements AutoCloseable {
 
     @Override
     public synchronized void close() {
-        closed = true;
-        reconnectExecutor.shutdownNow();
-        if (socket != null) {
-            socket.abort();
-            socket = null;
-        }
+        scheduler.shutdownNow();
     }
 
-    private final class Listener implements WebSocket.Listener {
-        @Override
-        public void onOpen(WebSocket webSocket) {
-            AgentLogger.log(LogCategory.INFO, "Połączono z kanałem WebSocket trybu filtrowania");
-            WebSocket.Listener.super.onOpen(webSocket);
-        }
-
-        @Override
-        public CompletionStage<?> onText(WebSocket webSocket, CharSequence data, boolean last) {
-            try {
-                JsonNode node = MAPPER.readTree(data.toString());
-                if (node.has("mode")) {
-                    updateMode(FilterMode.fromDisplayName(node.get("mode").asText()));
-                }
-            } catch (Exception e) {
-                AgentLogger.log(LogCategory.ERROR, "Błąd parsowania komunikatu WebSocket: " + e.getMessage(), e);
-            }
-            return WebSocket.Listener.super.onText(webSocket, data, last);
-        }
-
-        @Override
-        public void onError(WebSocket webSocket, Throwable error) {
-            AgentLogger.log(LogCategory.ERROR, "Błąd WebSocket: " + error.getMessage(), error);
-            scheduleReconnect();
-        }
-
-        @Override
-        public CompletionStage<?> onClose(WebSocket webSocket, int statusCode, String reason) {
-            AgentLogger.log(LogCategory.WARNING,
-                    "Rozłączono kanał trybu filtrowania (" + statusCode + ": " + reason + ")");
-            scheduleReconnect();
-            return WebSocket.Listener.super.onClose(webSocket, statusCode, reason);
-        }
+    private String urlEncodedApplicationId() {
+        return java.net.URLEncoder.encode(applicationId, java.nio.charset.StandardCharsets.UTF_8);
     }
 }

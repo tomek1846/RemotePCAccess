@@ -192,6 +192,38 @@ function remoteaccesor_asset(string $path): string
     return remoteaccesor_url('assets/' . $normalized);
 }
 
+function remoteaccesor_app_version(): string
+{
+    static $version = null;
+    if ($version !== null) {
+        return $version;
+    }
+
+    $candidate = getenv('REMOTEACCESOR_APP_VERSION');
+    if (is_string($candidate)) {
+        $trimmed = trim($candidate);
+        if ($trimmed !== '') {
+            $version = $trimmed;
+
+            return $version;
+        }
+    }
+
+    $versionFile = __DIR__ . '/../storage/VERSION';
+    if (is_file($versionFile)) {
+        $fileContents = trim((string) @file_get_contents($versionFile));
+        if ($fileContents !== '') {
+            $version = $fileContents;
+
+            return $version;
+        }
+    }
+
+    $version = '1.0.0';
+
+    return $version;
+}
+
 function normalize_array_keys_lower(array $input): array
 {
     $normalized = [];
