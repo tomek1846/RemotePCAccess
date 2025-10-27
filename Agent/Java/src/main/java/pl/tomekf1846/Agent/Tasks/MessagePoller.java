@@ -220,8 +220,19 @@ public final class MessagePoller implements Runnable, AutoCloseable {
             String query = "?application_id=" + URLEncoder.encode(appId, StandardCharsets.UTF_8)
                     + "&token=" + URLEncoder.encode(tok, StandardCharsets.UTF_8);
             String body = HttpUtil.get(baseUrl + "/requests.php" + query);
+            String trimmedBody = body != null ? body.trim() : "";
+            if (trimmedBody.isEmpty()) {
+                AgentLogger.log(LogCategory.ERROR, "Failed to fetch requests: Empty response body");
+                return;
+            }
+            if (!(trimmedBody.startsWith("{") || trimmedBody.startsWith("["))) {
+                String snippet = trimmedBody.length() > 200 ? trimmedBody.substring(0, 200) + "…" : trimmedBody;
+                AgentLogger.log(LogCategory.ERROR,
+                        "Failed to fetch requests: Unexpected response content: " + snippet);
+                return;
+            }
 
-            Map<String, Object> parsed = MAPPER.readValue(body, new TypeReference<>() {});
+            Map<String, Object> parsed = MAPPER.readValue(trimmedBody, new TypeReference<>() {});
             if (!Boolean.TRUE.equals(parsed.get("success"))) {
                 if (isAuthFailure(parsed)) {
                     AgentLogger.log(LogCategory.ERROR, "Server rejected stored credentials: "
