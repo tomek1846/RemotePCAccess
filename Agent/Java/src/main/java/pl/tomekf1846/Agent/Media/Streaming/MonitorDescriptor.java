@@ -8,22 +8,14 @@ import java.util.Locale;
 final class MonitorDescriptor {
     private final int id;
     private final Rectangle bounds;
-    private final boolean primary;
-    private final String label;
 
-    MonitorDescriptor(int id, Rectangle bounds, boolean primary, String label) {
+    MonitorDescriptor(int id, Rectangle bounds, String label) {
         this.id = id;
         this.bounds = new Rectangle(bounds);
-        this.primary = primary;
-        this.label = label;
     }
 
     int id() {
         return id;
-    }
-
-    Rectangle bounds() {
-        return new Rectangle(bounds);
     }
 
     int offsetX() {
@@ -42,14 +34,6 @@ final class MonitorDescriptor {
         return Math.max(1, bounds.height);
     }
 
-    boolean primary() {
-        return primary;
-    }
-
-    String label() {
-        return label;
-    }
-
     static String buildLabel(GraphicsDevice device, int index) {
         String id = device != null ? device.getIDstring() : null;
         if (id == null || id.isBlank()) {
@@ -66,12 +50,11 @@ final class MonitorDescriptor {
                 return new MonitorDescriptor[0];
             }
             MonitorDescriptor[] descriptors = new MonitorDescriptor[devices.length];
-            GraphicsDevice primaryDevice = environment.getDefaultScreenDevice();
+            environment.getDefaultScreenDevice();
             for (int i = 0; i < devices.length; i++) {
                 GraphicsDevice device = devices[i];
                 Rectangle bounds = device.getDefaultConfiguration().getBounds();
-                boolean isPrimary = primaryDevice != null && primaryDevice.equals(device);
-                descriptors[i] = new MonitorDescriptor(i, bounds, isPrimary, buildLabel(device, i));
+                descriptors[i] = new MonitorDescriptor(i, bounds, buildLabel(device, i));
             }
             return descriptors;
         } catch (Throwable error) {

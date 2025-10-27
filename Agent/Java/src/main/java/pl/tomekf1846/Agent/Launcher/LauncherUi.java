@@ -5,9 +5,6 @@ import javax.swing.UIManager;
 import java.awt.Image;
 import java.net.URL;
 
-/**
- * Shared UI helpers for the desktop launchers bundled with the agent.
- */
 public final class LauncherUi {
     private LauncherUi() {
     }

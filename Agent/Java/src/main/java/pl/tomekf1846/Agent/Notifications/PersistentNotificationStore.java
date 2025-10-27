@@ -2,6 +2,7 @@ package pl.tomekf1846.Agent.Notifications;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.jetbrains.annotations.NotNull;
 import pl.tomekf1846.Agent.AgentDirectories;
 import pl.tomekf1846.Agent.Logging.AgentLogger;
 import pl.tomekf1846.Agent.Logging.LogCategory;
@@ -41,24 +42,28 @@ public final class PersistentNotificationStore {
             if (raw == null || raw.isEmpty()) {
                 return Collections.emptyMap();
             }
-            Map<Integer, NotificationPayload> result = new LinkedHashMap<>();
-            for (Map.Entry<String, NotificationPayload> entry : raw.entrySet()) {
-                if (entry.getValue() == null) {
-                    continue;
-                }
-                try {
-                    int id = Integer.parseInt(entry.getKey());
-                    result.put(id, entry.getValue());
-                } catch (NumberFormatException ignored) {
-                    /* Skip malformed keys. */
-                }
-            }
-            return result;
+            return getIntegerNotificationPayloadMap(raw);
         } catch (Exception e) {
             AgentLogger.log(LogCategory.ERROR,
                     "Failed to load persistent notifications: " + e.getMessage(), e);
             return Collections.emptyMap();
         }
+    }
+
+    @NotNull
+    private static Map<Integer, NotificationPayload> getIntegerNotificationPayloadMap(Map<String, NotificationPayload> raw) {
+        Map<Integer, NotificationPayload> result = new LinkedHashMap<>();
+        for (Map.Entry<String, NotificationPayload> entry : raw.entrySet()) {
+            if (entry.getValue() == null) {
+                continue;
+            }
+            try {
+                int id = Integer.parseInt(entry.getKey());
+                result.put(id, entry.getValue());
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        return result;
     }
 
     public synchronized void save(int messageId, NotificationPayload payload) {

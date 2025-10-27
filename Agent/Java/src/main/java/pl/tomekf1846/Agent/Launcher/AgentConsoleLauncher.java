@@ -9,9 +9,6 @@ import java.io.OutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 
-/**
- * Utilities for starting the agent either silently or with the embedded log console.
- */
 public final class AgentConsoleLauncher {
     private AgentConsoleLauncher() {
     }

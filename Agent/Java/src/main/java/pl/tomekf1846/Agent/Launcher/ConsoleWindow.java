@@ -11,9 +11,6 @@ import java.awt.Image;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 
-/**
- * Simple Swing window that displays the agent logs in real time.
- */
 final class ConsoleWindow extends JFrame {
     private final JTextArea textArea;
     private transient Runnable onClosed;

@@ -51,7 +51,7 @@ public final class HttpUtil {
                 throw e;
             }
         }
-        throw lastIoError != null ? lastIoError : new IOException("HTTP request failed");
+        throw lastIoError;
     }
 
     public static String get(String url) throws Exception {

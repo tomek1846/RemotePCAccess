@@ -5,10 +5,6 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 
-/**
- * OutputStream implementation that mirrors console output to a Swing window
- * while still delegating to the original stream.
- */
 final class ConsoleOutputStream extends OutputStream {
     private final ConsoleWindow window;
     private final OutputStream delegate;

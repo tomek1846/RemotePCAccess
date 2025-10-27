@@ -1,5 +1,6 @@
 package pl.tomekf1846.Agent.Launcher;
 
+import org.jetbrains.annotations.NotNull;
 import pl.tomekf1846.Agent.Main;
 import pl.tomekf1846.Agent.Panel.PanelBootstrap;
 
@@ -16,9 +17,6 @@ import java.awt.Dimension;
 import java.awt.GridLayout;
 import java.awt.Image;
 
-/**
- * Launcher that bundles every desktop entry point and lets the user choose what to run.
- */
 public final class RemoteAccesorAllLauncher {
     private RemoteAccesorAllLauncher() {
     }
@@ -40,6 +38,27 @@ public final class RemoteAccesorAllLauncher {
         header.setBorder(BorderFactory.createEmptyBorder(0, 0, 12, 0));
         frame.add(header, BorderLayout.NORTH);
 
+        JPanel buttons = getJPanel(frame);
+
+        frame.add(buttons, BorderLayout.CENTER);
+
+        JLabel versionLabel = new JLabel("Wersja: " + Main.AGENT_VERSION, SwingConstants.CENTER);
+        versionLabel.setBorder(BorderFactory.createEmptyBorder(12, 0, 0, 0));
+        frame.add(versionLabel, BorderLayout.SOUTH);
+
+        Image icon = LauncherUi.loadLogoImage();
+        if (icon != null) {
+            frame.setIconImage(icon);
+        }
+
+        frame.setPreferredSize(new Dimension(360, 240));
+        frame.pack();
+        frame.setLocationRelativeTo(null);
+        frame.setVisible(true);
+    }
+
+    @NotNull
+    private static JPanel getJPanel(JFrame frame) {
         JPanel buttons = new JPanel(new GridLayout(3, 1, 8, 8));
 
         JButton agentButton = new JButton("Agent");
@@ -62,22 +81,7 @@ public final class RemoteAccesorAllLauncher {
             AgentConsoleLauncher.launchAgentWithConsole();
         });
         buttons.add(consoleButton);
-
-        frame.add(buttons, BorderLayout.CENTER);
-
-        JLabel versionLabel = new JLabel("Wersja: " + Main.AGENT_VERSION, SwingConstants.CENTER);
-        versionLabel.setBorder(BorderFactory.createEmptyBorder(12, 0, 0, 0));
-        frame.add(versionLabel, BorderLayout.SOUTH);
-
-        Image icon = LauncherUi.loadLogoImage();
-        if (icon != null) {
-            frame.setIconImage(icon);
-        }
-
-        frame.setPreferredSize(new Dimension(360, 240));
-        frame.pack();
-        frame.setLocationRelativeTo(null);
-        frame.setVisible(true);
+        return buttons;
     }
 
     private static void startPanel() {

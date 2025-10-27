@@ -93,7 +93,7 @@ public final class CrashReportHandler {
     public static void harvestJvmCrashLogs(Path crashReportsDir, Path... searchDirs) throws IOException {
         Objects.requireNonNull(crashReportsDir, "crashReportsDir");
         Files.createDirectories(crashReportsDir);
-        if (searchDirs == null || searchDirs.length == 0) {
+        if (searchDirs == null) {
             return;
         }
 
@@ -134,12 +134,11 @@ public final class CrashReportHandler {
             counter++;
         }
 
-        StringBuilder builder = new StringBuilder();
-        builder.append("Original file: ").append(crashLog.toAbsolutePath()).append(System.lineSeparator());
-        builder.append("Captured at: ").append(timestamp).append(System.lineSeparator()).append(System.lineSeparator());
-        builder.append(Files.readString(crashLog));
+        String builder = "Original file: " + crashLog.toAbsolutePath() + System.lineSeparator() +
+                "Captured at: " + timestamp + System.lineSeparator() + System.lineSeparator() +
+                Files.readString(crashLog);
 
-        Files.writeString(target, builder.toString(), StandardCharsets.UTF_8,
+        Files.writeString(target, builder, StandardCharsets.UTF_8,
                 StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
         Files.deleteIfExists(crashLog);
         AgentLogger.log(LogCategory.INFO, "Przeniesiono raport awarii JVM do: " + target);

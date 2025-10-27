@@ -29,22 +29,6 @@ public record NotificationButton(String label,
         };
     }
 
-    public boolean opensLink() {
-        return href != null && !href.isBlank() && actionType() == Action.LINK;
-    }
-
-    public boolean runsCommand() {
-        return actionType() == Action.CMD && command != null && !command.isBlank();
-    }
-
-    public boolean requestsShutdown() {
-        return actionType() == Action.SHUTDOWN;
-    }
-
-    public boolean dismissesWindow() {
-        return actionType() == Action.DISMISS;
-    }
-
     public String normalizedStyle() {
         return switch (style == null ? "primary" : style.toLowerCase(Locale.ROOT)) {
             case "ghost" -> "ghost";

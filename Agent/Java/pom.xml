@@ -7,6 +7,12 @@
     <groupId>pl.tomekf1846</groupId>
     <artifactId>RemoteAccesorAgent</artifactId>
     <version>1.0.7</version>
+    <inceptionYear>2025</inceptionYear>
+    <organization>
+        <name>tomekf1846</name>
+        <url>https://tomekf1846.pl</url>
+    </organization>
+    <description>RemoteAccesor - Program do zdalnego zarządzania komputerem — umożliwia kontrolę, monitorowanie i komunikację zdalną. Wersja JAVA.</description>
 
     <properties>
         <agent.version>${project.version}</agent.version>
@@ -315,6 +321,7 @@
                                 <mainClass>pl.tomekf1846.Agent.Main</mainClass>
                             </classPath>
                             <jre>
+                                <path>%JAVA_HOME%</path>
                                 <minVersion>17</minVersion>
                             </jre>
                             <icon>${project.basedir}/src/main/resources/icon.ico</icon>
@@ -335,6 +342,7 @@
                                 <mainClass>pl.tomekf1846.Agent.Panel.PanelEntryPoint</mainClass>
                             </classPath>
                             <jre>
+                                <path>%JAVA_HOME%</path>
                                 <minVersion>17</minVersion>
                             </jre>
                             <icon>${project.basedir}/src/main/resources/icon.ico</icon>
@@ -355,6 +363,7 @@
                                 <mainClass>pl.tomekf1846.Agent.Panel.PanelInstallerMain</mainClass>
                             </classPath>
                             <jre>
+                                <path>%JAVA_HOME%</path>
                                 <minVersion>17</minVersion>
                             </jre>
                             <icon>${project.basedir}/src/main/resources/icon.ico</icon>
@@ -375,6 +384,7 @@
                                 <mainClass>pl.tomekf1846.Agent.Launcher.RemoteAccesorAllLauncher</mainClass>
                             </classPath>
                             <jre>
+                                <path>%JAVA_HOME%</path>
                                 <minVersion>17</minVersion>
                             </jre>
                             <icon>${project.basedir}/src/main/resources/icon.ico</icon>

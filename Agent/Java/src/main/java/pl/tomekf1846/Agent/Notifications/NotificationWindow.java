@@ -54,6 +54,7 @@ import java.util.Locale;
 import java.util.Base64;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import org.jetbrains.annotations.NotNull;
 import pl.tomekf1846.Agent.API.HttpUtil;
 import pl.tomekf1846.Agent.Logging.AgentLogger;
 import pl.tomekf1846.Agent.Logging.LogCategory;
@@ -321,7 +322,7 @@ public final class NotificationWindow {
         int baseWidth = payload.width() != null ? Math.max(payload.width() - 80, 220) : 320;
         int targetWidth = Math.min(Math.max(baseWidth, 240), 640);
         int baseHeight = payload.height() != null ? Math.max(payload.height() - 160, 160) : 200;
-        int targetHeight = Math.min(Math.max(baseHeight, 160), 360);
+        int targetHeight = Math.min(baseHeight, 360);
         imageLabel.setPreferredSize(new Dimension(targetWidth, targetHeight));
 
         String url = payload.imageUrl();
@@ -331,6 +332,14 @@ public final class NotificationWindow {
             return imageLabel;
         }
 
+        Thread loader = getThread(url, inlineData, imageLabel);
+        loader.start();
+
+        return imageLabel;
+    }
+
+    @NotNull
+    private Thread getThread(String url, String inlineData, JLabel imageLabel) {
         Thread loader = new Thread(() -> {
             try {
                 BufferedImage image = fetchImage(url, inlineData);
@@ -352,9 +361,7 @@ public final class NotificationWindow {
             }
         }, "NotificationImageLoader-" + payload.id());
         loader.setDaemon(true);
-        loader.start();
-
-        return imageLabel;
+        return loader;
     }
 
     private BufferedImage fetchImage(String url, String inlineData) throws Exception {
@@ -406,13 +413,13 @@ public final class NotificationWindow {
             }
             return null;
         }
+        Path path1 = Path.of(trimmed);
         try {
             URI uri = URI.create(trimmed);
             String scheme = uri.getScheme();
             if (scheme == null || scheme.isBlank()) {
-                Path path = Path.of(trimmed);
-                if (Files.exists(path)) {
-                    return Files.readAllBytes(path);
+                if (Files.exists(path1)) {
+                    return Files.readAllBytes(path1);
                 }
                 return null;
             }
@@ -435,13 +442,10 @@ public final class NotificationWindow {
             }
         } catch (Exception primary) {
             try {
-                Path path = Path.of(trimmed);
-                if (Files.exists(path)) {
-                    return Files.readAllBytes(path);
+                if (Files.exists(path1)) {
+                    return Files.readAllBytes(path1);
                 }
-            } catch (Exception ignored) {
-                // Ignore secondary failures, fall through to propagate the primary error.
-            }
+            } catch (Exception ignored) {}
             throw primary;
         }
     }
@@ -574,484 +578,367 @@ public final class NotificationWindow {
     private record ScreenGeometry(GraphicsDevice device, Rectangle bounds) {
     }
 
-    private static final class NotificationTheme {
-        private final Color gradientStart;
-        private final Color gradientEnd;
-        private final GradientType gradientType;
-        private final int gradientAngle;
-        private final Color solidBackground;
-        private final Color border;
-        private final BorderStyle borderStyle;
-        private final int borderWidth;
-        private final ThemeShape shape;
-        private final Color shadow;
-        private final Color textPrimary;
-        private final Color textSecondary;
-        private final Color badgeBackground;
-        private final Color badgeBorder;
-        private final Color imageBorder;
-        private final ButtonPalette primaryPalette;
-        private final ButtonPalette ghostPalette;
-        private final ButtonPalette dangerPalette;
-        private final ButtonPalette infoPalette;
-
-        private NotificationTheme(Color gradientStart,
-                                  Color gradientEnd,
-                                  GradientType gradientType,
-                                  int gradientAngle,
-                                  Color solidBackground,
-                                  Color border,
-                                  BorderStyle borderStyle,
-                                  int borderWidth,
-                                  ThemeShape shape,
-                                  Color shadow,
-                                  Color textPrimary,
-                                  Color textSecondary,
-                                  Color badgeBackground,
-                                  Color badgeBorder,
-                                  Color imageBorder,
-                                  ButtonPalette primaryPalette,
-                                  ButtonPalette ghostPalette,
-                                  ButtonPalette dangerPalette,
-                                  ButtonPalette infoPalette) {
-            this.gradientStart = gradientStart;
-            this.gradientEnd = gradientEnd;
-            this.gradientType = gradientType;
-            this.gradientAngle = gradientAngle;
-            this.solidBackground = solidBackground;
-            this.border = border;
-            this.borderStyle = borderStyle;
-            this.borderWidth = borderWidth;
-            this.shape = shape;
-            this.shadow = shadow;
-            this.textPrimary = textPrimary;
-            this.textSecondary = textSecondary;
-            this.badgeBackground = badgeBackground;
-            this.badgeBorder = badgeBorder;
-            this.imageBorder = imageBorder;
-            this.primaryPalette = primaryPalette;
-            this.ghostPalette = ghostPalette;
-            this.dangerPalette = dangerPalette;
-            this.infoPalette = infoPalette;
-        }
+    private record NotificationTheme(Color gradientStart, Color gradientEnd, GradientType gradientType,
+                                     int gradientAngle, Color solidBackground, Color border, BorderStyle borderStyle,
+                                     int borderWidth, ThemeShape shape, Color shadow, Color textPrimary,
+                                     Color textSecondary, Color badgeBackground, Color badgeBorder, Color imageBorder,
+                                     ButtonPalette primaryPalette, ButtonPalette ghostPalette,
+                                     ButtonPalette dangerPalette, ButtonPalette infoPalette) {
 
         static NotificationTheme resolve(NotificationPayload payload) {
-            String themeName = payload.theme() != null ? payload.theme().toLowerCase(Locale.ROOT) : "aurora";
-            if ("windows-classic".equals(themeName)) {
-                themeName = switch (payload.type().toUpperCase(Locale.ROOT)) {
-                    case "ERROR" -> "win-error";
-                    case "WARNING" -> "win-warning";
-                    default -> "win-info";
+                String themeName = payload.theme() != null ? payload.theme().toLowerCase(Locale.ROOT) : "aurora";
+                if ("windows-classic".equals(themeName)) {
+                    themeName = switch (payload.type().toUpperCase(Locale.ROOT)) {
+                        case "ERROR" -> "win-error";
+                        case "WARNING" -> "win-warning";
+                        default -> "win-info";
+                    };
+                }
+                if ("custom".equals(themeName) && payload.customTheme() != null) {
+                    return fromCustom(payload);
+                }
+                return fromPreset(themeName);
+            }
+
+            private static NotificationTheme fromPreset(String theme) {
+                return switch (theme) {
+                    case "win-warning" -> new NotificationTheme(
+                            new Color(254, 243, 199, 230),
+                            new Color(253, 230, 138, 230),
+                            GradientType.LINEAR,
+                            135,
+                            new Color(253, 230, 138, 230),
+                            new Color(251, 191, 36, 220),
+                            BorderStyle.SOLID,
+                            2,
+                            ThemeShape.ROUNDED,
+                            new Color(120, 53, 15, 140),
+                            new Color(67, 20, 7),
+                            new Color(146, 64, 14),
+                            new Color(253, 224, 171, 200),
+                            new Color(251, 191, 36, 200),
+                            new Color(251, 191, 36, 200),
+                            new ButtonPalette(new Color(217, 119, 6), new Color(234, 179, 8), new Color(202, 138, 4), Color.WHITE),
+                            new ButtonPalette(new Color(253, 224, 171, 200), new Color(253, 224, 171, 160), new Color(250, 204, 21, 160), new Color(67, 20, 7)),
+                            standardDangerPalette(),
+                            new ButtonPalette(new Color(253, 224, 171, 200), new Color(251, 191, 36, 200), new Color(217, 119, 6), new Color(67, 20, 7))
+                    );
+                    case "win-error" -> new NotificationTheme(
+                            new Color(254, 226, 226, 230),
+                            new Color(254, 202, 202, 230),
+                            GradientType.LINEAR,
+                            135,
+                            new Color(254, 202, 202, 230),
+                            new Color(248, 113, 113, 220),
+                            BorderStyle.SOLID,
+                            2,
+                            ThemeShape.ROUNDED,
+                            new Color(127, 29, 29, 160),
+                            new Color(69, 10, 10),
+                            new Color(153, 27, 27),
+                            new Color(254, 202, 202, 200),
+                            new Color(248, 113, 113, 210),
+                            new Color(248, 113, 113, 200),
+                            new ButtonPalette(new Color(220, 38, 38), new Color(239, 68, 68), new Color(185, 28, 28), Color.WHITE),
+                            new ButtonPalette(new Color(254, 202, 202, 200), new Color(254, 202, 202, 160), new Color(148, 163, 184, 160), new Color(69, 10, 10)),
+                            standardDangerPalette(),
+                            new ButtonPalette(new Color(254, 202, 202, 200), new Color(254, 202, 202, 160), new Color(248, 113, 113, 200), new Color(69, 10, 10))
+                    );
+                    case "win-info" -> new NotificationTheme(
+                            new Color(219, 234, 254, 230),
+                            new Color(239, 246, 255, 230),
+                            GradientType.LINEAR,
+                            135,
+                            new Color(239, 246, 255, 230),
+                            new Color(147, 197, 253, 220),
+                            BorderStyle.SOLID,
+                            2,
+                            ThemeShape.ROUNDED,
+                            new Color(15, 23, 42, 170),
+                            new Color(15, 23, 42),
+                            new Color(71, 85, 105),
+                            new Color(191, 219, 254, 200),
+                            new Color(147, 197, 253, 200),
+                            new Color(147, 197, 253, 200),
+                            new ButtonPalette(new Color(37, 99, 235), new Color(37, 99, 235, 210), new Color(29, 78, 216), Color.WHITE),
+                            new ButtonPalette(new Color(226, 232, 240, 200), new Color(226, 232, 240, 160), new Color(148, 163, 184, 160), new Color(15, 23, 42)),
+                            standardDangerPalette(),
+                            new ButtonPalette(new Color(191, 219, 254, 220), new Color(147, 197, 253, 200), new Color(96, 165, 250, 200), new Color(15, 23, 42))
+                    );
+                    case "glass" -> new NotificationTheme(
+                            new Color(255, 255, 255, 200),
+                            new Color(186, 230, 253, 200),
+                            GradientType.LINEAR,
+                            135,
+                            new Color(255, 255, 255, 200),
+                            new Color(148, 163, 184, 160),
+                            BorderStyle.SOLID,
+                            1,
+                            ThemeShape.ROUNDED,
+                            new Color(15, 23, 42, 120),
+                            new Color(15, 23, 42),
+                            new Color(51, 65, 85),
+                            new Color(241, 245, 249, 200),
+                            new Color(148, 163, 184, 160),
+                            new Color(148, 163, 184, 150),
+                            new ButtonPalette(new Color(59, 130, 246), new Color(59, 130, 246, 180), new Color(37, 99, 235), Color.WHITE),
+                            new ButtonPalette(new Color(255, 255, 255, 160), new Color(226, 232, 240, 180), new Color(148, 163, 184, 160), new Color(15, 23, 42)),
+                            standardDangerPalette(),
+                            new ButtonPalette(new Color(186, 230, 253, 220), new Color(147, 197, 253, 200), new Color(96, 165, 250, 200), new Color(15, 23, 42))
+                    );
+                    case "terminal" -> new NotificationTheme(
+                            new Color(15, 23, 42),
+                            new Color(2, 6, 23),
+                            GradientType.LINEAR,
+                            135,
+                            new Color(2, 6, 23),
+                            new Color(34, 197, 94, 160),
+                            BorderStyle.SOLID,
+                            2,
+                            ThemeShape.SQUARE,
+                            new Color(15, 23, 42, 200),
+                            new Color(190, 242, 100),
+                            new Color(134, 239, 172),
+                            new Color(34, 197, 94, 120),
+                            new Color(22, 163, 74, 140),
+                            new Color(34, 197, 94, 140),
+                            new ButtonPalette(new Color(34, 197, 94), new Color(21, 128, 61), new Color(22, 101, 52), Color.BLACK),
+                            new ButtonPalette(new Color(30, 41, 59, 180), new Color(30, 41, 59, 160), new Color(22, 101, 52, 160), new Color(190, 242, 100)),
+                            standardDangerPalette(),
+                            new ButtonPalette(new Color(134, 239, 172, 200), new Color(74, 222, 128, 200), new Color(34, 197, 94, 200), Color.BLACK)
+                    );
+                    case "sunset" -> new NotificationTheme(
+                            new Color(251, 146, 60, 200),
+                            new Color(244, 114, 182, 220),
+                            GradientType.LINEAR,
+                            135,
+                            new Color(244, 114, 182, 220),
+                            new Color(236, 72, 153, 180),
+                            BorderStyle.SOLID,
+                            2,
+                            ThemeShape.ROUNDED,
+                            new Color(76, 29, 149, 160),
+                            new Color(255, 247, 237),
+                            new Color(254, 215, 170),
+                            new Color(236, 72, 153, 140),
+                            new Color(219, 39, 119, 160),
+                            new Color(244, 114, 182, 160),
+                            new ButtonPalette(new Color(249, 115, 22), new Color(244, 114, 182), new Color(217, 70, 239), Color.WHITE),
+                            new ButtonPalette(new Color(249, 250, 251, 160), new Color(252, 231, 243, 180), new Color(244, 114, 182, 180), new Color(76, 29, 149)),
+                            standardDangerPalette(),
+                            new ButtonPalette(new Color(251, 146, 60, 200), new Color(244, 114, 182, 200), new Color(236, 72, 153, 180), Color.WHITE)
+                    );
+                    case "mint" -> new NotificationTheme(
+                            new Color(209, 250, 229, 230),
+                            new Color(167, 243, 208, 230),
+                            GradientType.LINEAR,
+                            135,
+                            new Color(167, 243, 208, 230),
+                            new Color(16, 185, 129, 200),
+                            BorderStyle.SOLID,
+                            2,
+                            ThemeShape.ROUNDED,
+                            new Color(6, 95, 70, 140),
+                            new Color(6, 78, 59),
+                            new Color(45, 109, 91),
+                            new Color(187, 247, 208, 200),
+                            new Color(16, 185, 129, 200),
+                            new Color(16, 185, 129, 200),
+                            new ButtonPalette(new Color(16, 185, 129), new Color(5, 150, 105), new Color(2, 132, 96), Color.WHITE),
+                            new ButtonPalette(new Color(229, 248, 240, 220), new Color(209, 250, 229, 200), new Color(110, 231, 183, 160), new Color(6, 78, 59)),
+                            standardDangerPalette(),
+                            new ButtonPalette(new Color(110, 231, 183, 220), new Color(52, 211, 153, 200), new Color(16, 185, 129, 200), new Color(6, 78, 59))
+                    );
+                    case "midnight" -> new NotificationTheme(
+                            new Color(30, 41, 59, 240),
+                            new Color(17, 24, 39, 240),
+                            GradientType.LINEAR,
+                            135,
+                            new Color(17, 24, 39, 240),
+                            new Color(96, 165, 250, 200),
+                            BorderStyle.SOLID,
+                            2,
+                            ThemeShape.ROUNDED,
+                            new Color(15, 23, 42, 220),
+                            new Color(226, 232, 240),
+                            new Color(148, 163, 184),
+                            new Color(51, 65, 85, 200),
+                            new Color(96, 165, 250, 200),
+                            new Color(96, 165, 250, 200),
+                            new ButtonPalette(new Color(59, 130, 246), new Color(37, 99, 235), new Color(29, 78, 216), Color.WHITE),
+                            new ButtonPalette(new Color(30, 41, 59, 200), new Color(30, 41, 59, 160), new Color(148, 163, 184, 160), new Color(226, 232, 240)),
+                            standardDangerPalette(),
+                            new ButtonPalette(new Color(125, 211, 252, 220), new Color(56, 189, 248, 200), new Color(14, 165, 233, 200), Color.BLACK)
+                    );
+                    case "circuit" -> new NotificationTheme(
+                            new Color(15, 23, 42, 240),
+                            new Color(8, 47, 73, 240),
+                            GradientType.LINEAR,
+                            135,
+                            new Color(8, 47, 73, 240),
+                            new Color(34, 211, 238, 200),
+                            BorderStyle.SOLID,
+                            2,
+                            ThemeShape.ROUNDED,
+                            new Color(8, 47, 73, 200),
+                            new Color(226, 232, 240),
+                            new Color(148, 163, 184),
+                            new Color(45, 212, 191, 200),
+                            new Color(34, 211, 238, 200),
+                            new Color(34, 211, 238, 200),
+                            new ButtonPalette(new Color(45, 212, 191), new Color(20, 184, 166), new Color(15, 118, 110), Color.BLACK),
+                            new ButtonPalette(new Color(30, 41, 59, 200), new Color(15, 23, 42, 180), new Color(34, 211, 238, 160), new Color(226, 232, 240)),
+                            standardDangerPalette(),
+                            new ButtonPalette(new Color(165, 243, 252, 220), new Color(103, 232, 249, 200), new Color(14, 165, 233, 200), Color.BLACK)
+                    );
+                    default -> new NotificationTheme(
+                            new Color(37, 99, 235, 220),
+                            new Color(14, 165, 233, 220),
+                            GradientType.LINEAR,
+                            135,
+                            new Color(14, 165, 233, 220),
+                            new Color(96, 165, 250, 200),
+                            BorderStyle.SOLID,
+                            2,
+                            ThemeShape.ROUNDED,
+                            new Color(15, 23, 42, 200),
+                            new Color(226, 232, 240),
+                            new Color(203, 213, 225),
+                            new Color(96, 165, 250, 160),
+                            new Color(59, 130, 246, 160),
+                            new Color(96, 165, 250, 160),
+                            new ButtonPalette(new Color(14, 165, 233), new Color(56, 189, 248), new Color(2, 132, 199), Color.WHITE),
+                            new ButtonPalette(new Color(30, 64, 175, 180), new Color(30, 64, 175, 160), new Color(59, 130, 246, 180), new Color(226, 232, 240)),
+                            standardDangerPalette(),
+                            new ButtonPalette(new Color(125, 211, 252, 220), new Color(56, 189, 248, 200), new Color(14, 165, 233, 200), Color.WHITE)
+                    );
                 };
             }
-            if ("custom".equals(themeName) && payload.customTheme() != null) {
-                return fromCustom(payload);
+
+            private static NotificationTheme fromCustom(NotificationPayload payload) {
+                NotificationPayload.CustomTheme custom = payload.customTheme();
+                NotificationPayload.CustomTheme.Gradient gradient = custom.gradient();
+                Color background = parseColor(custom.background(), new Color(16, 27, 51));
+                Color text = parseColor(custom.text(), Color.WHITE);
+                Color accent = parseColor(custom.accent(), new Color(96, 165, 250));
+                GradientType gradientType = GradientType.fromKey(gradient.type());
+                Color gradientStart = parseColor(gradient.start(), background);
+                Color gradientEnd = parseColor(gradient.end(), accent);
+                int angle = Math.max(0, Math.min(360, gradient.angle()));
+                Color solid = gradientType == GradientType.NONE ? background : gradientStart;
+                BorderStyle borderStyle = BorderStyle.fromKey(custom.borderStyle());
+                int borderWidth = Math.max(0, custom.borderWidth());
+                Color border = borderWidth > 0 && borderStyle != BorderStyle.NONE ? withAlpha(accent, 220) : new Color(0, 0, 0, 0);
+                ThemeShape shape = ThemeShape.fromKey(custom.shape());
+                Color shadow = shadowFromKey(custom.shadow());
+                Color textSecondary = mix(text, solid, 0.6);
+                Color badgeBackground = mix(accent, solid, 0.7);
+                Color badgeBorder = withAlpha(accent, 220);
+                Color imageBorder = withAlpha(accent, 200);
+                ButtonPalette primary = new ButtonPalette(accent, darken(accent, 0.25), darken(accent, 0.4), highContrast(accent));
+                Color ghostBase = mix(solid, Color.WHITE, 0.85);
+                ButtonPalette ghost = new ButtonPalette(withAlpha(ghostBase, 220), withAlpha(mix(solid, ghostBase, 0.5), 200), withAlpha(accent, 150), text);
+                ButtonPalette danger = standardDangerPalette();
+                ButtonPalette info = new ButtonPalette(lighten(accent, 0.3), lighten(accent, 0.1), withAlpha(accent, 220), highContrast(accent));
+                return new NotificationTheme(gradientStart, gradientEnd, gradientType, angle, solid, border, borderStyle, borderWidth, shape, shadow, text, textSecondary, badgeBackground, badgeBorder, imageBorder, primary, ghost, danger, info);
             }
-            return fromPreset(themeName, payload.type());
-        }
 
-        private static NotificationTheme fromPreset(String theme, String type) {
-            return switch (theme) {
-                case "win-warning" -> new NotificationTheme(
-                        new Color(254, 243, 199, 230),
-                        new Color(253, 230, 138, 230),
-                        GradientType.LINEAR,
-                        135,
-                        new Color(253, 230, 138, 230),
-                        new Color(251, 191, 36, 220),
-                        BorderStyle.SOLID,
-                        2,
-                        ThemeShape.ROUNDED,
-                        new Color(120, 53, 15, 140),
-                        new Color(67, 20, 7),
-                        new Color(146, 64, 14),
-                        new Color(253, 224, 171, 200),
-                        new Color(251, 191, 36, 200),
-                        new Color(251, 191, 36, 200),
-                        new ButtonPalette(new Color(217, 119, 6), new Color(234, 179, 8), new Color(202, 138, 4), Color.WHITE),
-                        new ButtonPalette(new Color(253, 224, 171, 200), new Color(253, 224, 171, 160), new Color(250, 204, 21, 160), new Color(67, 20, 7)),
-                        standardDangerPalette(),
-                        new ButtonPalette(new Color(253, 224, 171, 200), new Color(251, 191, 36, 200), new Color(217, 119, 6), new Color(67, 20, 7))
-                );
-                case "win-error" -> new NotificationTheme(
-                        new Color(254, 226, 226, 230),
-                        new Color(254, 202, 202, 230),
-                        GradientType.LINEAR,
-                        135,
-                        new Color(254, 202, 202, 230),
-                        new Color(248, 113, 113, 220),
-                        BorderStyle.SOLID,
-                        2,
-                        ThemeShape.ROUNDED,
-                        new Color(127, 29, 29, 160),
-                        new Color(69, 10, 10),
-                        new Color(153, 27, 27),
-                        new Color(254, 202, 202, 200),
-                        new Color(248, 113, 113, 210),
-                        new Color(248, 113, 113, 200),
-                        new ButtonPalette(new Color(220, 38, 38), new Color(239, 68, 68), new Color(185, 28, 28), Color.WHITE),
-                        new ButtonPalette(new Color(254, 202, 202, 200), new Color(254, 202, 202, 160), new Color(148, 163, 184, 160), new Color(69, 10, 10)),
-                        standardDangerPalette(),
-                        new ButtonPalette(new Color(254, 202, 202, 200), new Color(254, 202, 202, 160), new Color(248, 113, 113, 200), new Color(69, 10, 10))
-                );
-                case "win-info" -> new NotificationTheme(
-                        new Color(219, 234, 254, 230),
-                        new Color(239, 246, 255, 230),
-                        GradientType.LINEAR,
-                        135,
-                        new Color(239, 246, 255, 230),
-                        new Color(147, 197, 253, 220),
-                        BorderStyle.SOLID,
-                        2,
-                        ThemeShape.ROUNDED,
-                        new Color(15, 23, 42, 170),
-                        new Color(15, 23, 42),
-                        new Color(71, 85, 105),
-                        new Color(191, 219, 254, 200),
-                        new Color(147, 197, 253, 200),
-                        new Color(147, 197, 253, 200),
-                        new ButtonPalette(new Color(37, 99, 235), new Color(37, 99, 235, 210), new Color(29, 78, 216), Color.WHITE),
-                        new ButtonPalette(new Color(226, 232, 240, 200), new Color(226, 232, 240, 160), new Color(148, 163, 184, 160), new Color(15, 23, 42)),
-                        standardDangerPalette(),
-                        new ButtonPalette(new Color(191, 219, 254, 220), new Color(147, 197, 253, 200), new Color(96, 165, 250, 200), new Color(15, 23, 42))
-                );
-                case "glass" -> new NotificationTheme(
-                        new Color(255, 255, 255, 200),
-                        new Color(186, 230, 253, 200),
-                        GradientType.LINEAR,
-                        135,
-                        new Color(255, 255, 255, 200),
-                        new Color(148, 163, 184, 160),
-                        BorderStyle.SOLID,
-                        1,
-                        ThemeShape.ROUNDED,
-                        new Color(15, 23, 42, 120),
-                        new Color(15, 23, 42),
-                        new Color(51, 65, 85),
-                        new Color(241, 245, 249, 200),
-                        new Color(148, 163, 184, 160),
-                        new Color(148, 163, 184, 150),
-                        new ButtonPalette(new Color(59, 130, 246), new Color(59, 130, 246, 180), new Color(37, 99, 235), Color.WHITE),
-                        new ButtonPalette(new Color(255, 255, 255, 160), new Color(226, 232, 240, 180), new Color(148, 163, 184, 160), new Color(15, 23, 42)),
-                        standardDangerPalette(),
-                        new ButtonPalette(new Color(186, 230, 253, 220), new Color(147, 197, 253, 200), new Color(96, 165, 250, 200), new Color(15, 23, 42))
-                );
-                case "terminal" -> new NotificationTheme(
-                        new Color(15, 23, 42),
-                        new Color(2, 6, 23),
-                        GradientType.LINEAR,
-                        135,
-                        new Color(2, 6, 23),
-                        new Color(34, 197, 94, 160),
-                        BorderStyle.SOLID,
-                        2,
-                        ThemeShape.SQUARE,
-                        new Color(15, 23, 42, 200),
-                        new Color(190, 242, 100),
-                        new Color(134, 239, 172),
-                        new Color(34, 197, 94, 120),
-                        new Color(22, 163, 74, 140),
-                        new Color(34, 197, 94, 140),
-                        new ButtonPalette(new Color(34, 197, 94), new Color(21, 128, 61), new Color(22, 101, 52), Color.BLACK),
-                        new ButtonPalette(new Color(30, 41, 59, 180), new Color(30, 41, 59, 160), new Color(22, 101, 52, 160), new Color(190, 242, 100)),
-                        standardDangerPalette(),
-                        new ButtonPalette(new Color(134, 239, 172, 200), new Color(74, 222, 128, 200), new Color(34, 197, 94, 200), Color.BLACK)
-                );
-                case "sunset" -> new NotificationTheme(
-                        new Color(251, 146, 60, 200),
-                        new Color(244, 114, 182, 220),
-                        GradientType.LINEAR,
-                        135,
-                        new Color(244, 114, 182, 220),
-                        new Color(236, 72, 153, 180),
-                        BorderStyle.SOLID,
-                        2,
-                        ThemeShape.ROUNDED,
-                        new Color(76, 29, 149, 160),
-                        new Color(255, 247, 237),
-                        new Color(254, 215, 170),
-                        new Color(236, 72, 153, 140),
-                        new Color(219, 39, 119, 160),
-                        new Color(244, 114, 182, 160),
-                        new ButtonPalette(new Color(249, 115, 22), new Color(244, 114, 182), new Color(217, 70, 239), Color.WHITE),
-                        new ButtonPalette(new Color(249, 250, 251, 160), new Color(252, 231, 243, 180), new Color(244, 114, 182, 180), new Color(76, 29, 149)),
-                        standardDangerPalette(),
-                        new ButtonPalette(new Color(251, 146, 60, 200), new Color(244, 114, 182, 200), new Color(236, 72, 153, 180), Color.WHITE)
-                );
-                case "mint" -> new NotificationTheme(
-                        new Color(209, 250, 229, 230),
-                        new Color(167, 243, 208, 230),
-                        GradientType.LINEAR,
-                        135,
-                        new Color(167, 243, 208, 230),
-                        new Color(16, 185, 129, 200),
-                        BorderStyle.SOLID,
-                        2,
-                        ThemeShape.ROUNDED,
-                        new Color(6, 95, 70, 140),
-                        new Color(6, 78, 59),
-                        new Color(45, 109, 91),
-                        new Color(187, 247, 208, 200),
-                        new Color(16, 185, 129, 200),
-                        new Color(16, 185, 129, 200),
-                        new ButtonPalette(new Color(16, 185, 129), new Color(5, 150, 105), new Color(2, 132, 96), Color.WHITE),
-                        new ButtonPalette(new Color(229, 248, 240, 220), new Color(209, 250, 229, 200), new Color(110, 231, 183, 160), new Color(6, 78, 59)),
-                        standardDangerPalette(),
-                        new ButtonPalette(new Color(110, 231, 183, 220), new Color(52, 211, 153, 200), new Color(16, 185, 129, 200), new Color(6, 78, 59))
-                );
-                case "midnight" -> new NotificationTheme(
-                        new Color(30, 41, 59, 240),
-                        new Color(17, 24, 39, 240),
-                        GradientType.LINEAR,
-                        135,
-                        new Color(17, 24, 39, 240),
-                        new Color(96, 165, 250, 200),
-                        BorderStyle.SOLID,
-                        2,
-                        ThemeShape.ROUNDED,
-                        new Color(15, 23, 42, 220),
-                        new Color(226, 232, 240),
-                        new Color(148, 163, 184),
-                        new Color(51, 65, 85, 200),
-                        new Color(96, 165, 250, 200),
-                        new Color(96, 165, 250, 200),
-                        new ButtonPalette(new Color(59, 130, 246), new Color(37, 99, 235), new Color(29, 78, 216), Color.WHITE),
-                        new ButtonPalette(new Color(30, 41, 59, 200), new Color(30, 41, 59, 160), new Color(148, 163, 184, 160), new Color(226, 232, 240)),
-                        standardDangerPalette(),
-                        new ButtonPalette(new Color(125, 211, 252, 220), new Color(56, 189, 248, 200), new Color(14, 165, 233, 200), Color.BLACK)
-                );
-                case "circuit" -> new NotificationTheme(
-                        new Color(15, 23, 42, 240),
-                        new Color(8, 47, 73, 240),
-                        GradientType.LINEAR,
-                        135,
-                        new Color(8, 47, 73, 240),
-                        new Color(34, 211, 238, 200),
-                        BorderStyle.SOLID,
-                        2,
-                        ThemeShape.ROUNDED,
-                        new Color(8, 47, 73, 200),
-                        new Color(226, 232, 240),
-                        new Color(148, 163, 184),
-                        new Color(45, 212, 191, 200),
-                        new Color(34, 211, 238, 200),
-                        new Color(34, 211, 238, 200),
-                        new ButtonPalette(new Color(45, 212, 191), new Color(20, 184, 166), new Color(15, 118, 110), Color.BLACK),
-                        new ButtonPalette(new Color(30, 41, 59, 200), new Color(15, 23, 42, 180), new Color(34, 211, 238, 160), new Color(226, 232, 240)),
-                        standardDangerPalette(),
-                        new ButtonPalette(new Color(165, 243, 252, 220), new Color(103, 232, 249, 200), new Color(14, 165, 233, 200), Color.BLACK)
-                );
-                default -> new NotificationTheme(
-                        new Color(37, 99, 235, 220),
-                        new Color(14, 165, 233, 220),
-                        GradientType.LINEAR,
-                        135,
-                        new Color(14, 165, 233, 220),
-                        new Color(96, 165, 250, 200),
-                        BorderStyle.SOLID,
-                        2,
-                        ThemeShape.ROUNDED,
-                        new Color(15, 23, 42, 200),
-                        new Color(226, 232, 240),
-                        new Color(203, 213, 225),
-                        new Color(96, 165, 250, 160),
-                        new Color(59, 130, 246, 160),
-                        new Color(96, 165, 250, 160),
-                        new ButtonPalette(new Color(14, 165, 233), new Color(56, 189, 248), new Color(2, 132, 199), Color.WHITE),
-                        new ButtonPalette(new Color(30, 64, 175, 180), new Color(30, 64, 175, 160), new Color(59, 130, 246, 180), new Color(226, 232, 240)),
-                        standardDangerPalette(),
-                        new ButtonPalette(new Color(125, 211, 252, 220), new Color(56, 189, 248, 200), new Color(14, 165, 233, 200), Color.WHITE)
-                );
-            };
-        }
-
-        private static NotificationTheme fromCustom(NotificationPayload payload) {
-            NotificationPayload.CustomTheme custom = payload.customTheme();
-            NotificationPayload.CustomTheme.Gradient gradient = custom.gradient();
-            Color background = parseColor(custom.background(), new Color(16, 27, 51));
-            Color text = parseColor(custom.text(), Color.WHITE);
-            Color accent = parseColor(custom.accent(), new Color(96, 165, 250));
-            GradientType gradientType = GradientType.fromKey(gradient.type());
-            Color gradientStart = parseColor(gradient.start(), background);
-            Color gradientEnd = parseColor(gradient.end(), accent);
-            int angle = Math.max(0, Math.min(360, gradient.angle()));
-            Color solid = gradientType == GradientType.NONE ? background : gradientStart;
-            BorderStyle borderStyle = BorderStyle.fromKey(custom.borderStyle());
-            int borderWidth = Math.max(0, custom.borderWidth());
-            Color border = borderWidth > 0 && borderStyle != BorderStyle.NONE ? withAlpha(accent, 220) : new Color(0, 0, 0, 0);
-            ThemeShape shape = ThemeShape.fromKey(custom.shape());
-            Color shadow = shadowFromKey(custom.shadow());
-            Color textSecondary = mix(text, solid, 0.6);
-            Color badgeBackground = mix(accent, solid, 0.7);
-            Color badgeBorder = withAlpha(accent, 220);
-            Color imageBorder = withAlpha(accent, 200);
-            ButtonPalette primary = new ButtonPalette(accent, darken(accent, 0.25), darken(accent, 0.4), highContrast(accent));
-            Color ghostBase = mix(solid, Color.WHITE, 0.85);
-            ButtonPalette ghost = new ButtonPalette(withAlpha(ghostBase, 220), withAlpha(mix(solid, ghostBase, 0.5), 200), withAlpha(accent, 150), text);
-            ButtonPalette danger = standardDangerPalette();
-            ButtonPalette info = new ButtonPalette(lighten(accent, 0.3), lighten(accent, 0.1), withAlpha(accent, 220), highContrast(accent));
-            return new NotificationTheme(gradientStart, gradientEnd, gradientType, angle, solid, border, borderStyle, borderWidth, shape, shadow, text, textSecondary, badgeBackground, badgeBorder, imageBorder, primary, ghost, danger, info);
-        }
-
-        public Color gradientStart() {
-            return gradientStart;
-        }
-
-        public Color gradientEnd() {
-            return gradientEnd;
-        }
-
-        public GradientType gradientType() {
-            return gradientType;
-        }
-
-        public int gradientAngle() {
-            return gradientAngle;
-        }
-
-        public Color solidBackground() {
-            return solidBackground;
-        }
-
-        public Color border() {
-            return border;
-        }
-
-        public BorderStyle borderStyle() {
-            return borderStyle;
-        }
-
-        public int borderWidth() {
-            return borderWidth;
-        }
-
-        public ThemeShape shape() {
-            return shape;
-        }
-
-        public Color shadow() {
-            return shadow;
-        }
-
-        public Color textPrimary() {
-            return textPrimary;
-        }
-
-        public Color textSecondary() {
-            return textSecondary;
-        }
-
-        public Color badgeBackground() {
-            return badgeBackground;
-        }
-
-        public Color badgeBorder() {
-            return badgeBorder;
-        }
-
-        public Color imageBorder() {
-            return imageBorder;
-        }
-
-        public ButtonPalette paletteFor(String style) {
-            String normalized = style != null ? style.toLowerCase(Locale.ROOT) : "primary";
-            return switch (normalized) {
-                case "danger" -> dangerPalette;
-                case "ghost" -> ghostPalette;
-                case "info" -> infoPalette;
-                default -> primaryPalette;
-            };
-        }
-
-        public Paint backgroundPaint(int width, int height) {
-            return gradientType.createPaint(this, width, height);
-        }
-
-        private static ButtonPalette standardDangerPalette() {
-            return new ButtonPalette(new Color(220, 38, 38), new Color(248, 113, 113), new Color(185, 28, 28), Color.WHITE);
-        }
-
-        private static Color parseColor(String hex, Color fallback) {
-            if (hex == null || hex.isBlank()) {
-                return fallback;
+            public ButtonPalette paletteFor(String style) {
+                String normalized = style != null ? style.toLowerCase(Locale.ROOT) : "primary";
+                return switch (normalized) {
+                    case "danger" -> dangerPalette;
+                    case "ghost" -> ghostPalette;
+                    case "info" -> infoPalette;
+                    default -> primaryPalette;
+                };
             }
-            String normalized = hex.trim();
-            if (normalized.startsWith("#")) {
-                normalized = normalized.substring(1);
+
+            public Paint backgroundPaint(int width, int height) {
+                return gradientType.createPaint(this, width, height);
             }
-            if (normalized.length() != 6) {
-                return fallback;
+
+            private static ButtonPalette standardDangerPalette() {
+                return new ButtonPalette(new Color(220, 38, 38), new Color(248, 113, 113), new Color(185, 28, 28), Color.WHITE);
             }
-            try {
-                int value = Integer.parseInt(normalized, 16);
-                int r = (value >> 16) & 0xFF;
-                int g = (value >> 8) & 0xFF;
-                int b = value & 0xFF;
-                return new Color(r, g, b);
-            } catch (NumberFormatException ex) {
-                return fallback;
+
+            private static Color parseColor(String hex, Color fallback) {
+                if (hex == null || hex.isBlank()) {
+                    return fallback;
+                }
+                String normalized = hex.trim();
+                if (normalized.startsWith("#")) {
+                    normalized = normalized.substring(1);
+                }
+                if (normalized.length() != 6) {
+                    return fallback;
+                }
+                try {
+                    int value = Integer.parseInt(normalized, 16);
+                    int r = (value >> 16) & 0xFF;
+                    int g = (value >> 8) & 0xFF;
+                    int b = value & 0xFF;
+                    return new Color(r, g, b);
+                } catch (NumberFormatException ex) {
+                    return fallback;
+                }
+            }
+
+            private static Color lighten(Color color, double factor) {
+                double f = Math.max(0d, Math.min(1d, factor));
+                int r = clamp((int) Math.round(color.getRed() + (255 - color.getRed()) * f));
+                int g = clamp((int) Math.round(color.getGreen() + (255 - color.getGreen()) * f));
+                int b = clamp((int) Math.round(color.getBlue() + (255 - color.getBlue()) * f));
+                return new Color(r, g, b, color.getAlpha());
+            }
+
+            private static Color darken(Color color, double factor) {
+                double f = Math.max(0d, Math.min(1d, factor));
+                int r = clamp((int) Math.round(color.getRed() * (1 - f)));
+                int g = clamp((int) Math.round(color.getGreen() * (1 - f)));
+                int b = clamp((int) Math.round(color.getBlue() * (1 - f)));
+                return new Color(r, g, b, color.getAlpha());
+            }
+
+            private static Color mix(Color a, Color b, double ratio) {
+                double r = Math.max(0d, Math.min(1d, ratio));
+                int red = clamp((int) Math.round(a.getRed() * (1 - r) + b.getRed() * r));
+                int green = clamp((int) Math.round(a.getGreen() * (1 - r) + b.getGreen() * r));
+                int blue = clamp((int) Math.round(a.getBlue() * (1 - r) + b.getBlue() * r));
+                int alpha = clamp((int) Math.round(a.getAlpha() * (1 - r) + b.getAlpha() * r));
+                return new Color(red, green, blue, alpha);
+            }
+
+            private static Color withAlpha(Color color, int alpha) {
+                return new Color(color.getRed(), color.getGreen(), color.getBlue(), clamp(alpha));
+            }
+
+            private static int clamp(int value) {
+                if (value < 0) {
+                    return 0;
+                }
+                return Math.min(value, 255);
+            }
+
+            private static Color highContrast(Color base) {
+                double luminance = 0.299 * base.getRed() + 0.587 * base.getGreen() + 0.114 * base.getBlue();
+                return luminance > 140 ? Color.BLACK : Color.WHITE;
+            }
+
+            private static Color shadowFromKey(String key) {
+                if (key == null) {
+                    return new Color(15, 23, 42, 160);
+                }
+                return switch (key.toLowerCase(Locale.ROOT)) {
+                    case "none" -> new Color(0, 0, 0, 0);
+                    case "soft" -> new Color(15, 23, 42, 90);
+                    case "strong" -> new Color(15, 23, 42, 210);
+                    default -> new Color(15, 23, 42, 160);
+                };
+            }
+
+            private record ButtonPalette(Color start, Color end, Color border, Color foreground) {
             }
         }
-
-        private static Color lighten(Color color, double factor) {
-            double f = Math.max(0d, Math.min(1d, factor));
-            int r = clamp((int) Math.round(color.getRed() + (255 - color.getRed()) * f));
-            int g = clamp((int) Math.round(color.getGreen() + (255 - color.getGreen()) * f));
-            int b = clamp((int) Math.round(color.getBlue() + (255 - color.getBlue()) * f));
-            return new Color(r, g, b, color.getAlpha());
-        }
-
-        private static Color darken(Color color, double factor) {
-            double f = Math.max(0d, Math.min(1d, factor));
-            int r = clamp((int) Math.round(color.getRed() * (1 - f)));
-            int g = clamp((int) Math.round(color.getGreen() * (1 - f)));
-            int b = clamp((int) Math.round(color.getBlue() * (1 - f)));
-            return new Color(r, g, b, color.getAlpha());
-        }
-
-        private static Color mix(Color a, Color b, double ratio) {
-            double r = Math.max(0d, Math.min(1d, ratio));
-            int red = clamp((int) Math.round(a.getRed() * (1 - r) + b.getRed() * r));
-            int green = clamp((int) Math.round(a.getGreen() * (1 - r) + b.getGreen() * r));
-            int blue = clamp((int) Math.round(a.getBlue() * (1 - r) + b.getBlue() * r));
-            int alpha = clamp((int) Math.round(a.getAlpha() * (1 - r) + b.getAlpha() * r));
-            return new Color(red, green, blue, alpha);
-        }
-
-        private static Color withAlpha(Color color, int alpha) {
-            return new Color(color.getRed(), color.getGreen(), color.getBlue(), clamp(alpha));
-        }
-
-        private static int clamp(int value) {
-            if (value < 0) {
-                return 0;
-            }
-            if (value > 255) {
-                return 255;
-            }
-            return value;
-        }
-
-        private static Color highContrast(Color base) {
-            double luminance = 0.299 * base.getRed() + 0.587 * base.getGreen() + 0.114 * base.getBlue();
-            return luminance > 140 ? Color.BLACK : Color.WHITE;
-        }
-
-        private static Color shadowFromKey(String key) {
-            if (key == null) {
-                return new Color(15, 23, 42, 160);
-            }
-            return switch (key.toLowerCase(Locale.ROOT)) {
-                case "none" -> new Color(0, 0, 0, 0);
-                case "soft" -> new Color(15, 23, 42, 90);
-                case "strong" -> new Color(15, 23, 42, 210);
-                default -> new Color(15, 23, 42, 160);
-            };
-        }
-
-        private record ButtonPalette(Color start, Color end, Color border, Color foreground) {
-        }
-    }
 
     private enum GradientType {
         NONE {

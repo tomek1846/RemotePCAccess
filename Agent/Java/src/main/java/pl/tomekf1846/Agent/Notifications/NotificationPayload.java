@@ -39,7 +39,7 @@ public record NotificationPayload(
     private static final TypeReference<Map<String, Object>> MAP_TYPE = new TypeReference<>() {};
     private static final Pattern GRID_POSITION_PATTERN = Pattern.compile("^grid:([^:]+):r(\\d+):c(\\d+)$", Pattern.CASE_INSENSITIVE);
 
-    public static NotificationPayload fromMap(ObjectMapper mapper, Map<String, Object> message) throws Exception {
+    public static NotificationPayload fromMap(ObjectMapper mapper, Map<String, Object> message) {
         int id = ((Number) message.get("id")).intValue();
         String type = stringValue(message.getOrDefault("type", message.getOrDefault("message_type", "INFO"))).toUpperCase();
         String title = stringValue(message.getOrDefault("title", type));
@@ -59,7 +59,6 @@ public record NotificationPayload(
                 try {
                     structured = mapper.readValue(trimmed, MAP_TYPE);
                 } catch (Exception ignored) {
-                    structured = null;
                 }
             }
         }
@@ -153,7 +152,7 @@ public record NotificationPayload(
             }
         }
 
-        if (messageText == null || messageText.isBlank()) {
+        if (messageText.isBlank()) {
             messageText = fallbackText != null ? fallbackText : "";
         }
 
@@ -205,7 +204,7 @@ public record NotificationPayload(
                 safePlacements,
                 safeTheme,
                 safeMonitorCounts,
-                declaredMessageCount > 0 ? declaredMessageCount : 1
+                declaredMessageCount
         );
     }
 
@@ -505,7 +504,7 @@ public record NotificationPayload(
             if (value == null || value <= 0) {
                 continue;
             }
-            result.put(entry.getKey(), Math.max(1, Math.min(8, value)));
+            result.put(entry.getKey(), Math.min(8, value));
         }
         return result;
     }
