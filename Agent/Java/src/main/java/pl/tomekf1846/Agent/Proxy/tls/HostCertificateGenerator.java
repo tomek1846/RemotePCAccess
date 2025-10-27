@@ -22,6 +22,7 @@ import java.security.KeyPairGenerator;
 import java.security.KeyStore;
 import java.security.PrivateKey;
 import java.security.SecureRandom;
+import java.security.Security;
 import java.security.cert.Certificate;
 import java.security.cert.X509Certificate;
 import java.time.Instant;
@@ -32,16 +33,42 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 public final class HostCertificateGenerator {
+    static {
+        if (Security.getProvider(BouncyCastleProvider.PROVIDER_NAME) == null) {
+            Security.addProvider(new BouncyCastleProvider());
+        }
+    }
+
     private final PrivateKey issuerKey;
     private final X509Certificate issuerCertificate;
     private final char[] password;
+    private final Certificate[] issuerChain;
     private final Map<String, KeyStore> cache = new ConcurrentHashMap<>();
 
     public HostCertificateGenerator(KeyStore rootStore, char[] password) throws Exception {
         this.password = password.clone();
-        String alias = rootStore.aliases().nextElement();
+        String alias = null;
+        var aliases = rootStore.aliases();
+        while (aliases.hasMoreElements()) {
+            String candidate = aliases.nextElement();
+            if (rootStore.isKeyEntry(candidate)) {
+                alias = candidate;
+                break;
+            }
+        }
+        if (alias == null) {
+            throw new IllegalStateException("Brak klucza prywatnego w magazynie Root CA");
+        }
         this.issuerKey = (PrivateKey) rootStore.getKey(alias, password);
-        this.issuerCertificate = (X509Certificate) rootStore.getCertificate(alias);
+        if (issuerKey == null) {
+            throw new IllegalStateException("Nie udało się odczytać klucza prywatnego Root CA");
+        }
+        Certificate[] chain = rootStore.getCertificateChain(alias);
+        if (chain == null || chain.length == 0) {
+            chain = new Certificate[] { rootStore.getCertificate(alias) };
+        }
+        this.issuerChain = chain.clone();
+        this.issuerCertificate = (X509Certificate) issuerChain[0];
     }
 
     public KeyStore keystoreForHost(String host) throws Exception {
@@ -99,8 +126,10 @@ public final class HostCertificateGenerator {
 
         KeyStore keyStore = KeyStore.getInstance("PKCS12");
         keyStore.load(null, null);
-        keyStore.setKeyEntry("alias", keyPair.getPrivate(), password,
-                new Certificate[] { certificate, issuerCertificate });
+        Certificate[] chain = new Certificate[issuerChain.length + 1];
+        chain[0] = certificate;
+        System.arraycopy(issuerChain, 0, chain, 1, issuerChain.length);
+        keyStore.setKeyEntry("alias", keyPair.getPrivate(), password, chain);
         return keyStore;
     }
 }
