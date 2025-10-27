@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <title>{{original_host}} — zablokowano przez RemoteAccesor</title>
+    {{{theme_css}}}
+    <style>
+        :root {
+            color-scheme: light;
+            font-family: 'Inter', 'Segoe UI', Roboto, sans-serif;
+            line-height: 1.5;
+        }
+
+        /* tutaj zmień kolor tła */
+        body.lock-body {
+            margin: 0;
+            min-height: 100vh;
+            background: linear-gradient(180deg, #0ea5e9 0%, #60a5fa 100%);
+            display: flex;
+            flex-direction: column;
+            color: #0f172a;
+        }
+
+        .lock-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 1.25rem clamp(1.25rem, 2vw + 0.5rem, 3rem);
+            background: rgba(255, 255, 255, 0.92);
+            box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12);
+            position: sticky;
+            top: 0;
+            z-index: 10;
+        }
+
+        .lock-brand {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+        }
+
+        .lock-brand__logo {
+            width: 48px;
+            height: 48px;
+            border-radius: 12px;
+            box-shadow: 0 10px 25px rgba(14, 165, 233, 0.35);
+        }
+
+        .lock-brand__title {
+            display: block;
+            font-size: 1.125rem;
+            font-weight: 700;
+            letter-spacing: 0.02em;
+        }
+
+        .lock-brand__subtitle {
+            display: block;
+            font-size: 0.875rem;
+            color: rgba(30, 41, 59, 0.75);
+        }
+
+        .lock-clock {
+            font-variant-numeric: tabular-nums;
+            font-weight: 600;
+            color: #0369a1;
+        }
+
+        .lock-main {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: clamp(2rem, 5vw, 4rem) 1.5rem;
+        }
+
+        .lock-card {
+            max-width: 32rem;
+            width: min(100%, 32rem);
+            background: rgba(255, 255, 255, 0.98);
+            padding: clamp(2.5rem, 4vw, 3.5rem);
+            text-align: center;
+            box-shadow: 0 28px 60px rgba(15, 23, 42, 0.18);
+            position: relative;
+            overflow: hidden;
+            animation: card-enter 650ms ease forwards;
+        }
+
+        .lock-icon {
+            width: clamp(8rem, 18vw, 10rem);
+            height: clamp(8rem, 18vw, 10rem);
+            margin: 0 auto 1.75rem;
+            display: grid;
+            place-items: center;
+        }
+
+        .lock-icon svg {
+            width: 100%;
+            height: 100%;
+            display: block;
+            animation: stop-pulse 2.8s ease-in-out infinite;
+            transform-origin: center;
+        }
+
+        .lock-title {
+            font-size: clamp(1.45rem, 3vw, 1.9rem);
+            margin: 0 0 1rem;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+        }
+
+        .lock-summary {
+            font-size: 1rem;
+            margin: 0 0 2rem;
+            color: rgba(15, 23, 42, 0.76);
+        }
+
+        /* użyj klasy .mode-badge by zmieniać kolor trybu */
+        .mode-badge {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0.35rem 0.75rem;
+            border-radius: 999px;
+            font-weight: 700;
+            font-size: 0.95rem;
+            letter-spacing: 0.1em;
+            background: rgba(148, 163, 184, 0.14);
+        }
+
+        .lock-button {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.5rem;
+            padding: 0.9rem 1.75rem;
+            font-size: 1rem;
+            font-weight: 600;
+            border-radius: 999px;
+            border: 2px solid transparent;
+            cursor: pointer;
+            transition: transform 160ms ease, box-shadow 160ms ease;
+            color: #ffffff;
+            background: var(--lock-primary, #0ea5e9);
+            text-decoration: none;
+        }
+
+        .lock-button:hover,
+        .lock-button:focus {
+            transform: translateY(-1px);
+            box-shadow: 0 18px 32px rgba(14, 165, 233, 0.32);
+        }
+
+        .lock-button:focus-visible {
+            outline: none;
+            box-shadow: 0 0 0 4px rgba(14, 165, 233, 0.28);
+        }
+
+        .lock-button--small {
+            padding: 0.7rem 1.4rem;
+        }
+
+        .lock-hint {
+            font-size: 0.9rem;
+            color: rgba(15, 23, 42, 0.6);
+            margin: 1.75rem 0 1rem;
+        }
+
+        .lock-link {
+            background: none;
+            border: none;
+            padding: 0.3rem 0;
+            font-size: 0.95rem;
+            color: var(--lock-primary, #0ea5e9);
+            cursor: pointer;
+            text-decoration: underline;
+        }
+
+        .lock-link:hover,
+        .lock-link:focus-visible {
+            color: #0369a1;
+        }
+
+        .lock-link--muted {
+            color: rgba(15, 23, 42, 0.55);
+            text-decoration: none;
+        }
+
+        .lock-footer {
+            text-align: center;
+            padding: 1.5rem;
+            font-size: 0.85rem;
+            color: rgba(255, 255, 255, 0.85);
+        }
+
+        .lock-modal {
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.48);
+            backdrop-filter: blur(6px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 1.5rem;
+        }
+
+        .lock-modal__dialog {
+            background: #ffffff;
+            width: min(100%, 26rem);
+            padding: 2rem;
+            position: relative;
+            box-shadow: 0 28px 50px rgba(15, 23, 42, 0.24);
+        }
+
+        .lock-modal__close {
+            position: absolute;
+            top: 0.75rem;
+            right: 0.75rem;
+            border: none;
+            background: none;
+            font-size: 1.4rem;
+            cursor: pointer;
+            color: rgba(15, 23, 42, 0.6);
+        }
+
+        .lock-modal__label {
+            display: block;
+            font-weight: 600;
+            margin-bottom: 0.35rem;
+        }
+
+        textarea[data-unblock-reason] {
+            width: 100%;
+            min-height: 140px;
+            border-radius: 14px;
+            border: 1px solid rgba(148, 163, 184, 0.45);
+            padding: 0.75rem 0.9rem;
+            font-size: 0.95rem;
+            resize: vertical;
+        }
+
+        textarea[data-unblock-reason]:focus {
+            outline: none;
+            border-color: var(--lock-primary, #0ea5e9);
+            box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.18);
+        }
+
+        .lock-modal__actions {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-top: 1.25rem;
+            gap: 1rem;
+        }
+
+        .lock-modal__status {
+            margin-top: 0.9rem;
+            font-size: 0.9rem;
+            color: rgba(15, 23, 42, 0.7);
+        }
+
+        @keyframes card-enter {
+            from {
+                opacity: 0;
+                transform: translateY(18px) scale(0.98);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0) scale(1);
+            }
+        }
+
+        @keyframes stop-pulse {
+            0%,
+            100% {
+                transform: scale(1);
+            }
+            50% {
+                transform: scale(1.06);
+            }
+        }
+
+        @media (max-width: 768px) {
+            .lock-header {
+                flex-direction: column;
+                gap: 0.75rem;
+                text-align: center;
+            }
+
+            .lock-card {
+                padding: clamp(2rem, 8vw, 2.5rem);
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .lock-card,
+            .lock-icon svg,
+            .lock-button {
+                animation: none !important;
+                transition: none !important;
+            }
+        }
+    </style>
+</head>
+<body class="lock-body"
+    data-application-id="{{application_id}}"
+    data-mode="{{mode}}"
+    data-mode-theme="{{mode_slug}}"
+    data-mode-color="{{mode_color}}"
+    data-original-url="{{original_url}}"
+    data-original-host="{{original_host}}"
+    data-safe-home="{{safe_home}}"
+    data-rendered-at="{{rendered_at}}"
+    data-alerts-endpoint="{{alerts_endpoint}}"
+    data-navigation-endpoint="{{navigation_endpoint}}"
+    data-unblock-endpoint="{{unblock_endpoint}}">
+    <header class="lock-header">
+        <div class="lock-brand">
+            <img src="{{logo_url}}" alt="Logo RemoteAccesor" class="lock-brand__logo" loading="lazy">
+            <div>
+                <span class="lock-brand__title">RemoteAccesor</span>
+                <span class="lock-brand__subtitle">Ochrona w czasie rzeczywistym</span>
+            </div>
+        </div>
+        <div class="lock-clock" aria-live="polite">
+            <span data-live-clock>{{rendered_at}}</span>
+        </div>
+    </header>
+    <main class="lock-main">
+        <section class="lock-card" data-lock-card>
+            <!-- tutaj ikona -->
+            <div class="lock-icon" role="img" aria-label="Dostęp do strony został zablokowany">
+                <svg viewBox="0 0 160 160" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                    <circle cx="80" cy="80" r="70" fill="#ef4444"/>
+                    <rect x="42" y="73" width="76" height="14" rx="7" fill="#ffffff"/>
+                    <circle cx="80" cy="80" r="78" fill="none" stroke="rgba(255, 255, 255, 0.28)" stroke-width="4"/>
+                </svg>
+            </div>
+            <h1 class="lock-title" role="alert">Ten komputer działa w trybie <span class="mode-badge">{{mode}}</span></h1>
+            <p class="lock-summary">Dlatego strona: <strong>{{original_url}}</strong> została zablokowana.</p>
+            <a class="lock-button" href="{{safe_home_link}}" rel="noopener noreferrer" data-action="return">Powrót do bezpiecznej strony</a>
+            <p class="lock-hint">RemoteAccesor zapobiega dostępowi do treści niedozwolonych i chroni użytkowników w czasie rzeczywistym.</p>
+            <button class="lock-link" type="button" data-action="open-modal">Zgłoś błąd / Poproś o odblokowanie</button>
+        </section>
+    </main>
+    <footer class="lock-footer">
+        RemoteAccesor — inteligentna kontrola treści i bezpieczeństwo online
+    </footer>
+
+    <div class="lock-modal" data-modal hidden>
+        <div class="lock-modal__dialog" role="dialog" aria-modal="true" aria-labelledby="lock-modal-title">
+            <button class="lock-modal__close" type="button" data-action="close-modal" aria-label="Zamknij okno">&times;</button>
+            <h2 id="lock-modal-title">Zgłoszenie odblokowania</h2>
+            <p>Opisz, dlaczego ta strona powinna zostać odblokowana. Zgłoszenie trafi bezpośrednio do administratora.</p>
+            <form data-unblock-form>
+                <label class="lock-modal__label" for="lock-modal-reason">Powód zgłoszenia</label>
+                <textarea id="lock-modal-reason" name="reason" rows="4" maxlength="600" required data-unblock-reason placeholder="Podaj konkretne uzasadnienie w kilku zdaniach..."></textarea>
+                <div class="lock-modal__actions">
+                    <button type="submit" class="lock-button lock-button--small">Wyślij prośbę</button>
+                    <button type="button" class="lock-link lock-link--muted" data-action="close-modal">Anuluj</button>
+                </div>
+                <p class="lock-modal__status" data-unblock-status role="status" aria-live="polite"></p>
+            </form>
+        </div>
+    </div>
+
+    <script>
+    (function () {
+        const body = document.body;
+        if (!body) {
+            return;
+        }
+
+        const dataset = body.dataset;
+        const clock = document.querySelector('[data-live-clock]');
+
+        function pad(value) {
+            return String(value).padStart(2, '0');
+        }
+
+        function updateClock() {
+            const now = new Date();
+            if (Number.isNaN(now.getTime())) {
+                return;
+            }
+            const formatted = pad(now.getHours()) + ':' + pad(now.getMinutes()) + ':' + pad(now.getSeconds());
+            if (clock) {
+                clock.textContent = formatted;
+            }
+        }
+
+        updateClock();
+        window.setInterval(updateClock, 1000);
+
+        const originalHost = dataset.originalHost || dataset.originalUrl || 'Strona';
+        document.title = originalHost + ' — zablokowano przez RemoteAccesor';
+
+        const alertsEndpoint = dataset.alertsEndpoint || '/API/alerts.php';
+        const navigationEndpoint = dataset.navigationEndpoint || '/API/navigation.php';
+        const unblockEndpoint = dataset.unblockEndpoint || '/API/unblock-request.php';
+        const queueKey = 'remoteaccesor-block-alert-queue';
+        let flushTimer = null;
+
+        function readQueue() {
+            try {
+                const raw = window.localStorage.getItem(queueKey);
+                if (!raw) {
+                    return [];
+                }
+                const parsed = JSON.parse(raw);
+                return Array.isArray(parsed) ? parsed : [];
+            } catch (error) {
+                return [];
+            }
+        }
+
+        function writeQueue(queue) {
+            try {
+                window.localStorage.setItem(queueKey, JSON.stringify(queue));
+            } catch (error) {
+                /* Ignoruj problemy z zapisem pamięci lokalnej. */
+            }
+        }
+
+        function flushQueue() {
+            const queue = readQueue();
+            if (!queue.length) {
+                return;
+            }
+
+            const event = queue[0];
+            const attempts = typeof event.attempts === 'number' ? event.attempts : 0;
+
+            fetch(alertsEndpoint, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(event),
+                credentials: 'omit',
+            }).then((response) => {
+                if (!response.ok) {
+                    throw new Error('HTTP ' + response.status);
+                }
+                queue.shift();
+                writeQueue(queue);
+                flushTimer = window.setTimeout(flushQueue, 250);
+            }).catch(() => {
+                event.attempts = attempts + 1;
+                queue[0] = event;
+                writeQueue(queue);
+                const delay = Math.min(60000, Math.pow(2, event.attempts) * 1000);
+                flushTimer = window.setTimeout(flushQueue, delay);
+            });
+        }
+
+        function enqueueAlert(payload) {
+            const queue = readQueue();
+            payload.attempts = 0;
+            queue.push(payload);
+            writeQueue(queue);
+            if (flushTimer) {
+                window.clearTimeout(flushTimer);
+            }
+            flushTimer = window.setTimeout(flushQueue, 10);
+        }
+
+        window.addEventListener('online', () => flushQueue());
+
+        const alertEvent = {
+            application_id: dataset.applicationId || null,
+            mode: dataset.mode || '',
+            mode_slug: dataset.modeTheme || dataset.modeColor || '',
+            original_url: dataset.originalUrl || '',
+            original_host: dataset.originalHost || '',
+            safe_home: dataset.safeHome || '',
+            rendered_at: dataset.renderedAt || new Date().toISOString(),
+            ts: new Date().toISOString(),
+        };
+
+        if (navigator.onLine) {
+            enqueueAlert(alertEvent);
+        } else {
+            const offlineQueue = readQueue();
+            alertEvent.attempts = 0;
+            offlineQueue.push(alertEvent);
+            writeQueue(offlineQueue);
+        }
+
+        flushQueue();
+
+        function resolveSafeTarget() {
+            const configured = (dataset.safeHome || '').trim();
+            if (configured) {
+                return configured;
+            }
+            const referrer = document.referrer;
+            if (referrer && referrer !== window.location.href) {
+                return referrer;
+            }
+            return '/';
+        }
+
+        const returnLink = document.querySelector('[data-action="return"]');
+        if (returnLink) {
+            returnLink.addEventListener('click', (event) => {
+                event.preventDefault();
+                const target = resolveSafeTarget();
+                const navigationEvent = {
+                    application_id: dataset.applicationId || null,
+                    mode: dataset.mode || '',
+                    mode_slug: dataset.modeTheme || dataset.modeColor || '',
+                    original_url: dataset.originalUrl || '',
+                    original_host: dataset.originalHost || '',
+                    safe_home: dataset.safeHome || '',
+                    navigated_to: target,
+                    action: 'return_button',
+                    ts: new Date().toISOString(),
+                };
+
+                const navigate = () => {
+                    window.location.href = target;
+                };
+
+                let completed = false;
+                const timer = window.setTimeout(() => {
+                    completed = true;
+                    navigate();
+                }, 240);
+
+                fetch(navigationEndpoint, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(navigationEvent),
+                    keepalive: true,
+                }).catch(() => {
+                    if (typeof navigator.sendBeacon === 'function') {
+                        try {
+                            navigator.sendBeacon(navigationEndpoint, new Blob([JSON.stringify(navigationEvent)], { type: 'application/json' }));
+                        } catch (err) {
+                            /* Ignoruj błędy wysyłki. */
+                        }
+                    }
+                }).finally(() => {
+                    if (!completed) {
+                        window.clearTimeout(timer);
+                        navigate();
+                    }
+                });
+            });
+        }
+
+        const modal = document.querySelector('[data-modal]');
+        const openModalButton = document.querySelector('[data-action="open-modal"]');
+        const closeButtons = modal ? modal.querySelectorAll('[data-action="close-modal"]') : [];
+        const form = modal ? modal.querySelector('[data-unblock-form]') : null;
+        const reasonInput = modal ? modal.querySelector('[data-unblock-reason]') : null;
+        const statusEl = modal ? modal.querySelector('[data-unblock-status]') : null;
+
+        function showModal() {
+            if (!modal) {
+                return;
+            }
+            modal.hidden = false;
+            modal.classList.add('is-visible');
+            if (reasonInput) {
+                reasonInput.focus();
+            }
+        }
+
+        function hideModal() {
+            if (!modal) {
+                return;
+            }
+            modal.hidden = true;
+            modal.classList.remove('is-visible');
+            if (statusEl) {
+                statusEl.textContent = '';
+            }
+        }
+
+        if (openModalButton) {
+            openModalButton.addEventListener('click', showModal);
+        }
+
+        closeButtons.forEach((button) => {
+            button.addEventListener('click', hideModal);
+        });
+
+        if (modal) {
+            modal.addEventListener('click', (event) => {
+                if (event.target === modal) {
+                    hideModal();
+                }
+            });
+        }
+
+        if (form && reasonInput && statusEl) {
+            form.addEventListener('submit', (event) => {
+                event.preventDefault();
+                const reason = reasonInput.value.trim();
+                if (reason.length < 8) {
+                    statusEl.textContent = 'Opisz dokładniej powód (co najmniej 8 znaków).';
+                    return;
+                }
+
+                statusEl.textContent = 'Wysyłanie zgłoszenia…';
+                const payload = {
+                    application_id: dataset.applicationId || null,
+                    original_url: dataset.originalUrl || '',
+                    reason,
+                    mode: dataset.mode || '',
+                    mode_slug: dataset.modeTheme || dataset.modeColor || '',
+                    ts: new Date().toISOString(),
+                };
+
+                fetch(unblockEndpoint, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload),
+                }).then(async (response) => {
+                    if (!response.ok) {
+                        throw new Error('HTTP ' + response.status);
+                    }
+                    let data = null;
+                    try {
+                        data = await response.json();
+                    } catch (parseError) {
+                        data = null;
+                    }
+                    statusEl.textContent = (data && data.message) || 'Zgłoszenie zostało przesłane. Administrator wkrótce je przeanalizuje.';
+                    reasonInput.value = '';
+                    window.setTimeout(hideModal, 1400);
+                }).catch(() => {
+                    statusEl.textContent = 'Nie udało się wysłać zgłoszenia. Sprawdź połączenie i spróbuj ponownie.';
+                });
+            });
+        }
+    }());
+    </script>
+</body>
+</html>

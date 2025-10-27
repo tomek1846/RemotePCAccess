@@ -1,0 +1,46 @@
+:root {
+    --lock-primary: {{primary_color}};
+    --lock-primary-dark: {{primary_color}};
+    --lock-border-radius: {{border_radius}}px;
+    --lock-mode-color: {{mode_color}};
+}
+
+@supports (color: color-mix(in srgb, #000, #fff)) {
+    :root {
+        --lock-primary-dark: color-mix(in srgb, {{primary_color}} 75%, #0369a1 25%);
+    }
+}
+
+body.lock-body {
+    --lock-accent: var(--lock-primary);
+}
+
+.lock-card,
+.lock-modal__dialog,
+.lock-button {
+    border-radius: var(--lock-border-radius);
+}
+
+.lock-button {
+    background: linear-gradient(135deg, var(--lock-primary), rgba(14, 165, 233, 0.85));
+    border-color: transparent;
+}
+
+.lock-button:hover,
+.lock-button:focus {
+    background: linear-gradient(135deg, rgba(14, 165, 233, 0.85), var(--lock-primary));
+}
+
+.mode-badge {
+    color: var(--lock-mode-color);
+    border: 1px solid rgba(255, 255, 255, 0.28);
+}
+
+.lock-link {
+    color: var(--lock-primary);
+}
+
+.lock-link:hover,
+.lock-link:focus-visible {
+    color: rgba(14, 165, 233, 0.85);
+}

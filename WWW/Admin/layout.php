@@ -46,6 +46,12 @@ function admin_nav_items(): array
             'href' => remoteaccesor_url('Admin/agents.php'),
         ],
         [
+            'id' => 'block-template',
+            'label' => 'Szablon blokady',
+            'description' => 'Wygląd strony blokady i tryby urządzeń',
+            'href' => remoteaccesor_url('Admin/block_template.php'),
+        ],
+        [
             'id' => 'tools',
             'label' => 'Baza Danych',
             'description' => 'Bezpośredni dostęp do bazy danych',
