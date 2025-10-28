@@ -5,9 +5,7 @@ import io.netty.handler.codec.http.HttpRequest;
 import org.littleshoot.proxy.MitmManager;
 
 import javax.net.ssl.KeyManagerFactory;
-import javax.net.ssl.SNIHostName;
 import javax.net.ssl.SSLContext;
-import javax.net.ssl.SSLParameters;
 import javax.net.ssl.SSLEngine;
 import javax.net.ssl.SSLSession;
 import javax.net.ssl.TrustManager;
@@ -26,13 +24,12 @@ public final class RemoteAccesorMitmManager implements MitmManager {
     private final Predicate<String> bypassDecider;
     private final Set<String> passthroughHosts = ConcurrentHashMap.newKeySet();
     private final TrustManager[] trustManagers;
-    private final String[] preferredProtocols = new String[] {"TLSv1.3", "TLSv1.2"};
 
-    public RemoteAccesorMitmManager(CertificateAuthority authority) throws Exception {
+    public RemoteAccesorMitmManager(RootCertificateAuthority authority) throws Exception {
         this(authority, host -> false);
     }
 
-    public RemoteAccesorMitmManager(CertificateAuthority authority, Predicate<String> bypassDecider) throws Exception {
+    public RemoteAccesorMitmManager(RootCertificateAuthority authority, Predicate<String> bypassDecider) throws Exception {
         this.password = authority.password();
         KeyStore root = authority.loadKeyStore();
         this.certificateGenerator = new HostCertificateGenerator(root, password);
@@ -45,14 +42,14 @@ public final class RemoteAccesorMitmManager implements MitmManager {
     @Override
     public SSLEngine serverSslEngine(String peerHost, int peerPort) {
         SSLEngine engine = serverContext.createSSLEngine(peerHost, peerPort);
-        configureEngine(engine, true, peerHost);
+        engine.setUseClientMode(true);
         return engine;
     }
 
     @Override
     public SSLEngine serverSslEngine() {
         SSLEngine engine = serverContext.createSSLEngine();
-        configureEngine(engine, true, null);
+        engine.setUseClientMode(true);
         return engine;
     }
 
@@ -68,51 +65,13 @@ public final class RemoteAccesorMitmManager implements MitmManager {
             kmf.init(hostStore, password);
             SSLContext context = SSLContext.getInstance("TLS");
             context.init(kmf.getKeyManagers(), trustManagers, null);
-            SSLEngine engine = context.createSSLEngine(host,
-                    serverSslSession != null ? serverSslSession.getPeerPort() : 0);
-            configureEngine(engine, false, host);
+            SSLEngine engine = context.createSSLEngine(host, serverSslSession != null ? serverSslSession.getPeerPort() : 0);
+            engine.setUseClientMode(false);
             engine.setNeedClientAuth(false);
             return engine;
         } catch (Exception e) {
             throw new IllegalStateException("Nie udało się wygenerować certyfikatu MITM", e);
         }
-    }
-
-    private void configureEngine(SSLEngine engine, boolean clientMode, String peerHost) {
-        engine.setUseClientMode(clientMode);
-        SSLParameters parameters = engine.getSSLParameters();
-        parameters.setUseCipherSuitesOrder(true);
-        String[] enabledProtocols = engine.getEnabledProtocols();
-        String[] selected = selectPreferredProtocols(enabledProtocols);
-        if (selected.length > 0) {
-            parameters.setProtocols(selected);
-        }
-        if (peerHost != null && !peerHost.isBlank()) {
-            try {
-                parameters.setServerNames(java.util.List.of(new SNIHostName(peerHost)));
-            } catch (IllegalArgumentException ignored) {
-                // Hostname does not comply with SNI requirements. Ignore.
-            }
-        }
-        engine.setSSLParameters(parameters);
-    }
-
-    private String[] selectPreferredProtocols(String[] enabledProtocols) {
-        if (enabledProtocols == null || enabledProtocols.length == 0) {
-            return new String[0];
-        }
-        java.util.Set<String> available = java.util.Arrays.stream(enabledProtocols)
-                .collect(java.util.stream.Collectors.toCollection(java.util.LinkedHashSet::new));
-        java.util.List<String> selected = new java.util.ArrayList<>();
-        for (String candidate : preferredProtocols) {
-            if (available.contains(candidate)) {
-                selected.add(candidate);
-            }
-        }
-        if (selected.isEmpty()) {
-            return new String[0];
-        }
-        return selected.toArray(new String[0]);
     }
 
     private static String extractHost(HttpRequest request, SSLSession session) {
