@@ -2,7 +2,7 @@ package pl.tomekf1846.Agent.Proxy.tls;
 
 import io.netty.handler.codec.http.HttpHeaders;
 import io.netty.handler.codec.http.HttpRequest;
-import org.littleshoot.proxy.MitmManager;
+import com.bytesgo.littleproxy.mitm.MitmManager;
 
 import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
@@ -10,12 +10,18 @@ import javax.net.ssl.SSLEngine;
 import javax.net.ssl.SSLSession;
 import javax.net.ssl.TrustManager;
 import javax.net.ssl.TrustManagerFactory;
+import javax.net.ssl.X509ExtendedTrustManager;
+import javax.net.ssl.X509TrustManager;
 import java.security.GeneralSecurityException;
 import java.security.KeyStore;
+import java.security.cert.CertificateException;
+import java.security.cert.X509Certificate;
+import java.net.Socket;
 import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
+import java.util.Optional;
 
 public final class RemoteAccesorMitmManager implements MitmManager {
     private final SSLContext serverContext;
@@ -23,7 +29,8 @@ public final class RemoteAccesorMitmManager implements MitmManager {
     private final char[] password;
     private final Predicate<String> bypassDecider;
     private final Set<String> passthroughHosts = ConcurrentHashMap.newKeySet();
-    private final TrustManager[] trustManagers;
+    private final X509ExtendedTrustManager[] trustManagers;
+    private final CertificateFailureTracker failureTracker = new CertificateFailureTracker();
 
     public RemoteAccesorMitmManager(RootCertificateAuthority authority) throws Exception {
         this(authority, host -> false);
@@ -64,7 +71,7 @@ public final class RemoteAccesorMitmManager implements MitmManager {
             KeyManagerFactory kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
             kmf.init(hostStore, password);
             SSLContext context = SSLContext.getInstance("TLS");
-            context.init(kmf.getKeyManagers(), trustManagers, null);
+            context.init(kmf.getKeyManagers(), wrapTrustManagersForHost(host), null);
             SSLEngine engine = context.createSSLEngine(host, serverSslSession != null ? serverSslSession.getPeerPort() : 0);
             engine.setUseClientMode(false);
             engine.setNeedClientAuth(false);
@@ -72,6 +79,10 @@ public final class RemoteAccesorMitmManager implements MitmManager {
         } catch (Exception e) {
             throw new IllegalStateException("Nie udało się wygenerować certyfikatu MITM", e);
         }
+    }
+
+    public Optional<CertificateException> consumeCertificateFailure(String host) {
+        return Optional.ofNullable(failureTracker.remove(host));
     }
 
     private static String extractHost(HttpRequest request, SSLSession session) {
@@ -95,6 +106,7 @@ public final class RemoteAccesorMitmManager implements MitmManager {
             return;
         }
         passthroughHosts.add(host.toLowerCase(Locale.ROOT));
+        failureTracker.remove(host);
     }
 
     private boolean shouldBypassMitm(String host) {
@@ -112,7 +124,7 @@ public final class RemoteAccesorMitmManager implements MitmManager {
         return false;
     }
 
-    private static TrustManager[] loadDefaultTrustManagers() throws GeneralSecurityException {
+    private static X509ExtendedTrustManager[] loadDefaultTrustManagers() throws GeneralSecurityException {
         GeneralSecurityException failure = null;
         String[] algorithms = new String[] {
                 TrustManagerFactory.getDefaultAlgorithm(),
@@ -128,12 +140,173 @@ public final class RemoteAccesorMitmManager implements MitmManager {
                 tmf.init((KeyStore) null);
                 TrustManager[] managers = tmf.getTrustManagers();
                 if (managers != null && managers.length > 0) {
-                    return managers.clone();
+                    X509ExtendedTrustManager[] converted = extractX509Managers(managers);
+                    if (converted.length > 0) {
+                        return converted;
+                    }
                 }
             } catch (GeneralSecurityException e) {
                 failure = e;
             }
         }
         throw new GeneralSecurityException("Brak dostępnych TrustManagerów w systemowym magazynie certyfikatów", failure);
+    }
+
+    private TrustManager[] wrapTrustManagersForHost(String host) {
+        if (host == null || host.isBlank()) {
+            return trustManagers.clone();
+        }
+        TrustManager[] wrapped = new TrustManager[trustManagers.length];
+        for (int i = 0; i < trustManagers.length; i++) {
+            wrapped[i] = new RecordingTrustManager(trustManagers[i], host, failureTracker);
+        }
+        return wrapped;
+    }
+
+    private static X509ExtendedTrustManager[] extractX509Managers(TrustManager[] managers) {
+        return java.util.Arrays.stream(managers)
+                .map(RemoteAccesorMitmManager::toExtended)
+                .filter(java.util.Objects::nonNull)
+                .toArray(X509ExtendedTrustManager[]::new);
+    }
+
+    private static X509ExtendedTrustManager toExtended(TrustManager trustManager) {
+        if (trustManager instanceof X509ExtendedTrustManager extended) {
+            return extended;
+        }
+        if (trustManager instanceof X509TrustManager simple) {
+            return new DelegatingExtendedTrustManager(simple);
+        }
+        return null;
+    }
+
+    private static final class RecordingTrustManager extends X509ExtendedTrustManager {
+        private final X509ExtendedTrustManager delegate;
+        private final String host;
+        private final CertificateFailureTracker tracker;
+
+        RecordingTrustManager(X509ExtendedTrustManager delegate, String host, CertificateFailureTracker tracker) {
+            this.delegate = delegate;
+            this.host = host != null ? host.toLowerCase(Locale.ROOT) : null;
+            this.tracker = tracker;
+        }
+
+        private void recordFailure(CertificateException exception) {
+            if (host != null && exception != null) {
+                tracker.record(host, exception);
+            }
+        }
+
+        @Override
+        public void checkClientTrusted(X509Certificate[] chain, String authType, Socket socket) throws CertificateException {
+            delegate.checkClientTrusted(chain, authType, socket);
+        }
+
+        @Override
+        public void checkClientTrusted(X509Certificate[] chain, String authType, SSLEngine engine)
+                throws CertificateException {
+            delegate.checkClientTrusted(chain, authType, engine);
+        }
+
+        @Override
+        public void checkClientTrusted(X509Certificate[] chain, String authType) throws CertificateException {
+            delegate.checkClientTrusted(chain, authType);
+        }
+
+        @Override
+        public void checkServerTrusted(X509Certificate[] chain, String authType, Socket socket) throws CertificateException {
+            try {
+                delegate.checkServerTrusted(chain, authType, socket);
+            } catch (CertificateException ex) {
+                recordFailure(ex);
+                throw ex;
+            }
+        }
+
+        @Override
+        public void checkServerTrusted(X509Certificate[] chain, String authType, SSLEngine engine)
+                throws CertificateException {
+            try {
+                delegate.checkServerTrusted(chain, authType, engine);
+            } catch (CertificateException ex) {
+                recordFailure(ex);
+                throw ex;
+            }
+        }
+
+        @Override
+        public void checkServerTrusted(X509Certificate[] chain, String authType) throws CertificateException {
+            try {
+                delegate.checkServerTrusted(chain, authType);
+            } catch (CertificateException ex) {
+                recordFailure(ex);
+                throw ex;
+            }
+        }
+
+        @Override
+        public X509Certificate[] getAcceptedIssuers() {
+            return delegate.getAcceptedIssuers();
+        }
+    }
+
+    private static final class DelegatingExtendedTrustManager extends X509ExtendedTrustManager {
+        private final X509TrustManager delegate;
+
+        DelegatingExtendedTrustManager(X509TrustManager delegate) {
+            this.delegate = delegate;
+        }
+
+        @Override
+        public void checkClientTrusted(X509Certificate[] chain, String authType, Socket socket) throws CertificateException {
+            delegate.checkClientTrusted(chain, authType);
+        }
+
+        @Override
+        public void checkServerTrusted(X509Certificate[] chain, String authType, Socket socket) throws CertificateException {
+            delegate.checkServerTrusted(chain, authType);
+        }
+
+        @Override
+        public void checkClientTrusted(X509Certificate[] chain, String authType, SSLEngine engine)
+                throws CertificateException {
+            delegate.checkClientTrusted(chain, authType);
+        }
+
+        @Override
+        public void checkServerTrusted(X509Certificate[] chain, String authType, SSLEngine engine)
+                throws CertificateException {
+            delegate.checkServerTrusted(chain, authType);
+        }
+
+        @Override
+        public void checkClientTrusted(X509Certificate[] chain, String authType) throws CertificateException {
+            delegate.checkClientTrusted(chain, authType);
+        }
+
+        @Override
+        public void checkServerTrusted(X509Certificate[] chain, String authType) throws CertificateException {
+            delegate.checkServerTrusted(chain, authType);
+        }
+
+        @Override
+        public X509Certificate[] getAcceptedIssuers() {
+            return delegate.getAcceptedIssuers();
+        }
+    }
+
+    private static final class CertificateFailureTracker {
+        private final java.util.concurrent.ConcurrentMap<String, CertificateException> failures = new java.util.concurrent.ConcurrentHashMap<>();
+
+        void record(String host, CertificateException exception) {
+            failures.put(host, exception);
+        }
+
+        CertificateException remove(String host) {
+            if (host == null) {
+                return null;
+            }
+            return failures.remove(host.toLowerCase(Locale.ROOT));
+        }
     }
 }

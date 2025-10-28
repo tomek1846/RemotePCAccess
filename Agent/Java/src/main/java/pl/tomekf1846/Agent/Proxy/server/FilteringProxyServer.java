@@ -4,11 +4,12 @@ import io.netty.buffer.Unpooled;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.handler.codec.http.*;
 import io.netty.util.ReferenceCountUtil;
-import org.littleshoot.proxy.HttpFiltersAdapter;
-import org.littleshoot.proxy.HttpFiltersSourceAdapter;
-import org.littleshoot.proxy.HttpProxyServer;
-import org.littleshoot.proxy.impl.DefaultHttpProxyServer;
-import org.littleshoot.proxy.impl.ProxyUtils;
+import com.bytesgo.littleproxy.filter.HttpFilter;
+import com.bytesgo.littleproxy.filter.HttpFilterAdapter;
+import com.bytesgo.littleproxy.filter.HttpFilterSourceAdapter;
+import com.bytesgo.littleproxy.server.DefaultHttpProxyServer;
+import com.bytesgo.littleproxy.server.HttpProxyServer;
+import com.bytesgo.littleproxy.util.ProxyUtil;
 import pl.tomekf1846.Agent.Logging.AgentLogger;
 import pl.tomekf1846.Agent.Logging.LogCategory;
 import pl.tomekf1846.Agent.Main;
@@ -27,8 +28,6 @@ import pl.tomekf1846.Agent.Proxy.tls.RemoteAccesorMitmManager;
 import pl.tomekf1846.Agent.Proxy.tls.RootCertificateAuthority;
 import pl.tomekf1846.Agent.Proxy.web.BlockPageRenderer;
 
-import javax.net.ssl.SSLException;
-import javax.net.ssl.SSLHandshakeException;
 import java.net.InetSocketAddress;
 import java.time.Instant;
 import java.util.HashMap;
@@ -79,7 +78,8 @@ public final class FilteringProxyServer implements AutoCloseable {
                 .withAllowLocalOnly(false)
                 .withManInTheMiddle(mitmManager)
                 .withFiltersSource(new Source())
-                .start();
+                .build();
+        server.start();
         AgentLogger.log(LogCategory.INFO, "Uruchomiono serwer proxy RemoteAccesor na porcie " + port);
     }
 
@@ -98,26 +98,28 @@ public final class FilteringProxyServer implements AutoCloseable {
         navigationDispatcher.close();
     }
 
-    private final class Source extends HttpFiltersSourceAdapter {
+    private final class Source extends HttpFilterSourceAdapter {
         @Override
         public int getMaximumRequestBufferSizeInBytes() {
             return 16 * 1024;
         }
 
         @Override
-        public org.littleshoot.proxy.HttpFilters filterRequest(HttpRequest originalRequest, ChannelHandlerContext ctx) {
+        public HttpFilter filterRequest(HttpRequest originalRequest, ChannelHandlerContext ctx) {
             return new Filters(originalRequest, ctx);
         }
     }
 
-    private final class Filters extends HttpFiltersAdapter {
+    private final class Filters extends HttpFilterAdapter {
         private final String clientIp = ClientIpResolver.resolveLocalIp();
         private boolean offlineResponseActive;
         private final ChannelHandlerContext channelContext;
+        private final boolean httpsTunnel;
 
         Filters(HttpRequest originalRequest, ChannelHandlerContext ctx) {
             super(originalRequest, ctx);
             this.channelContext = ctx;
+            this.httpsTunnel = originalRequest != null && HttpMethod.CONNECT.equals(originalRequest.getMethod());
         }
 
         @Override
@@ -147,54 +149,30 @@ public final class FilteringProxyServer implements AutoCloseable {
 
         @Override
         public void proxyToServerConnectionFailed() {
-            handleProxyToServerFailure(null);
+            handleProxyToServerFailure();
             super.proxyToServerConnectionFailed();
         }
 
-        @Override
-        public void proxyToServerConnectionFailed(Throwable cause) {
-            handleProxyToServerFailure(cause);
-            super.proxyToServerConnectionFailed(cause);
-        }
-
-        private void handleProxyToServerFailure(Throwable cause) {
-            if (!isHttpsTunnel() || mitmManager == null) {
-                return;
-            }
-            if (!(cause instanceof SSLHandshakeException)
-                    && !(cause instanceof SSLException)
-                    && (cause == null || !(cause.getCause() instanceof SSLException))) {
-                return;
-            }
-            String alertMessage = extractAlertMessage(cause);
-            if (alertMessage == null || !alertMessage.toLowerCase(Locale.ROOT).contains("certificate_unknown")) {
+        private void handleProxyToServerFailure() {
+            if (!httpsTunnel || mitmManager == null) {
                 return;
             }
             String host = hostFromRequest(originalRequest);
             if (host == null || host.isBlank()) {
                 return;
             }
+            var failure = mitmManager.consumeCertificateFailure(host);
+            if (failure.isEmpty()) {
+                return;
+            }
             mitmManager.markHostAsPassthrough(host);
             AgentLogger.log(LogCategory.WARNING,
-                    "Błąd handshake TLS z " + host + ". Włączono tryb passthrough dla tego hosta.", cause);
+                    "Błąd weryfikacji certyfikatu TLS z " + host
+                            + ". Włączono tryb passthrough dla tego hosta.",
+                    failure.get());
             if (channelContext != null && channelContext.channel().isOpen()) {
                 channelContext.channel().close();
             }
-        }
-
-        private String extractAlertMessage(Throwable cause) {
-            if (cause == null) {
-                return null;
-            }
-            String message = cause.getMessage();
-            if (message != null && !message.isBlank()) {
-                return message;
-            }
-            Throwable root = cause.getCause();
-            while (root != null && root.getCause() != null) {
-                root = root.getCause();
-            }
-            return root != null ? root.getMessage() : null;
         }
 
         private HttpResponse evaluateStandardRequest(HttpRequest request) {
@@ -320,7 +298,7 @@ public final class FilteringProxyServer implements AutoCloseable {
         public HttpObject serverToProxyResponse(HttpObject httpObject) {
             if (offlineResponseActive) {
                 ReferenceCountUtil.release(httpObject);
-                if (ProxyUtils.isLastChunk(httpObject)) {
+                if (ProxyUtil.isLastChunk(httpObject)) {
                     offlineResponseActive = false;
                 }
                 return null;
