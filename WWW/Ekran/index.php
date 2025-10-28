@@ -102,6 +102,35 @@ if ($initialAgentState === 'offline' && $initialAgentLastHeartbeatLabel) {
     $initialOfflineSubtitle .= ' Ostatni heartbeat: ' . $initialAgentLastHeartbeatLabel . '.';
 }
 
+$initialOfflineReasonLabel = 'Oczekiwanie na ponowne połączenie';
+$normalizedInitialOfflineReason = strtolower((string) ($initialAgentOfflineReason ?? ''));
+switch ($normalizedInitialOfflineReason) {
+    case 'heartbeat':
+        $initialOfflineReasonLabel = 'Brak odpowiedzi agenta';
+        break;
+    case 'reported':
+        $initialOfflineReasonLabel = 'Agent zatrzymał strumień';
+        break;
+    case 'lockdown':
+        $initialOfflineReasonLabel = 'Agent w trybie blokady';
+        break;
+    case 'shutdown':
+        $initialOfflineReasonLabel = 'Agent został wyłączony';
+        break;
+    case 'manual':
+        $initialOfflineReasonLabel = 'Połączenie rozłączone ręcznie';
+        break;
+    case 'network':
+        $initialOfflineReasonLabel = 'Utrata łączności sieciowej';
+        break;
+}
+
+$initialOfflineHeartbeatText = $initialAgentLastHeartbeatLabel ?? 'Brak danych';
+$initialOfflineHeartbeatClass = 'screen-player__offline-meta-value';
+if (!$initialAgentLastHeartbeatLabel) {
+    $initialOfflineHeartbeatClass .= ' is-empty';
+}
+
 $overlayShowsWaiting = $initialAgentState !== 'offline';
 $overlayStatusAttributes = $overlayShowsWaiting ? ' aria-hidden="false"' : ' hidden aria-hidden="true"';
 $spinnerAttributes = $overlayShowsWaiting ? ' aria-hidden="false"' : ' hidden aria-hidden="true"';
@@ -169,11 +198,35 @@ $assetBase = remoteaccesor_asset('styles.css') . '?v=' . urlencode((string) $bas
                         <p data-screen-message>Oczekiwanie na dane o monitorach…</p>
                     </div>
                     <div class="screen-player__offline screen-player__offline--embed" data-screen-offline-banner<?= $offlineBannerAttributes ?>>
-                        <div class="screen-player__offline-icon-wrapper" aria-hidden="true">
-                            <span class="screen-player__offline-icon"></span>
+                        <div class="screen-player__offline-card">
+                            <div class="screen-player__offline-illustration" aria-hidden="true">
+                                <span class="screen-player__offline-orb screen-player__offline-orb--primary"></span>
+                                <span class="screen-player__offline-orb screen-player__offline-orb--secondary"></span>
+                                <span class="screen-player__offline-icon" aria-hidden="true"></span>
+                            </div>
+                            <div class="screen-player__offline-content">
+                                <h3 class="screen-player__offline-title" data-screen-offline-title>Agent jest offline</h3>
+                                <p class="screen-player__offline-subtitle" data-screen-offline-subtitle><?= htmlspecialchars($initialAgentState === 'offline' ? $initialOfflineSubtitle : '', ENT_QUOTES) ?></p>
+                                <dl class="screen-player__offline-meta">
+                                    <div class="screen-player__offline-meta-item">
+                                        <dt>Status połączenia</dt>
+                                        <dd class="screen-player__offline-meta-value" data-screen-offline-reason><?= htmlspecialchars($initialOfflineReasonLabel, ENT_QUOTES) ?></dd>
+                                    </div>
+                                    <div class="screen-player__offline-meta-item">
+                                        <dt>Ostatnia aktywność</dt>
+                                        <dd>
+                                            <time
+                                                class="<?= htmlspecialchars($initialOfflineHeartbeatClass, ENT_QUOTES) ?>"
+                                                data-screen-offline-heartbeat<?= $initialAgentLastHeartbeatIso ? ' datetime="' . htmlspecialchars($initialAgentLastHeartbeatIso, ENT_QUOTES) . '"' : '' ?>
+                                            >
+                                                <?= htmlspecialchars($initialOfflineHeartbeatText, ENT_QUOTES) ?>
+                                            </time>
+                                        </dd>
+                                    </div>
+                                </dl>
+                                <p class="screen-player__offline-hint">Podgląd odświeży się automatycznie, gdy agent nawiąże połączenie.</p>
+                            </div>
                         </div>
-                        <h3 class="screen-player__offline-title" data-screen-offline-title>Agent jest offline</h3>
-                        <p class="screen-player__offline-subtitle" data-screen-offline-subtitle><?= htmlspecialchars($initialAgentState === 'offline' ? $initialOfflineSubtitle : '', ENT_QUOTES) ?></p>
                     </div>
                 </div>
                 <div class="screen-embed__controls" data-screen-controls>
@@ -251,11 +304,35 @@ $assetBase = remoteaccesor_asset('styles.css') . '?v=' . urlencode((string) $bas
                             <p data-screen-message>Oczekiwanie na dane o monitorach…</p>
                         </div>
                         <div class="screen-player__offline" data-screen-offline-banner<?= $offlineBannerAttributes ?>>
-                            <div class="screen-player__offline-icon-wrapper" aria-hidden="true">
-                                <span class="screen-player__offline-icon"></span>
+                            <div class="screen-player__offline-card">
+                                <div class="screen-player__offline-illustration" aria-hidden="true">
+                                    <span class="screen-player__offline-orb screen-player__offline-orb--primary"></span>
+                                    <span class="screen-player__offline-orb screen-player__offline-orb--secondary"></span>
+                                    <span class="screen-player__offline-icon" aria-hidden="true"></span>
+                                </div>
+                                <div class="screen-player__offline-content">
+                                    <h3 class="screen-player__offline-title" data-screen-offline-title>Agent jest offline</h3>
+                                    <p class="screen-player__offline-subtitle" data-screen-offline-subtitle><?= htmlspecialchars($initialAgentState === 'offline' ? $initialOfflineSubtitle : '', ENT_QUOTES) ?></p>
+                                    <dl class="screen-player__offline-meta">
+                                        <div class="screen-player__offline-meta-item">
+                                            <dt>Status połączenia</dt>
+                                            <dd class="screen-player__offline-meta-value" data-screen-offline-reason><?= htmlspecialchars($initialOfflineReasonLabel, ENT_QUOTES) ?></dd>
+                                        </div>
+                                        <div class="screen-player__offline-meta-item">
+                                            <dt>Ostatnia aktywność</dt>
+                                            <dd>
+                                                <time
+                                                    class="<?= htmlspecialchars($initialOfflineHeartbeatClass, ENT_QUOTES) ?>"
+                                                    data-screen-offline-heartbeat<?= $initialAgentLastHeartbeatIso ? ' datetime="' . htmlspecialchars($initialAgentLastHeartbeatIso, ENT_QUOTES) . '"' : '' ?>
+                                                >
+                                                    <?= htmlspecialchars($initialOfflineHeartbeatText, ENT_QUOTES) ?>
+                                                </time>
+                                            </dd>
+                                        </div>
+                                    </dl>
+                                    <p class="screen-player__offline-hint">Podgląd odświeży się automatycznie, gdy agent nawiąże połączenie.</p>
+                                </div>
                             </div>
-                            <h3 class="screen-player__offline-title" data-screen-offline-title>Agent jest offline</h3>
-                            <p class="screen-player__offline-subtitle" data-screen-offline-subtitle><?= htmlspecialchars($initialAgentState === 'offline' ? $initialOfflineSubtitle : '', ENT_QUOTES) ?></p>
                         </div>
                     </div>
                 </div>
