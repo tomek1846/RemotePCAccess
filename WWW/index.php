@@ -310,6 +310,7 @@ $basePath = remoteaccesor_base_path();
                                 ]);
                                 $location = $locationParts ? implode(', ', $locationParts) : null;
                                 $state = $status['state'];
+                                $applicationId = (string) ($computer['application_id'] ?? '');
                                 $baseName = $computer['computer_name'] ?? $computer['hostname'] ?? 'Nieznany komputer';
                                 $customName = $computer['custom_display_name'] ?? null;
                                 $displayName = $customName ? $customName . ' (' . $baseName . ')' : $baseName;
@@ -318,8 +319,18 @@ $basePath = remoteaccesor_base_path();
                                 $categoryIdAttr = isset($computer['category_id']) && $computer['category_id'] !== null
                                     ? ' data-category-id="' . (int) $computer['category_id'] . '"'
                                     : '';
+                                $detailsUrl = ($canAccessHome && $applicationId !== '')
+                                    ? 'computer.php?application_id=' . rawurlencode($applicationId)
+                                    : null;
+                                $cardClasses = 'computer-card computer-card--' . $state;
+                                if ($detailsUrl !== null) {
+                                    $cardClasses .= ' computer-card--has-link';
+                                }
+                                $detailAttr = $detailsUrl !== null
+                                    ? ' data-detail-url="' . htmlspecialchars($detailsUrl, ENT_QUOTES) . '"'
+                                    : '';
                                 ?>
-                                <article class="computer-card computer-card--<?= htmlspecialchars($state) ?>" data-status="<?= htmlspecialchars($state) ?>" data-app-id="<?= htmlspecialchars($computer['application_id']) ?>" data-search="<?= htmlspecialchars($computer['search_index']) ?>" data-category-key="<?= htmlspecialchars($categoryKey, ENT_QUOTES) ?>"<?= $categoryIdAttr ?>>
+                                <article class="<?= htmlspecialchars($cardClasses, ENT_QUOTES) ?>" data-status="<?= htmlspecialchars($state) ?>" data-app-id="<?= htmlspecialchars($applicationId) ?>" data-search="<?= htmlspecialchars($computer['search_index']) ?>" data-category-key="<?= htmlspecialchars($categoryKey, ENT_QUOTES) ?>"<?= $categoryIdAttr ?><?= $detailAttr ?>>
                                     <header class="computer-card__header">
                                         <div>
                                             <span class="status-dot status-dot--<?= htmlspecialchars($state) ?>" aria-hidden="true" data-status-dot></span>
@@ -371,12 +382,12 @@ $basePath = remoteaccesor_base_path();
                                         <?php endif; ?>
                                     </dl>
                                     <footer class="computer-card__footer">
-                                        <?php if ($canAccessHome): ?>
-                                            <a class="btn" href="computer.php?application_id=<?= urlencode($computer['application_id']) ?>">Szczegóły</a>
+                                        <?php if ($canAccessHome && $detailsUrl !== null): ?>
+                                            <a class="btn" href="<?= htmlspecialchars($detailsUrl, ENT_QUOTES) ?>">Szczegóły</a>
                                         <?php else: ?>
                                             <span class="btn is-disabled" aria-disabled="true">Szczegóły</span>
                                         <?php endif; ?>
-                                        <a class="btn btn--ghost" href="Komunikaty/?application_id=<?= urlencode($computer['application_id']) ?>" target="_blank" rel="noopener">Komunikaty</a>
+                                        <a class="btn btn--ghost" href="Komunikaty/?application_id=<?= rawurlencode($applicationId) ?>" target="_blank" rel="noopener">Komunikaty</a>
                                     </footer>
                                 </article>
                             <?php endforeach; ?>
