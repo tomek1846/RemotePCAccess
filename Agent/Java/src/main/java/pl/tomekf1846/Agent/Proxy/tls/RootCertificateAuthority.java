@@ -28,7 +28,7 @@ import java.security.cert.X509Certificate;
 import java.util.Date;
 import java.util.Enumeration;
 
-public final class RootCertificateAuthority implements CertificateAuthority {
+public final class RootCertificateAuthority {
     private static final char[] STORE_PASSWORD = "RemoteAccesorCA".toCharArray();
     private static final String KEY_ALIAS = "remoteaccesor-root";
     private final Path tlsDir;
@@ -51,7 +51,6 @@ public final class RootCertificateAuthority implements CertificateAuthority {
         installToTrustedRootIfNeeded();
     }
 
-    @Override
     public KeyStore loadKeyStore() throws Exception {
         KeyStore ks = KeyStore.getInstance("PKCS12");
         try (var in = Files.newInputStream(keyStorePath)) {
@@ -60,7 +59,6 @@ public final class RootCertificateAuthority implements CertificateAuthority {
         return ks;
     }
 
-    @Override
     public char[] password() {
         return STORE_PASSWORD.clone();
     }
