@@ -1,7 +1,7 @@
 package pl.tomekf1846.Agent.Proxy.tls;
 
+import com.google.common.net.InetAddresses;
 import org.bouncycastle.asn1.ASN1Encodable;
-import org.bouncycastle.asn1.ASN1EncodableVector;
 import org.bouncycastle.asn1.DERSequence;
 import org.bouncycastle.asn1.x500.X500Name;
 import org.bouncycastle.asn1.x509.Extension;
@@ -31,8 +31,10 @@ import java.security.cert.X509Certificate;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Date;
+import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -107,10 +109,7 @@ public final class HostCertificateGenerator {
                 subject,
                 keyPair.getPublic());
 
-        GeneralName dnsName = new GeneralName(GeneralName.dNSName, host);
-        ASN1EncodableVector vector = new ASN1EncodableVector();
-        vector.add(dnsName);
-        GeneralNames subjectAlt = GeneralNames.getInstance(new DERSequence(vector));
+        GeneralNames subjectAlt = buildSubjectAlternativeNames(host);
         builder.addExtension(Extension.subjectAlternativeName, false, subjectAlt);
         builder.addExtension(Extension.basicConstraints, false, new org.bouncycastle.asn1.x509.BasicConstraints(false));
         builder.addExtension(Extension.keyUsage, true,
@@ -146,6 +145,59 @@ public final class HostCertificateGenerator {
                 throw primaryError;
             }
         }
+    }
+
+    private GeneralNames buildSubjectAlternativeNames(String host) {
+        Set<GeneralName> names = new LinkedHashSet<>();
+        if (isIpAddress(host)) {
+            names.add(new GeneralName(GeneralName.iPAddress, host));
+            if ("127.0.0.1".equals(host) || "::1".equals(host) || "0:0:0:0:0:0:0:1".equals(host)) {
+                names.add(new GeneralName(GeneralName.dNSName, "localhost"));
+            }
+        } else {
+            names.add(new GeneralName(GeneralName.dNSName, host));
+            String wildcard = wildcardCandidate(host);
+            if (wildcard != null) {
+                names.add(new GeneralName(GeneralName.dNSName, wildcard));
+            }
+            if ("localhost".equalsIgnoreCase(host)) {
+                names.add(new GeneralName(GeneralName.iPAddress, "127.0.0.1"));
+                names.add(new GeneralName(GeneralName.iPAddress, "::1"));
+            }
+        }
+        GeneralName[] subjectAltNames = names.toArray(new GeneralName[0]);
+        return new GeneralNames(subjectAltNames);
+    }
+
+    private static boolean isIpAddress(String host) {
+        if (host == null || host.isBlank()) {
+            return false;
+        }
+        try {
+            InetAddresses.forString(host);
+            return true;
+        } catch (IllegalArgumentException ignored) {
+            return false;
+        }
+    }
+
+    private static String wildcardCandidate(String host) {
+        if (host == null || host.isBlank() || host.startsWith("*")) {
+            return null;
+        }
+        int firstDot = host.indexOf('.');
+        if (firstDot < 0 || firstDot == host.length() - 1) {
+            return null;
+        }
+        int secondDot = host.indexOf('.', firstDot + 1);
+        if (secondDot < 0) {
+            return null;
+        }
+        String base = host.substring(firstDot + 1);
+        if (base.isBlank()) {
+            return null;
+        }
+        return "*." + base;
     }
 
     private Certificate[] buildCertificateChain(X509Certificate certificate) {
