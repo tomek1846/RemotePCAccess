@@ -350,6 +350,8 @@
         const offlineBanner = overlay ? overlay.querySelector('[data-screen-offline-banner]') : null;
         const offlineTitle = overlay ? overlay.querySelector('[data-screen-offline-title]') : null;
         const offlineSubtitle = overlay ? overlay.querySelector('[data-screen-offline-subtitle]') : null;
+        const offlineReason = overlay ? overlay.querySelector('[data-screen-offline-reason]') : null;
+        const offlineHeartbeat = overlay ? overlay.querySelector('[data-screen-offline-heartbeat]') : null;
         const spinner = overlay ? overlay.querySelector('[data-screen-spinner]') : null;
         const offlineNotice = root.querySelector('[data-screen-offline]');
         const offlineNoticeTextEl = offlineNotice ? offlineNotice.querySelector('[data-screen-offline-text]') : null;
@@ -429,6 +431,60 @@
         if (Number.isFinite(initialAgentHeartbeatThresholdAttr) && initialAgentHeartbeatThresholdAttr > 0) {
             state.agentHeartbeatThresholdMs = initialAgentHeartbeatThresholdAttr * 1000;
         }
+
+        const describeOfflineReason = () => {
+            const reason = (state.agentOfflineReason || '').toLowerCase();
+            switch (reason) {
+                case 'heartbeat':
+                    return 'Brak odpowiedzi agenta';
+                case 'reported':
+                    return 'Agent zatrzymał strumień';
+                case 'lockdown':
+                    return 'Agent w trybie blokady';
+                case 'shutdown':
+                case 'power_off':
+                    return 'Agent został wyłączony';
+                case 'manual':
+                    return 'Połączenie rozłączone ręcznie';
+                case 'network':
+                    return 'Utrata łączności sieciowej';
+                case 'sleep':
+                    return 'Komputer w trybie uśpienia';
+                case 'restarting':
+                case 'restart':
+                    return 'Agent ponownie uruchamia połączenie';
+                default:
+                    return 'Oczekiwanie na ponowne połączenie';
+            }
+        };
+
+        const updateOfflineMeta = () => {
+            if (offlineReason) {
+                offlineReason.textContent = describeOfflineReason();
+            }
+            if (offlineHeartbeat) {
+                const label =
+                    typeof state.agentLastHeartbeatLabel === 'string' && state.agentLastHeartbeatLabel.trim() !== ''
+                        ? state.agentLastHeartbeatLabel.trim()
+                        : null;
+                if (label) {
+                    offlineHeartbeat.textContent = label;
+                    offlineHeartbeat.classList.remove('is-empty');
+                    const timestamp = Number(state.agentLastHeartbeatAt);
+                    if (Number.isFinite(timestamp)) {
+                        offlineHeartbeat.setAttribute('datetime', new Date(timestamp).toISOString());
+                    } else {
+                        offlineHeartbeat.removeAttribute('datetime');
+                    }
+                } else {
+                    offlineHeartbeat.textContent = 'Brak danych';
+                    offlineHeartbeat.classList.add('is-empty');
+                    offlineHeartbeat.removeAttribute('datetime');
+                }
+            }
+        };
+
+        updateOfflineMeta();
 
         ensureLivePlayback(video);
 
@@ -794,6 +850,9 @@
                 } else if (!offline) {
                     offlineSubtitle.textContent = '';
                 }
+            }
+            if (offline) {
+                updateOfflineMeta();
             }
             if (offlineNotice) {
                 offlineNotice.hidden = !offline;
@@ -1543,6 +1602,7 @@
                 if (Number.isFinite(heartbeatThresholdSeconds) && heartbeatThresholdSeconds > 0) {
                     state.agentHeartbeatThresholdMs = heartbeatThresholdSeconds * 1000;
                 }
+                updateOfflineMeta();
                 state.allowedResolutions = Array.isArray(payload.allowed_resolutions) ? payload.allowed_resolutions : [];
                 state.allowedFps = Array.isArray(payload.allowed_fps)
                     ? payload.allowed_fps.map((value) => Number(value)).filter((value) => Number.isFinite(value))

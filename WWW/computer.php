@@ -1490,10 +1490,17 @@ $pageCsrf = auth_generate_csrf();
                     <?php else: ?>
                         <div class="media-stream media-stream--restricted">
                             <div class="media-stream__offline" aria-hidden="false" role="status">
-                                <span class="media-stream__offline-icon" aria-hidden="true">&#9888;</span>
-                                <div class="media-stream__offline-text">
-                                    <strong>Brak dostępu</strong>
-                                    <p>Strefa multimediów została wyłączona przez administratora.</p>
+                                <div class="media-stream__offline-card">
+                                    <div class="media-stream__offline-illustration" aria-hidden="true">
+                                        <span class="media-stream__offline-orb media-stream__offline-orb--primary"></span>
+                                        <span class="media-stream__offline-orb media-stream__offline-orb--secondary"></span>
+                                        <span class="media-stream__offline-icon" aria-hidden="true"></span>
+                                    </div>
+                                    <div class="media-stream__offline-body">
+                                        <h3 class="media-stream__offline-title">Brak dostępu</h3>
+                                        <p class="media-stream__offline-description">Strefa multimediów została wyłączona przez administratora.</p>
+                                        <p class="media-stream__offline-hint">Skontaktuj się z administratorem, aby przywrócić podgląd ekranu.</p>
+                                    </div>
                                 </div>
                             </div>
                         </div>
