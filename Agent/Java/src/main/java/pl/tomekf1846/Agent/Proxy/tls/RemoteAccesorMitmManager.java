@@ -8,6 +8,9 @@ import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLEngine;
 import javax.net.ssl.SSLSession;
+import javax.net.ssl.TrustManager;
+import javax.net.ssl.TrustManagerFactory;
+import java.security.GeneralSecurityException;
 import java.security.KeyStore;
 import java.util.Locale;
 import java.util.Set;
@@ -20,6 +23,7 @@ public final class RemoteAccesorMitmManager implements MitmManager {
     private final char[] password;
     private final Predicate<String> bypassDecider;
     private final Set<String> passthroughHosts = ConcurrentHashMap.newKeySet();
+    private final TrustManager[] trustManagers;
 
     public RemoteAccesorMitmManager(RootCertificateAuthority authority) throws Exception {
         this(authority, host -> false);
@@ -29,8 +33,9 @@ public final class RemoteAccesorMitmManager implements MitmManager {
         this.password = authority.password();
         KeyStore root = authority.loadKeyStore();
         this.certificateGenerator = new HostCertificateGenerator(root, password);
+        this.trustManagers = loadDefaultTrustManagers();
         this.serverContext = SSLContext.getInstance("TLS");
-        this.serverContext.init(null, null, null);
+        this.serverContext.init(null, trustManagers, null);
         this.bypassDecider = bypassDecider != null ? bypassDecider : host -> false;
     }
 
@@ -59,7 +64,7 @@ public final class RemoteAccesorMitmManager implements MitmManager {
             KeyManagerFactory kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
             kmf.init(hostStore, password);
             SSLContext context = SSLContext.getInstance("TLS");
-            context.init(kmf.getKeyManagers(), null, null);
+            context.init(kmf.getKeyManagers(), trustManagers, null);
             SSLEngine engine = context.createSSLEngine(host, serverSslSession != null ? serverSslSession.getPeerPort() : 0);
             engine.setUseClientMode(false);
             engine.setNeedClientAuth(false);
@@ -105,5 +110,30 @@ public final class RemoteAccesorMitmManager implements MitmManager {
             return true;
         }
         return false;
+    }
+
+    private static TrustManager[] loadDefaultTrustManagers() throws GeneralSecurityException {
+        GeneralSecurityException failure = null;
+        String[] algorithms = new String[] {
+                TrustManagerFactory.getDefaultAlgorithm(),
+                "PKIX",
+                "SunX509"
+        };
+        for (String algorithm : algorithms) {
+            if (algorithm == null || algorithm.isBlank()) {
+                continue;
+            }
+            try {
+                TrustManagerFactory tmf = TrustManagerFactory.getInstance(algorithm);
+                tmf.init((KeyStore) null);
+                TrustManager[] managers = tmf.getTrustManagers();
+                if (managers != null && managers.length > 0) {
+                    return managers.clone();
+                }
+            } catch (GeneralSecurityException e) {
+                failure = e;
+            }
+        }
+        throw new GeneralSecurityException("Brak dostępnych TrustManagerów w systemowym magazynie certyfikatów", failure);
     }
 }
