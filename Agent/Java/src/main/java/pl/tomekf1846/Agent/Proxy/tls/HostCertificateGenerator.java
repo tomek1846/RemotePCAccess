@@ -9,12 +9,14 @@ import org.bouncycastle.asn1.x509.GeneralName;
 import org.bouncycastle.asn1.x509.GeneralNames;
 import org.bouncycastle.asn1.x509.KeyPurposeId;
 import org.bouncycastle.asn1.x509.KeyUsage;
+import org.bouncycastle.asn1.x509.SubjectPublicKeyInfo;
 import org.bouncycastle.cert.X509CertificateHolder;
 import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter;
 import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.bouncycastle.operator.ContentSigner;
 import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder;
+import org.bouncycastle.cert.jcajce.JcaX509ExtensionUtils;
 import pl.tomekf1846.Agent.Logging.AgentLogger;
 import pl.tomekf1846.Agent.Logging.LogCategory;
 
@@ -31,10 +33,15 @@ import java.security.cert.X509Certificate;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Date;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.net.IDN;
+import java.net.InetAddress;
+import java.net.UnknownHostException;
 
 public final class HostCertificateGenerator {
     static {
@@ -77,7 +84,7 @@ public final class HostCertificateGenerator {
     }
 
     public KeyStore keystoreForHost(String host) throws Exception {
-        String normalized = host.toLowerCase(Locale.ROOT);
+        String normalized = normalizeHost(host);
         return cache.computeIfAbsent(normalized, h -> {
             try {
                 return createKeyStoreForHost(h);
@@ -88,6 +95,7 @@ public final class HostCertificateGenerator {
     }
 
     private KeyStore createKeyStoreForHost(String host) throws Exception {
+        HostNameInfo hostInfo = parseHost(host);
         SecureRandom strongRandom = SecureRandom.getInstanceStrong();
         KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
         generator.initialize(2048, strongRandom);
@@ -95,7 +103,7 @@ public final class HostCertificateGenerator {
         Instant now = Instant.now();
         Date notBefore = Date.from(now.minus(1, ChronoUnit.DAYS));
         Date notAfter = Date.from(now.plus(825, ChronoUnit.DAYS));
-        X500Name subject = new X500Name("CN=" + host);
+        X500Name subject = new X500Name("CN=" + hostInfo.subjectCn());
         X500Name issuer = new X500Name(issuerCertificate.getSubjectX500Principal().getName());
         BigInteger serial = new BigInteger(160, strongRandom);
 
@@ -107,10 +115,7 @@ public final class HostCertificateGenerator {
                 subject,
                 keyPair.getPublic());
 
-        GeneralName dnsName = new GeneralName(GeneralName.dNSName, host);
-        ASN1EncodableVector vector = new ASN1EncodableVector();
-        vector.add(dnsName);
-        GeneralNames subjectAlt = GeneralNames.getInstance(new DERSequence(vector));
+        GeneralNames subjectAlt = buildSubjectAlternativeNames(hostInfo);
         builder.addExtension(Extension.subjectAlternativeName, false, subjectAlt);
         builder.addExtension(Extension.basicConstraints, false, new org.bouncycastle.asn1.x509.BasicConstraints(false));
         builder.addExtension(Extension.keyUsage, true,
@@ -120,6 +125,13 @@ public final class HostCertificateGenerator {
                         KeyPurposeId.id_kp_serverAuth,
                         KeyPurposeId.id_kp_clientAuth
                 }));
+
+        JcaX509ExtensionUtils extensionUtils = new JcaX509ExtensionUtils();
+        SubjectPublicKeyInfo publicKeyInfo = SubjectPublicKeyInfo.getInstance(keyPair.getPublic().getEncoded());
+        builder.addExtension(Extension.subjectKeyIdentifier, false,
+                extensionUtils.createSubjectKeyIdentifier(publicKeyInfo));
+        builder.addExtension(Extension.authorityKeyIdentifier, false,
+                extensionUtils.createAuthorityKeyIdentifier(issuerCertificate));
 
         ContentSigner signer = new JcaContentSignerBuilder("SHA256withRSA")
                 .setProvider(BouncyCastleProvider.PROVIDER_NAME)
@@ -153,6 +165,65 @@ public final class HostCertificateGenerator {
         chain[0] = certificate;
         System.arraycopy(issuerChain, 0, chain, 1, issuerChain.length);
         return chain;
+    }
+
+    private static String normalizeHost(String host) {
+        if (host == null) {
+            return "";
+        }
+        return host.trim().toLowerCase(Locale.ROOT);
+    }
+
+    private static GeneralNames buildSubjectAlternativeNames(HostNameInfo hostInfo) {
+        ASN1EncodableVector vector = new ASN1EncodableVector();
+        for (String dns : hostInfo.dnsNames()) {
+            vector.add(new GeneralName(GeneralName.dNSName, dns));
+        }
+        for (String ip : hostInfo.ipAddresses()) {
+            vector.add(new GeneralName(GeneralName.iPAddress, ip));
+        }
+        return GeneralNames.getInstance(new DERSequence(vector));
+    }
+
+    private HostNameInfo parseHost(String host) {
+        String normalized = normalizeHost(host);
+        List<String> dnsNames = new ArrayList<>();
+        List<String> ipAddresses = new ArrayList<>();
+        if (normalized.isBlank()) {
+            dnsNames.add("unknown-host");
+            return new HostNameInfo("unknown-host", dnsNames, ipAddresses);
+        }
+
+        String withoutBrackets = stripIpv6Brackets(normalized);
+        if (isIpAddress(withoutBrackets)) {
+            ipAddresses.add(withoutBrackets);
+            return new HostNameInfo(withoutBrackets, dnsNames, ipAddresses);
+        }
+
+        String ascii = IDN.toASCII(normalized, IDN.ALLOW_UNASSIGNED);
+        dnsNames.add(ascii);
+        if (!ascii.equals(normalized)) {
+            dnsNames.add(normalized);
+        }
+        return new HostNameInfo(ascii, dnsNames, ipAddresses);
+    }
+
+    private static String stripIpv6Brackets(String host) {
+        if (host.startsWith("[") && host.endsWith("]")) {
+            return host.substring(1, host.length() - 1);
+        }
+        return host;
+    }
+
+    private record HostNameInfo(String subjectCn, List<String> dnsNames, List<String> ipAddresses) {}
+
+    private static boolean isIpAddress(String candidate) {
+        try {
+            InetAddress address = InetAddress.getByName(candidate);
+            return address != null;
+        } catch (UnknownHostException e) {
+            return false;
+        }
     }
 
     private KeyStore initializeKeyStore(String provider, PrivateKey privateKey, Certificate[] chain) throws Exception {

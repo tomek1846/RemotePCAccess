@@ -7,6 +7,8 @@ import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.bouncycastle.operator.ContentSigner;
 import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder;
+import org.bouncycastle.cert.jcajce.JcaX509ExtensionUtils;
+import org.bouncycastle.asn1.x509.Extension;
 import pl.tomekf1846.Agent.AgentDirectories;
 import pl.tomekf1846.Agent.Logging.AgentLogger;
 import pl.tomekf1846.Agent.Logging.LogCategory;
@@ -105,12 +107,18 @@ public final class RootCertificateAuthority {
                     subject,
                     keyPair.getPublic());
 
-            builder.addExtension(org.bouncycastle.asn1.x509.Extension.basicConstraints, true,
+            JcaX509ExtensionUtils extensionUtils = new JcaX509ExtensionUtils();
+
+            builder.addExtension(Extension.basicConstraints, true,
                     new org.bouncycastle.asn1.x509.BasicConstraints(true));
-            builder.addExtension(org.bouncycastle.asn1.x509.Extension.keyUsage, true,
+            builder.addExtension(Extension.keyUsage, true,
                     new org.bouncycastle.asn1.x509.KeyUsage(
                             org.bouncycastle.asn1.x509.KeyUsage.keyCertSign
                                     | org.bouncycastle.asn1.x509.KeyUsage.cRLSign));
+            builder.addExtension(Extension.subjectKeyIdentifier, false,
+                    extensionUtils.createSubjectKeyIdentifier(keyPair.getPublic()));
+            builder.addExtension(Extension.authorityKeyIdentifier, false,
+                    extensionUtils.createAuthorityKeyIdentifier(keyPair.getPublic()));
 
             ContentSigner signer = new JcaContentSignerBuilder("SHA256withRSA")
                     .setProvider(BouncyCastleProvider.PROVIDER_NAME)
