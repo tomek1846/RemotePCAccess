@@ -2,6 +2,7 @@ package pl.tomekf1846.Agent.Media.Streaming;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import pl.tomekf1846.Agent.API.HttpUtil;
 import pl.tomekf1846.Agent.AgentDirectories;
 import pl.tomekf1846.Agent.Logging.AgentLogger;
 import pl.tomekf1846.Agent.Logging.LogCategory;
@@ -55,7 +56,7 @@ public final class ScreenManager implements AutoCloseable {
         this.baseUrl = Objects.requireNonNull(baseUrl, "baseUrl");
         this.applicationId = Objects.requireNonNull(applicationId, "applicationId");
         this.token = token;
-        this.httpClient = HttpClient.newBuilder()
+        this.httpClient = HttpUtil.newInsecureBuilder()
                 .connectTimeout(Duration.ofSeconds(5))
                 .version(HttpClient.Version.HTTP_1_1)
                 .build();
