@@ -737,11 +737,31 @@ body.layout--auth {
 body.layout--preview .computer-group__cards {
     grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
     gap: 1.8rem;
+    justify-content: center;
+    justify-items: center;
 }
 
 body.layout--preview .computer-card {
     gap: 0.85rem;
     padding: 1.1rem 1.15rem;
+    width: 100%;
+    max-width: 560px;
+    justify-self: center;
+}
+
+body.layout--preview .computer-card--has-link {
+    cursor: pointer;
+}
+
+body.layout--preview .computer-card--has-link:hover {
+    transform: translateY(-2px);
+    border-color: rgba(96, 165, 250, 0.35);
+    box-shadow: 0 18px 28px rgba(15, 23, 42, 0.3);
+}
+
+body.layout--preview .computer-card--has-link:focus-within {
+    border-color: rgba(96, 165, 250, 0.4);
+    box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.35);
 }
 
 body.layout--preview .computer-card__preview {

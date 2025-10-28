@@ -26,6 +26,37 @@
         return `${basePath}/${normalized}`;
     };
 
+    const bindCardNavigation = (card) => {
+        if (!card || !(card instanceof HTMLElement)) {
+            return;
+        }
+        const detailUrl = card.getAttribute('data-detail-url');
+        if (!detailUrl) {
+            return;
+        }
+        if (card.dataset.detailNavBound === 'true') {
+            return;
+        }
+        card.dataset.detailNavBound = 'true';
+        card.addEventListener('click', (event) => {
+            if (!document.body.classList.contains('layout--preview')) {
+                return;
+            }
+            if (event.defaultPrevented) {
+                return;
+            }
+            if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+                return;
+            }
+            const target = event.target instanceof Element ? event.target.closest('a, button') : null;
+            if (target) {
+                return;
+            }
+            event.preventDefault();
+            window.location.href = toAbsoluteUrl(detailUrl);
+        });
+    };
+
     const ready = (fn) => {
         if (document.readyState !== 'loading') {
             fn();
@@ -519,6 +550,7 @@
                 if (!card) {
                     return;
                 }
+                bindCardNavigation(card);
                 const appId = card.getAttribute('data-app-id');
                 if (!appId) {
                     return;
@@ -1118,6 +1150,7 @@
 
         const cardMap = new Map();
         document.querySelectorAll('.computer-card').forEach((card) => {
+            bindCardNavigation(card);
             const appId = card.getAttribute('data-app-id');
             if (appId) {
                 cardMap.set(appId, card);
