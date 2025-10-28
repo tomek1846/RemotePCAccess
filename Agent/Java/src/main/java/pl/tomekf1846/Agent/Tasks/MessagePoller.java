@@ -2,6 +2,7 @@ package pl.tomekf1846.Agent.Tasks;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import pl.tomekf1846.Agent.AgentDirectories;
 import pl.tomekf1846.Agent.API.EventReporter;
 import pl.tomekf1846.Agent.API.HttpUtil;
 import pl.tomekf1846.Agent.Logging.AgentLogger;
@@ -19,11 +20,16 @@ import pl.tomekf1846.Agent.System.*;
 import pl.tomekf1846.Agent.Proxy.WebFilteringModule;
 import pl.tomekf1846.Agent.Update.UpdateNotificationManager;
 
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -32,6 +38,9 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 
 public final class MessagePoller implements Runnable, AutoCloseable {
     private static final ObjectMapper MAPPER = new ObjectMapper();
@@ -380,6 +389,11 @@ public final class MessagePoller implements Runnable, AutoCloseable {
             } else if ("UNLOCK_COMPUTER".equalsIgnoreCase(type)) {
                 handleLockAction(appId, tok, actionId, "UNLOCK_COMPUTER",
                         () -> InputLockManager.getInstance().unlockComputer());
+            } else if ("APPLY_AGENT_UPDATE".equalsIgnoreCase(type)
+                    || "UPDATE_AGENT".equalsIgnoreCase(type)) {
+                Map<String, Object> payload = action.get("payload") instanceof Map
+                        ? (Map<String, Object>) action.get("payload") : null;
+                executeAgentUpdateAction(appId, tok, actionId, payload);
             } else if (type != null && type.toUpperCase(Locale.ROOT).startsWith("FILE_")) {
                 Map<String, Object> payload = action.get("payload") instanceof Map
                         ? (Map<String, Object>) action.get("payload") : null;
@@ -458,6 +472,101 @@ public final class MessagePoller implements Runnable, AutoCloseable {
         }
     }
 
+    private void executeAgentUpdateAction(String appId,
+                                          String tok,
+                                          int actionId,
+                                          Map<String, Object> payload) {
+        String downloadUrl = sanitizeString(payload != null ? payload.get("download_url") : null);
+        String targetVersion = sanitizeString(payload != null ? payload.get("target_version") : null);
+        if (downloadUrl == null) {
+            String message = "Brak adresu pobierania aktualizacji.";
+            acknowledgeAction(appId, tok, actionId, "failed", message);
+            reportLifecycleEvent(appId, tok, "APPLY_AGENT_UPDATE", false, message);
+            return;
+        }
+
+        Path updatesDir = AgentDirectories.resolveUpdatesDir();
+        Path workingDir;
+        try {
+            Files.createDirectories(updatesDir);
+            String prefix = targetVersion != null ? targetVersion.replaceAll("[^a-zA-Z0-9._-]", "-") : "update";
+            prefix = prefix.isBlank() ? "update" : prefix;
+            workingDir = Files.createTempDirectory(updatesDir, prefix + "-");
+        } catch (Exception e) {
+            String message = "Nie udało się przygotować katalogu aktualizacji: " + e.getMessage();
+            AgentLogger.log(LogCategory.ERROR, message, e);
+            acknowledgeAction(appId, tok, actionId, "failed", message);
+            reportLifecycleEvent(appId, tok, "APPLY_AGENT_UPDATE", false, message);
+            return;
+        }
+
+        Path archivePath = workingDir.resolve("agent-update.zip");
+        try {
+            byte[] archiveBytes = HttpUtil.getBytes(downloadUrl);
+            Files.write(archivePath, archiveBytes, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
+        } catch (Exception e) {
+            String message = "Nie udało się pobrać archiwum aktualizacji: " + e.getMessage();
+            AgentLogger.log(LogCategory.ERROR, message, e);
+            acknowledgeAction(appId, tok, actionId, "failed", message);
+            reportLifecycleEvent(appId, tok, "APPLY_AGENT_UPDATE", false, message);
+            return;
+        }
+
+        Path extractionDir = workingDir.resolve("extract");
+        try {
+            Files.createDirectories(extractionDir);
+            extractZipArchive(archivePath, extractionDir);
+        } catch (Exception e) {
+            String message = "Nie udało się rozpakować aktualizacji: " + e.getMessage();
+            AgentLogger.log(LogCategory.ERROR, message, e);
+            acknowledgeAction(appId, tok, actionId, "failed", message);
+            reportLifecycleEvent(appId, tok, "APPLY_AGENT_UPDATE", false, message);
+            return;
+        }
+
+        Path installer;
+        try {
+            installer = findUpdateInstaller(extractionDir);
+        } catch (Exception e) {
+            String message = "Nie udało się wyszukać pliku instalacyjnego: " + e.getMessage();
+            AgentLogger.log(LogCategory.ERROR, message, e);
+            acknowledgeAction(appId, tok, actionId, "failed", message);
+            reportLifecycleEvent(appId, tok, "APPLY_AGENT_UPDATE", false, message);
+            return;
+        }
+
+        if (installer == null) {
+            String message = "Archiwum aktualizacji nie zawiera pliku instalacyjnego.";
+            AgentLogger.log(LogCategory.ERROR, message);
+            acknowledgeAction(appId, tok, actionId, "failed", message);
+            reportLifecycleEvent(appId, tok, "APPLY_AGENT_UPDATE", false, message);
+            return;
+        }
+
+        try {
+            launchInstaller(installer);
+            AgentLogger.log(LogCategory.INFO, "Uruchomiono instalator aktualizacji: " + installer);
+        } catch (Exception e) {
+            String message = "Nie udało się uruchomić instalatora aktualizacji: " + e.getMessage();
+            AgentLogger.log(LogCategory.ERROR, message, e);
+            acknowledgeAction(appId, tok, actionId, "failed", message);
+            reportLifecycleEvent(appId, tok, "APPLY_AGENT_UPDATE", false, message);
+            return;
+        }
+
+        String successMessage = targetVersion != null
+                ? "Uruchomiono instalator aktualizacji do wersji " + targetVersion + ". "
+                : "Uruchomiono instalator aktualizacji.";
+        acknowledgeAction(appId, tok, actionId, "completed", successMessage.trim());
+        reportLifecycleEvent(appId, tok, "APPLY_AGENT_UPDATE", true, successMessage.trim());
+
+        try {
+            triggerStatusRefresh(appId, tok);
+        } catch (Exception ignored) {
+            // status refresh is best effort
+        }
+    }
+
     private void executeKillProcessAction(String appId, String tok, int actionId, Map<String, Object> payload) {
         boolean success = false;
         String errorMessage = null;
@@ -507,6 +616,110 @@ public final class MessagePoller implements Runnable, AutoCloseable {
         } catch (Exception e) {
             AgentLogger.log(LogCategory.ERROR, "Failed to deliver file manager result: " + e.getMessage(), e);
         }
+    }
+
+    private void extractZipArchive(Path archive, Path destination) throws Exception {
+        try (InputStream input = Files.newInputStream(archive);
+             ZipInputStream zip = new ZipInputStream(input)) {
+            ZipEntry entry;
+            byte[] buffer = new byte[8192];
+            while ((entry = zip.getNextEntry()) != null) {
+                String name = entry.getName();
+                if (name == null || name.isBlank()) {
+                    continue;
+                }
+                Path resolved = destination.resolve(name).normalize();
+                if (!resolved.startsWith(destination)) {
+                    throw new IllegalStateException("Nieprawidłowa ścieżka w archiwum: " + name);
+                }
+                if (entry.isDirectory()) {
+                    Files.createDirectories(resolved);
+                } else {
+                    Path parent = resolved.getParent();
+                    if (parent != null) {
+                        Files.createDirectories(parent);
+                    }
+                    try (OutputStream output = Files.newOutputStream(resolved,
+                            StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE)) {
+                        int read;
+                        while ((read = zip.read(buffer)) > 0) {
+                            output.write(buffer, 0, read);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private Path findUpdateInstaller(Path directory) throws Exception {
+        if (directory == null || !Files.exists(directory)) {
+            return null;
+        }
+        Path best = null;
+        int bestScore = 0;
+        try (Stream<Path> stream = Files.walk(directory)) {
+            Iterator<Path> iterator = stream.iterator();
+            while (iterator.hasNext()) {
+                Path path = iterator.next();
+                if (!Files.isRegularFile(path)) {
+                    continue;
+                }
+                int score = scoreUpdateCandidate(path);
+                if (score > bestScore) {
+                    bestScore = score;
+                    best = path;
+                }
+            }
+        }
+        return best;
+    }
+
+    private int scoreUpdateCandidate(Path path) {
+        String fileName = path.getFileName() != null ? path.getFileName().toString().toLowerCase(Locale.ROOT) : "";
+        if (fileName.endsWith(".exe")) {
+            int bonus = (fileName.contains("update") || fileName.contains("install") || fileName.contains("setup")) ? 10 : 0;
+            return 100 + bonus;
+        }
+        if (fileName.endsWith(".msi")) {
+            return 90;
+        }
+        if (fileName.endsWith(".bat") || fileName.endsWith(".cmd")) {
+            return 70;
+        }
+        if (fileName.endsWith(".ps1")) {
+            return 60;
+        }
+        return 0;
+    }
+
+    private void launchInstaller(Path installer) throws Exception {
+        String fileName = installer.getFileName() != null ? installer.getFileName().toString().toLowerCase(Locale.ROOT) : "";
+        ProcessBuilder builder;
+        if (fileName.endsWith(".bat") || fileName.endsWith(".cmd")) {
+            builder = new ProcessBuilder("cmd.exe", "/c", installer.toString());
+        } else if (fileName.endsWith(".ps1")) {
+            builder = new ProcessBuilder("powershell.exe", "-ExecutionPolicy", "Bypass", "-File", installer.toString());
+        } else if (fileName.endsWith(".msi")) {
+            builder = new ProcessBuilder("msiexec.exe", "/i", installer.toString());
+        } else {
+            builder = new ProcessBuilder(installer.toString());
+        }
+        builder.directory(installer.getParent() != null ? installer.getParent().toFile() : null);
+        builder.start();
+    }
+
+    private String sanitizeString(Object value) {
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof String text) {
+            String trimmed = text.trim();
+            return trimmed.isEmpty() ? null : trimmed;
+        }
+        if (value instanceof Number number) {
+            return Objects.toString(number);
+        }
+        return null;
     }
 
     private void executePowerAction(String appId, String tok, int actionId, String type,

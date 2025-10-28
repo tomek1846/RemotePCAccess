@@ -928,6 +928,8 @@ function resolve_action_permission_keys(string $actionType, array $payload = [])
         case 'CONFIGURE_AUTOSTART':
             $required[] = 'can_manage_autostart';
             break;
+        case 'APPLY_AGENT_UPDATE':
+            break;
         default:
             break;
     }

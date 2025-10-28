@@ -13,6 +13,7 @@ public final class AgentDirectories {
     private static final String CRASH_REPORTS_DIR = "Crash-Reports";
     private static final String CONFIG_DIR = "Config";
     private static final String AGENTS_DIR = "Agents";
+    private static final String UPDATES_DIR = "Updates";
     private static final String LATEST_LOG_NAME = "latest.log";
 
     private AgentDirectories() {
@@ -47,6 +48,10 @@ public final class AgentDirectories {
         return resolveBaseDir().resolve(AGENTS_DIR);
     }
 
+    public static Path resolveUpdatesDir() {
+        return resolveBaseDir().resolve(UPDATES_DIR);
+    }
+
     public static Path resolveLatestLogFile() {
         return resolveLogsDir().resolve(LATEST_LOG_NAME);
     }
@@ -59,6 +64,7 @@ public final class AgentDirectories {
         Files.createDirectories(resolveCrashReportsDir());
         Files.createDirectories(resolveConfigDir());
         Files.createDirectories(resolveAgentsDir());
+        Files.createDirectories(resolveUpdatesDir());
     }
 
     public static Path ensureSubDirectory(Path parent, String name) throws IOException {
