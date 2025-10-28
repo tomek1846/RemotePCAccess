@@ -1336,6 +1336,43 @@ input.is-disabled {
     background: #000;
 }
 
+.screen-panel--offline {
+    display: grid;
+    place-items: center;
+    padding: 2rem;
+    text-align: center;
+    gap: 1rem;
+    background: linear-gradient(180deg, rgba(30, 41, 59, 0.85), rgba(15, 23, 42, 0.95));
+    border: 1px solid rgba(248, 113, 113, 0.35);
+    box-shadow: 0 24px 44px rgba(15, 23, 42, 0.55);
+}
+
+.screen-panel__offline {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    align-items: center;
+    color: #f8fafc;
+}
+
+.screen-panel__offline-title {
+    margin: 0;
+    font-size: 1.2rem;
+    font-weight: 700;
+}
+
+.screen-panel__offline-description {
+    margin: 0;
+    font-size: 0.95rem;
+    opacity: 0.9;
+}
+
+.screen-panel__offline-hint {
+    margin: 0;
+    font-size: 0.9rem;
+    color: rgba(226, 232, 240, 0.85);
+}
+
 .screen-panel--placeholder {
     display: grid;
     place-items: center;

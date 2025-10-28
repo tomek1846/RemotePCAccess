@@ -385,6 +385,21 @@ function determine_status(array $computer, int $thresholdSeconds = 7): array
     ];
 }
 
+function remoteaccesor_format_offline_reason(?string $reason): string
+{
+    $normalized = strtolower((string) ($reason ?? ''));
+
+    return match ($normalized) {
+        'heartbeat' => 'Brak odpowiedzi agenta',
+        'reported' => 'Agent zatrzymał strumień',
+        'lockdown' => 'Agent w trybie blokady',
+        'shutdown' => 'Agent został wyłączony',
+        'manual' => 'Połączenie rozłączone ręcznie',
+        'network' => 'Utrata łączności sieciowej',
+        default => 'Oczekiwanie na ponowne połączenie',
+    };
+}
+
 function build_search_index(array $computer): string
 {
     $fields = [];

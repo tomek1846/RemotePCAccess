@@ -83,6 +83,30 @@ if ($applicationId !== '') {
 }
 $isStreamEmbeddable = $applicationId !== '' && $streamAvailable;
 
+$statusSummary = [
+    'state' => 'unknown',
+    'offline_reason' => null,
+    'last_heartbeat' => null,
+];
+if ($computer) {
+    $statusSummary = $computer['status_summary'] ?? determine_status($computer);
+}
+
+$agentState = strtolower((string) ($statusSummary['state'] ?? ''));
+$agentOffline = $agentState === 'offline';
+$agentOfflineReason = $statusSummary['offline_reason'] ?? null;
+$agentTimezone = is_array($computer)
+    ? ($computer['display_timezone'] ?? $computer['timezone'] ?? null)
+    : null;
+$agentLastHeartbeat = $statusSummary['last_heartbeat'] ?? null;
+$agentLastHeartbeatLabel = $agentLastHeartbeat instanceof DateTimeImmutable
+    ? format_datetime($agentLastHeartbeat, $agentTimezone)
+    : null;
+$agentOfflineReasonLabel = remoteaccesor_format_offline_reason($agentOfflineReason);
+$agentOfflineHeartbeatMessage = $agentLastHeartbeatLabel
+    ? 'Ostatni heartbeat: ' . $agentLastHeartbeatLabel . '.'
+    : 'Brak danych o ostatnim heartbeat.';
+
 $normalizeScreenIndex = static function ($value): ?int {
     if ($value === null) {
         return null;
@@ -1612,15 +1636,23 @@ $activeMonitorLabel = $monitorLabelsById[$formState['screen_target']] ?? $defaul
                     </div>
                 <?php else: ?>
                     <?php if ($embedViewUrl !== ''): ?>
-                        <div class="screen-panel">
-                            <iframe
-                                class="screen-panel__iframe"
-                                src="<?= htmlspecialchars($embedViewUrl, ENT_QUOTES) ?>"
-                                title="Podgląd monitora"
-                                loading="lazy"
-                                allow="autoplay; fullscreen"
-                                allowfullscreen
-                            ></iframe>
+                        <div class="screen-panel<?= $agentOffline ? ' screen-panel--offline' : '' ?>">
+                            <?php if ($agentOffline): ?>
+                                <div class="screen-panel__offline" role="status">
+                                    <h3 class="screen-panel__offline-title">Agent jest offline</h3>
+                                    <p class="screen-panel__offline-description"><?= htmlspecialchars('Powód: ' . $agentOfflineReasonLabel . '.', ENT_QUOTES) ?></p>
+                                    <p class="screen-panel__offline-hint"><?= htmlspecialchars($agentOfflineHeartbeatMessage, ENT_QUOTES) ?></p>
+                                </div>
+                            <?php else: ?>
+                                <iframe
+                                    class="screen-panel__iframe"
+                                    src="<?= htmlspecialchars($embedViewUrl, ENT_QUOTES) ?>"
+                                    title="Podgląd monitora"
+                                    loading="lazy"
+                                    allow="autoplay; fullscreen"
+                                    allowfullscreen
+                                ></iframe>
+                            <?php endif; ?>
                         </div>
                     <?php else: ?>
                         <div class="screen-panel screen-panel--placeholder">
