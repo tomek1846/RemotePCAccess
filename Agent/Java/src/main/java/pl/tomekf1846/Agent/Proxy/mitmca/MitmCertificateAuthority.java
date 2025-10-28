@@ -1,5 +1,9 @@
-package pl.tomekf1846.Agent.Proxy.tls;
+package pl.tomekf1846.Agent.Proxy.mitmca;
 
+import com.browserup.bup.mitm.CertificateAndKeySource;
+import com.browserup.bup.mitm.KeyStoreFileCertificateSource;
+import com.browserup.bup.mitm.TrustSource;
+import com.browserup.bup.mitm.tools.BouncyCastleSecurityProviderTool;
 import org.bouncycastle.asn1.x500.X500Name;
 import org.bouncycastle.cert.X509CertificateHolder;
 import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter;
@@ -25,15 +29,18 @@ import java.security.SecureRandom;
 import java.security.Security;
 import java.security.cert.Certificate;
 import java.security.cert.X509Certificate;
+import java.time.ZonedDateTime;
 import java.util.Date;
 import java.util.Enumeration;
 
-public final class RootCertificateAuthority {
+public final class MitmCertificateAuthority {
     private static final char[] STORE_PASSWORD = "RemoteAccesorCA".toCharArray();
     private static final String KEY_ALIAS = "remoteaccesor-root";
+    private static final String KEYSTORE_TYPE = "PKCS12";
+
     private final Path tlsDir;
     private final Path keyStorePath;
-    private final Path certPath;
+    private final Path certificatePath;
     private final Path installFlag;
 
     static {
@@ -42,30 +49,52 @@ public final class RootCertificateAuthority {
         }
     }
 
-    public RootCertificateAuthority() throws IOException {
+    public MitmCertificateAuthority() throws IOException {
         this.tlsDir = AgentDirectories.ensureSubDirectory(AgentDirectories.resolveConfigDir(), "TLS");
         this.keyStorePath = tlsDir.resolve("remoteaccesor-root.p12");
-        this.certPath = tlsDir.resolve("remoteaccesor-root.pem");
+        this.certificatePath = tlsDir.resolve("remoteaccesor-root.crt");
         this.installFlag = tlsDir.resolve("root-installed.flag");
         ensureGenerated();
         installToTrustedRootIfNeeded();
     }
 
-    public KeyStore loadKeyStore() throws Exception {
-        KeyStore ks = KeyStore.getInstance("PKCS12");
-        try (var in = Files.newInputStream(keyStorePath)) {
-            ks.load(in, STORE_PASSWORD);
-        }
-        return ks;
+    public Path keyStoreFile() {
+        return keyStorePath;
+    }
+
+    public Path certificateFile() {
+        return certificatePath;
     }
 
     public char[] password() {
         return STORE_PASSWORD.clone();
     }
 
+    public String privateKeyAlias() {
+        return KEY_ALIAS;
+    }
+
+    public CertificateAndKeySource certificateSource() {
+        return new KeyStoreFileCertificateSource(KEYSTORE_TYPE, keyStorePath.toFile(), KEY_ALIAS,
+                new String(STORE_PASSWORD))
+                .certificateTool(new BouncyCastleSecurityProviderTool());
+    }
+
+    public TrustSource trustSource() {
+        return TrustSource.defaultTrustSource();
+    }
+
+    public KeyStore loadKeyStore() throws Exception {
+        KeyStore keyStore = KeyStore.getInstance(KEYSTORE_TYPE);
+        try (var in = Files.newInputStream(keyStorePath)) {
+            keyStore.load(in, STORE_PASSWORD);
+        }
+        return keyStore;
+    }
+
     private void ensureGenerated() throws IOException {
         boolean regenerate = true;
-        if (Files.exists(keyStorePath) && Files.exists(certPath)) {
+        if (Files.exists(keyStorePath) && Files.exists(certificatePath)) {
             try {
                 if (isExistingRootValid()) {
                     regenerate = false;
@@ -85,7 +114,7 @@ public final class RootCertificateAuthority {
 
         try {
             Files.deleteIfExists(keyStorePath);
-            Files.deleteIfExists(certPath);
+            Files.deleteIfExists(certificatePath);
             Files.deleteIfExists(installFlag);
 
             KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
@@ -93,7 +122,7 @@ public final class RootCertificateAuthority {
             KeyPair keyPair = generator.generateKeyPair();
             X500Name subject = new X500Name("CN=RemoteAccesor Root CA, O=RemoteAccesor, C=PL");
 
-            var now = java.time.ZonedDateTime.now();
+            ZonedDateTime now = ZonedDateTime.now();
             Date notBefore = Date.from(now.minusDays(1).toInstant());
             Date notAfter = Date.from(now.plusYears(10).toInstant());
 
@@ -121,16 +150,15 @@ public final class RootCertificateAuthority {
                     .getCertificate(holder);
 
             storeKeyStore(keyPair.getPrivate(), certificate);
-            storePem(certificate);
+            storeCertificate(certificate);
             AgentLogger.log(LogCategory.INFO, "Wygenerowano nowy root CA w " + tlsDir);
         } catch (Exception e) {
             throw new IOException("Nie udało się wygenerować Root CA", e);
         }
     }
 
-
     private boolean isExistingRootValid() throws Exception {
-        KeyStore keyStore = KeyStore.getInstance("PKCS12");
+        KeyStore keyStore = KeyStore.getInstance(KEYSTORE_TYPE);
         try (var in = Files.newInputStream(keyStorePath)) {
             keyStore.load(in, STORE_PASSWORD);
         }
@@ -180,18 +208,17 @@ public final class RootCertificateAuthority {
         return true;
     }
 
-
     private void storeKeyStore(PrivateKey privateKey, X509Certificate certificate) throws Exception {
-        KeyStore keyStore = KeyStore.getInstance("PKCS12");
+        KeyStore keyStore = KeyStore.getInstance(KEYSTORE_TYPE);
         keyStore.load(null, null);
-        keyStore.setKeyEntry(KEY_ALIAS, privateKey, STORE_PASSWORD, new java.security.cert.Certificate[] { certificate });
+        keyStore.setKeyEntry(KEY_ALIAS, privateKey, STORE_PASSWORD, new Certificate[] { certificate });
         try (var out = Files.newOutputStream(keyStorePath)) {
             keyStore.store(out, STORE_PASSWORD);
         }
     }
 
-    private void storePem(X509Certificate certificate) throws Exception {
-        try (var writer = new OutputStreamWriter(Files.newOutputStream(certPath), StandardCharsets.US_ASCII);
+    private void storeCertificate(X509Certificate certificate) throws Exception {
+        try (var writer = new OutputStreamWriter(Files.newOutputStream(certificatePath), StandardCharsets.US_ASCII);
                 var pem = new org.bouncycastle.openssl.jcajce.JcaPEMWriter(writer)) {
             pem.writeObject(certificate);
         }
@@ -202,7 +229,7 @@ public final class RootCertificateAuthority {
             return;
         }
         try {
-            Process process = new ProcessBuilder("certutil", "-addstore", "-f", "ROOT", certPath.toString())
+            Process process = new ProcessBuilder("certutil", "-addstore", "-f", "ROOT", certificatePath.toString())
                     .redirectErrorStream(true)
                     .start();
             int exitCode = process.waitFor();
@@ -211,12 +238,13 @@ public final class RootCertificateAuthority {
                 AgentLogger.log(LogCategory.INFO, "Zainstalowano certyfikat Root CA w magazynie systemowym");
             } else {
                 AgentLogger.log(LogCategory.ERROR,
-                        "certutil zwrócił kod " + exitCode + ". Użytkownik musi ręcznie zainstalować certyfikat: " + certPath);
+                        "certutil zwrócił kod " + exitCode + ". Użytkownik musi ręcznie zainstalować certyfikat: "
+                                + certificatePath);
             }
         } catch (Exception e) {
             AgentLogger.log(LogCategory.ERROR,
-                    "Nie udało się zainstalować Root CA automatycznie. Zainstaluj ręcznie: " + certPath + " błąd: "
-                            + e.getMessage(),
+                    "Nie udało się zainstalować Root CA automatycznie. Zainstaluj ręcznie: " + certificatePath
+                            + " błąd: " + e.getMessage(),
                     e);
         }
     }

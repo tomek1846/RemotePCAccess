@@ -1,104 +1,67 @@
 package pl.tomekf1846.Agent.Proxy.tls;
 
+import com.browserup.bup.mitm.CertificateAndKeySource;
+import com.browserup.bup.mitm.TrustSource;
+import com.browserup.bup.mitm.manager.ImpersonatingMitmManager;
 import io.netty.handler.codec.http.HttpHeaders;
 import io.netty.handler.codec.http.HttpRequest;
 import org.littleshoot.proxy.MitmManager;
+import pl.tomekf1846.Agent.Proxy.mitmca.MitmCertificateAuthority;
 
-import javax.net.ssl.KeyManagerFactory;
-import javax.net.ssl.SSLContext;
-import javax.net.ssl.SSLEngine;
 import javax.net.ssl.SSLSession;
-import javax.net.ssl.TrustManager;
-import javax.net.ssl.TrustManagerFactory;
-import java.security.GeneralSecurityException;
-import java.security.KeyStore;
+import javax.net.ssl.SSLEngine;
 import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
 
 public final class RemoteAccesorMitmManager implements MitmManager {
-    private final SSLContext serverContext;
-    private final HostCertificateGenerator certificateGenerator;
-    private final char[] password;
+    private final MitmManager delegate;
     private final Predicate<String> bypassDecider;
     private final Set<String> passthroughHosts = ConcurrentHashMap.newKeySet();
-    private final TrustManager[] trustManagers;
 
-    public RemoteAccesorMitmManager(RootCertificateAuthority authority) throws Exception {
+    public RemoteAccesorMitmManager(MitmCertificateAuthority authority) throws Exception {
         this(authority, host -> false);
     }
 
-    public RemoteAccesorMitmManager(RootCertificateAuthority authority, Predicate<String> bypassDecider) throws Exception {
-        this.password = authority.password();
-        KeyStore root = authority.loadKeyStore();
-        this.certificateGenerator = new HostCertificateGenerator(root, password);
-        this.trustManagers = loadDefaultTrustManagers();
-        this.serverContext = SSLContext.getInstance("TLS");
-        this.serverContext.init(null, trustManagers, null);
+    public RemoteAccesorMitmManager(MitmCertificateAuthority authority, Predicate<String> bypassDecider) throws Exception {
+        CertificateAndKeySource certificateSource = authority.certificateSource();
+        TrustSource trustSource = authority.trustSource();
+        this.delegate = ImpersonatingMitmManager.builder()
+                .rootCertificateSource(certificateSource)
+                .trustSource(trustSource)
+                .build();
         this.bypassDecider = bypassDecider != null ? bypassDecider : host -> false;
     }
 
     @Override
     public SSLEngine serverSslEngine(String peerHost, int peerPort) {
-        SSLEngine engine = serverContext.createSSLEngine(peerHost, peerPort);
-        engine.setUseClientMode(true);
-        return engine;
+        return delegate.serverSslEngine(peerHost, peerPort);
     }
 
     @Override
     public SSLEngine serverSslEngine() {
-        SSLEngine engine = serverContext.createSSLEngine();
-        engine.setUseClientMode(true);
-        return engine;
+        return delegate.serverSslEngine();
     }
 
     @Override
     public SSLEngine clientSslEngineFor(HttpRequest httpRequest, SSLSession serverSslSession) {
-        try {
-            String host = extractHost(httpRequest, serverSslSession);
-            if (shouldBypassMitm(host)) {
-                return null;
-            }
-            KeyStore hostStore = certificateGenerator.keystoreForHost(host);
-            KeyManagerFactory kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
-            kmf.init(hostStore, password);
-            SSLContext context = SSLContext.getInstance("TLS");
-            context.init(kmf.getKeyManagers(), trustManagers, null);
-            SSLEngine engine = context.createSSLEngine(host, serverSslSession != null ? serverSslSession.getPeerPort() : 0);
-            engine.setUseClientMode(false);
-            engine.setNeedClientAuth(false);
-            return engine;
-        } catch (Exception e) {
-            throw new IllegalStateException("Nie udało się wygenerować certyfikatu MITM", e);
+        String host = extractHost(httpRequest, serverSslSession);
+        if (shouldBypassMitm(host)) {
+            return null;
         }
-    }
-
-    private static String extractHost(HttpRequest request, SSLSession session) {
-        if (request != null) {
-            HttpHeaders headers = request.headers();
-            if (headers != null) {
-                String hostHeader = headers.get("Host");
-                if (hostHeader != null) {
-                    return hostHeader.split(":")[0].trim();
-                }
-            }
-        }
-        if (session != null && session.getPeerHost() != null) {
-            return session.getPeerHost();
-        }
-        return "unknown-host";
+        return delegate.clientSslEngineFor(httpRequest, serverSslSession);
     }
 
     public void markHostAsPassthrough(String host) {
-        if (host == null) {
+        if (host == null || host.isBlank()) {
             return;
         }
         passthroughHosts.add(host.toLowerCase(Locale.ROOT));
     }
 
     private boolean shouldBypassMitm(String host) {
-        if (host == null) {
+        if (host == null || host.isBlank()) {
             return false;
         }
         String normalized = host.toLowerCase(Locale.ROOT);
@@ -112,28 +75,31 @@ public final class RemoteAccesorMitmManager implements MitmManager {
         return false;
     }
 
-    private static TrustManager[] loadDefaultTrustManagers() throws GeneralSecurityException {
-        GeneralSecurityException failure = null;
-        String[] algorithms = new String[] {
-                TrustManagerFactory.getDefaultAlgorithm(),
-                "PKIX",
-                "SunX509"
-        };
-        for (String algorithm : algorithms) {
-            if (algorithm == null || algorithm.isBlank()) {
-                continue;
-            }
-            try {
-                TrustManagerFactory tmf = TrustManagerFactory.getInstance(algorithm);
-                tmf.init((KeyStore) null);
-                TrustManager[] managers = tmf.getTrustManagers();
-                if (managers != null && managers.length > 0) {
-                    return managers.clone();
+    private static String extractHost(HttpRequest request, SSLSession session) {
+        if (request != null) {
+            HttpHeaders headers = request.headers();
+            if (headers != null) {
+                String hostHeader = headers.get("Host");
+                if (hostHeader != null) {
+                    return hostHeader.split(":")[0].trim();
                 }
-            } catch (GeneralSecurityException e) {
-                failure = e;
+            }
+            String uri = request.getUri();
+            if (uri != null && uri.contains("//")) {
+                int start = uri.indexOf("//") + 2;
+                int end = uri.indexOf('/', start);
+                if (end == -1) {
+                    end = uri.length();
+                }
+                String host = uri.substring(start, end);
+                if (!host.isBlank()) {
+                    return host.split(":")[0];
+                }
             }
         }
-        throw new GeneralSecurityException("Brak dostępnych TrustManagerów w systemowym magazynie certyfikatów", failure);
+        if (session != null && session.getPeerHost() != null) {
+            return session.getPeerHost();
+        }
+        return "";
     }
 }
