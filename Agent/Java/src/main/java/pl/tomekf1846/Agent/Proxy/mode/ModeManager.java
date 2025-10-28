@@ -2,6 +2,7 @@ package pl.tomekf1846.Agent.Proxy.mode;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import pl.tomekf1846.Agent.API.HttpUtil;
 import pl.tomekf1846.Agent.Logging.AgentLogger;
 import pl.tomekf1846.Agent.Logging.LogCategory;
 import pl.tomekf1846.Agent.Proxy.FilterMode;
@@ -34,7 +35,7 @@ public final class ModeManager implements AutoCloseable {
     public ModeManager(String baseUrl, String applicationId) {
         this.baseUrl = Objects.requireNonNull(baseUrl, "baseUrl");
         this.applicationId = Objects.requireNonNull(applicationId, "applicationId");
-        this.client = HttpClient.newBuilder()
+        this.client = HttpUtil.newInsecureBuilder()
                 .connectTimeout(Duration.ofSeconds(10))
                 .build();
     }

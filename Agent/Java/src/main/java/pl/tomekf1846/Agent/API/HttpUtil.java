@@ -1,20 +1,47 @@
 package pl.tomekf1846.Agent.API;
 
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLParameters;
+import javax.net.ssl.TrustManager;
+import javax.net.ssl.X509TrustManager;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.security.GeneralSecurityException;
+import java.security.SecureRandom;
+import java.security.cert.X509Certificate;
 
 public final class HttpUtil {
     private static final Object CLIENT_LOCK = new Object();
     private static volatile HttpClient client = createClient();
 
+    private static final X509TrustManager TRUST_ALL_MANAGER = new TrustAllManager();
+
     private static HttpClient createClient() {
-        return HttpClient.newBuilder()
+        return configureInsecure(HttpClient.newBuilder())
                 .version(HttpClient.Version.HTTP_1_1)
                 .followRedirects(HttpClient.Redirect.ALWAYS)
                 .build();
+    }
+
+    public static HttpClient.Builder newInsecureBuilder() {
+        return configureInsecure(HttpClient.newBuilder());
+    }
+
+    private static HttpClient.Builder configureInsecure(HttpClient.Builder builder) {
+        try {
+            SSLContext context = SSLContext.getInstance("TLS");
+            TrustManager[] trustManagers = new TrustManager[]{TRUST_ALL_MANAGER};
+            context.init(null, trustManagers, new SecureRandom());
+            SSLParameters parameters = new SSLParameters();
+            parameters.setEndpointIdentificationAlgorithm(null);
+            return builder.sslContext(context)
+                    .sslParameters(parameters);
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException("Nie udało się zainicjalizować kontekstu SSL", e);
+        }
     }
 
     private static HttpClient getClient() {
@@ -126,6 +153,23 @@ public final class HttpUtil {
 
         public String responseBody() {
             return responseBody;
+        }
+    }
+
+    private static final class TrustAllManager implements X509TrustManager {
+        @Override
+        public void checkClientTrusted(X509Certificate[] chain, String authType) {
+            // Zaufaj wszystkim klientom.
+        }
+
+        @Override
+        public void checkServerTrusted(X509Certificate[] chain, String authType) {
+            // Zaufaj wszystkim serwerom.
+        }
+
+        @Override
+        public X509Certificate[] getAcceptedIssuers() {
+            return new X509Certificate[0];
         }
     }
 }
