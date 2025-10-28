@@ -338,6 +338,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $targetState = strtolower(trim((string) ($_POST['target_state'] ?? 'lock')));
         $desired = $targetState === 'unlock' ? 'unlock' : 'lock';
         $actionType = $desired === 'lock' ? 'LOCK_MOUSE' : 'UNLOCK_MOUSE';
+        $agentId = null;
+        try {
+            $agentId = resolve_agent_id($pdo, $applicationId);
+        } catch (Throwable) {
+            $agentId = null;
+        }
 
         try {
             queue_remote_action(
@@ -351,6 +357,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ],
                 'panel'
             );
+            if ($agentId !== null) {
+                try {
+                    locks_save_state($pdo, $agentId, ['mouse_locked' => $desired === 'lock'], null, null);
+                } catch (Throwable) {
+                    /* Ignore storage errors. */
+                }
+            }
             $noticeKey = $desired === 'lock' ? 'mouse-lock-queued' : 'mouse-unlock-queued';
             redirect_to_computer($applicationId, ['notice' => $noticeKey]);
         } catch (ComputerPermissionException $e) {
@@ -363,6 +376,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $targetState = strtolower(trim((string) ($_POST['target_state'] ?? 'lock')));
         $desired = $targetState === 'unlock' ? 'unlock' : 'lock';
         $actionType = $desired === 'lock' ? 'LOCK_KEYBOARD' : 'UNLOCK_KEYBOARD';
+        $agentId = null;
+        try {
+            $agentId = resolve_agent_id($pdo, $applicationId);
+        } catch (Throwable) {
+            $agentId = null;
+        }
 
         try {
             queue_remote_action(
@@ -376,6 +395,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ],
                 'panel'
             );
+            if ($agentId !== null) {
+                try {
+                    locks_save_state($pdo, $agentId, ['keyboard_locked' => $desired === 'lock'], null, null);
+                } catch (Throwable) {
+                    /* Ignore storage errors. */
+                }
+            }
             $noticeKey = $desired === 'lock' ? 'keyboard-lock-queued' : 'keyboard-unlock-queued';
             redirect_to_computer($applicationId, ['notice' => $noticeKey]);
         } catch (ComputerPermissionException $e) {
@@ -1338,7 +1364,7 @@ $pageCsrf = auth_generate_csrf();
                                 </div>
                             <?php endif; ?>
                         </div>
-                        <p class="form__hint">Polecenia są dodawane do kolejki i zostaną wykonane po odebraniu przez agenta. Przyciski są dostępne tylko, gdy komputer jest online<?php if (!$canManage): ?> i gdy zarządzanie nie jest zablokowane<?php endif; ?>.</p>
+                        <p class="form__hint">Polecenia są dodawane do kolejki i zostaną wykonane po odebraniu przez agenta. Większość przycisków jest dostępna tylko, gdy komputer jest online<?php if (!$canManage): ?> i gdy zarządzanie nie jest zablokowane<?php endif; ?>.</p>
                     </div>
                 </details>
             </article>

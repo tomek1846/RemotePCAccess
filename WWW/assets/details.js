@@ -2107,7 +2107,7 @@
         button.className = 'btn btn--primary';
         button.textContent = 'Zablokuj komputer';
         button.setAttribute('data-lock-modal-open', '');
-        button.disabled = !canManageLocks || remoteActionsDisabled;
+        button.disabled = !canManageLocks;
         button.addEventListener('click', () => {
             if (button.disabled || button.getAttribute('aria-disabled') === 'true') {
                 return;
@@ -2135,7 +2135,7 @@
         button.type = 'submit';
         button.className = 'btn btn--danger';
         button.textContent = 'Odblokuj komputer';
-        button.disabled = !canManageLocks || remoteActionsDisabled;
+        button.disabled = !canManageLocks;
         form.appendChild(button);
         return form;
     };
@@ -2151,7 +2151,7 @@
         const button = form.querySelector('button');
         if (button) {
             button.textContent = locked ? unlockLabel : lockLabel;
-            button.disabled = !canManageLocks || remoteActionsDisabled;
+            button.disabled = !canManageLocks;
         }
     };
 
@@ -2192,7 +2192,7 @@
             }
             const button = unlockForm?.querySelector('button');
             if (button) {
-                button.disabled = !canManageLocks || remoteActionsDisabled;
+                button.disabled = !canManageLocks;
             }
         } else {
             if (!lockForm) {
@@ -2207,7 +2207,7 @@
             }
             const button = lockForm?.querySelector('button');
             if (button) {
-                button.disabled = !canManageLocks || remoteActionsDisabled;
+                button.disabled = !canManageLocks;
             }
         }
 
@@ -2221,7 +2221,7 @@
 
         const modalSubmit = document.querySelector('[data-lock-modal-form] button[type="submit"]');
         if (modalSubmit) {
-            modalSubmit.disabled = !canManageLocks || remoteActionsDisabled;
+            modalSubmit.disabled = !canManageLocks;
         }
     };
 
