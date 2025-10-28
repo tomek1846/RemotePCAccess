@@ -53,6 +53,7 @@ final class UpdateNotificationWindow {
     private static final Color COUNTDOWN_BUTTON_COLOR = new Color(220, 38, 38);
     private static final Color TEXT_PRIMARY = new Color(241, 245, 249);
     private static final Color TEXT_MUTED = new Color(148, 163, 184);
+    private static final Color NOTE_WARNING_COLOR = new Color(252, 211, 77);
     private static final Color ACCENT_COLOR = new Color(96, 165, 250);
     private static final BufferedImage LOGO_IMAGE = loadLogoImage();
     private static final double BASE_WIDTH = 1920.0;
@@ -405,6 +406,12 @@ final class UpdateNotificationWindow {
         private final List<FontTarget> fontTargets = new ArrayList<>();
         private final List<FontTarget> dynamicFontTargets = new ArrayList<>();
         private final List<SpacerTarget> verticalSpacers = new ArrayList<>();
+        private String lastHeadlineHtml = "";
+        private String lastReleaseHtml = "";
+        private String lastLatestHtml = "";
+        private String lastNoteHtml = "";
+        private Color lastNoteColor = TEXT_MUTED;
+        private List<String> lastChangelogLines = List.of();
         private double scale = 1.0;
         private final int baseBorderTop = 60;
         private final int baseBorderBottom = 80;
@@ -556,20 +563,29 @@ final class UpdateNotificationWindow {
             if (version == null || version.isBlank()) {
                 version = "—";
             }
-            setCenteredHtml(headlineLabel,
-                    "Wymagana aktualizacja agenta do wersji <span style='color:#60a5fa;'>" + escapeHtml(version) + "</span>");
+            String nextHeadline = "Wymagana aktualizacja agenta do wersji <span style='color:#60a5fa;'>"
+                    + escapeHtml(version) + "</span>";
+            if (!Objects.equals(nextHeadline, lastHeadlineHtml)) {
+                setCenteredHtml(headlineLabel, nextHeadline);
+                lastHeadlineHtml = nextHeadline;
+            }
 
             String targetRelease = info != null ? info.formatReleaseLabel(info.targetReleasedAt(), zone) : null;
+            String nextRelease;
             if (targetRelease != null && !targetRelease.isBlank()) {
-                setCenteredHtml(releaseLabel,
-                        "Data premiery wymaganej wersji: <span style='color:#bae6fd;'>" + escapeHtml(targetRelease) + "</span>");
+                nextRelease = "Data premiery wymaganej wersji: <span style='color:#bae6fd;'>"
+                        + escapeHtml(targetRelease) + "</span>";
             } else {
-                setCenteredHtml(releaseLabel,
-                        "Data premiery wymaganej wersji: <span style='color:#bae6fd;'>brak danych</span>");
+                nextRelease = "Data premiery wymaganej wersji: <span style='color:#bae6fd;'>brak danych</span>";
+            }
+            if (!Objects.equals(nextRelease, lastReleaseHtml)) {
+                setCenteredHtml(releaseLabel, nextRelease);
+                lastReleaseHtml = nextRelease;
             }
 
             String latestVersion = info != null ? info.latestVersion() : null;
             String latestRelease = info != null ? info.formatReleaseLabel(info.latestReleasedAt(), zone) : null;
+            String nextLatest;
             if (latestVersion != null && !latestVersion.isBlank()) {
                 boolean sameVersion = version != null && version.equals(latestVersion);
                 boolean sameRelease = targetRelease != null && targetRelease.equals(latestRelease);
@@ -584,44 +600,64 @@ final class UpdateNotificationWindow {
                         latestBuilder.append(" (premiera ").append(escapeHtml(latestRelease)).append(")");
                     }
                 }
-                setCenteredHtml(latestLabel, latestBuilder.toString());
+                nextLatest = latestBuilder.toString();
             } else {
-                setCenteredHtml(latestLabel,
-                        "Najnowsza dostępna wersja: <span style='color:#bae6fd;'>brak danych</span>");
+                nextLatest = "Najnowsza dostępna wersja: <span style='color:#bae6fd;'>brak danych</span>";
+            }
+            if (!Objects.equals(nextLatest, lastLatestHtml)) {
+                setCenteredHtml(latestLabel, nextLatest);
+                lastLatestHtml = nextLatest;
             }
 
-            if (info != null && info.forceNotification()) {
-                noteLabel.setForeground(new Color(252, 211, 77));
-                setCenteredHtml(noteLabel,
-                        "Aktualizacja została oznaczona jako <strong>wymagana</strong> przez administratora.");
-            } else {
-                noteLabel.setForeground(TEXT_MUTED);
-                setCenteredHtml(noteLabel,
-                        "Zainstaluj aktualizację, aby korzystać z najnowszych funkcji i poprawek.");
+            boolean forceNotification = info != null && info.forceNotification();
+            Color nextNoteColor = forceNotification ? NOTE_WARNING_COLOR : TEXT_MUTED;
+            if (!Objects.equals(nextNoteColor, lastNoteColor)) {
+                noteLabel.setForeground(nextNoteColor);
+                lastNoteColor = nextNoteColor;
+            }
+            String nextNote = forceNotification
+                    ? "Aktualizacja została oznaczona jako <strong>wymagana</strong> przez administratora."
+                    : "Zainstaluj aktualizację, aby korzystać z najnowszych funkcji i poprawek.";
+            if (!Objects.equals(nextNote, lastNoteHtml)) {
+                setCenteredHtml(noteLabel, nextNote);
+                lastNoteHtml = nextNote;
             }
 
             List<String> lines = info != null ? info.targetChangelog() : List.of();
-            dynamicFontTargets.clear();
-            changelogPanel.removeAll();
+            List<String> normalizedLines;
             if (lines == null || lines.isEmpty()) {
-                JLabel empty = new JLabel();
-                empty.setAlignmentX(Component.CENTER_ALIGNMENT);
-                empty.setHorizontalAlignment(SwingConstants.CENTER);
-                registerDynamicFont(empty, Font.ITALIC, 22);
-                empty.setForeground(TEXT_MUTED);
-                setCenteredHtml(empty, "Brak informacji o zmianach.");
-                changelogPanel.add(empty);
+                normalizedLines = List.of();
             } else {
+                List<String> temp = new ArrayList<>(lines.size());
                 for (String line : lines) {
-                    changelogPanel.add(createChangelogItem(line));
-                    changelogPanel.add(Box.createVerticalStrut(Math.max(6, Math.round(12 * (float) scale))));
+                    temp.add(line != null ? line : "");
                 }
-                if (changelogPanel.getComponentCount() > 0) {
-                    changelogPanel.remove(changelogPanel.getComponentCount() - 1);
-                }
+                normalizedLines = List.copyOf(temp);
             }
-            changelogPanel.revalidate();
-            changelogPanel.repaint();
+            if (!Objects.equals(normalizedLines, lastChangelogLines)) {
+                lastChangelogLines = normalizedLines;
+                dynamicFontTargets.clear();
+                changelogPanel.removeAll();
+                if (normalizedLines.isEmpty()) {
+                    JLabel empty = new JLabel();
+                    empty.setAlignmentX(Component.CENTER_ALIGNMENT);
+                    empty.setHorizontalAlignment(SwingConstants.CENTER);
+                    registerDynamicFont(empty, Font.ITALIC, 22);
+                    empty.setForeground(TEXT_MUTED);
+                    setCenteredHtml(empty, "Brak informacji o zmianach.");
+                    changelogPanel.add(empty);
+                } else {
+                    for (int i = 0; i < normalizedLines.size(); i++) {
+                        String line = normalizedLines.get(i);
+                        changelogPanel.add(createChangelogItem(line));
+                        if (i < normalizedLines.size() - 1) {
+                            changelogPanel.add(Box.createVerticalStrut(Math.max(6, Math.round(12 * (float) scale))));
+                        }
+                    }
+                }
+                changelogPanel.revalidate();
+                changelogPanel.repaint();
+            }
         }
 
         void setCloseAction(ActionListener listener) {
