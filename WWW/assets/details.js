@@ -291,6 +291,23 @@
     const updateModalList = updateModal?.querySelector('[data-update-modal-list]');
     const updateModalEmpty = updateModal?.querySelector('[data-update-modal-empty]');
     const updateModalCloseButtons = updateModal ? updateModal.querySelectorAll('[data-update-modal-close]') : [];
+    const UPDATE_TRIGGER_LABEL = 'Zaktualizuj do najnowszej wersji';
+    const UPDATE_TRIGGER_PENDING_LABEL = 'Wysyłanie polecenia...';
+    const updateCard = document.querySelector('[data-agent-update-card]');
+    const updateCurrentValue = updateCard?.querySelector('[data-agent-update-current]');
+    const updateTargetRow = updateCard?.querySelector('[data-agent-update-target-row]');
+    const updateTargetValue = updateCard?.querySelector('[data-agent-update-target]');
+    const updateTargetDate = updateCard?.querySelector('[data-agent-update-target-date]');
+    const updateMessageEl = updateCard?.querySelector('[data-agent-update-message]');
+    const updateOpenButton = updateCard?.querySelector('[data-agent-update-open]');
+    const updateTriggerButton = updateCard?.querySelector('[data-agent-update-trigger]');
+    let updateActionPending = false;
+
+    const getCurrentAgentVersion = () => {
+        const element = document.querySelector('[data-agent-version-value]');
+        const text = element?.textContent?.trim();
+        return text || null;
+    };
 
     const renderUpdateModalList = (entries) => {
         if (!updateModalList || !updateModalEmpty) {
@@ -425,6 +442,7 @@
             }
         }
 
+        updateAgentVersionCard();
         renderUpdateModalList(currentUpdateInfo.pending);
     };
 
@@ -2249,6 +2267,8 @@
             }
         }
 
+        updateAgentVersionCard();
+
         const installedWrapper = document.querySelector('[data-agent-installed]');
         if (installedWrapper) {
             const valueEl = installedWrapper.querySelector('[data-agent-installed-value]');
@@ -2628,6 +2648,60 @@
             setAutostartSubmitting(false);
         }
     }
+
+    const triggerAgentUpdate = async () => {
+        const body = document.body;
+        if (!body || updateActionPending) {
+            return;
+        }
+        const url = body.getAttribute('data-agent-update-url');
+        const applicationId = body.getAttribute('data-application-id');
+        if (!url || !applicationId) {
+            return;
+        }
+
+        updateActionPending = true;
+        updateAgentVersionCard();
+
+        try {
+            const response = await fetch(url, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                },
+                body: JSON.stringify({
+                    application_id: applicationId,
+                }),
+            });
+
+            let payload = null;
+            try {
+                payload = await response.json();
+            } catch (error) {
+                payload = null;
+            }
+
+            if (response.ok && payload && payload.success !== false) {
+                const message = payload.message || 'Polecenie aktualizacji zostało wysłane do agenta.';
+                showFlashMessage('success', message);
+                await delay(1200);
+                await requestAgentRefresh('status');
+                await fetchAndUpdate({ allowMapUpdate: false, markOfflineOnFailure: true });
+            } else {
+                const message = payload && payload.message
+                    ? payload.message
+                    : 'Nie udało się wysłać polecenia aktualizacji.';
+                showFlashMessage('error', message);
+            }
+        } catch (error) {
+            console.warn('Nie udało się wysłać żądania aktualizacji agenta:', error);
+            showFlashMessage('error', 'Nie udało się nawiązać połączenia z serwerem.');
+        } finally {
+            updateActionPending = false;
+            updateAgentVersionCard();
+        }
+    };
 
     async function refreshAutostartStatus() {
         const body = document.body;
@@ -3027,6 +3101,91 @@
     const adminRestrictedButtons = new Map();
     let remoteActionsDisabled = false;
 
+    const getUpdateTargetEntry = () => {
+        const recommended = currentUpdateInfo?.recommended;
+        const latest = currentUpdateInfo?.latest;
+        if (recommended && recommended.version) {
+            if (currentUpdateInfo.requires_attention) {
+                return recommended;
+            }
+            if (!latest || recommended.version !== latest.version) {
+                return recommended;
+            }
+        }
+        if (latest && latest.version) {
+            return latest;
+        }
+        return null;
+    };
+
+    const updateAgentVersionCard = () => {
+        if (!updateCard) {
+            return;
+        }
+
+        const currentVersion = getCurrentAgentVersion();
+        if (updateCurrentValue) {
+            updateCurrentValue.textContent = currentVersion || 'brak danych';
+        }
+
+        const targetEntry = getUpdateTargetEntry();
+        const updateAvailable = Boolean(
+            targetEntry && targetEntry.version
+            && (!currentUpdateInfo.is_latest || currentUpdateInfo.requires_attention)
+        );
+
+        if (updateTargetRow) {
+            if (targetEntry && targetEntry.version) {
+                updateTargetRow.hidden = false;
+                if (updateTargetValue) {
+                    updateTargetValue.textContent = targetEntry.version;
+                }
+                if (updateTargetDate) {
+                    if (targetEntry.released_label) {
+                        updateTargetDate.textContent = `Wydana ${targetEntry.released_label}`;
+                        updateTargetDate.classList.remove('is-hidden');
+                    } else {
+                        updateTargetDate.textContent = '';
+                        updateTargetDate.classList.add('is-hidden');
+                    }
+                }
+            } else {
+                updateTargetRow.hidden = true;
+                if (updateTargetValue) {
+                    updateTargetValue.textContent = '';
+                }
+                if (updateTargetDate) {
+                    updateTargetDate.textContent = '';
+                    updateTargetDate.classList.add('is-hidden');
+                }
+            }
+        }
+
+        if (updateMessageEl) {
+            let message = 'Agent posiada najnowszą wersję.';
+            if (currentUpdateInfo.requires_attention && currentUpdateInfo.recommended?.version) {
+                message = `Aktualizacja do wersji ${currentUpdateInfo.recommended.version} została oznaczona jako wymagana.`;
+            } else if (updateAvailable && targetEntry?.version) {
+                message = `Dostępna jest aktualizacja do wersji ${targetEntry.version}.`;
+            }
+            updateMessageEl.textContent = message;
+        }
+
+        if (updateOpenButton) {
+            const enableOpen = Boolean(targetEntry && targetEntry.version);
+            updateOpenButton.hidden = !enableOpen;
+            updateOpenButton.classList.toggle('is-disabled', !enableOpen);
+            updateOpenButton.disabled = !enableOpen;
+        }
+
+        if (updateTriggerButton) {
+            const shouldEnable = updateAvailable && !remoteActionsDisabled && !updateActionPending;
+            updateTriggerButton.disabled = !shouldEnable;
+            updateTriggerButton.classList.toggle('is-disabled', !shouldEnable);
+            updateTriggerButton.textContent = updateActionPending ? UPDATE_TRIGGER_PENDING_LABEL : UPDATE_TRIGGER_LABEL;
+        }
+    };
+
     const canManageLocks = document.body?.getAttribute('data-can-manage') === 'true';
     const lockControlsContainer = document.querySelector('[data-lock-controls]');
 
@@ -3162,6 +3321,7 @@
         });
 
         updateLockControls(lastKnownLocks);
+        updateAgentVersionCard();
     };
 
     const setStatusState = (state) => {
@@ -3199,6 +3359,8 @@
             return;
         }
 
+        updateAgentVersionCard();
+
         renderUpdateInfo(currentUpdateInfo);
 
         const updateModalTriggers = document.querySelectorAll('[data-update-modal-trigger]');
@@ -3222,6 +3384,24 @@
                 handleUpdateModalTrigger(event);
             });
         });
+
+        if (updateOpenButton) {
+            updateOpenButton.addEventListener('click', (event) => {
+                event.preventDefault();
+                openUpdateModal();
+            });
+        }
+
+        if (updateTriggerButton) {
+            updateTriggerButton.addEventListener('click', async (event) => {
+                event.preventDefault();
+                if (updateTriggerButton.disabled || updateActionPending) {
+                    return;
+                }
+                await triggerAgentUpdate();
+            });
+            remoteActionButtons.push(updateTriggerButton);
+        }
 
         if (updateModal) {
             updateModalCloseButtons.forEach((button) => {
