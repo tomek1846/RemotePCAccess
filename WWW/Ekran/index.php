@@ -102,28 +102,7 @@ if ($initialAgentState === 'offline' && $initialAgentLastHeartbeatLabel) {
     $initialOfflineSubtitle .= ' Ostatni heartbeat: ' . $initialAgentLastHeartbeatLabel . '.';
 }
 
-$initialOfflineReasonLabel = 'Oczekiwanie na ponowne połączenie';
-$normalizedInitialOfflineReason = strtolower((string) ($initialAgentOfflineReason ?? ''));
-switch ($normalizedInitialOfflineReason) {
-    case 'heartbeat':
-        $initialOfflineReasonLabel = 'Brak odpowiedzi agenta';
-        break;
-    case 'reported':
-        $initialOfflineReasonLabel = 'Agent zatrzymał strumień';
-        break;
-    case 'lockdown':
-        $initialOfflineReasonLabel = 'Agent w trybie blokady';
-        break;
-    case 'shutdown':
-        $initialOfflineReasonLabel = 'Agent został wyłączony';
-        break;
-    case 'manual':
-        $initialOfflineReasonLabel = 'Połączenie rozłączone ręcznie';
-        break;
-    case 'network':
-        $initialOfflineReasonLabel = 'Utrata łączności sieciowej';
-        break;
-}
+$initialOfflineReasonLabel = remoteaccesor_format_offline_reason($initialAgentOfflineReason);
 
 $initialOfflineHeartbeatText = $initialAgentLastHeartbeatLabel ?? 'Brak danych';
 $initialOfflineHeartbeatClass = 'screen-player__offline-meta-value';
