@@ -1561,58 +1561,6 @@ $pageCsrf = auth_generate_csrf();
                                     <?php if ($allowAgentInfo): ?>
                                         <div class="drawer__grid">
                                             <div class="drawer__row">
-                                                <span class="panel__label">Wersja agenta</span>
-                                                <p class="panel__value panel__value--with-indicator" data-agent-version>
-                                                    <button type="button"
-                                                            class="agent-version-indicator <?= htmlspecialchars($agentUpdateIndicatorClass) ?>"
-                                                            data-version-indicator
-                                                            data-update-modal-trigger
-                                                            title="<?= htmlspecialchars($agentUpdateIndicatorLabel) ?>"
-                                                            aria-label="<?= htmlspecialchars($agentUpdateIndicatorLabel) ?>"
-                                                            <?= $agentInfo['version'] ? '' : 'disabled' ?>>
-                                                        <span class="visually-hidden">Status wersji agenta</span>
-                                                    </button>
-                                                    <span data-agent-version-value class="<?= $agentInfo['version'] ? '' : 'is-hidden' ?>"><?= $agentInfo['version'] ? htmlspecialchars($agentInfo['version']) : '' ?></span>
-                                                    <span class="muted <?= $agentInfo['version'] ? 'is-hidden' : '' ?>" data-agent-version-empty>brak danych</span>
-                                                    <?php if ($latestAgentUpdate && !$agentHasLatestVersion): ?>
-                                                        <span class="muted agent-version-latest" data-agent-version-latest>
-                                                            Najnowsza: <?= htmlspecialchars($latestAgentUpdate['version'] ?? '') ?>
-                                                        </span>
-                                                    <?php endif; ?>
-                                                </p>
-                                            </div>
-                                            <div class="drawer__row" data-agent-update-section>
-                                                <span class="panel__label">Informacje o wersji agenta</span>
-                                                <div class="drawer__value">
-                                                    <div class="agent-version-card" data-agent-update-card>
-                                                        <div class="agent-version-card__row">
-                                                            <span class="agent-version-card__label">Aktualna wersja</span>
-                                                            <span class="agent-version-card__value" data-agent-update-current>
-                                                                <?= $agentInfo['version'] ? htmlspecialchars($agentInfo['version']) : 'brak danych' ?>
-                                                            </span>
-                                                        </div>
-                                                        <div class="agent-version-card__row" data-agent-update-target-row<?= $agentUpdateTargetVersion ? '' : ' hidden' ?>>
-                                                            <span class="agent-version-card__label">Najnowsza wersja</span>
-                                                            <div class="agent-version-card__value-group">
-                                                                <span class="agent-version-card__value" data-agent-update-target><?= $agentUpdateTargetVersion ? htmlspecialchars($agentUpdateTargetVersion) : '' ?></span>
-                                                                <span class="agent-version-card__meta<?= $agentUpdateTargetReleasedLabel ? '' : ' is-hidden' ?>" data-agent-update-target-date>
-                                                                    <?= $agentUpdateTargetReleasedLabel ? 'Wydana ' . htmlspecialchars($agentUpdateTargetReleasedLabel) : '' ?>
-                                                                </span>
-                                                            </div>
-                                                        </div>
-                                                        <p class="agent-version-card__message" data-agent-update-message><?= htmlspecialchars($agentVersionMessage) ?></p>
-                                                        <div class="agent-version-card__actions">
-                                                            <button type="button"
-                                                                    class="btn btn--ghost btn--small<?= $agentUpdateTargetVersion ? '' : ' is-disabled' ?>"
-                                                                    data-agent-update-open<?= $agentUpdateTargetVersion ? '' : ' disabled' ?> <?= $agentUpdateTargetVersion ? '' : 'hidden' ?>>Lista zmian</button>
-                                                            <button type="button"
-                                                                    class="btn btn--primary btn--small<?= (!$agentHasLatestVersion && $agentUpdateTargetVersion) ? '' : ' is-disabled' ?>"
-                                                                    data-agent-update-trigger<?= (!$agentHasLatestVersion && $agentUpdateTargetVersion) ? '' : ' disabled' ?>>Zaktualizuj do najnowszej wersji</button>
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                            <div class="drawer__row">
                                                 <span class="panel__label">Ostatnie połączenie</span>
                                                 <p class="panel__value">
                                                     <span data-agent-last-heartbeat><?= $lastHeartbeat ? htmlspecialchars($lastHeartbeat) : 'brak danych' ?></span>
@@ -1664,6 +1612,72 @@ $pageCsrf = auth_generate_csrf();
                                         </div>
                                     <?php else: ?>
                                         <p class="muted">Brak dostępu do informacji o agencie.</p>
+                                    <?php endif; ?>
+                                </div>
+                            </details>
+                            <details class="drawer" data-info-section>
+                                <summary>
+                                    <span>Informacje o wersji Agenta</span>
+                                    <span class="drawer__chevron" aria-hidden="true"></span>
+                                </summary>
+                                <div class="drawer__content">
+                                    <?php if ($allowAgentInfo): ?>
+                                        <div class="drawer__grid">
+                                            <div class="drawer__row">
+                                                <span class="panel__label">Wersja agenta</span>
+                                                <p class="panel__value panel__value--with-indicator" data-agent-version>
+                                                    <button type="button"
+                                                            class="agent-version-indicator <?= htmlspecialchars($agentUpdateIndicatorClass) ?>"
+                                                            data-version-indicator
+                                                            data-update-modal-trigger
+                                                            title="<?= htmlspecialchars($agentUpdateIndicatorLabel) ?>"
+                                                            aria-label="<?= htmlspecialchars($agentUpdateIndicatorLabel) ?>"
+                                                            <?= $agentInfo['version'] ? '' : 'disabled' ?>>
+                                                        <span class="visually-hidden">Status wersji agenta</span>
+                                                    </button>
+                                                    <span data-agent-version-value class="<?= $agentInfo['version'] ? '' : 'is-hidden' ?>"><?= $agentInfo['version'] ? htmlspecialchars($agentInfo['version']) : '' ?></span>
+                                                    <span class="muted <?= $agentInfo['version'] ? 'is-hidden' : '' ?>" data-agent-version-empty>brak danych</span>
+                                                    <?php if ($latestAgentUpdate && !$agentHasLatestVersion): ?>
+                                                        <span class="muted agent-version-latest" data-agent-version-latest>
+                                                            Najnowsza: <?= htmlspecialchars($latestAgentUpdate['version'] ?? '') ?>
+                                                        </span>
+                                                    <?php endif; ?>
+                                                </p>
+                                            </div>
+                                            <div class="drawer__row" data-agent-update-section>
+                                                <span class="panel__label">Informacje o wersji agenta</span>
+                                                <div class="drawer__value">
+                                                    <div class="agent-version-card" data-agent-update-card>
+                                                        <div class="agent-version-card__row">
+                                                            <span class="agent-version-card__label">Aktualna wersja</span>
+                                                            <span class="agent-version-card__value" data-agent-update-current>
+                                                                <?= $agentInfo['version'] ? htmlspecialchars($agentInfo['version']) : 'brak danych' ?>
+                                                            </span>
+                                                        </div>
+                                                        <div class="agent-version-card__row" data-agent-update-target-row<?= $agentUpdateTargetVersion ? '' : ' hidden' ?>>
+                                                            <span class="agent-version-card__label">Najnowsza wersja</span>
+                                                            <div class="agent-version-card__value-group">
+                                                                <span class="agent-version-card__value" data-agent-update-target><?= $agentUpdateTargetVersion ? htmlspecialchars($agentUpdateTargetVersion) : '' ?></span>
+                                                                <span class="agent-version-card__meta<?= $agentUpdateTargetReleasedLabel ? '' : ' is-hidden' ?>" data-agent-update-target-date>
+                                                                    <?= $agentUpdateTargetReleasedLabel ? 'Wydana ' . htmlspecialchars($agentUpdateTargetReleasedLabel) : '' ?>
+                                                                </span>
+                                                            </div>
+                                                        </div>
+                                                        <p class="agent-version-card__message" data-agent-update-message><?= htmlspecialchars($agentVersionMessage) ?></p>
+                                                        <div class="agent-version-card__actions">
+                                                            <button type="button"
+                                                                    class="btn btn--ghost btn--small<?= $agentUpdateTargetVersion ? '' : ' is-disabled' ?>"
+                                                                    data-agent-update-open<?= $agentUpdateTargetVersion ? '' : ' disabled' ?> <?= $agentUpdateTargetVersion ? '' : 'hidden' ?>>Lista zmian</button>
+                                                            <button type="button"
+                                                                    class="btn btn--primary btn--small<?= (!$agentHasLatestVersion && $agentUpdateTargetVersion) ? '' : ' is-disabled' ?>"
+                                                                    data-agent-update-trigger<?= (!$agentHasLatestVersion && $agentUpdateTargetVersion) ? '' : ' disabled' ?>>Zaktualizuj do najnowszej wersji</button>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    <?php else: ?>
+                                        <p class="muted">Brak dostępu do informacji o wersji agenta.</p>
                                     <?php endif; ?>
                                 </div>
                             </details>
