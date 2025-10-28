@@ -25,8 +25,10 @@ import java.security.SecureRandom;
 import java.security.Security;
 import java.security.cert.Certificate;
 import java.security.cert.X509Certificate;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.Enumeration;
+import java.util.List;
 
 public final class RootCertificateAuthority {
     private static final char[] STORE_PASSWORD = "RemoteAccesorCA".toCharArray();
@@ -201,24 +203,80 @@ public final class RootCertificateAuthority {
         if (!isWindows() || Files.exists(installFlag)) {
             return;
         }
-        try {
-            Process process = new ProcessBuilder("certutil", "-addstore", "-f", "ROOT", certPath.toString())
-                    .redirectErrorStream(true)
-                    .start();
-            int exitCode = process.waitFor();
-            if (exitCode == 0) {
+
+        boolean installed = tryInstallWithCertutil(false)
+                || tryInstallWithCertutil(true)
+                || tryInstallWithPowerShell();
+
+        if (installed) {
+            try {
                 Files.writeString(installFlag, "installed" + System.lineSeparator());
-                AgentLogger.log(LogCategory.INFO, "Zainstalowano certyfikat Root CA w magazynie systemowym");
-            } else {
-                AgentLogger.log(LogCategory.ERROR,
-                        "certutil zwrócił kod " + exitCode + ". Użytkownik musi ręcznie zainstalować certyfikat: " + certPath);
+            } catch (IOException e) {
+                AgentLogger.log(LogCategory.WARNING,
+                        "Nie udało się zapisać flagi instalacji Root CA: " + e.getMessage(), e);
             }
-        } catch (Exception e) {
+        } else {
             AgentLogger.log(LogCategory.ERROR,
-                    "Nie udało się zainstalować Root CA automatycznie. Zainstaluj ręcznie: " + certPath + " błąd: "
-                            + e.getMessage(),
-                    e);
+                    "Nie udało się automatycznie zainstalować certyfikatu Root CA. Zainstaluj ręcznie: " + certPath);
         }
+    }
+
+    private boolean tryInstallWithCertutil(boolean userStore) {
+        List<String> command = new ArrayList<>();
+        command.add("certutil");
+        if (userStore) {
+            command.add("-user");
+        }
+        command.add("-addstore");
+        command.add("-f");
+        command.add("Root");
+        command.add(certPath.toString());
+
+        String target = userStore ? "(CurrentUser)" : "(LocalMachine)";
+        String failureMessage = "certutil " + target + " zakończył się niepowodzeniem";
+        return runInstallationCommand(command,
+                "Zainstalowano certyfikat Root CA w magazynie " + (userStore ? "bieżącego użytkownika" : "komputerowym"),
+                failureMessage);
+    }
+
+    private boolean tryInstallWithPowerShell() {
+        String escapedPath = certPath.toString().replace("'", "''");
+        String psCommand = "Try { Import-Certificate -FilePath '" + escapedPath
+                + "' -CertStoreLocation Cert:/CurrentUser/Root -ErrorAction Stop; exit 0 } Catch { exit 1 }";
+        List<String> command = List.of(
+                "powershell",
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-Command",
+                psCommand);
+        return runInstallationCommand(command,
+                "Zainstalowano certyfikat Root CA w magazynie bieżącego użytkownika przy użyciu PowerShell",
+                "Import-Certificate zakończył się niepowodzeniem");
+    }
+
+    private boolean runInstallationCommand(List<String> command, String successMessage, String failureMessage) {
+        ProcessBuilder builder = new ProcessBuilder(command);
+        builder.redirectErrorStream(true);
+        try {
+            Process process = builder.start();
+            byte[] outputBytes = process.getInputStream().readAllBytes();
+            int exitCode = process.waitFor();
+            String output = new String(outputBytes, StandardCharsets.UTF_8).trim();
+            if (exitCode == 0) {
+                AgentLogger.log(LogCategory.INFO, successMessage);
+                if (!output.isEmpty()) {
+                    AgentLogger.log(LogCategory.INFO, output);
+                }
+                return true;
+            }
+            AgentLogger.log(LogCategory.WARNING, failureMessage + " (kod: " + exitCode + ")" + (!output.isEmpty()
+                    ? ". Wyjście: " + output
+                    : ""));
+        } catch (Exception e) {
+            AgentLogger.log(LogCategory.WARNING, failureMessage + ": " + e.getMessage(), e);
+        }
+        return false;
     }
 
     private static boolean isWindows() {
