@@ -8,6 +8,7 @@ require_once __DIR__ . '/bootstrap.php';
 require_once __DIR__ . '/auth_guard.php';
 require_once __DIR__ . '/lib/computers.php';
 require_once __DIR__ . '/lib/computer_categories.php';
+require_once __DIR__ . '/lib/dashboard_preferences.php';
 require_once __DIR__ . '/lib/utils.php';
 
 $errorBackUrl = remoteaccesor_url();
@@ -15,6 +16,7 @@ $isAdmin = !empty($currentUser['is_admin']);
 $accessibleAgents = $currentUser['agents'] ?? [];
 $csrfToken = auth_generate_csrf();
 $profileUserIdentifier = trim((string) ($currentUser['user_id'] ?? ''));
+$viewMode = 'list';
 if ($profileUserIdentifier === '' && isset($currentUser['id'])) {
     $profileUserIdentifier = (string) $currentUser['id'];
 }
@@ -36,6 +38,13 @@ try {
     }));
     $summary = summarize_statuses($computers);
     $accountId = (int) ($currentUser['id'] ?? 0);
+    if ($accountId > 0) {
+        try {
+            $viewMode = dashboard_preferences_get_view_mode($pdo, $accountId);
+        } catch (Throwable $ignored) {
+            $viewMode = 'list';
+        }
+    }
     $categoryData = [
         'items' => [],
         'map' => [],
@@ -143,6 +152,7 @@ try {
 $now = new DateTimeImmutable('now');
 $stylesVersion = @filemtime(__DIR__ . '/assets/styles.css') ?: time();
 $scriptsVersion = @filemtime(__DIR__ . '/assets/app.js') ?: time();
+$hlsVersion = @filemtime(__DIR__ . '/assets/hls.min.js') ?: time();
 $basePath = remoteaccesor_base_path();
 ?>
 <!DOCTYPE html>
@@ -155,9 +165,10 @@ $basePath = remoteaccesor_base_path();
     <link rel="icon" type="image/png" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.png'), ENT_QUOTES) ?>">
     <title>RemoteAccesor – panel główny</title>
     <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_asset('styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
+    <script defer src="<?= htmlspecialchars(remoteaccesor_asset('hls.min.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $hlsVersion) ?>"></script>
     <script defer src="<?= htmlspecialchars(remoteaccesor_asset('app.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $scriptsVersion) ?>"></script>
 </head>
-<body class="layout" data-refresh-url="API/inventory.php" data-csrf="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>" data-add-token-url="API/auth/add_token.php" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>">
+<body class="layout<?= $viewMode === 'preview' ? ' layout--preview' : '' ?>" data-view-mode="<?= htmlspecialchars($viewMode, ENT_QUOTES) ?>" data-view-preference-url="API/dashboard_view.php" data-refresh-url="API/inventory.php" data-csrf="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>" data-add-token-url="API/auth/add_token.php" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>">
 <?php remoteaccesor_render_block_notice(); ?>
 <header class="topbar">
     <div class="topbar__brand">
@@ -222,9 +233,15 @@ $basePath = remoteaccesor_base_path();
 
     <section class="board">
         <div class="board__controls">
-            <div class="board__search">
-                <label for="search" class="sr-only">Wyszukaj komputer</label>
-                <input type="search" id="search" name="search" placeholder="Szukaj po nazwie, hoście, lokalizacji..." data-search-input />
+            <div class="board__controls-left">
+                <div class="board__view-toggle" role="group" aria-label="Tryb wyświetlania">
+                    <button type="button" data-view-mode="list" class="<?= $viewMode === 'list' ? 'is-active' : '' ?>" aria-pressed="<?= $viewMode === 'list' ? 'true' : 'false' ?>">Lista</button>
+                    <button type="button" data-view-mode="preview" class="<?= $viewMode === 'preview' ? 'is-active' : '' ?>" aria-pressed="<?= $viewMode === 'preview' ? 'true' : 'false' ?>">Podgląd</button>
+                </div>
+                <div class="board__search">
+                    <label for="search" class="sr-only">Wyszukaj komputer</label>
+                    <input type="search" id="search" name="search" placeholder="Szukaj po nazwie, hoście, lokalizacji..." data-search-input />
+                </div>
             </div>
             <div class="board__filters" role="group" aria-label="Filtr statusu">
                 <button type="button" class="is-active" data-filter="all">Wszystkie</button>
@@ -311,6 +328,14 @@ $basePath = remoteaccesor_base_path();
                                         </div>
                                         <span class="computer-card__hostname<?= empty($computer['hostname']) ? ' is-hidden' : '' ?>" data-hostname><?= !empty($computer['hostname']) ? htmlspecialchars($computer['hostname']) : '' ?></span>
                                     </header>
+                                    <div class="computer-card__preview" data-preview hidden>
+                                        <div class="computer-card__preview-player" data-preview-player>
+                                            <video class="computer-card__preview-video" data-preview-video autoplay muted playsinline preload="metadata"></video>
+                                            <div class="computer-card__preview-overlay" data-preview-overlay>
+                                                <p class="computer-card__preview-message" data-preview-message>Ładowanie podglądu…</p>
+                                            </div>
+                                        </div>
+                                    </div>
                                     <dl class="computer-card__meta">
                                         <div>
                                             <dt>Status</dt>

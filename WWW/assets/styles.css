@@ -306,6 +306,52 @@ a {
     align-items: center;
 }
 
+.board__controls-left {
+    display: flex;
+    flex: 1 1 360px;
+    min-width: 260px;
+    gap: 1rem;
+    align-items: center;
+}
+
+.board__view-toggle {
+    display: inline-flex;
+    gap: 0.25rem;
+    padding: 0.25rem;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.5);
+    border: 1px solid rgba(96, 165, 250, 0.25);
+    box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.2);
+}
+
+.board__view-toggle button {
+    border: none;
+    background: transparent;
+    color: rgba(191, 219, 254, 0.82);
+    font-weight: 600;
+    font-size: 0.95rem;
+    padding: 0.45rem 0.9rem;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+}
+
+.board__view-toggle button:hover {
+    color: #fff;
+}
+
+.board__view-toggle button.is-active {
+    background: linear-gradient(135deg, rgba(59, 130, 246, 0.9), rgba(37, 99, 235, 0.95));
+    color: #fff;
+    box-shadow: 0 12px 24px rgba(37, 99, 235, 0.25);
+    transform: translateY(-1px);
+}
+
+.board__view-toggle button:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.45);
+}
+
 .board__search {
     flex: 1 1 260px;
     position: relative;
@@ -650,6 +696,21 @@ body.layout--auth {
         align-items: stretch;
     }
 
+    .board__controls-left {
+        width: 100%;
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .board__view-toggle {
+        width: 100%;
+        justify-content: center;
+    }
+
+    .board__search {
+        width: 100%;
+    }
+
     .board__actions {
         width: 100%;
         justify-content: flex-end;
@@ -671,6 +732,41 @@ body.layout--auth {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
     gap: 1.4rem;
+}
+
+body.layout--preview .computer-group__cards {
+    grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+    gap: 1.8rem;
+}
+
+body.layout--preview .computer-card {
+    gap: 0.85rem;
+    padding: 1.1rem 1.15rem;
+}
+
+body.layout--preview .computer-card__preview {
+    display: block;
+}
+
+body.layout--preview .computer-card__meta,
+body.layout--preview .computer-card__footer {
+    display: none;
+}
+
+body.layout--preview .computer-card__header {
+    align-items: center;
+}
+
+body.layout--preview .computer-card__header h2 {
+    font-size: 1.15rem;
+}
+
+body.layout--preview .computer-card__subtitle {
+    font-size: 0.85rem;
+}
+
+body.layout--preview .computer-card__hostname {
+    font-size: 0.85rem;
 }
 
 .board__actions {
@@ -1623,6 +1719,64 @@ body.layout--auth {
 .lock-modal__upload input,
 .lock-modal__url input {
     width: 100%;
+}
+
+.computer-card__preview {
+    display: none;
+}
+
+.computer-card__preview-player {
+    position: relative;
+    border-radius: calc(var(--radius) - 4px);
+    overflow: hidden;
+    background: rgba(15, 23, 42, 0.75);
+    border: 1px solid rgba(59, 130, 246, 0.25);
+    aspect-ratio: 16 / 9;
+}
+
+.computer-card__preview-video {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    background: rgba(15, 23, 42, 0.85);
+}
+
+.computer-card__preview-overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: flex-end;
+    justify-content: flex-start;
+    padding: 1rem;
+    color: #e2e8f0;
+    background: linear-gradient(180deg, rgba(15, 23, 42, 0) 0%, rgba(15, 23, 42, 0.85) 100%);
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.2s ease, background 0.2s ease;
+}
+
+.computer-card__preview-overlay.is-active {
+    opacity: 1;
+}
+
+.computer-card__preview-overlay.is-warning {
+    background: linear-gradient(180deg, rgba(30, 41, 59, 0) 0%, rgba(248, 113, 113, 0.82) 100%);
+}
+
+.computer-card__preview-overlay.is-error {
+    background: linear-gradient(180deg, rgba(30, 41, 59, 0) 0%, rgba(239, 68, 68, 0.9) 100%);
+}
+
+.computer-card__preview-overlay.is-info {
+    background: linear-gradient(180deg, rgba(15, 23, 42, 0) 0%, rgba(59, 130, 246, 0.78) 100%);
+}
+
+.computer-card__preview-message {
+    margin: 0;
+    font-size: 0.95rem;
+    font-weight: 600;
+    text-shadow: 0 3px 12px rgba(15, 23, 42, 0.8);
 }
 
 .computer-card {

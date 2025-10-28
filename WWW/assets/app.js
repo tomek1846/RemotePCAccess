@@ -200,7 +200,7 @@
     };
 
     ready(() => {
-        startLiveClock()
+        startLiveClock();
         let currentCsrf = document.body.getAttribute('data-csrf') || '';
         const updateCsrfToken = (value) => {
             if (typeof value === 'string' && value) {
@@ -208,6 +208,453 @@
                 document.body.setAttribute('data-csrf', value);
             }
         };
+
+        const viewPreferenceEndpoint = document.body.getAttribute('data-view-preference-url') || '';
+        let currentViewMode = (document.body.getAttribute('data-view-mode') || 'list').toLowerCase();
+        if (currentViewMode !== 'preview') {
+            currentViewMode = 'list';
+        }
+        document.body.setAttribute('data-view-mode', currentViewMode);
+        document.body.classList.toggle('layout--preview', currentViewMode === 'preview');
+
+        const viewToggleButtons = document.querySelectorAll('[data-view-mode]');
+
+        const updateViewToggleButtons = () => {
+            viewToggleButtons.forEach((button) => {
+                const mode = (button.getAttribute('data-view-mode') || '').toLowerCase();
+                const isActive = mode === currentViewMode;
+                button.classList.toggle('is-active', isActive);
+                button.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+            });
+        };
+
+        const persistViewMode = async (mode) => {
+            if (!viewPreferenceEndpoint) {
+                return;
+            }
+            try {
+                const response = await fetch(toAbsoluteUrl(viewPreferenceEndpoint), {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Accept: 'application/json',
+                    },
+                    body: JSON.stringify({
+                        view_mode: mode,
+                        csrf: currentCsrf,
+                    }),
+                });
+                if (response.status === 401) {
+                    window.location.href = toAbsoluteUrl('login.php');
+                    return;
+                }
+                let payload = null;
+                try {
+                    payload = await response.json();
+                } catch (error) {
+                    payload = null;
+                }
+                if (payload && payload.csrf) {
+                    updateCsrfToken(payload.csrf);
+                }
+                if (!response.ok || payload?.success === false) {
+                    throw new Error(payload?.message || 'Nie udało się zapisać preferencji.');
+                }
+            } catch (error) {
+                console.warn('Nie można zapisać trybu wyświetlania:', error);
+            }
+        };
+
+        const isElementVisible = (element) => {
+            if (!element || !(element instanceof HTMLElement)) {
+                return false;
+            }
+            if (!document.body.contains(element)) {
+                return false;
+            }
+            if (element.offsetParent === null) {
+                return false;
+            }
+            return element.style.display !== 'none';
+        };
+
+        const createPreviewManager = () => {
+            const controllers = new Map();
+            const REFRESH_INTERVAL = 10_000;
+            let active = false;
+
+            const ensureElements = (card) => {
+                const container = card.querySelector('[data-preview]');
+                const player = container ? container.querySelector('[data-preview-player]') : null;
+                const video = container ? container.querySelector('[data-preview-video]') : null;
+                const overlay = container ? container.querySelector('[data-preview-overlay]') : null;
+                const message = overlay ? overlay.querySelector('[data-preview-message]') : null;
+                if (!container || !player || !video || !overlay || !message) {
+                    return null;
+                }
+                video.muted = true;
+                video.playsInline = true;
+                video.autoplay = true;
+                video.setAttribute('muted', '');
+                video.setAttribute('playsinline', '');
+                video.setAttribute('autoplay', '');
+                return { container, player, video, overlay, message };
+            };
+
+            const destroyHls = (controller) => {
+                if (controller.hls && typeof controller.hls.destroy === 'function') {
+                    try {
+                        controller.hls.destroy();
+                    } catch (error) {
+                        console.warn('Nie można zwolnić zasobów HLS:', error);
+                    }
+                }
+                controller.hls = null;
+            };
+
+            const clearPlayer = (controller) => {
+                destroyHls(controller);
+                controller.currentPlaylist = null;
+                const video = controller.video;
+                if (!video) {
+                    return;
+                }
+                try {
+                    video.pause();
+                } catch (error) {
+                    // ignore
+                }
+                video.removeAttribute('src');
+                video.load();
+            };
+
+            const applyOverlay = (controller) => {
+                const overlay = controller.overlay;
+                const messageEl = controller.message;
+                if (!overlay || !messageEl) {
+                    return;
+                }
+                const agentMessage = controller.agentMessage || '';
+                const streamMessage = controller.streamMessage || '';
+                const tone = controller.agentMessage ? controller.agentTone : controller.streamTone;
+                const message = agentMessage || streamMessage;
+                overlay.classList.remove('is-active', 'is-warning', 'is-error', 'is-info');
+                if (message) {
+                    overlay.classList.add('is-active');
+                    if (tone === 'warning' || tone === 'error' || tone === 'info') {
+                        overlay.classList.add(`is-${tone}`);
+                    }
+                    messageEl.textContent = message;
+                } else {
+                    messageEl.textContent = '';
+                }
+            };
+
+            const setStreamMessage = (controller, message, tone = 'info') => {
+                controller.streamMessage = message || '';
+                controller.streamTone = tone || 'info';
+                applyOverlay(controller);
+            };
+
+            const setAgentMessage = (controller, message, tone = 'info') => {
+                controller.agentMessage = message || '';
+                controller.agentTone = tone || 'info';
+                applyOverlay(controller);
+            };
+
+            const setPlayerSource = (controller, playlist) => {
+                const normalized = playlist || null;
+                if (controller.currentPlaylist === normalized) {
+                    return;
+                }
+                clearPlayer(controller);
+                controller.currentPlaylist = normalized;
+                if (!normalized) {
+                    return;
+                }
+                const video = controller.video;
+                if (!video) {
+                    return;
+                }
+                const source = toAbsoluteUrl(normalized);
+                if (window.Hls && window.Hls.isSupported()) {
+                    const hls = new window.Hls({ maxBufferLength: 10, backBufferLength: 30 });
+                    controller.hls = hls;
+                    hls.attachMedia(video);
+                    hls.on(window.Hls.Events.MEDIA_ATTACHED, () => {
+                        hls.loadSource(source);
+                    });
+                    hls.on(window.Hls.Events.ERROR, (event, data) => {
+                        if (data && data.fatal) {
+                            setStreamMessage(controller, 'Nie udało się wczytać strumienia.', 'error');
+                            clearPlayer(controller);
+                        }
+                    });
+                } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+                    video.src = source;
+                    video.load();
+                } else {
+                    video.src = source;
+                    video.load();
+                }
+                video.play().catch(() => {});
+            };
+
+            const computeVisibility = (controller) => {
+                if (controller.filteredOut) {
+                    return false;
+                }
+                return isElementVisible(controller.card);
+            };
+
+            const fetchMonitors = async (controller) => {
+                const endpoint = `API/get_monitors.php?application_id=${encodeURIComponent(controller.appId)}`;
+                const response = await fetch(toAbsoluteUrl(endpoint), {
+                    credentials: 'same-origin',
+                    headers: { Accept: 'application/json' },
+                    cache: 'no-store',
+                });
+                if (response.status === 401) {
+                    window.location.href = toAbsoluteUrl('login.php');
+                    return null;
+                }
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}`);
+                }
+                const payload = await response.json();
+                if (!payload || payload.success !== true) {
+                    throw new Error('Nieprawidłowe dane podglądu.');
+                }
+                return payload;
+            };
+
+            const handleMonitorsPayload = (controller, payload) => {
+                const monitors = Array.isArray(payload?.monitors) ? payload.monitors : [];
+                const withPlaylist = monitors.find((monitor) => monitor && monitor.playlist);
+                if (withPlaylist && withPlaylist.playlist) {
+                    setPlayerSource(controller, withPlaylist.playlist);
+                    setStreamMessage(controller, '');
+                } else {
+                    setPlayerSource(controller, null);
+                    if (monitors.length) {
+                        setStreamMessage(controller, 'Brak aktywnego strumienia.', 'info');
+                    } else {
+                        setStreamMessage(controller, 'Brak danych o monitorach.', 'info');
+                    }
+                }
+
+                const agentState = typeof payload?.agent_state === 'string' ? payload.agent_state.toLowerCase() : 'unknown';
+                const heartbeatLabel = typeof payload?.agent_last_heartbeat_label === 'string'
+                    ? payload.agent_last_heartbeat_label
+                    : '';
+                if (agentState === 'offline') {
+                    let message = 'Agent offline – podgląd niedostępny.';
+                    if (heartbeatLabel) {
+                        message += ` Ostatni heartbeat: ${heartbeatLabel}.`;
+                    }
+                    setAgentMessage(controller, message, 'warning');
+                    clearPlayer(controller);
+                } else if (agentState === 'unknown') {
+                    setAgentMessage(controller, 'Trwa oczekiwanie na status agenta.', 'info');
+                } else {
+                    setAgentMessage(controller, '');
+                }
+            };
+
+            const scheduleRefresh = (controller, delay = REFRESH_INTERVAL) => {
+                if (controller.refreshTimeout) {
+                    window.clearTimeout(controller.refreshTimeout);
+                }
+                controller.refreshTimeout = window.setTimeout(async () => {
+                    controller.refreshTimeout = null;
+                    if (!controller.enabled) {
+                        return;
+                    }
+                    if (!computeVisibility(controller)) {
+                        clearPlayer(controller);
+                        setStreamMessage(controller, '');
+                        scheduleRefresh(controller, REFRESH_INTERVAL);
+                        return;
+                    }
+                    setStreamMessage(controller, 'Ładowanie podglądu…', 'info');
+                    try {
+                        const payload = await fetchMonitors(controller);
+                        if (payload) {
+                            handleMonitorsPayload(controller, payload);
+                        }
+                    } catch (error) {
+                        console.warn('Nie udało się odświeżyć podglądu:', error);
+                        setStreamMessage(controller, 'Nie udało się wczytać danych podglądu.', 'error');
+                        clearPlayer(controller);
+                    }
+                    scheduleRefresh(controller, REFRESH_INTERVAL);
+                }, delay);
+            };
+
+            const startController = (controller) => {
+                if (controller.enabled) {
+                    return;
+                }
+                controller.enabled = true;
+                controller.container.hidden = false;
+                scheduleRefresh(controller, 0);
+            };
+
+            const stopController = (controller) => {
+                if (!controller.enabled) {
+                    return;
+                }
+                controller.enabled = false;
+                if (controller.refreshTimeout) {
+                    window.clearTimeout(controller.refreshTimeout);
+                    controller.refreshTimeout = null;
+                }
+                clearPlayer(controller);
+                setStreamMessage(controller, '');
+                controller.container.hidden = true;
+            };
+
+            const registerCard = (card) => {
+                if (!card) {
+                    return;
+                }
+                const appId = card.getAttribute('data-app-id');
+                if (!appId) {
+                    return;
+                }
+                if (controllers.has(appId)) {
+                    const existing = controllers.get(appId);
+                    existing.card = card;
+                    return;
+                }
+                const elements = ensureElements(card);
+                if (!elements) {
+                    return;
+                }
+                const controller = {
+                    appId,
+                    card,
+                    container: elements.container,
+                    video: elements.video,
+                    overlay: elements.overlay,
+                    message: elements.message,
+                    hls: null,
+                    currentPlaylist: null,
+                    refreshTimeout: null,
+                    filteredOut: false,
+                    enabled: false,
+                    agentMessage: '',
+                    agentTone: 'info',
+                    streamMessage: '',
+                    streamTone: 'info',
+                };
+                elements.container.hidden = true;
+                controller.video.addEventListener('error', () => {
+                    if (!controller.enabled) {
+                        return;
+                    }
+                    setStreamMessage(controller, 'Nie można odtworzyć strumienia.', 'error');
+                    clearPlayer(controller);
+                });
+                controllers.set(appId, controller);
+                const initialState = (card.getAttribute('data-status') || '').toLowerCase();
+                if (initialState === 'offline') {
+                    setAgentMessage(controller, 'Agent offline – podgląd niedostępny.', 'warning');
+                } else if (initialState === 'unknown') {
+                    setAgentMessage(controller, 'Status agenta nieznany.', 'info');
+                }
+                if (active) {
+                    startController(controller);
+                }
+            };
+
+            const onCardUpdated = (card, computer) => {
+                if (!card || !computer) {
+                    return;
+                }
+                const appId = card.getAttribute('data-app-id');
+                const controller = appId ? controllers.get(appId) : null;
+                if (!controller) {
+                    return;
+                }
+                const status = (computer.status?.state || '').toLowerCase();
+                const heartbeatLabel = computer.status?.last_heartbeat_local || '';
+                if (status === 'offline') {
+                    let message = 'Agent offline – podgląd niedostępny.';
+                    if (heartbeatLabel) {
+                        message += ` Ostatni heartbeat: ${heartbeatLabel}.`;
+                    }
+                    setAgentMessage(controller, message, 'warning');
+                    clearPlayer(controller);
+                } else if (status === 'unknown') {
+                    setAgentMessage(controller, 'Status agenta nieznany.', 'info');
+                } else {
+                    setAgentMessage(controller, '');
+                }
+            };
+
+            const onCardVisibilityChange = (card, visible) => {
+                if (!card) {
+                    return;
+                }
+                const appId = card.getAttribute('data-app-id');
+                const controller = appId ? controllers.get(appId) : null;
+                if (!controller) {
+                    return;
+                }
+                controller.filteredOut = !visible;
+                if (!controller.enabled) {
+                    return;
+                }
+                if (!visible) {
+                    clearPlayer(controller);
+                    setStreamMessage(controller, '');
+                } else {
+                    controller.container.hidden = false;
+                    scheduleRefresh(controller, 0);
+                }
+            };
+
+            const setActive = (value) => {
+                if (active === value) {
+                    return;
+                }
+                active = value;
+                controllers.forEach((controller) => {
+                    if (value) {
+                        startController(controller);
+                    } else {
+                        stopController(controller);
+                    }
+                });
+            };
+
+            const bootstrap = (value) => {
+                active = value;
+                controllers.forEach((controller) => {
+                    if (value) {
+                        startController(controller);
+                    } else {
+                        stopController(controller);
+                    }
+                });
+            };
+
+            const refreshAll = () => {
+                controllers.forEach((controller) => {
+                    if (controller.enabled) {
+                        scheduleRefresh(controller, 0);
+                    }
+                });
+            };
+
+            return { registerCard, onCardUpdated, onCardVisibilityChange, setActive, bootstrap, refreshAll };
+        };
+
+        let previewManager = createPreviewManager();
+        updateViewToggleButtons();
+
         let closeAccountMenu = null;
         const account = document.querySelector('[data-account]');
         if (account) {
@@ -422,6 +869,13 @@
             }
             if (persist) {
                 persistGroupState(group.key, normalized);
+            }
+            if (previewManager && group.cards) {
+                const cards = Array.from(group.cards.querySelectorAll('.computer-card'));
+                cards.forEach((card) => {
+                    const isVisible = normalized && card.style.display !== 'none';
+                    previewManager.onCardVisibilityChange(card, isVisible);
+                });
             }
         };
 
@@ -667,8 +1121,14 @@
             const appId = card.getAttribute('data-app-id');
             if (appId) {
                 cardMap.set(appId, card);
+                previewManager.registerCard(card);
             }
         });
+
+        previewManager.bootstrap(currentViewMode === 'preview');
+        if (currentViewMode === 'preview') {
+            previewManager.refreshAll();
+        }
 
         const moveCardToGroup = (card, key) => {
             if (!card) {
@@ -739,6 +1199,9 @@
                 const matchesFilter = activeFilter === 'all' || status === activeFilter;
                 const shouldShow = matchesSearch && matchesFilter;
                 card.style.display = shouldShow ? '' : 'none';
+                if (previewManager) {
+                    previewManager.onCardVisibilityChange(card, shouldShow);
+                }
                 if (shouldShow) {
                     visibleCount += 1;
                     const key = card.getAttribute('data-category-key') || UNCATEGORIZED_KEY;
@@ -770,6 +1233,29 @@
         });
 
         applyFilters();
+
+        viewToggleButtons.forEach((button) => {
+            button.addEventListener('click', () => {
+                const mode = (button.getAttribute('data-view-mode') || '').toLowerCase() === 'preview' ? 'preview' : 'list';
+                if (mode === currentViewMode) {
+                    return;
+                }
+                currentViewMode = mode;
+                document.body.setAttribute('data-view-mode', currentViewMode);
+                document.body.classList.toggle('layout--preview', currentViewMode === 'preview');
+                updateViewToggleButtons();
+                if (previewManager) {
+                    previewManager.setActive(currentViewMode === 'preview');
+                    if (currentViewMode === 'preview') {
+                        previewManager.refreshAll();
+                    }
+                }
+                persistViewMode(currentViewMode);
+                window.requestAnimationFrame(() => {
+                    applyFilters();
+                });
+            });
+        });
 
         const categoryModal = document.querySelector('[data-category-modal]');
         const categoryList = categoryModal?.querySelector('[data-category-list]');
@@ -1311,6 +1797,9 @@
                     }, { expanded: true });
                 }
                 moveCardToGroup(card, categoryKey);
+            }
+            if (previewManager) {
+                previewManager.onCardUpdated(card, computer);
             }
         };
 
