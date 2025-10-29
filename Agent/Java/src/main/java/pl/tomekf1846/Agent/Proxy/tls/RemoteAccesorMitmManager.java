@@ -2,7 +2,7 @@ package pl.tomekf1846.Agent.Proxy.tls;
 
 import io.netty.handler.codec.http.HttpHeaders;
 import io.netty.handler.codec.http.HttpRequest;
-import com.bytesgo.littleproxy.mitm.MitmManager;
+import org.littleshoot.proxy.MitmManager;
 
 import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
@@ -12,11 +12,15 @@ import javax.net.ssl.TrustManager;
 import javax.net.ssl.TrustManagerFactory;
 import javax.net.ssl.X509ExtendedTrustManager;
 import javax.net.ssl.X509TrustManager;
+import javax.net.ssl.ExtendedSSLSession;
+import javax.net.ssl.SNIHostName;
+import javax.net.ssl.SNIServerName;
 import java.security.GeneralSecurityException;
 import java.security.KeyStore;
 import java.security.cert.CertificateException;
 import java.security.cert.X509Certificate;
 import java.net.Socket;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -63,7 +67,7 @@ public final class RemoteAccesorMitmManager implements MitmManager {
     @Override
     public SSLEngine clientSslEngineFor(HttpRequest httpRequest, SSLSession serverSslSession) {
         try {
-            String host = extractHost(httpRequest, serverSslSession);
+            String host = normalizeHost(extractHost(httpRequest, serverSslSession));
             if (shouldBypassMitm(host)) {
                 return null;
             }
@@ -82,7 +86,7 @@ public final class RemoteAccesorMitmManager implements MitmManager {
     }
 
     public Optional<CertificateException> consumeCertificateFailure(String host) {
-        return Optional.ofNullable(failureTracker.remove(host));
+        return Optional.ofNullable(failureTracker.remove(normalizeHost(host)));
     }
 
     private static String extractHost(HttpRequest request, SSLSession session) {
@@ -95,25 +99,64 @@ public final class RemoteAccesorMitmManager implements MitmManager {
                 }
             }
         }
+        Optional<String> sniHost = extractSniFromSession(session);
+        if (sniHost.isPresent()) {
+            return sniHost.get();
+        }
         if (session != null && session.getPeerHost() != null) {
             return session.getPeerHost();
         }
         return "unknown-host";
     }
 
+    private static Optional<String> extractSniFromSession(SSLSession session) {
+        if (!(session instanceof ExtendedSSLSession extended)) {
+            return Optional.empty();
+        }
+        try {
+            List<SNIServerName> names = extended.getRequestedServerNames();
+            if (names == null) {
+                return Optional.empty();
+            }
+            for (SNIServerName name : names) {
+                if (name instanceof SNIHostName hostName) {
+                    String asciiName = hostName.getAsciiName();
+                    if (asciiName != null && !asciiName.isBlank()) {
+                        return Optional.of(asciiName);
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+            // Niektóre implementacje JSSE mogą zgłosić wyjątek przy odczycie listy SNI.
+        }
+        return Optional.empty();
+    }
+
+    private static String normalizeHost(String host) {
+        if (host == null) {
+            return "unknown-host";
+        }
+        String trimmed = host.trim();
+        if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
+            return trimmed.substring(1, trimmed.length() - 1);
+        }
+        return trimmed;
+    }
+
     public void markHostAsPassthrough(String host) {
         if (host == null) {
             return;
         }
-        passthroughHosts.add(host.toLowerCase(Locale.ROOT));
-        failureTracker.remove(host);
+        String normalized = normalizeHost(host);
+        passthroughHosts.add(normalized.toLowerCase(Locale.ROOT));
+        failureTracker.remove(normalized);
     }
 
     private boolean shouldBypassMitm(String host) {
         if (host == null) {
             return false;
         }
-        String normalized = host.toLowerCase(Locale.ROOT);
+        String normalized = normalizeHost(host).toLowerCase(Locale.ROOT);
         if (passthroughHosts.contains(normalized)) {
             return true;
         }

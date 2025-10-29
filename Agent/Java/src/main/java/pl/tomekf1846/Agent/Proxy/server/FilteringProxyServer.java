@@ -1,15 +1,14 @@
 package pl.tomekf1846.Agent.Proxy.server;
 
+import com.browserup.bup.BrowserUpProxyServer;
 import io.netty.buffer.Unpooled;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.handler.codec.http.*;
 import io.netty.util.ReferenceCountUtil;
-import com.bytesgo.littleproxy.filter.HttpFilter;
-import com.bytesgo.littleproxy.filter.HttpFilterAdapter;
-import com.bytesgo.littleproxy.filter.HttpFilterSourceAdapter;
-import com.bytesgo.littleproxy.server.DefaultHttpProxyServer;
-import com.bytesgo.littleproxy.server.HttpProxyServer;
-import com.bytesgo.littleproxy.util.ProxyUtil;
+import org.littleshoot.proxy.HttpFilters;
+import org.littleshoot.proxy.HttpFiltersAdapter;
+import org.littleshoot.proxy.HttpFiltersSourceAdapter;
+import org.littleshoot.proxy.impl.ProxyUtils;
 import pl.tomekf1846.Agent.Logging.AgentLogger;
 import pl.tomekf1846.Agent.Logging.LogCategory;
 import pl.tomekf1846.Agent.Main;
@@ -28,7 +27,8 @@ import pl.tomekf1846.Agent.Proxy.tls.RemoteAccesorMitmManager;
 import pl.tomekf1846.Agent.Proxy.tls.RootCertificateAuthority;
 import pl.tomekf1846.Agent.Proxy.web.BlockPageRenderer;
 
-import java.net.InetSocketAddress;
+import java.net.InetAddress;
+import java.net.UnknownHostException;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
@@ -45,7 +45,7 @@ public final class FilteringProxyServer implements AutoCloseable {
     private final RuleSynchronizer synchronizer;
     private final String applicationId;
     private final int port;
-    private HttpProxyServer server;
+    private BrowserUpProxyServer server;
     private RemoteAccesorMitmManager mitmManager;
 
     public FilteringProxyServer(RuleEngine ruleEngine, BlockAlertDispatcher alertDispatcher,
@@ -72,15 +72,23 @@ public final class FilteringProxyServer implements AutoCloseable {
         modeManager.start();
         synchronizer.bootstrap(modeManager.currentMode());
 
-        server = DefaultHttpProxyServer.bootstrap()
-                .withName("RemoteAccesorFilteringProxy")
-                .withAddress(new InetSocketAddress("0.0.0.0", port))
-                .withAllowLocalOnly(false)
-                .withManInTheMiddle(mitmManager)
-                .withFiltersSource(new Source())
-                .build();
-        server.start();
+        server = buildProxyServer();
+        InetAddress bindAddress = resolveBindAddress();
+        server.start(port, bindAddress, bindAddress);
         AgentLogger.log(LogCategory.INFO, "Uruchomiono serwer proxy RemoteAccesor na porcie " + port);
+    }
+
+    private BrowserUpProxyServer buildProxyServer() {
+        BrowserUpProxyServer proxyServer = new BrowserUpProxyServer();
+        proxyServer.setMitmManager(mitmManager);
+        proxyServer.setTrustAllServers(false);
+        proxyServer.addFirstHttpFilterFactory(new Source());
+        proxyServer.setUseEcc(false);
+        return proxyServer;
+    }
+
+    private InetAddress resolveBindAddress() throws UnknownHostException {
+        return InetAddress.getByName("0.0.0.0");
     }
 
     @Override
@@ -98,19 +106,19 @@ public final class FilteringProxyServer implements AutoCloseable {
         navigationDispatcher.close();
     }
 
-    private final class Source extends HttpFilterSourceAdapter {
+    private final class Source extends HttpFiltersSourceAdapter {
         @Override
         public int getMaximumRequestBufferSizeInBytes() {
             return 16 * 1024;
         }
 
         @Override
-        public HttpFilter filterRequest(HttpRequest originalRequest, ChannelHandlerContext ctx) {
+        public HttpFilters filterRequest(HttpRequest originalRequest, ChannelHandlerContext ctx) {
             return new Filters(originalRequest, ctx);
         }
     }
 
-    private final class Filters extends HttpFilterAdapter {
+    private final class Filters extends HttpFiltersAdapter {
         private final String clientIp = ClientIpResolver.resolveLocalIp();
         private boolean offlineResponseActive;
         private final ChannelHandlerContext channelContext;
@@ -298,7 +306,7 @@ public final class FilteringProxyServer implements AutoCloseable {
         public HttpObject serverToProxyResponse(HttpObject httpObject) {
             if (offlineResponseActive) {
                 ReferenceCountUtil.release(httpObject);
-                if (ProxyUtil.isLastChunk(httpObject)) {
+                if (ProxyUtils.isLastChunk(httpObject)) {
                     offlineResponseActive = false;
                 }
                 return null;
@@ -325,13 +333,19 @@ public final class FilteringProxyServer implements AutoCloseable {
                 return true;
             }
             String via = response.headers().get(HttpHeaders.Names.VIA);
-            return via != null && via.toLowerCase(Locale.ROOT).contains("littleproxy") && statusCode >= 520 && statusCode < 530;
+            if (via == null) {
+                return false;
+            }
+            String normalizedVia = via.toLowerCase(Locale.ROOT);
+            boolean fromLittleProxy = normalizedVia.contains("littleproxy");
+            boolean fromBrowserUp = normalizedVia.contains(BrowserUpProxyServer.VIA_HEADER_ALIAS.toLowerCase(Locale.ROOT));
+            return (fromLittleProxy || fromBrowserUp) && statusCode >= 520 && statusCode < 530;
         }
 
         private HttpResponse buildOfflineResponse(HttpResponseStatus status, HttpHeaders headers) {
             String url = originalRequest != null ? originalRequest.getUri() : "";
             String host = originalRequest != null ? hostFromRequest(originalRequest) : null;
-            String details = headers != null ? headers.get("X-LittleProxy-Cause") : null;
+            String details = extractProxyFailureCause(headers);
             if (details == null || details.isBlank()) {
                 details = "Brak dodatkowych informacji";
             }
@@ -358,6 +372,24 @@ public final class FilteringProxyServer implements AutoCloseable {
             response.headers().set(HttpHeaders.Names.CONNECTION, HttpHeaders.Values.CLOSE);
             response.headers().set("X-RemoteAccesor-Offline", "1");
             return response;
+        }
+
+        private String extractProxyFailureCause(HttpHeaders headers) {
+            if (headers == null) {
+                return null;
+            }
+            String[] keys = new String[] {
+                    "X-Proxy-Cause",
+                    "X-LittleProxy-Cause",
+                    "X-BrowserUp-Proxy-Cause"
+            };
+            for (String key : keys) {
+                String value = headers.get(key);
+                if (value != null && !value.isBlank()) {
+                    return value;
+                }
+            }
+            return null;
         }
     }
 }

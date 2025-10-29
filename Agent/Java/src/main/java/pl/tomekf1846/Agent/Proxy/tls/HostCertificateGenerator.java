@@ -9,6 +9,7 @@ import org.bouncycastle.asn1.x509.GeneralName;
 import org.bouncycastle.asn1.x509.GeneralNames;
 import org.bouncycastle.asn1.x509.KeyPurposeId;
 import org.bouncycastle.asn1.x509.KeyUsage;
+import com.google.common.net.InetAddresses;
 import org.bouncycastle.cert.X509CertificateHolder;
 import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter;
 import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder;
@@ -19,6 +20,7 @@ import pl.tomekf1846.Agent.Logging.AgentLogger;
 import pl.tomekf1846.Agent.Logging.LogCategory;
 
 import java.math.BigInteger;
+import java.net.IDN;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.KeyStore;
@@ -77,10 +79,11 @@ public final class HostCertificateGenerator {
     }
 
     public KeyStore keystoreForHost(String host) throws Exception {
-        String normalized = host.toLowerCase(Locale.ROOT);
-        return cache.computeIfAbsent(normalized, h -> {
+        String normalized = normalizeHost(host);
+        String cacheKey = normalized.toLowerCase(Locale.ROOT);
+        return cache.computeIfAbsent(cacheKey, h -> {
             try {
-                return createKeyStoreForHost(h);
+                return createKeyStoreForHost(normalized);
             } catch (Exception e) {
                 throw new RuntimeException(e);
             }
@@ -107,11 +110,10 @@ public final class HostCertificateGenerator {
                 subject,
                 keyPair.getPublic());
 
-        GeneralName dnsName = new GeneralName(GeneralName.dNSName, host);
-        ASN1EncodableVector vector = new ASN1EncodableVector();
-        vector.add(dnsName);
-        GeneralNames subjectAlt = GeneralNames.getInstance(new DERSequence(vector));
-        builder.addExtension(Extension.subjectAlternativeName, false, subjectAlt);
+        GeneralNames subjectAlt = buildSubjectAlternativeNames(host);
+        if (subjectAlt != null) {
+            builder.addExtension(Extension.subjectAlternativeName, false, subjectAlt);
+        }
         builder.addExtension(Extension.basicConstraints, false, new org.bouncycastle.asn1.x509.BasicConstraints(false));
         builder.addExtension(Extension.keyUsage, true,
                 new KeyUsage(KeyUsage.digitalSignature | KeyUsage.keyEncipherment));
@@ -160,5 +162,57 @@ public final class HostCertificateGenerator {
         keyStore.load(null, null);
         keyStore.setKeyEntry("alias", privateKey, password, chain);
         return keyStore;
+    }
+
+    private String normalizeHost(String host) {
+        if (host == null) {
+            return "unknown-host";
+        }
+        String trimmed = host.trim();
+        if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
+            return trimmed.substring(1, trimmed.length() - 1);
+        }
+        return trimmed;
+    }
+
+    private GeneralNames buildSubjectAlternativeNames(String host) {
+        if (host == null || host.isBlank()) {
+            return null;
+        }
+        ASN1EncodableVector names = new ASN1EncodableVector();
+        addSubjectAlternativeName(names, host);
+        if (!isIpAddress(host)) {
+            String asciiHost = IDN.toASCII(host, IDN.ALLOW_UNASSIGNED);
+            if (!asciiHost.equalsIgnoreCase(host)) {
+                addSubjectAlternativeName(names, asciiHost);
+            }
+        }
+        if (names.size() == 0) {
+            return null;
+        }
+        return GeneralNames.getInstance(new DERSequence(names));
+    }
+
+    private void addSubjectAlternativeName(ASN1EncodableVector names, String value) {
+        if (value == null || value.isBlank()) {
+            return;
+        }
+        String normalized = value.trim();
+        if (normalized.isEmpty()) {
+            return;
+        }
+        ASN1Encodable generalName = isIpAddress(normalized)
+                ? new GeneralName(GeneralName.iPAddress, normalized)
+                : new GeneralName(GeneralName.dNSName, normalized.toLowerCase(Locale.ROOT));
+        names.add(generalName);
+    }
+
+    private boolean isIpAddress(String value) {
+        try {
+            InetAddresses.forString(value);
+            return true;
+        } catch (IllegalArgumentException ex) {
+            return false;
+        }
     }
 }
