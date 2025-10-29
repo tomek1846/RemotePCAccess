@@ -11,7 +11,7 @@ import pl.tomekf1846.Agent.Proxy.rules.RuleEngine;
 import pl.tomekf1846.Agent.Proxy.rules.RuleService;
 import pl.tomekf1846.Agent.Proxy.rules.RuleSynchronizer;
 import pl.tomekf1846.Agent.Proxy.server.FilteringProxyServer;
-import pl.tomekf1846.Agent.Proxy.web.BlockPageRenderer;
+import pl.tomekf1846.Agent.Proxy.web.BlockTemplateEngine;
 
 public final class WebFilteringModule implements AutoCloseable {
     private final FilteringProxyServer proxyServer;
@@ -23,7 +23,7 @@ public final class WebFilteringModule implements AutoCloseable {
         BlockAlertDispatcher dispatcher = new BlockAlertDispatcher(baseApiUrl);
         this.navigationDispatcher = new NavigationEventDispatcher(baseApiUrl);
         FilteringAuditLog auditLog = new FilteringAuditLog();
-        BlockPageRenderer renderer = new BlockPageRenderer();
+        BlockTemplateEngine renderer = new BlockTemplateEngine();
         ModeManager modeManager = new ModeManager(baseApiUrl, applicationId);
         RuleService ruleService = new RuleService(baseApiUrl, applicationId);
         RuleSynchronizer synchronizer = new RuleSynchronizer(ruleService, engine);

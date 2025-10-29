@@ -1,6 +1,8 @@
 package pl.tomekf1846.Agent.Proxy.server;
 
 import com.browserup.bup.BrowserUpProxyServer;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.netty.buffer.Unpooled;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.handler.codec.http.*;
@@ -25,14 +27,17 @@ import pl.tomekf1846.Agent.Proxy.rules.RuleMatch;
 import pl.tomekf1846.Agent.Proxy.rules.RuleSynchronizer;
 import pl.tomekf1846.Agent.Proxy.tls.RemoteAccesorMitmManager;
 import pl.tomekf1846.Agent.Proxy.tls.RootCertificateAuthority;
-import pl.tomekf1846.Agent.Proxy.web.BlockPageRenderer;
+import pl.tomekf1846.Agent.Proxy.web.BlockTemplateEngine;
 
 import java.net.InetAddress;
 import java.net.UnknownHostException;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.Year;
 import java.util.HashMap;
-import java.util.Map;
+import java.util.LinkedHashMap;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 
 public final class FilteringProxyServer implements AutoCloseable {
@@ -40,7 +45,11 @@ public final class FilteringProxyServer implements AutoCloseable {
     private final BlockAlertDispatcher alertDispatcher;
     private final NavigationEventDispatcher navigationDispatcher;
     private final FilteringAuditLog auditLog;
-    private final BlockPageRenderer renderer;
+    private static final ObjectMapper JSON_MAPPER = new ObjectMapper();
+    private static final HttpResponseStatus BLOCK_HTTP_STATUS = HttpResponseStatus.valueOf(451,
+            "Unavailable For Legal Reasons");
+
+    private final BlockTemplateEngine templates;
     private final ModeManager modeManager;
     private final RuleSynchronizer synchronizer;
     private final String applicationId;
@@ -49,13 +58,13 @@ public final class FilteringProxyServer implements AutoCloseable {
     private RemoteAccesorMitmManager mitmManager;
 
     public FilteringProxyServer(RuleEngine ruleEngine, BlockAlertDispatcher alertDispatcher,
-            NavigationEventDispatcher navigationDispatcher, FilteringAuditLog auditLog, BlockPageRenderer renderer,
+            NavigationEventDispatcher navigationDispatcher, FilteringAuditLog auditLog, BlockTemplateEngine templates,
             ModeManager modeManager, RuleSynchronizer synchronizer, String applicationId, int port) {
         this.ruleEngine = ruleEngine;
         this.alertDispatcher = alertDispatcher;
         this.navigationDispatcher = navigationDispatcher;
         this.auditLog = auditLog;
-        this.renderer = renderer;
+        this.templates = templates;
         this.modeManager = modeManager;
         this.synchronizer = synchronizer;
         this.applicationId = applicationId;
@@ -195,7 +204,7 @@ public final class FilteringProxyServer implements AutoCloseable {
                 alertDispatcher.dispatch(new BlockEvent(applicationId,
                         mode != null ? mode.displayName() : "", url != null ? url : "",
                         host != null ? host : "", Instant.now(), clientIp, rule.reason()));
-                return buildBlockResponse(url, host, rule.reason(), mode);
+                return buildBlockResponse(request, url, host, rule.reason(), mode);
             }
             auditLog.log(applicationId, mode != null ? mode.displayName() : "nieznany", url, "allowed");
             AgentLogger.log(LogCategory.INFO, "Przepuszczono " + url);
@@ -280,26 +289,134 @@ public final class FilteringProxyServer implements AutoCloseable {
             return null;
         }
 
-        private HttpResponse buildBlockResponse(String url, String host, String reason, FilterMode mode) {
+        private HttpResponse buildBlockResponse(HttpRequest request, String url, String host, String reason, FilterMode mode) {
             Map<String, String> placeholders = new HashMap<>();
-            placeholders.put("mode", mode != null ? mode.displayName() : "");
-            placeholders.put("original_url", url != null ? url : "");
-            placeholders.put("original_host", host != null ? host : "");
-            placeholders.put("reason", reason);
+            String sanitizedReason = safeValue(reason);
+            placeholders.put("mode", safeValue(mode != null ? mode.displayName() : ""));
+            placeholders.put("original_url", safeValue(url));
+            placeholders.put("original_host", safeValue(host));
+            placeholders.put("reason", sanitizedReason);
             placeholders.put("application_id", applicationId);
-            placeholders.put("year", String.valueOf(java.time.Year.now().getValue()));
+            placeholders.put("year", String.valueOf(Year.now().getValue()));
             placeholders.put("version", Main.AGENT_VERSION);
-            String html = renderer.renderBlockPage(placeholders);
 
-            DefaultFullHttpResponse response = new DefaultFullHttpResponse(HttpVersion.HTTP_1_1, HttpResponseStatus.OK,
-                    Unpooled.wrappedBuffer(html.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+            BlockResponseFormat format = determineBlockResponseFormat(request);
+            return switch (format) {
+                case JSON -> buildJsonBlockResponse(placeholders, sanitizedReason);
+                case TEXT -> buildTextBlockResponse(placeholders, sanitizedReason);
+                case HTML -> buildHtmlBlockResponse(placeholders);
+            };
+        }
+
+        private BlockResponseFormat determineBlockResponseFormat(HttpRequest request) {
+            if (request == null) {
+                return BlockResponseFormat.HTML;
+            }
+            String accept = request.headers().get(HttpHeaderNames.ACCEPT);
+            if (accept == null || accept.isBlank()) {
+                return BlockResponseFormat.HTML;
+            }
+            String normalized = accept.toLowerCase(Locale.ROOT);
+            if (normalized.contains("application/json")
+                    || normalized.contains("text/json")
+                    || normalized.contains("application/problem+json")) {
+                return BlockResponseFormat.JSON;
+            }
+            if (normalized.contains("text/html")
+                    || normalized.contains("application/xhtml+xml")
+                    || normalized.contains("*/*")) {
+                return BlockResponseFormat.HTML;
+            }
+            if (normalized.contains("text/plain")
+                    || normalized.contains("application/xml")
+                    || normalized.contains("text/xml")) {
+                return BlockResponseFormat.TEXT;
+            }
+            return BlockResponseFormat.TEXT;
+        }
+
+        private HttpResponse buildHtmlBlockResponse(Map<String, String> placeholders) {
+            String html = templates.renderBlockPage(placeholders);
+            byte[] bytes = html.getBytes(StandardCharsets.UTF_8);
+            DefaultFullHttpResponse response = new DefaultFullHttpResponse(HttpVersion.HTTP_1_1, BLOCK_HTTP_STATUS,
+                    Unpooled.wrappedBuffer(bytes));
             response.headers().set(HttpHeaderNames.CONTENT_TYPE, "text/html; charset=UTF-8");
-            response.headers().setInt(HttpHeaderNames.CONTENT_LENGTH, response.content().readableBytes());
+            response.headers().setInt(HttpHeaderNames.CONTENT_LENGTH, bytes.length);
             response.headers().set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline';");
             response.headers().set("Cache-Control", "no-store");
             response.headers().set("X-RemoteAccesor-Blocked", "1");
             response.headers().set(HttpHeaderNames.CONNECTION, HttpHeaderValues.CLOSE);
             return response;
+        }
+
+        private HttpResponse buildJsonBlockResponse(Map<String, String> placeholders, String reason) {
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("blocked", Boolean.TRUE);
+            payload.put("status", BLOCK_HTTP_STATUS.code());
+            payload.put("application_id", placeholders.getOrDefault("application_id", ""));
+            payload.put("mode", placeholders.getOrDefault("mode", ""));
+            payload.put("reason", reason);
+            payload.put("original_url", placeholders.getOrDefault("original_url", ""));
+            payload.put("original_host", placeholders.getOrDefault("original_host", ""));
+            payload.put("timestamp", Instant.now().toString());
+            try {
+                byte[] jsonBytes = JSON_MAPPER.writeValueAsBytes(payload);
+                DefaultFullHttpResponse response = new DefaultFullHttpResponse(HttpVersion.HTTP_1_1, BLOCK_HTTP_STATUS,
+                        Unpooled.wrappedBuffer(jsonBytes));
+                response.headers().set(HttpHeaderNames.CONTENT_TYPE, "application/json; charset=UTF-8");
+                response.headers().setInt(HttpHeaderNames.CONTENT_LENGTH, jsonBytes.length);
+                response.headers().set("Cache-Control", "no-store");
+                response.headers().set("X-RemoteAccesor-Blocked", "1");
+                response.headers().set("X-Content-Type-Options", "nosniff");
+                response.headers().set(HttpHeaderNames.CONNECTION, HttpHeaderValues.CLOSE);
+                return response;
+            } catch (JsonProcessingException error) {
+                AgentLogger.log(LogCategory.WARNING,
+                        "Nie udało się zbudować blokady w formacie JSON: " + error.getMessage(), error);
+                return buildTextBlockResponse(placeholders, reason);
+            }
+        }
+
+        private HttpResponse buildTextBlockResponse(Map<String, String> placeholders, String reason) {
+            String host = placeholders.getOrDefault("original_host", "");
+            String url = placeholders.getOrDefault("original_url", "");
+            StringBuilder builder = new StringBuilder();
+            builder.append("RemoteAccesor zablokował dostęp.");
+            if (!host.isBlank()) {
+                builder.append('\n').append("Host: ").append(host);
+            }
+            if (!url.isBlank() && !url.equals(host)) {
+                builder.append('\n').append("Adres: ").append(url);
+            }
+            if (!reason.isBlank()) {
+                builder.append('\n').append("Powód: ").append(reason);
+            }
+            String mode = placeholders.getOrDefault("mode", "");
+            if (!mode.isBlank()) {
+                builder.append('\n').append("Tryb: ").append(mode);
+            }
+            builder.append('\n').append("Kod: ").append(BLOCK_HTTP_STATUS.code());
+            builder.append('\n').append("Agent: ").append(placeholders.getOrDefault("version", Main.AGENT_VERSION));
+            byte[] bytes = builder.toString().getBytes(StandardCharsets.UTF_8);
+            DefaultFullHttpResponse response = new DefaultFullHttpResponse(HttpVersion.HTTP_1_1, BLOCK_HTTP_STATUS,
+                    Unpooled.wrappedBuffer(bytes));
+            response.headers().set(HttpHeaderNames.CONTENT_TYPE, "text/plain; charset=UTF-8");
+            response.headers().setInt(HttpHeaderNames.CONTENT_LENGTH, bytes.length);
+            response.headers().set("Cache-Control", "no-store");
+            response.headers().set("X-RemoteAccesor-Blocked", "1");
+            response.headers().set("X-Content-Type-Options", "nosniff");
+            response.headers().set(HttpHeaderNames.CONNECTION, HttpHeaderValues.CLOSE);
+            return response;
+        }
+
+        private String safeValue(String value) {
+            return value != null ? value : "";
+        }
+
+        private enum BlockResponseFormat {
+            HTML,
+            JSON,
+            TEXT
         }
 
         @Override
@@ -362,7 +479,7 @@ public final class FilteringProxyServer implements AutoCloseable {
             placeholders.put("year", String.valueOf(java.time.Year.now().getValue()));
             placeholders.put("status_code", String.valueOf(status != null ? status.code() : 502));
             placeholders.put("error_details", details);
-            String html = renderer.renderOfflinePage(placeholders);
+            String html = templates.renderOfflinePage(placeholders);
 
             DefaultFullHttpResponse response = new DefaultFullHttpResponse(HttpVersion.HTTP_1_1, HttpResponseStatus.SERVICE_UNAVAILABLE,
                     Unpooled.wrappedBuffer(html.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
