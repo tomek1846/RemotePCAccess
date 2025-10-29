@@ -3,6 +3,7 @@ package pl.tomekf1846.Agent.Proxy.tls;
 import org.bouncycastle.asn1.x500.X500Name;
 import org.bouncycastle.cert.X509CertificateHolder;
 import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter;
+import org.bouncycastle.cert.jcajce.JcaX509ExtensionUtils;
 import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.bouncycastle.operator.ContentSigner;
@@ -113,6 +114,11 @@ public final class RootCertificateAuthority {
                     new org.bouncycastle.asn1.x509.KeyUsage(
                             org.bouncycastle.asn1.x509.KeyUsage.keyCertSign
                                     | org.bouncycastle.asn1.x509.KeyUsage.cRLSign));
+            JcaX509ExtensionUtils extensionUtils = new JcaX509ExtensionUtils();
+            builder.addExtension(org.bouncycastle.asn1.x509.Extension.subjectKeyIdentifier, false,
+                    extensionUtils.createSubjectKeyIdentifier(keyPair.getPublic()));
+            builder.addExtension(org.bouncycastle.asn1.x509.Extension.authorityKeyIdentifier, false,
+                    extensionUtils.createAuthorityKeyIdentifier(keyPair.getPublic()));
 
             ContentSigner signer = new JcaContentSignerBuilder("SHA256withRSA")
                     .setProvider(BouncyCastleProvider.PROVIDER_NAME)

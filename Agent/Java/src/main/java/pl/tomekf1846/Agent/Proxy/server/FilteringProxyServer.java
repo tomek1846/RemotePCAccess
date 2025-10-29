@@ -81,7 +81,7 @@ public final class FilteringProxyServer implements AutoCloseable {
     private BrowserUpProxyServer buildProxyServer() {
         BrowserUpProxyServer proxyServer = new BrowserUpProxyServer();
         proxyServer.setMitmManager(mitmManager);
-        proxyServer.setTrustAllServers(false);
+        proxyServer.setTrustAllServers(true);
         proxyServer.addFirstHttpFilterFactory(new Source());
         proxyServer.setUseEcc(false);
         return proxyServer;
