@@ -12,6 +12,7 @@ import pl.tomekf1846.Agent.Logging.AgentLogger;
 import pl.tomekf1846.Agent.Logging.LogCategory;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -24,6 +25,7 @@ import java.security.PrivateKey;
 import java.security.SecureRandom;
 import java.security.Security;
 import java.security.cert.Certificate;
+import java.security.cert.CertificateFactory;
 import java.security.cert.X509Certificate;
 import java.util.Date;
 import java.util.Enumeration;
@@ -201,17 +203,28 @@ public final class RootCertificateAuthority {
         if (!isWindows() || Files.exists(installFlag)) {
             return;
         }
+        X509Certificate certificate;
         try {
-            Process process = new ProcessBuilder("certutil", "-addstore", "-f", "ROOT", certPath.toString())
-                    .redirectErrorStream(true)
-                    .start();
-            int exitCode = process.waitFor();
-            if (exitCode == 0) {
-                Files.writeString(installFlag, "installed" + System.lineSeparator());
-                AgentLogger.log(LogCategory.INFO, "Zainstalowano certyfikat Root CA w magazynie systemowym");
-            } else {
-                AgentLogger.log(LogCategory.ERROR,
-                        "certutil zwrócił kod " + exitCode + ". Użytkownik musi ręcznie zainstalować certyfikat: " + certPath);
+            certificate = readCertificate();
+        } catch (Exception e) {
+            AgentLogger.log(LogCategory.ERROR,
+                    "Nie udało się odczytać certyfikatu Root CA do instalacji: " + e.getMessage(), e);
+            return;
+        }
+        if (certificate == null) {
+            AgentLogger.log(LogCategory.ERROR,
+                    "Certyfikat Root CA nie został wygenerowany. Nie można zainstalować w zaufanych głównych.");
+            return;
+        }
+
+        if (installUsingWindowsKeystore(certificate)) {
+            markInstalled();
+            return;
+        }
+
+        try {
+            if (installUsingCertutil()) {
+                markInstalled();
             }
         } catch (Exception e) {
             AgentLogger.log(LogCategory.ERROR,
@@ -223,5 +236,70 @@ public final class RootCertificateAuthority {
 
     private static boolean isWindows() {
         return System.getProperty("os.name", "").toLowerCase().contains("win");
+    }
+
+    private boolean installUsingWindowsKeystore(X509Certificate certificate) {
+        try {
+            KeyStore windowsRoot = KeyStore.getInstance("Windows-ROOT");
+            windowsRoot.load(null, null);
+
+            if (windowsRoot.containsAlias(KEY_ALIAS)) {
+                Certificate existing = windowsRoot.getCertificate(KEY_ALIAS);
+                if (existing instanceof X509Certificate existingX509
+                        && existingX509.getSerialNumber().equals(certificate.getSerialNumber())) {
+                    AgentLogger.log(LogCategory.INFO, "Certyfikat Root CA jest już zainstalowany w Windows-ROOT");
+                    return true;
+                }
+                windowsRoot.deleteEntry(KEY_ALIAS);
+            }
+
+            windowsRoot.setCertificateEntry(KEY_ALIAS, certificate);
+            AgentLogger.log(LogCategory.INFO,
+                    "Zainstalowano certyfikat Root CA korzystając z magazynu Windows-ROOT");
+            return true;
+        } catch (Exception e) {
+            AgentLogger.log(LogCategory.WARNING,
+                    "Nie udało się zainstalować Root CA przez Windows-ROOT: " + e.getMessage(), e);
+            return false;
+        }
+    }
+
+    private boolean installUsingCertutil() throws IOException, InterruptedException {
+        Process process = new ProcessBuilder("certutil", "-addstore", "-f", "ROOT", certPath.toString())
+                .redirectErrorStream(true)
+                .start();
+        String output;
+        try (InputStream stream = process.getInputStream()) {
+            output = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+        }
+        int exitCode = process.waitFor();
+        if (exitCode == 0) {
+            AgentLogger.log(LogCategory.INFO, "Zainstalowano certyfikat Root CA przy pomocy certutil");
+            return true;
+        }
+        AgentLogger.log(LogCategory.ERROR,
+                "certutil zwrócił kod " + exitCode + ". Użytkownik musi ręcznie zainstalować certyfikat: "
+                        + certPath + ". Wyjście: " + output.trim());
+        return false;
+    }
+
+    private void markInstalled() {
+        try {
+            Files.writeString(installFlag, "installed" + System.lineSeparator());
+        } catch (IOException e) {
+            AgentLogger.log(LogCategory.WARNING,
+                    "Nie udało się zapisać informacji o instalacji Root CA: " + e.getMessage(), e);
+        }
+    }
+
+    private X509Certificate readCertificate() throws Exception {
+        CertificateFactory factory = CertificateFactory.getInstance("X.509");
+        try (InputStream in = Files.newInputStream(certPath)) {
+            Certificate certificate = factory.generateCertificate(in);
+            if (certificate instanceof X509Certificate x509) {
+                return x509;
+            }
+        }
+        return null;
     }
 }
