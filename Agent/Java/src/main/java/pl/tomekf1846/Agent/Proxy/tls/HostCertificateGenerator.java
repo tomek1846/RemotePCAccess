@@ -12,6 +12,7 @@ import org.bouncycastle.asn1.x509.KeyUsage;
 import com.google.common.net.InetAddresses;
 import org.bouncycastle.cert.X509CertificateHolder;
 import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter;
+import org.bouncycastle.cert.jcajce.JcaX509ExtensionUtils;
 import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.bouncycastle.operator.ContentSigner;
@@ -25,6 +26,7 @@ import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.KeyStore;
 import java.security.KeyStoreException;
+import java.security.NoSuchAlgorithmException;
 import java.security.PrivateKey;
 import java.security.SecureRandom;
 import java.security.Security;
@@ -51,6 +53,7 @@ public final class HostCertificateGenerator {
     private final Certificate[] issuerChain;
     private final Map<String, KeyStore> cache = new ConcurrentHashMap<>();
     private final AtomicBoolean fallbackLogged = new AtomicBoolean();
+    private final JcaX509ExtensionUtils extensionUtils;
 
     public HostCertificateGenerator(KeyStore rootStore, char[] password) throws Exception {
         this.password = password.clone();
@@ -76,6 +79,11 @@ public final class HostCertificateGenerator {
         }
         this.issuerChain = chain.clone();
         this.issuerCertificate = (X509Certificate) issuerChain[0];
+        try {
+            this.extensionUtils = new JcaX509ExtensionUtils();
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("Brak wsparcia dla wymaganych algorytmów kryptograficznych", e);
+        }
     }
 
     public KeyStore keystoreForHost(String host) throws Exception {
@@ -122,6 +130,10 @@ public final class HostCertificateGenerator {
                         KeyPurposeId.id_kp_serverAuth,
                         KeyPurposeId.id_kp_clientAuth
                 }));
+        builder.addExtension(Extension.subjectKeyIdentifier, false,
+                extensionUtils.createSubjectKeyIdentifier(keyPair.getPublic()));
+        builder.addExtension(Extension.authorityKeyIdentifier, false,
+                extensionUtils.createAuthorityKeyIdentifier(issuerCertificate));
 
         ContentSigner signer = new JcaContentSignerBuilder("SHA256withRSA")
                 .setProvider(BouncyCastleProvider.PROVIDER_NAME)
