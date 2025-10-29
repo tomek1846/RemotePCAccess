@@ -204,7 +204,7 @@ public final class FilteringProxyServer implements AutoCloseable {
         }
 
         private String buildDisplayUrl(HttpRequest request, String host) {
-            String uri = request.getUri();
+            String uri = request.uri();
             if (uri == null || uri.isBlank()) {
                 return buildUrlFromHost(host);
             }
@@ -254,7 +254,7 @@ public final class FilteringProxyServer implements AutoCloseable {
 
         private String hostFromRequest(HttpRequest request) {
             if (HttpMethod.CONNECT.equals(request.getMethod())) {
-                String uri = request.getUri();
+                String uri = request.uri();
                 if (uri != null) {
                     int colon = uri.indexOf(':');
                     if (colon > 0) {
@@ -263,11 +263,11 @@ public final class FilteringProxyServer implements AutoCloseable {
                     return uri;
                 }
             }
-            String hostHeader = request.headers().get(HttpHeaders.Names.HOST);
+            String hostHeader = request.headers().get(HttpHeaderNames.HOST);
             if (hostHeader != null) {
                 return hostHeader.split(":")[0];
             }
-            String uri = request.getUri();
+            String uri = request.uri();
             if (uri != null && uri.contains("//")) {
                 int start = uri.indexOf("//") + 2;
                 int end = uri.indexOf('/', start);
@@ -293,12 +293,12 @@ public final class FilteringProxyServer implements AutoCloseable {
 
             DefaultFullHttpResponse response = new DefaultFullHttpResponse(HttpVersion.HTTP_1_1, HttpResponseStatus.OK,
                     Unpooled.wrappedBuffer(html.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
-            response.headers().set(HttpHeaders.Names.CONTENT_TYPE, "text/html; charset=UTF-8");
-            response.headers().set(HttpHeaders.Names.CONTENT_LENGTH, response.content().readableBytes());
+            response.headers().set(HttpHeaderNames.CONTENT_TYPE, "text/html; charset=UTF-8");
+            response.headers().setInt(HttpHeaderNames.CONTENT_LENGTH, response.content().readableBytes());
             response.headers().set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline';");
             response.headers().set("Cache-Control", "no-store");
             response.headers().set("X-RemoteAccesor-Blocked", "1");
-            response.headers().set(HttpHeaders.Names.CONNECTION, HttpHeaders.Values.CLOSE);
+            response.headers().set(HttpHeaderNames.CONNECTION, HttpHeaderValues.CLOSE);
             return response;
         }
 
@@ -332,7 +332,7 @@ public final class FilteringProxyServer implements AutoCloseable {
                     || statusCode == HttpResponseStatus.SERVICE_UNAVAILABLE.code()) {
                 return true;
             }
-            String via = response.headers().get(HttpHeaders.Names.VIA);
+            String via = response.headers().get(HttpHeaderNames.VIA);
             if (via == null) {
                 return false;
             }
@@ -343,7 +343,7 @@ public final class FilteringProxyServer implements AutoCloseable {
         }
 
         private HttpResponse buildOfflineResponse(HttpResponseStatus status, HttpHeaders headers) {
-            String url = originalRequest != null ? originalRequest.getUri() : "";
+            String url = originalRequest != null ? originalRequest.uri() : "";
             String host = originalRequest != null ? hostFromRequest(originalRequest) : null;
             String details = extractProxyFailureCause(headers);
             if (details == null || details.isBlank()) {
@@ -366,10 +366,10 @@ public final class FilteringProxyServer implements AutoCloseable {
 
             DefaultFullHttpResponse response = new DefaultFullHttpResponse(HttpVersion.HTTP_1_1, HttpResponseStatus.SERVICE_UNAVAILABLE,
                     Unpooled.wrappedBuffer(html.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
-            response.headers().set(HttpHeaders.Names.CONTENT_TYPE, "text/html; charset=UTF-8");
-            response.headers().set(HttpHeaders.Names.CONTENT_LENGTH, response.content().readableBytes());
+            response.headers().set(HttpHeaderNames.CONTENT_TYPE, "text/html; charset=UTF-8");
+            response.headers().setInt(HttpHeaderNames.CONTENT_LENGTH, response.content().readableBytes());
             response.headers().set("Cache-Control", "no-store");
-            response.headers().set(HttpHeaders.Names.CONNECTION, HttpHeaders.Values.CLOSE);
+            response.headers().set(HttpHeaderNames.CONNECTION, HttpHeaderValues.CLOSE);
             response.headers().set("X-RemoteAccesor-Offline", "1");
             return response;
         }
