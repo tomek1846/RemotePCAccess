@@ -1,0 +1,216 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+    <Product Id="*"
+             Name="RemoteAccesor"
+             Language="1045"
+             Version="$(var.ProductVersion)"
+             Manufacturer="tomekf1846"
+             UpgradeCode="20D10AE3-E3C0-4794-90F9-E6C9D2EE1841">
+        <Package InstallerVersion="500"
+                 Compressed="yes"
+                 InstallScope="perMachine"
+                 InstallPrivileges="elevated"
+                 Languages="1045" />
+
+        <MajorUpgrade Schedule="afterInstallInitialize"
+                      AllowDowngrades="no"
+                      DowngradeErrorMessage="Nie można zainstalować starszej wersji RemoteAccesor." />
+
+        <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+        <Property Id="ARPPRODUCTICON" Value="RemoteAccesorIcon" />
+        <Property Id="ALLUSERS" Value="1" />
+        <Property Id="MSIRESTARTMANAGERCONTROL" Value="Disable" />
+        <Property Id="WIXUI_INSTALLDIR" Value="INSTALLFOLDER" />
+        <Property Id="CREATE_DESKTOP_SHORTCUT" Value="1" />
+        <Property Id="RUN_PANEL_AFTER_INSTALL" Value="0" />
+        <Property Id="RUN_AGENT_AFTER_INSTALL" Value="1" />
+
+        <Condition Message="Musisz zainstalować Panel lub Agenta, aby kontynuować instalację RemoteAccesor.">
+            Installed OR (&PanelFeature = 3) OR (&AgentFeature = 3)
+        </Condition>
+
+        <Icon Id="RemoteAccesorIcon" SourceFile="$(var.RemoteAccesorIcon)" />
+        <WixVariable Id="WixUILicenseRtf" Value="$(var.LicenseRtf)" />
+
+        <Directory Id="TARGETDIR" Name="SourceDir">
+            <Directory Id="ProgramFilesFolder">
+                <Directory Id="INSTALLFOLDER" Name="RemoteAccesor">
+                    <Directory Id="PanelInstallDir" Name="Panel" />
+                    <Directory Id="AgentInstallDir" Name="Agent" />
+                </Directory>
+            </Directory>
+            <Directory Id="DesktopFolder" />
+        </Directory>
+
+        <Feature Id="RootFeature"
+                 Title="RemoteAccesor"
+                 Display="expand"
+                 Level="1"
+                 ConfigurableDirectory="INSTALLFOLDER"
+                 AllowAdvertise="no"
+                 Absent="disallow">
+            <Feature Id="PanelFeature"
+                     Title="Panel administracyjny"
+                     Description="Panel zarządzający RemoteAccesor."
+                     Level="1"
+                     AllowAdvertise="no"
+                     Absent="allow">
+                <ComponentGroupRef Id="PanelComponents" />
+                <Feature Id="PanelDesktopShortcutFeature"
+                         Title="Skrót pulpitu (Panel)"
+                         Display="hidden"
+                         Level="200"
+                         AllowAdvertise="no"
+                         Absent="allow">
+                    <Condition Level="1"><![CDATA[CREATE_DESKTOP_SHORTCUT = "1" AND (&PanelFeature = 3 OR ?PanelFeature = 3)]]></Condition>
+                    <ComponentRef Id="PanelDesktopShortcutComponent" />
+                </Feature>
+            </Feature>
+
+            <Feature Id="AgentFeature"
+                     Title="Agent zdalny"
+                     Description="Agent RemoteAccesor do instalacji na komputerze klienckim."
+                     Level="200"
+                     AllowAdvertise="no"
+                     Absent="allow">
+                <ComponentGroupRef Id="AgentComponents" />
+                <Feature Id="AgentDesktopShortcutFeature"
+                         Title="Skrót pulpitu (Agent)"
+                         Display="hidden"
+                         Level="200"
+                         AllowAdvertise="no"
+                         Absent="allow">
+                    <Condition Level="1"><![CDATA[CREATE_DESKTOP_SHORTCUT = "1" AND (&AgentFeature = 3 OR ?AgentFeature = 3)]]></Condition>
+                    <ComponentRef Id="AgentDesktopShortcutComponent" />
+                </Feature>
+            </Feature>
+        </Feature>
+
+        <ComponentGroup Id="PanelComponents">
+            <Component Id="PanelBinaryComponent" Directory="PanelInstallDir" Guid="702C830E-5B55-4503-B528-50A658642DF5">
+                <File Id="PanelExeFile" Source="$(var.PanelExecutable)" KeyPath="yes" Checksum="yes" />
+                <File Id="PanelJarFile" Source="$(var.PanelJar)" />
+            </Component>
+        </ComponentGroup>
+
+        <ComponentGroup Id="AgentComponents">
+            <Component Id="AgentBinaryComponent" Directory="AgentInstallDir" Guid="84B9BD33-A631-4C2E-9928-FB180902CCDF">
+                <File Id="AgentExeFile" Source="$(var.AgentExecutable)" KeyPath="yes" Checksum="yes" />
+                <File Id="AgentJarFile" Source="$(var.AgentJar)" />
+            </Component>
+        </ComponentGroup>
+
+        <Component Id="PanelDesktopShortcutComponent" Directory="DesktopFolder" Guid="1F38FCB5-7251-4C7E-8635-889C519A7BBF">
+            <Condition><![CDATA[CREATE_DESKTOP_SHORTCUT = "1" AND (&PanelFeature = 3 OR ?PanelFeature = 3)]]></Condition>
+            <Shortcut Id="PanelDesktopShortcut"
+                      Name="RemoteAccesor Panel"
+                      Target="[PanelInstallDir]$(var.PanelExecutableName)"
+                      Icon="RemoteAccesorIcon"
+                      WorkingDirectory="PanelInstallDir" />
+            <RegistryValue Root="HKCU"
+                           Key="Software\RemoteAccesor\Installer"
+                           Name="PanelShortcut"
+                           Type="integer"
+                           Value="1"
+                           KeyPath="yes" />
+        </Component>
+
+        <Component Id="AgentDesktopShortcutComponent" Directory="DesktopFolder" Guid="7C9C4A0A-863D-48E1-A960-EFDE1AD24DDA">
+            <Condition><![CDATA[CREATE_DESKTOP_SHORTCUT = "1" AND (&AgentFeature = 3 OR ?AgentFeature = 3)]]></Condition>
+            <Shortcut Id="AgentDesktopShortcut"
+                      Name="RemoteAccesor Agent"
+                      Target="[AgentInstallDir]$(var.AgentExecutableName)"
+                      Icon="RemoteAccesorIcon"
+                      WorkingDirectory="AgentInstallDir" />
+            <RegistryValue Root="HKCU"
+                           Key="Software\RemoteAccesor\Installer"
+                           Name="AgentShortcut"
+                           Type="integer"
+                           Value="1"
+                           KeyPath="yes" />
+        </Component>
+
+        <CustomAction Id="LaunchPanel"
+                      FileKey="PanelExeFile"
+                      Execute="immediate"
+                      Return="asyncNoWait"
+                      Impersonate="yes" />
+
+        <CustomAction Id="LaunchAgent"
+                      FileKey="AgentExeFile"
+                      Execute="immediate"
+                      Return="asyncNoWait"
+                      Impersonate="yes" />
+
+        <InstallExecuteSequence>
+            <Custom Action="LaunchPanel" After="InstallFinalize"><![CDATA[NOT Installed AND &PanelFeature = 3 AND RUN_PANEL_AFTER_INSTALL = "1"]]></Custom>
+            <Custom Action="LaunchAgent" After="InstallFinalize"><![CDATA[NOT Installed AND &AgentFeature = 3 AND RUN_AGENT_AFTER_INSTALL = "1"]]></Custom>
+        </InstallExecuteSequence>
+
+        <UI>
+            <UIRef Id="WixUI_FeatureTree" />
+            <UIRef Id="WixUI_ErrorProgressText" />
+
+            <Dialog Id="CustomizeDlg" Width="370" Height="270" Title="!(loc.CustomizeDlg_Title)" TrackDiskSpace="yes">
+                <Control Id="Tree" Type="SelectionTree" X="25" Y="85" Width="175" Height="115" Property="_BrowseProperty" Sunken="yes" TabSkip="no" Text="!(loc.CustomizeDlgTree)" />
+                <Control Id="Browse" Type="PushButton" X="294" Y="210" Width="66" Height="17" Text="!(loc.CustomizeDlgBrowse)">
+                    <Publish Event="SelectionBrowse" Value="BrowseDlg">1</Publish>
+                    <Condition Action="hide">Installed</Condition>
+                    <Condition Action="disable">Installed</Condition>
+                </Control>
+                <Control Id="Reset" Type="PushButton" X="10" Y="243" Width="81" Height="17" Text="!(loc.CustomizeDlgReset)">
+                    <Publish Event="Reset" Value="0">1</Publish>
+                    <Subscribe Event="SelectionNoItems" Attribute="Enabled" />
+                </Control>
+                <Control Id="DiskCost" Type="PushButton" X="91" Y="243" Width="100" Height="17" Text="!(loc.CustomizeDlgDiskCost)">
+                    <Publish Event="SpawnDialog" Value="DiskCostDlg">1</Publish>
+                    <Subscribe Event="SelectionNoItems" Attribute="Enabled" />
+                </Control>
+                <Control Id="Back" Type="PushButton" X="192" Y="243" Width="56" Height="17" Text="!(loc.WixUIBack)" />
+                <Control Id="Next" Type="PushButton" X="248" Y="243" Width="56" Height="17" Default="yes" Text="!(loc.WixUINext)">
+                    <Subscribe Event="SelectionNoItems" Attribute="Enabled" />
+                </Control>
+                <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="!(loc.WixUICancel)">
+                    <Publish Event="SpawnDialog" Value="CancelDlg">1</Publish>
+                </Control>
+                <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="!(loc.CustomizeDlgBannerBitmap)" />
+                <Control Id="Text" Type="Text" X="25" Y="55" Width="320" Height="20" Text="Wybierz składniki programu RemoteAccesor oraz dodatkowe opcje instalacji." />
+                <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
+                <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+                <Control Id="Description" Type="Text" X="25" Y="23" Width="280" Height="15" Transparent="yes" NoPrefix="yes" Text="!(loc.CustomizeDlgDescription)" />
+                <Control Id="Title" Type="Text" X="15" Y="6" Width="210" Height="15" Transparent="yes" NoPrefix="yes" Text="!(loc.CustomizeDlgTitle)" />
+                <Control Id="Box" Type="GroupBox" X="210" Y="81" Width="150" Height="118" />
+                <Control Id="ItemDescription" Type="Text" X="215" Y="90" Width="131" Height="50" Text="!(loc.CustomizeDlgItemDescription)">
+                    <Subscribe Event="SelectionDescription" Attribute="Text" />
+                </Control>
+                <Control Id="ItemSize" Type="Text" X="215" Y="140" Width="131" Height="50" Text="!(loc.CustomizeDlgItemSize)">
+                    <Subscribe Event="SelectionSize" Attribute="Text" />
+                </Control>
+                <Control Id="Location" Type="Text" X="90" Y="170" Width="200" Height="20" Text="!(loc.CustomizeDlgLocation)">
+                    <Subscribe Event="SelectionPath" Attribute="Text" />
+                    <Subscribe Event="SelectionPathOn" Attribute="Visible" />
+                    <Condition Action="hide">Installed</Condition>
+                </Control>
+                <Control Id="LocationLabel" Type="Text" X="25" Y="170" Width="65" Height="10" Text="!(loc.CustomizeDlgLocationLabel)">
+                    <Subscribe Event="SelectionPathOn" Attribute="Visible" />
+                    <Condition Action="hide">Installed</Condition>
+                </Control>
+                <Control Id="DesktopShortcutCheckbox" Type="CheckBox" X="25" Y="188" Width="250" Height="18" Property="CREATE_DESKTOP_SHORTCUT" CheckBoxValue="1" Text="Utwórz skróty RemoteAccesor na pulpicie" />
+                <Control Id="RunPanelCheckbox" Type="CheckBox" X="25" Y="206" Width="250" Height="18" Property="RUN_PANEL_AFTER_INSTALL" CheckBoxValue="1" Text="Uruchom Panel po zakończeniu instalacji" />
+                <Control Id="RunAgentInfo" Type="Text" X="25" Y="224" Width="250" Height="16" Text="Agent uruchomi się automatycznie po instalacji." />
+            </Dialog>
+
+            <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="LicenseAgreementDlg">1</Publish>
+            <Publish Dialog="LicenseAgreementDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg">1</Publish>
+            <Publish Dialog="LicenseAgreementDlg" Control="Next" Event="NewDialog" Value="CustomizeDlg">1</Publish>
+            <Publish Dialog="CustomizeDlg" Control="Back" Event="NewDialog" Value="LicenseAgreementDlg">NOT Installed</Publish>
+            <Publish Dialog="CustomizeDlg" Control="Back" Event="NewDialog" Value="MaintenanceTypeDlg">Installed</Publish>
+            <Publish Dialog="CustomizeDlg" Control="Next" Event="NewDialog" Value="VerifyReadyDlg">1</Publish>
+            <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="CustomizeDlg">1</Publish>
+            <Publish Dialog="MaintenanceTypeDlg" Control="RepairButton" Event="NewDialog" Value="VerifyReadyDlg">1</Publish>
+            <Publish Dialog="MaintenanceTypeDlg" Control="ModifyButton" Event="NewDialog" Value="CustomizeDlg">1</Publish>
+            <Publish Dialog="MaintenanceTypeDlg" Control="RemoveButton" Event="NewDialog" Value="VerifyReadyDlg">1</Publish>
+        </UI>
+    </Product>
+</Wix>

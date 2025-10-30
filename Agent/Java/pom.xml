@@ -22,6 +22,9 @@
         <distribution.exe.all.dir>${distribution.root}/EXE/ALL</distribution.exe.all.dir>
         <distribution.jar.agent.dir>${distribution.root}/JAR/Agent</distribution.jar.agent.dir>
         <distribution.jar.panel.dir>${distribution.root}/JAR/Panel</distribution.jar.panel.dir>
+        <distribution.msi.root>${project.build.directory}/msi</distribution.msi.root>
+        <distribution.msi.payload.dir>${distribution.msi.root}/payload</distribution.msi.payload.dir>
+        <distribution.msi.output.dir>${distribution.msi.root}/out</distribution.msi.output.dir>
         <maven.compiler.source>17</maven.compiler.source>
         <maven.compiler.target>17</maven.compiler.target>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -417,6 +420,45 @@
                                 </resource>
                             </resources>
                         </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+
+            <plugin>
+                <artifactId>maven-antrun-plugin</artifactId>
+                <version>3.1.0</version>
+                <executions>
+                    <execution>
+                        <id>prepare-msi-payload</id>
+                        <phase>package</phase>
+                        <configuration>
+                            <target>
+                                <mkdir dir="${distribution.msi.payload.dir}" />
+                                <mkdir dir="${distribution.msi.payload.dir}/Panel" />
+                                <mkdir dir="${distribution.msi.payload.dir}/Agent" />
+
+                                <copy file="${distribution.exe.panel.dir}/RemoteAccesor-Panel-${agent.version}.exe"
+                                      todir="${distribution.msi.payload.dir}/Panel"
+                                      overwrite="true" />
+                                <copy file="${project.build.directory}/RemoteAccesor-Panel-${agent.version}.jar"
+                                      todir="${distribution.msi.payload.dir}/Panel"
+                                      overwrite="true" />
+
+                                <copy file="${distribution.exe.agent.dir}/RemoteAccesor-Agent-${agent.version}.exe"
+                                      todir="${distribution.msi.payload.dir}/Agent"
+                                      overwrite="true" />
+                                <copy file="${project.build.directory}/RemoteAccesor-Agent-${agent.version}.jar"
+                                      todir="${distribution.msi.payload.dir}/Agent"
+                                      overwrite="true" />
+
+                                <copy file="${project.basedir}/src/main/resources/icon.ico"
+                                      todir="${distribution.msi.payload.dir}"
+                                      overwrite="true" />
+                            </target>
+                        </configuration>
+                        <goals>
+                            <goal>run</goal>
+                        </goals>
                     </execution>
                 </executions>
             </plugin>
