@@ -290,22 +290,95 @@ public final class Main {
 
     private static void copyAgentBinary(Path agentsDir) {
         try {
-            Path agentBinary = AgentRuntimeInfo.findAgentBinary();
-            if (agentBinary == null || !Files.exists(agentBinary)) {
-                AgentLogger.log(LogCategory.WARNING, "Nie udało się odnaleźć pliku agenta do skopiowania.");
-                return;
-            }
             Files.createDirectories(agentsDir);
-            Path target = agentsDir.resolve(agentBinary.getFileName().toString());
-            if (Files.exists(target)) {
-                AgentLogger.log(LogCategory.INFO, "Plik agenta już istnieje w docelowym katalogu: " + target);
+
+            Path agentBinary = AgentRuntimeInfo.findAgentBinary();
+            Path distributionRoot = determineDistributionRoot(agentBinary);
+            if (distributionRoot == null) {
+                AgentLogger.log(LogCategory.WARNING, "Nie udało się ustalić katalogu źródłowego dystrybucji agenta.");
                 return;
             }
-            Files.copy(agentBinary, target);
-            AgentLogger.log(LogCategory.INFO, "Skopiowano plik agenta do: " + target);
-        } catch (IOException e) {
-            AgentLogger.log(LogCategory.ERROR, "Nie udało się skopiować pliku agenta", e);
+
+            synchronizeArtifact(distributionRoot, AgentDirectories.resolveAgentsJarDir(),
+                    "RemoteAccesor-Agent-" + AGENT_VERSION + ".jar");
+            synchronizeArtifact(distributionRoot, AgentDirectories.resolveAgentsJarDir(),
+                    "RemoteAccesor-Panel-" + AGENT_VERSION + ".jar");
+            synchronizeArtifact(distributionRoot, AgentDirectories.resolveAgentsJarDir(),
+                    "RemoteAccesor-ALL-" + AGENT_VERSION + ".jar");
+
+            synchronizeArtifact(distributionRoot, AgentDirectories.resolveAgentsWindowsAllDir(),
+                    "RemoteAccesor-Agent-" + AGENT_VERSION + ".exe");
+            synchronizeArtifact(distributionRoot, AgentDirectories.resolveAgentsWindowsAllDir(),
+                    "RemoteAccesor-Panel-" + AGENT_VERSION + ".exe");
+            synchronizeArtifact(distributionRoot, AgentDirectories.resolveAgentsWindowsDir(),
+                    "RemoteAccesor-ALL-" + AGENT_VERSION + ".msi");
+        } catch (Exception e) {
+            AgentLogger.log(LogCategory.ERROR, "Nie udało się zsynchronizować plików dystrybucyjnych agenta.", e);
         }
+    }
+
+    private static Path determineDistributionRoot(Path agentBinary) {
+        if (agentBinary == null) {
+            return null;
+        }
+
+        Path parent = agentBinary.getParent();
+        if (parent == null) {
+            return null;
+        }
+
+        Path normalizedParent = parent.toAbsolutePath().normalize();
+        if (normalizedParent.getFileName() != null
+                && normalizedParent.getFileName().toString().equalsIgnoreCase("JAR")) {
+            Path grandParent = normalizedParent.getParent();
+            if (grandParent != null) {
+                normalizedParent = grandParent;
+            }
+        }
+
+        if (!Files.isDirectory(normalizedParent)) {
+            Path fallback = normalizedParent.getParent();
+            return fallback != null && Files.isDirectory(fallback) ? fallback : null;
+        }
+        return normalizedParent;
+    }
+
+    private static void synchronizeArtifact(Path distributionRoot, Path targetDir, String fileName) throws IOException {
+        Files.createDirectories(targetDir);
+        Path artifact = findArtifact(distributionRoot, fileName);
+        if (artifact == null) {
+            AgentLogger.log(LogCategory.WARNING, "Nie znaleziono pliku " + fileName + " w katalogu " + distributionRoot);
+            return;
+        }
+
+        Path target = targetDir.resolve(fileName);
+        Path normalizedSource = artifact.toAbsolutePath().normalize();
+        Path normalizedTarget = target.toAbsolutePath().normalize();
+        if (normalizedSource.equals(normalizedTarget)) {
+            AgentLogger.log(LogCategory.INFO, "Plik " + fileName + " jest już dostępny w katalogu docelowym: " + target);
+            return;
+        }
+
+        Files.copy(normalizedSource, normalizedTarget, StandardCopyOption.REPLACE_EXISTING);
+        AgentLogger.log(LogCategory.INFO, "Zsynchronizowano plik " + fileName + " do katalogu " + targetDir);
+    }
+
+    private static Path findArtifact(Path root, String fileName) throws IOException {
+        if (root == null || !Files.isDirectory(root)) {
+            return null;
+        }
+
+        try (var stream = Files.find(root, 4,
+                (path, attrs) -> attrs.isRegularFile() && fileNameEquals(path.getFileName(), fileName))) {
+            return stream.findFirst().orElse(null);
+        }
+    }
+
+    private static boolean fileNameEquals(Path candidate, String expected) {
+        if (candidate == null) {
+            return false;
+        }
+        return candidate.toString().equalsIgnoreCase(expected);
     }
 
     private static void harvestNativeCrashLogs() {
