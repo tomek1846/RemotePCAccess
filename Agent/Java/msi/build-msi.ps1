@@ -84,7 +84,8 @@ $candleArgs = @(
 Write-Host "[1/2] Kompilowanie pliku WiX..."
 & $candle @candleArgs
 
-$msiPath = Join-Path $msiOutputDir ("RemoteAccesor-" + $version + '.msi')
+$msiFileName = "RemoteAccesor-ALL-$version.msi"
+$msiPath = Join-Path $msiOutputDir $msiFileName
 $lightArgs = @(
     '-ext', 'WixUIExtension',
     $wixobjPath,
@@ -96,3 +97,16 @@ Write-Host "[2/2] Budowanie pakietu MSI..."
 
 Write-Host "Gotowe. Utworzono instalator:" -ForegroundColor Green
 Write-Host "    $msiPath"
+
+$solutionRoot = Split-Path $projectRoot -Parent
+$distributionRoot = Join-Path $solutionRoot 'Agents'
+$windowsOutputDir = Join-Path $distributionRoot 'WINDOWS'
+if (-not (Test-Path $windowsOutputDir)) {
+    New-Item -ItemType Directory -Path $windowsOutputDir | Out-Null
+}
+
+$finalMsiPath = Join-Path $windowsOutputDir $msiFileName
+Copy-Item -Path $msiPath -Destination $finalMsiPath -Force
+
+Write-Host "Installer skopiowany do katalogu dystrybucji:" -ForegroundColor Green
+Write-Host "    $finalMsiPath"

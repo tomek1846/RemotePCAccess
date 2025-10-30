@@ -25,12 +25,12 @@ Poniższe kroki przygotują pełny instalator MSI z interfejsem w stylu klasyczn
    ./build-msi.ps1
    ```
 
-3. Gotowy instalator znajdziesz w katalogu `Agent/Java/target/msi/out` pod nazwą `RemoteAccesor-<wersja>.msi`.
+3. Gotowy instalator znajdziesz w katalogu `Agent/Java/target/msi/out` pod nazwą `RemoteAccesor-ALL-<wersja>.msi`. Skrypt automatycznie kopiuje również ten plik do folderu dystrybucyjnego `Agent/Agents/WINDOWS`.
 
 ## Funkcje instalatora
 
 * Wybór komponentu do instalacji: Panel administracyjny (domyślnie włączony) lub Agent zdalny.
-* Opcjonalne tworzenie skrótów na pulpicie dla zainstalowanych komponentów.
+* Automatyczne utworzenie skrótu Panelu na pulpicie (jeśli komponent Panelu został zainstalowany).
 * Automatyczne uruchomienie wybranego komponentu po zakończeniu instalacji (Agent uruchamia się zawsze, Panel – gdy użytkownik zaznaczy odpowiednią opcję).
 * Obsługa modyfikacji, naprawy oraz odinstalowania z poziomu "Aplikacje i funkcje" systemu Windows.
 
