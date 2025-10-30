@@ -22,7 +22,6 @@
         <Property Id="ALLUSERS" Value="1" />
         <Property Id="MSIRESTARTMANAGERCONTROL" Value="Disable" />
         <Property Id="WIXUI_INSTALLDIR" Value="INSTALLFOLDER" />
-        <Property Id="CREATE_DESKTOP_SHORTCUT" Value="1" />
         <Property Id="RUN_PANEL_AFTER_INSTALL" Value="0" />
         <Property Id="RUN_AGENT_AFTER_INSTALL" Value="1" />
 
@@ -57,15 +56,7 @@
                      AllowAdvertise="no"
                      Absent="allow">
                 <ComponentGroupRef Id="PanelComponents" />
-                <Feature Id="PanelDesktopShortcutFeature"
-                         Title="Skrót pulpitu (Panel)"
-                         Display="hidden"
-                         Level="200"
-                         AllowAdvertise="no"
-                         Absent="allow">
-                    <Condition Level="1"><![CDATA[CREATE_DESKTOP_SHORTCUT = "1" AND (&PanelFeature = 3 OR ?PanelFeature = 3)]]></Condition>
-                    <ComponentRef Id="PanelDesktopShortcutComponent" />
-                </Feature>
+                <ComponentRef Id="PanelDesktopShortcutComponent" />
             </Feature>
 
             <Feature Id="AgentFeature"
@@ -75,15 +66,6 @@
                      AllowAdvertise="no"
                      Absent="allow">
                 <ComponentGroupRef Id="AgentComponents" />
-                <Feature Id="AgentDesktopShortcutFeature"
-                         Title="Skrót pulpitu (Agent)"
-                         Display="hidden"
-                         Level="200"
-                         AllowAdvertise="no"
-                         Absent="allow">
-                    <Condition Level="1"><![CDATA[CREATE_DESKTOP_SHORTCUT = "1" AND (&AgentFeature = 3 OR ?AgentFeature = 3)]]></Condition>
-                    <ComponentRef Id="AgentDesktopShortcutComponent" />
-                </Feature>
             </Feature>
         </Feature>
 
@@ -102,7 +84,7 @@
         </ComponentGroup>
 
         <Component Id="PanelDesktopShortcutComponent" Directory="DesktopFolder" Guid="1F38FCB5-7251-4C7E-8635-889C519A7BBF">
-            <Condition><![CDATA[CREATE_DESKTOP_SHORTCUT = "1" AND (&PanelFeature = 3 OR ?PanelFeature = 3)]]></Condition>
+            <Condition><![CDATA[&PanelFeature = 3 OR ?PanelFeature = 3]]></Condition>
             <Shortcut Id="PanelDesktopShortcut"
                       Name="RemoteAccesor Panel"
                       Target="[PanelInstallDir]$(var.PanelExecutableName)"
@@ -111,21 +93,6 @@
             <RegistryValue Root="HKCU"
                            Key="Software\RemoteAccesor\Installer"
                            Name="PanelShortcut"
-                           Type="integer"
-                           Value="1"
-                           KeyPath="yes" />
-        </Component>
-
-        <Component Id="AgentDesktopShortcutComponent" Directory="DesktopFolder" Guid="7C9C4A0A-863D-48E1-A960-EFDE1AD24DDA">
-            <Condition><![CDATA[CREATE_DESKTOP_SHORTCUT = "1" AND (&AgentFeature = 3 OR ?AgentFeature = 3)]]></Condition>
-            <Shortcut Id="AgentDesktopShortcut"
-                      Name="RemoteAccesor Agent"
-                      Target="[AgentInstallDir]$(var.AgentExecutableName)"
-                      Icon="RemoteAccesorIcon"
-                      WorkingDirectory="AgentInstallDir" />
-            <RegistryValue Root="HKCU"
-                           Key="Software\RemoteAccesor\Installer"
-                           Name="AgentShortcut"
                            Type="integer"
                            Value="1"
                            KeyPath="yes" />
@@ -154,11 +121,6 @@
 
             <Dialog Id="CustomizeDlg" Width="370" Height="270" Title="!(loc.CustomizeDlg_Title)" TrackDiskSpace="yes">
                 <Control Id="Tree" Type="SelectionTree" X="25" Y="85" Width="175" Height="115" Property="_BrowseProperty" Sunken="yes" TabSkip="no" Text="!(loc.CustomizeDlgTree)" />
-                <Control Id="Browse" Type="PushButton" X="294" Y="210" Width="66" Height="17" Text="!(loc.CustomizeDlgBrowse)">
-                    <Publish Event="SelectionBrowse" Value="BrowseDlg">1</Publish>
-                    <Condition Action="hide">Installed</Condition>
-                    <Condition Action="disable">Installed</Condition>
-                </Control>
                 <Control Id="Reset" Type="PushButton" X="10" Y="243" Width="81" Height="17" Text="!(loc.CustomizeDlgReset)">
                     <Publish Event="Reset" Value="0">1</Publish>
                     <Subscribe Event="SelectionNoItems" Attribute="Enabled" />
@@ -187,18 +149,8 @@
                 <Control Id="ItemSize" Type="Text" X="215" Y="140" Width="131" Height="50" Text="!(loc.CustomizeDlgItemSize)">
                     <Subscribe Event="SelectionSize" Attribute="Text" />
                 </Control>
-                <Control Id="Location" Type="Text" X="90" Y="170" Width="200" Height="20" Text="!(loc.CustomizeDlgLocation)">
-                    <Subscribe Event="SelectionPath" Attribute="Text" />
-                    <Subscribe Event="SelectionPathOn" Attribute="Visible" />
-                    <Condition Action="hide">Installed</Condition>
-                </Control>
-                <Control Id="LocationLabel" Type="Text" X="25" Y="170" Width="65" Height="10" Text="!(loc.CustomizeDlgLocationLabel)">
-                    <Subscribe Event="SelectionPathOn" Attribute="Visible" />
-                    <Condition Action="hide">Installed</Condition>
-                </Control>
-                <Control Id="DesktopShortcutCheckbox" Type="CheckBox" X="25" Y="188" Width="250" Height="18" Property="CREATE_DESKTOP_SHORTCUT" CheckBoxValue="1" Text="Utwórz skróty RemoteAccesor na pulpicie" />
-                <Control Id="RunPanelCheckbox" Type="CheckBox" X="25" Y="206" Width="250" Height="18" Property="RUN_PANEL_AFTER_INSTALL" CheckBoxValue="1" Text="Uruchom Panel po zakończeniu instalacji" />
-                <Control Id="RunAgentInfo" Type="Text" X="25" Y="224" Width="250" Height="16" Text="Agent uruchomi się automatycznie po instalacji." />
+                <Control Id="RunPanelCheckbox" Type="CheckBox" X="25" Y="188" Width="250" Height="18" Property="RUN_PANEL_AFTER_INSTALL" CheckBoxValue="1" Text="Uruchom Panel po zakończeniu instalacji" />
+                <Control Id="RunAgentInfo" Type="Text" X="25" Y="206" Width="250" Height="16" Text="Agent uruchomi się automatycznie po instalacji." />
             </Dialog>
 
             <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="LicenseAgreementDlg">1</Publish>

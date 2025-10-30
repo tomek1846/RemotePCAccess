@@ -17,11 +17,9 @@
     <properties>
         <agent.version>${project.version}</agent.version>
         <distribution.root>${project.basedir}/../Agents</distribution.root>
-        <distribution.exe.agent.dir>${distribution.root}/EXE/Agent</distribution.exe.agent.dir>
-        <distribution.exe.panel.dir>${distribution.root}/EXE/Panel</distribution.exe.panel.dir>
-        <distribution.exe.all.dir>${distribution.root}/EXE/ALL</distribution.exe.all.dir>
-        <distribution.jar.agent.dir>${distribution.root}/JAR/Agent</distribution.jar.agent.dir>
-        <distribution.jar.panel.dir>${distribution.root}/JAR/Panel</distribution.jar.panel.dir>
+        <distribution.jar.dir>${distribution.root}/JAR</distribution.jar.dir>
+        <distribution.windows.root>${distribution.root}/WINDOWS</distribution.windows.root>
+        <distribution.windows.all.dir>${distribution.windows.root}/ALL</distribution.windows.all.dir>
         <distribution.msi.root>${project.build.directory}/msi</distribution.msi.root>
         <distribution.msi.payload.dir>${distribution.msi.root}/payload</distribution.msi.payload.dir>
         <distribution.msi.output.dir>${distribution.msi.root}/out</distribution.msi.output.dir>
@@ -256,26 +254,6 @@
                         </configuration>
                     </execution>
                     <execution>
-                        <id>panel-installer-jar</id>
-                        <phase>package</phase>
-                        <goals>
-                            <goal>single</goal>
-                        </goals>
-                        <configuration>
-                            <attach>false</attach>
-                            <finalName>RemoteAccesor-PanelInstalator-${agent.version}</finalName>
-                            <appendAssemblyId>false</appendAssemblyId>
-                            <descriptorRefs>
-                                <descriptorRef>jar-with-dependencies</descriptorRef>
-                            </descriptorRefs>
-                            <archive>
-                                <manifest>
-                                    <mainClass>pl.tomekf1846.Agent.Panel.PanelInstallerMain</mainClass>
-                                </manifest>
-                            </archive>
-                        </configuration>
-                    </execution>
-                    <execution>
                         <id>all-launcher-jar</id>
                         <phase>package</phase>
                         <goals>
@@ -310,7 +288,7 @@
                             <goal>launch4j</goal>
                         </goals>
                         <configuration>
-                            <outfile>${distribution.exe.agent.dir}/RemoteAccesor-Agent-${agent.version}.exe</outfile>
+                            <outfile>${distribution.windows.all.dir}/RemoteAccesor-Agent-${agent.version}.exe</outfile>
                             <jar>${project.build.directory}/RemoteAccesor-Agent-${agent.version}.jar</jar>
                             <dontWrapJar>false</dontWrapJar>
                             <headerType>gui</headerType>
@@ -331,54 +309,12 @@
                             <goal>launch4j</goal>
                         </goals>
                         <configuration>
-                            <outfile>${distribution.exe.panel.dir}/RemoteAccesor-Panel-${agent.version}.exe</outfile>
+                            <outfile>${distribution.windows.all.dir}/RemoteAccesor-Panel-${agent.version}.exe</outfile>
                             <jar>${project.build.directory}/RemoteAccesor-Panel-${agent.version}.jar</jar>
                             <dontWrapJar>false</dontWrapJar>
                             <headerType>gui</headerType>
                             <classPath>
                                 <mainClass>pl.tomekf1846.Agent.Panel.PanelEntryPoint</mainClass>
-                            </classPath>
-                            <jre>
-                                <path>%JAVA_HOME%</path>
-                                <minVersion>17</minVersion>
-                            </jre>
-                            <icon>${project.basedir}/src/main/resources/icon.ico</icon>
-                        </configuration>
-                    </execution>
-                    <execution>
-                        <id>panel-installer-exe</id>
-                        <phase>package</phase>
-                        <goals>
-                            <goal>launch4j</goal>
-                        </goals>
-                        <configuration>
-                            <outfile>${distribution.exe.panel.dir}/RemoteAccesor-PanelInstalator-${agent.version}.exe</outfile>
-                            <jar>${project.build.directory}/RemoteAccesor-PanelInstalator-${agent.version}.jar</jar>
-                            <dontWrapJar>false</dontWrapJar>
-                            <headerType>gui</headerType>
-                            <classPath>
-                                <mainClass>pl.tomekf1846.Agent.Panel.PanelInstallerMain</mainClass>
-                            </classPath>
-                            <jre>
-                                <path>%JAVA_HOME%</path>
-                                <minVersion>17</minVersion>
-                            </jre>
-                            <icon>${project.basedir}/src/main/resources/icon.ico</icon>
-                        </configuration>
-                    </execution>
-                    <execution>
-                        <id>all-launcher-exe</id>
-                        <phase>package</phase>
-                        <goals>
-                            <goal>launch4j</goal>
-                        </goals>
-                        <configuration>
-                            <outfile>${distribution.exe.all.dir}/RemoteAccesor-ALL-${agent.version}.exe</outfile>
-                            <jar>${project.build.directory}/RemoteAccesor-ALL-${agent.version}.jar</jar>
-                            <dontWrapJar>false</dontWrapJar>
-                            <headerType>gui</headerType>
-                            <classPath>
-                                <mainClass>pl.tomekf1846.Agent.Launcher.RemoteAccesorAllLauncher</mainClass>
                             </classPath>
                             <jre>
                                 <path>%JAVA_HOME%</path>
@@ -401,22 +337,15 @@
                             <goal>copy-resources</goal>
                         </goals>
                         <configuration>
-                            <outputDirectory>${distribution.root}</outputDirectory>
+                            <outputDirectory>${distribution.jar.dir}</outputDirectory>
                             <resources>
                                 <resource>
                                     <directory>${project.build.directory}</directory>
                                     <includes>
                                         <include>RemoteAccesor-Agent-${agent.version}.jar</include>
-                                    </includes>
-                                    <targetPath>JAR/Agent</targetPath>
-                                </resource>
-                                <resource>
-                                    <directory>${project.build.directory}</directory>
-                                    <includes>
                                         <include>RemoteAccesor-Panel-${agent.version}.jar</include>
-                                        <include>RemoteAccesor-PanelInstalator-${agent.version}.jar</include>
+                                        <include>RemoteAccesor-ALL-${agent.version}.jar</include>
                                     </includes>
-                                    <targetPath>JAR/Panel</targetPath>
                                 </resource>
                             </resources>
                         </configuration>
@@ -437,14 +366,14 @@
                                 <mkdir dir="${distribution.msi.payload.dir}/Panel" />
                                 <mkdir dir="${distribution.msi.payload.dir}/Agent" />
 
-                                <copy file="${distribution.exe.panel.dir}/RemoteAccesor-Panel-${agent.version}.exe"
+                                <copy file="${distribution.windows.all.dir}/RemoteAccesor-Panel-${agent.version}.exe"
                                       todir="${distribution.msi.payload.dir}/Panel"
                                       overwrite="true" />
                                 <copy file="${project.build.directory}/RemoteAccesor-Panel-${agent.version}.jar"
                                       todir="${distribution.msi.payload.dir}/Panel"
                                       overwrite="true" />
 
-                                <copy file="${distribution.exe.agent.dir}/RemoteAccesor-Agent-${agent.version}.exe"
+                                <copy file="${distribution.windows.all.dir}/RemoteAccesor-Agent-${agent.version}.exe"
                                       todir="${distribution.msi.payload.dir}/Agent"
                                       overwrite="true" />
                                 <copy file="${project.build.directory}/RemoteAccesor-Agent-${agent.version}.jar"
@@ -489,7 +418,7 @@
                         <fileset>
                             <directory>${distribution.root}</directory>
                             <includes>
-                                <include>EXE/**</include>
+                                <include>WINDOWS/**</include>
                                 <include>JAR/**</include>
                             </includes>
                             <followSymlinks>false</followSymlinks>
