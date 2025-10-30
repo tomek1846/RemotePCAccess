@@ -22,6 +22,10 @@
         <distribution.exe.all.dir>${distribution.root}/EXE/ALL</distribution.exe.all.dir>
         <distribution.jar.agent.dir>${distribution.root}/JAR/Agent</distribution.jar.agent.dir>
         <distribution.jar.panel.dir>${distribution.root}/JAR/Panel</distribution.jar.panel.dir>
+        <distribution.msi.dir>${distribution.root}/MSI</distribution.msi.dir>
+        <wix.skip>true</wix.skip>
+        <wix.finalName>RemoteAccesor-${agent.version}</wix.finalName>
+        <wix.locales>1045:pl-pl</wix.locales>
         <maven.compiler.source>17</maven.compiler.source>
         <maven.compiler.target>17</maven.compiler.target>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -431,6 +435,62 @@
             </plugin>
 
             <plugin>
+                <groupId>com.github.wix-maven</groupId>
+                <artifactId>wix-maven-plugin</artifactId>
+                <version>1.4.0</version>
+                <configuration>
+                    <skip>${wix.skip}</skip>
+                    <packaging>msi</packaging>
+                    <outputDirectory>${distribution.msi.dir}</outputDirectory>
+                    <definitions>
+                        <definition>AgentVersion=${agent.version}</definition>
+                        <definition>PanelExePath=${distribution.exe.panel.dir}/RemoteAccesor-Panel-${agent.version}.exe</definition>
+                        <definition>AgentExePath=${distribution.exe.agent.dir}/RemoteAccesor-Agent-${agent.version}.exe</definition>
+                        <definition>IconPath=${project.basedir}/src/main/resources/icon.ico</definition>
+                    </definitions>
+                    <platforms>
+                        <platform>x64</platform>
+                    </platforms>
+                    <candleProperties>
+                        <x--ext>WixUIExtension</x--ext>
+                    </candleProperties>
+                    <linkProperties>
+                        <x--ext>WixUIExtension</x--ext>
+                    </linkProperties>
+                </configuration>
+                <executions>
+                    <execution>
+                        <id>wix-candle</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>candle</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <id>wix-light</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>light</goal>
+                        </goals>
+                    </execution>
+                </executions>
+                <dependencies>
+                    <dependency>
+                        <groupId>org.wixtoolset.maven</groupId>
+                        <artifactId>wix-toolset</artifactId>
+                        <version>3.11.2</version>
+                        <type>zip</type>
+                    </dependency>
+                    <dependency>
+                        <groupId>org.wixtoolset.maven</groupId>
+                        <artifactId>wix-extensions</artifactId>
+                        <version>3.11.2</version>
+                        <type>zip</type>
+                    </dependency>
+                </dependencies>
+            </plugin>
+
+            <plugin>
                 <artifactId>maven-clean-plugin</artifactId>
                 <version>3.3.2</version>
                 <executions>
@@ -449,6 +509,7 @@
                             <includes>
                                 <include>EXE/**</include>
                                 <include>JAR/**</include>
+                                <include>MSI/**</include>
                             </includes>
                             <followSymlinks>false</followSymlinks>
                         </fileset>

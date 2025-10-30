@@ -1,0 +1,161 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*"
+           Name="RemoteAccesor"
+           Language="1045"
+           Version="$(var.AgentVersion)"
+           Manufacturer="tomekf1846"
+           UpgradeCode="{3CF2F715-9307-4D91-8F5E-5B40F0CC0B53}">
+    <Package InstallerVersion="500"
+             Compressed="yes"
+             InstallScope="perMachine"
+             InstallPrivileges="elevated"
+             Platform="x64" />
+
+    <MajorUpgrade AllowDowngrades="no"
+                  AllowSameVersionUpgrades="yes"
+                  DowngradeErrorMessage="Nie można zainstalować starszej wersji RemoteAccesor." />
+
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Property Id="ARPPRODUCTICON" Value="RemoteAccesorIcon" />
+    <Property Id="ARPHELPLINK" Value="https://tomekf1846.pl" />
+    <Property Id="ARPNOREPAIR" Value="no" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT"
+              Value="Uruchom panel po zamknięciu instalatora" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="0" />
+
+    <Icon Id="RemoteAccesorIcon" SourceFile="$(var.IconPath)" />
+
+    <WixVariable Id="WixUILicenseRtf" Value="license.rtf" />
+
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramFiles64Folder">
+        <Directory Id="INSTALLFOLDER" Name="RemoteAccesor">
+          <Directory Id="PanelInstallDir" Name="Panel" />
+          <Directory Id="AgentInstallDir" Name="Agent" />
+        </Directory>
+      </Directory>
+      <Directory Id="DesktopFolder" />
+      <Directory Id="ProgramMenuFolder">
+        <Directory Id="ProgramMenuRemoteAccesor" Name="RemoteAccesor" />
+      </Directory>
+    </Directory>
+
+    <Feature Id="CompleteFeature"
+             Title="RemoteAccesor"
+             Description="Instalator RemoteAccesor"
+             Level="1"
+             Display="expand"
+             Absent="disallow">
+      <Feature Id="PanelFeature"
+               Title="Panel"
+               Description="Interfejs operatorski programu RemoteAccesor"
+               Level="1"
+               Absent="allow"
+               AllowAdvertise="no"
+               Display="expand">
+        <ComponentRef Id="PanelExeComponent" />
+        <Feature Id="PanelDesktopShortcutFeature"
+                 Title="Skrót pulpitu"
+                 Description="Dodaj skrót Panelu na pulpicie"
+                 Level="200"
+                 Absent="allow"
+                 AllowAdvertise="no">
+          <ComponentRef Id="PanelDesktopShortcutComponent" />
+        </Feature>
+      </Feature>
+      <Feature Id="AgentFeature"
+               Title="Agent"
+               Description="Usługa agenta zdalnego"
+               Level="200"
+               Absent="allow"
+               AllowAdvertise="no">
+        <ComponentRef Id="AgentExeComponent" />
+      </Feature>
+    </Feature>
+
+    <UI>
+      <UIRef Id="WixUI_FeatureTree" />
+      <Publish Dialog="ExitDialog"
+               Control="Finish"
+               Event="DoAction"
+               Value="LaunchPanel">WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed AND &PanelFeature = 3</Publish>
+    </UI>
+
+    <CustomAction Id="LaunchPanel"
+                  FileKey="PanelExeFile"
+                  Execute="immediate"
+                  Impersonate="yes"
+                  Return="asyncNoWait" />
+
+    <CustomAction Id="LaunchAgent"
+                  FileKey="AgentExeFile"
+                  Execute="immediate"
+                  Impersonate="yes"
+                  Return="asyncNoWait" />
+
+    <InstallExecuteSequence>
+      <Custom Action="LaunchAgent" After="InstallFinalize">NOT Installed AND &AgentFeature = 3</Custom>
+    </InstallExecuteSequence>
+  </Product>
+
+  <Fragment>
+    <DirectoryRef Id="PanelInstallDir">
+      <Component Id="PanelExeComponent" Guid="{61C81AB5-8360-4B6E-BE57-7F6E7C880218}">
+        <File Id="PanelExeFile"
+              Source="$(var.PanelExePath)"
+              KeyPath="yes"
+              Checksum="yes" />
+        <Shortcut Id="PanelStartMenuShortcut"
+                  Directory="ProgramMenuRemoteAccesor"
+                  Name="RemoteAccesor Panel"
+                  WorkingDirectory="PanelInstallDir"
+                  Icon="RemoteAccesorIcon"
+                  Advertise="no"
+                  Target="[#PanelExeFile]" />
+        <RemoveFolder Id="RemoveProgramMenuFolder"
+                      Directory="ProgramMenuRemoteAccesor"
+                      On="uninstall" />
+        <RegistryValue Root="HKCU"
+                       Key="Software\\RemoteAccesor"
+                       Name="Panel"
+                       Type="integer"
+                       Value="1" />
+      </Component>
+    </DirectoryRef>
+
+    <DirectoryRef Id="DesktopFolder">
+      <Component Id="PanelDesktopShortcutComponent" Guid="{5B4C34D8-5D08-4E3D-B4F1-7D8B2CE339E3}">
+        <Condition>(&PanelFeature = 3) AND (NOT REMOVE="ALL")</Condition>
+        <Shortcut Id="PanelDesktopShortcut"
+                  Directory="DesktopFolder"
+                  Name="RemoteAccesor Panel"
+                  WorkingDirectory="PanelInstallDir"
+                  Icon="RemoteAccesorIcon"
+                  Advertise="no"
+                  Target="[#PanelExeFile]" />
+        <RegistryValue Root="HKCU"
+                       Key="Software\\RemoteAccesor"
+                       Name="PanelDesktopShortcut"
+                       Type="integer"
+                       Value="1"
+                       KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+
+    <DirectoryRef Id="AgentInstallDir">
+      <Component Id="AgentExeComponent" Guid="{A9B18C05-24B6-4B43-89AA-29B1295675C3}">
+        <File Id="AgentExeFile"
+              Source="$(var.AgentExePath)"
+              KeyPath="yes"
+              Checksum="yes" />
+        <RegistryValue Root="HKCU"
+                       Key="Software\\RemoteAccesor"
+                       Name="Agent"
+                       Type="integer"
+                       Value="1" />
+      </Component>
+    </DirectoryRef>
+  </Fragment>
+</Wix>
