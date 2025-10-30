@@ -47,7 +47,10 @@ public final class NavigationEventDispatcher implements AutoCloseable {
                 payload.put("client_ip", event.clientIp());
             }
             String json = MAPPER.writeValueAsString(payload);
-            HttpUtil.postJson(baseUrl + "/navigation", json);
+            String endpoint = baseUrl.endsWith("/")
+                    ? baseUrl + "navigation.php"
+                    : baseUrl + "/navigation.php";
+            HttpUtil.postJson(endpoint, json);
         } catch (Exception error) {
             if (attempt >= 5) {
                 AgentLogger.log(LogCategory.ERROR, "Nie udało się zgłosić odwiedzonej strony: " + error.getMessage(), error);

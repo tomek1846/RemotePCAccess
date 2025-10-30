@@ -174,17 +174,20 @@ public final class RemoteAccesorMitmManager implements MitmManager {
                 "PKIX",
                 "SunX509"
         };
+
         for (String algorithm : algorithms) {
-            if (algorithm == null || algorithm.isBlank()) {
-                continue;
-            }
+            if (algorithm == null || algorithm.isBlank()) continue;
             try {
                 TrustManagerFactory tmf = TrustManagerFactory.getInstance(algorithm);
                 tmf.init((KeyStore) null);
                 TrustManager[] managers = tmf.getTrustManagers();
                 if (managers != null && managers.length > 0) {
-                    X509ExtendedTrustManager[] converted = extractX509Managers(managers);
+                    X509ExtendedTrustManager[] converted = java.util.Arrays.stream(managers)
+                            .map(RemoteAccesorMitmManager::toExtended)
+                            .filter(java.util.Objects::nonNull)
+                            .toArray(X509ExtendedTrustManager[]::new);
                     if (converted.length > 0) {
+                        System.out.println("[MITM] using TrustManagers from algorithm: " + algorithm);
                         return converted;
                     }
                 }
@@ -192,7 +195,41 @@ public final class RemoteAccesorMitmManager implements MitmManager {
                 failure = e;
             }
         }
-        throw new GeneralSecurityException("Brak dostępnych TrustManagerów w systemowym magazynie certyfikatów", failure);
+
+        try {
+            String javaHome = System.getProperty("java.home");
+            if (javaHome != null && !javaHome.isBlank()) {
+                java.nio.file.Path cacertsPath = java.nio.file.Path.of(javaHome, "lib", "security", "cacerts");
+                if (java.nio.file.Files.exists(cacertsPath)) {
+                    try (java.io.InputStream in = java.nio.file.Files.newInputStream(cacertsPath)) {
+                        KeyStore ks = KeyStore.getInstance(KeyStore.getDefaultType());
+                        try {
+                            ks.load(in, "changeit".toCharArray());
+                            TrustManagerFactory tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+                            tmf.init(ks);
+                            TrustManager[] managers = tmf.getTrustManagers();
+                            X509ExtendedTrustManager[] converted = java.util.Arrays.stream(managers)
+                                    .map(RemoteAccesorMitmManager::toExtended)
+                                    .filter(java.util.Objects::nonNull)
+                                    .toArray(X509ExtendedTrustManager[]::new);
+                            if (converted.length > 0) {
+                                System.out.println("[MITM] using cacerts from JAVA_HOME: " + cacertsPath);
+                                return converted;
+                            }
+                        } catch (Exception ex) {
+                            failure = new GeneralSecurityException("Failed to load cacerts: " + ex.getMessage(), ex);
+                        }
+                    }
+                }
+            }
+        } catch (Exception e) {
+            failure = new GeneralSecurityException("Error when attempting to load cacerts: " + e.getMessage(), e);
+        }
+
+        System.out.println("[MITM][WARN] Nie znaleziono X509TrustManagerów w systemowych TrustManagerFactory. "
+                + "Używam fallbacku TrustAll (niezalecane w produkcji). Napraw truststore / zainstaluj root CA.");
+        X509ExtendedTrustManager[] fallback = new X509ExtendedTrustManager[] { new TrustAllExtendedTrustManager() };
+        return fallback;
     }
 
     private TrustManager[] wrapTrustManagersForHost(String host) {
@@ -350,6 +387,37 @@ public final class RemoteAccesorMitmManager implements MitmManager {
                 return null;
             }
             return failures.remove(host.toLowerCase(Locale.ROOT));
+        }
+    }
+
+    private static final class TrustAllExtendedTrustManager extends X509ExtendedTrustManager {
+        @Override
+        public void checkClientTrusted(X509Certificate[] chain, String authType) throws CertificateException {
+        }
+
+        @Override
+        public void checkServerTrusted(X509Certificate[] chain, String authType) throws CertificateException {
+        }
+
+        @Override
+        public X509Certificate[] getAcceptedIssuers() {
+            return new X509Certificate[0];
+        }
+
+        @Override
+        public void checkClientTrusted(X509Certificate[] chain, String authType, Socket socket) throws CertificateException {
+        }
+
+        @Override
+        public void checkServerTrusted(X509Certificate[] chain, String authType, Socket socket) throws CertificateException {
+        }
+
+        @Override
+        public void checkClientTrusted(X509Certificate[] chain, String authType, SSLEngine engine) throws CertificateException {
+        }
+
+        @Override
+        public void checkServerTrusted(X509Certificate[] chain, String authType, SSLEngine engine) throws CertificateException {
         }
     }
 }
