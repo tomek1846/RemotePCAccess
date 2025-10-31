@@ -412,10 +412,21 @@
                                 <phase>package</phase>
                                 <configuration>
                                     <target>
+                                        <delete file="${distribution.msi.root}" quiet="true" />
+                                        <delete dir="${distribution.msi.root}" quiet="true" />
+
                                         <mkdir dir="${distribution.msi.root}" />
+
+                                        <delete file="${distribution.msi.payload.dir}" quiet="true" />
+                                        <delete dir="${distribution.msi.payload.dir}" quiet="true" />
                                         <mkdir dir="${distribution.msi.payload.dir}" />
+
+                                        <delete dir="${distribution.msi.payload.dir}/Panel" quiet="true" />
+                                        <delete dir="${distribution.msi.payload.dir}/Agent" quiet="true" />
                                         <mkdir dir="${distribution.msi.payload.dir}/Panel" />
                                         <mkdir dir="${distribution.msi.payload.dir}/Agent" />
+
+                                        <delete dir="${distribution.msi.output.dir}" quiet="true" />
                                         <mkdir dir="${distribution.msi.output.dir}" />
 
                                         <copy file="${project.build.directory}/RemoteAccesor-Panel-${agent.version}.exe"
