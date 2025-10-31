@@ -17,9 +17,7 @@
     <properties>
         <agent.version>${project.version}</agent.version>
         <distribution.root>${project.basedir}/../Agents</distribution.root>
-        <distribution.jar.dir>${distribution.root}/JAR</distribution.jar.dir>
-        <distribution.windows.root>${distribution.root}/WINDOWS</distribution.windows.root>
-        <distribution.windows.all.dir>${distribution.windows.root}/ALL</distribution.windows.all.dir>
+        <distribution.output.dir>${distribution.root}</distribution.output.dir>
         <distribution.msi.root>${project.build.directory}/msi</distribution.msi.root>
         <distribution.msi.payload.dir>${distribution.msi.root}/payload</distribution.msi.payload.dir>
         <distribution.msi.output.dir>${distribution.msi.root}/out</distribution.msi.output.dir>
@@ -291,8 +289,8 @@
                             <goal>launch4j</goal>
                         </goals>
                         <configuration>
-                            <outfile>${distribution.windows.all.dir}/RemoteAccesor-Agent-${agent.version}.exe</outfile>
-                            <jar>${project.build.directory}/RemoteAccesor-Agent-${agent.version}.jar</jar>
+                            <outfile>${project.build.directory}/RemoteAccesor-Agent-${agent.version}.exe</outfile>
+                            <jar>RemoteAccesor-Agent-${agent.version}.jar</jar>
                             <dontWrapJar>true</dontWrapJar>
                             <headerType>gui</headerType>
                             <classPath>
@@ -312,8 +310,8 @@
                             <goal>launch4j</goal>
                         </goals>
                         <configuration>
-                            <outfile>${distribution.windows.all.dir}/RemoteAccesor-Panel-${agent.version}.exe</outfile>
-                            <jar>${project.build.directory}/RemoteAccesor-Panel-${agent.version}.jar</jar>
+                            <outfile>${project.build.directory}/RemoteAccesor-Panel-${agent.version}.exe</outfile>
+                            <jar>RemoteAccesor-Panel-${agent.version}.jar</jar>
                             <dontWrapJar>true</dontWrapJar>
                             <headerType>gui</headerType>
                             <classPath>
@@ -340,13 +338,13 @@
                             <goal>copy-resources</goal>
                         </goals>
                         <configuration>
-                            <outputDirectory>${distribution.jar.dir}</outputDirectory>
+                            <outputDirectory>${distribution.output.dir}</outputDirectory>
                             <resources>
                                 <resource>
                                     <directory>${project.build.directory}</directory>
                                     <includes>
-                                        <include>RemoteAccesor-Agent-${agent.version}.jar</include>
-                                        <include>RemoteAccesor-Panel-${agent.version}.jar</include>
+                                        <include>RemoteAccesor-Agent-${agent.version}.exe</include>
+                                        <include>RemoteAccesor-Panel-${agent.version}.exe</include>
                                         <include>RemoteAccesor-ALL-${agent.version}.jar</include>
                                     </includes>
                                 </resource>
@@ -382,8 +380,9 @@
                         <fileset>
                             <directory>${distribution.root}</directory>
                             <includes>
-                                <include>WINDOWS/**</include>
-                                <include>JAR/**</include>
+                                <include>RemoteAccesor-*.exe</include>
+                                <include>RemoteAccesor-*.jar</include>
+                                <include>RemoteAccesor-*.msi</include>
                             </includes>
                             <followSymlinks>false</followSymlinks>
                         </fileset>
@@ -419,14 +418,14 @@
                                         <mkdir dir="${distribution.msi.payload.dir}/Agent" />
                                         <mkdir dir="${distribution.msi.output.dir}" />
 
-                                        <copy file="${distribution.windows.all.dir}/RemoteAccesor-Panel-${agent.version}.exe"
+                                        <copy file="${project.build.directory}/RemoteAccesor-Panel-${agent.version}.exe"
                                               todir="${distribution.msi.payload.dir}/Panel"
                                               overwrite="true" />
                                         <copy file="${project.build.directory}/RemoteAccesor-Panel-${agent.version}.jar"
                                               todir="${distribution.msi.payload.dir}/Panel"
                                               overwrite="true" />
 
-                                        <copy file="${distribution.windows.all.dir}/RemoteAccesor-Agent-${agent.version}.exe"
+                                        <copy file="${project.build.directory}/RemoteAccesor-Agent-${agent.version}.exe"
                                               todir="${distribution.msi.payload.dir}/Agent"
                                               overwrite="true" />
                                         <copy file="${project.build.directory}/RemoteAccesor-Agent-${agent.version}.jar"
@@ -448,9 +447,9 @@
                                 <phase>verify</phase>
                                 <configuration>
                                     <target>
-                                        <mkdir dir="${distribution.windows.root}" />
+                                        <mkdir dir="${distribution.output.dir}" />
                                         <copy file="${distribution.msi.output.dir}/RemoteAccesor-ALL-${agent.version}.msi"
-                                              todir="${distribution.windows.root}"
+                                              todir="${distribution.output.dir}"
                                               overwrite="true" />
                                     </target>
                                 </configuration>
