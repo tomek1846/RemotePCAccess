@@ -26,7 +26,7 @@
         <Property Id="RUN_AGENT_AFTER_INSTALL" Value="1" />
 
         <Condition Message="Musisz zainstalować Panel lub Agenta, aby kontynuować instalację RemoteAccesor.">
-            Installed OR (&PanelFeature = 3) OR (&AgentFeature = 3)
+            Installed OR (&amp;PanelFeature = 3) OR (&amp;AgentFeature = 3)
         </Condition>
 
         <Icon Id="RemoteAccesorIcon" SourceFile="$(var.RemoteAccesorIcon)" />
@@ -102,12 +102,14 @@
                       FileKey="PanelExeFile"
                       Execute="immediate"
                       Return="asyncNoWait"
+                      ExeCommand=""
                       Impersonate="yes" />
 
         <CustomAction Id="LaunchAgent"
                       FileKey="AgentExeFile"
                       Execute="immediate"
                       Return="asyncNoWait"
+                      ExeCommand=""
                       Impersonate="yes" />
 
         <InstallExecuteSequence>
