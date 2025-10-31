@@ -445,7 +445,7 @@
 
                             <execution>
                                 <id>copy-msi-to-distribution</id>
-                                <phase>package</phase>
+                                <phase>verify</phase>
                                 <configuration>
                                     <target>
                                         <mkdir dir="${distribution.windows.root}" />
