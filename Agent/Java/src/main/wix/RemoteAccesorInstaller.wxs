@@ -1,271 +1,272 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi"
-     xmlns:util="http://schemas.microsoft.com/wix/UtilExtension">
-    <Product Id="*"
-             Name="RemoteAccesor"
-             Language="1045"
-             Version="$(var.ProductVersion)"
-             Manufacturer="tomekf1846"
-             UpgradeCode="20D10AE3-E3C0-4794-90F9-E6C9D2EE1841">
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*"
+           Name="RemoteAccesor"
+           Language="1045"
+           Version="$(var.ProductVersion)"
+           Manufacturer="tomekf1846"
+           UpgradeCode="20D10AE3-E3C0-4794-90F9-E6C9D2EE1841">
 
-        <Package InstallerVersion="500"
-                 Compressed="yes"
-                 InstallScope="perMachine"
-                 InstallPrivileges="elevated"
-                 Languages="1033,1045" />
+    <Package InstallerVersion="500"
+             Compressed="yes"
+             InstallScope="perMachine"
+             InstallPrivileges="elevated"
+             Languages="1033,1045" />
 
-        <MajorUpgrade Schedule="afterInstallInitialize"
-                      AllowDowngrades="no"
-                      DowngradeErrorMessage="Nie mozna zainstalowac starszej wersji RemoteAccesor." />
+              <Property Id="WixAppFolder" Value="WixPerMachineFolder" />
+              <Property Id="ApplicationFolderName" Value="RemoteAccesor" />
 
-        <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+    <MajorUpgrade Schedule="afterInstallInitialize"
+                  AllowDowngrades="no"
+                  DowngradeErrorMessage="Nie mozna zainstalowac starszej wersji RemoteAccesor." />
 
-        <Property Id="ARPPRODUCTICON" Value="RemoteAccesorIcon" />
-        <Property Id="MSIRESTARTMANAGERCONTROL" Value="Disable" />
-        <Property Id="WIXUI_INSTALLDIR" Value="INSTALLFOLDER" />
-        <Property Id="WixUILocaleId" Value="1045" />
-        <Property Id="WixUILicenseRtf" Value="$(var.LicensePlRtf)" />
-        <Property Id="RUN_PANEL_AFTER_INSTALL" Value="0" />
-        <Property Id="RUN_AGENT_AFTER_INSTALL" Value="1" />
-        <Property Id="CREATE_PANEL_SHORTCUT" Value="1" />
-        <Property Id="USER_SELECTED_LANGUAGE" Value="pl" />
-        <Property Id="INSTALLATION_MODE" Value="Unknown" />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
 
-        <Condition Message="Musisz zainstalowac Panel lub Agenta, aby kontynuowac instalacje RemoteAccesor.">
-            <![CDATA[Installed OR (&PanelFeature = 3) OR (&AgentFeature = 3)]]>
-        </Condition>
+    <Property Id="ARPPRODUCTICON" Value="RemoteAccesorIcon" />
+    <Property Id="MSIRESTARTMANAGERCONTROL" Value="Disable" />
+    <Property Id="WIXUI_INSTALLDIR" Value="INSTALLFOLDER" />
+    <Property Id="WixUILocaleId" Value="1045" />
+    <Property Id="WixUILicenseRtf" Value="$(var.LicensePlRtf)" />
+    <Property Id="RUN_PANEL_AFTER_INSTALL" Value="0" />
+    <Property Id="RUN_AGENT_AFTER_INSTALL" Value="1" />
+    <Property Id="CREATE_PANEL_SHORTCUT" Value="1" />
+    <Property Id="USER_SELECTED_LANGUAGE" Value="pl" />
+    <Property Id="INSTALLATION_MODE" Value="Unknown" />
 
-        <Icon Id="RemoteAccesorIcon" SourceFile="$(var.RemoteAccesorIcon)" />
+    <Condition Message="Musisz zainstalowac Panel lub Agenta, aby kontynuowac instalacje RemoteAccesor.">
+      <![CDATA[Installed OR (&PanelFeature = 3) OR (&AgentFeature = 3)]]>
+    </Condition>
 
-        <Directory Id="TARGETDIR" Name="SourceDir">
-            <Directory Id="ProgramFilesFolder">
-                <Directory Id="INSTALLFOLDER" Name="RemoteAccesor">
-                    <Directory Id="PanelInstallDir" Name="Panel" />
-                    <Directory Id="AgentInstallDir" Name="Agent" />
-                </Directory>
-            </Directory>
-            <Directory Id="DesktopFolder" />
+    <Icon Id="RemoteAccesorIcon" SourceFile="$(var.RemoteAccesorIcon)" />
+
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramFilesFolder">
+        <Directory Id="INSTALLFOLDER" Name="RemoteAccesor">
+          <Directory Id="PanelInstallDir" Name="Panel" />
+          <Directory Id="AgentInstallDir" Name="Agent" />
         </Directory>
+      </Directory>
+      <Directory Id="DesktopFolder" />
+    </Directory>
 
-        <Feature Id="RootFeature"
-                 Title="RemoteAccesor"
-                 Display="expand"
-                 Level="1"
-                 ConfigurableDirectory="INSTALLFOLDER"
-                 AllowAdvertise="no"
-                 Absent="disallow">
+    <Feature Id="RootFeature"
+             Title="RemoteAccesor"
+             Display="expand"
+             Level="1"
+             ConfigurableDirectory="INSTALLFOLDER"
+             AllowAdvertise="no"
+             Absent="disallow">
 
-            <ComponentRef Id="InstallationMetadataComponent" />
+      <ComponentRef Id="InstallationMetadataComponent" />
 
-            <Feature Id="PanelFeature"
-                     Title="Panel administracyjny"
-                     Description="Panel zarzadzajacy RemoteAccesor."
-                     Level="1"
-                     AllowAdvertise="no"
-                     Absent="allow">
-                <ComponentGroupRef Id="PanelComponents" />
-                <ComponentRef Id="PanelDesktopShortcutComponent" />
-            </Feature>
+      <Feature Id="PanelFeature"
+               Title="Panel administracyjny"
+               Description="Panel zarzadzajacy RemoteAccesor."
+               Level="1"
+               AllowAdvertise="no"
+               Absent="allow">
+        <ComponentGroupRef Id="PanelComponents" />
+        <ComponentRef Id="PanelDesktopShortcutComponent" />
+      </Feature>
 
-            <Feature Id="AgentFeature"
-                     Title="Agent zdalny"
-                     Description="Agent RemoteAccesor do instalacji na komputerze klienckim."
-                     Level="200"
-                     AllowAdvertise="no"
-                     Absent="allow">
-                <ComponentGroupRef Id="AgentComponents" />
-            </Feature>
-        </Feature>
+      <Feature Id="AgentFeature"
+               Title="Agent zdalny"
+               Description="Agent RemoteAccesor do instalacji na komputerze klienckim."
+               Level="200"
+               AllowAdvertise="no"
+               Absent="allow">
+        <ComponentGroupRef Id="AgentComponents" />
+      </Feature>
+    </Feature>
 
-        <ComponentGroup Id="PanelComponents">
-            <Component Id="PanelBinaryComponent" Directory="PanelInstallDir" Guid="702C830E-5B55-4503-B528-50A658642DF5">
-                <File Id="PanelExeFile" Source="$(var.PanelExecutable)" KeyPath="yes" Checksum="yes" />
-                <File Id="PanelJarFile" Source="$(var.PanelJar)" />
-            </Component>
-        </ComponentGroup>
+    <ComponentGroup Id="PanelComponents">
+      <Component Id="PanelBinaryComponent" Directory="PanelInstallDir" Guid="702C830E-5B55-4503-B528-50A658642DF5">
+        <File Id="PanelExeFile" Source="$(var.PanelExecutable)" KeyPath="yes" Checksum="yes" />
+        <File Id="PanelJarFile" Source="$(var.PanelJar)" />
+      </Component>
+    </ComponentGroup>
 
-        <ComponentGroup Id="AgentComponents">
-            <Component Id="AgentBinaryComponent" Directory="AgentInstallDir" Guid="84B9BD33-A631-4C2E-9928-FB180902CCDF">
-                <File Id="AgentExeFile" Source="$(var.AgentExecutable)" KeyPath="yes" Checksum="yes" />
-                <File Id="AgentJarFile" Source="$(var.AgentJar)" />
-            </Component>
-        </ComponentGroup>
+    <ComponentGroup Id="AgentComponents">
+      <Component Id="AgentBinaryComponent" Directory="AgentInstallDir" Guid="84B9BD33-A631-4C2E-9928-FB180902CCDF">
+        <File Id="AgentExeFile" Source="$(var.AgentExecutable)" KeyPath="yes" Checksum="yes" />
+        <File Id="AgentJarFile" Source="$(var.AgentJar)" />
+      </Component>
+    </ComponentGroup>
 
-        <Component Id="PanelDesktopShortcutComponent" Directory="DesktopFolder" Guid="1F38FCB5-7251-4C7E-8635-889C519A7BBF">
-            <Condition><![CDATA[ADDLOCAL~="PanelFeature" AND CREATE_PANEL_SHORTCUT = "1"]]></Condition>
-            <Shortcut Id="PanelDesktopShortcut"
-                      Name="RemoteAccesor Panel"
-                      Target="[PanelInstallDir]$(var.PanelExecutableName)"
-                      Icon="RemoteAccesorIcon"
-                      WorkingDirectory="PanelInstallDir" />
-            <RegistryValue Root="HKCU"
-                           Key="Software\RemoteAccesor\Installer"
-                           Name="PanelShortcut"
-                           Type="integer"
-                           Value="1"
-                           KeyPath="yes" />
-        </Component>
+    <Component Id="PanelDesktopShortcutComponent" Directory="DesktopFolder" Guid="1F38FCB5-7251-4C7E-8635-889C519A7BBF">
+      <Condition><![CDATA[ADDLOCAL~="PanelFeature" AND CREATE_PANEL_SHORTCUT = "1"]]></Condition>
+      <Shortcut Id="PanelDesktopShortcut"
+                Name="RemoteAccesor Panel"
+                Target="[PanelInstallDir]$(var.PanelExecutableName)"
+                Icon="RemoteAccesorIcon"
+                WorkingDirectory="PanelInstallDir" />
+      <RegistryValue Root="HKCU"
+                     Key="Software\RemoteAccesor\Installer"
+                     Name="PanelShortcut"
+                     Type="integer"
+                     Value="1"
+                     KeyPath="yes" />
+    </Component>
 
-        <Component Id="InstallationMetadataComponent" Directory="INSTALLFOLDER" Guid="6E9C9D1E-1446-4306-8814-625734C8B5F8">
-            <CreateFolder />
-            <util:IniFile Id="InstallationModeIni"
-                          Name="installation.ini"
-                          Directory="INSTALLFOLDER"
-                          Section="Installation"
-                          Key="Mode"
-                          Value="[INSTALLATION_MODE]"
-                          Action="createLine"
-                          Type="text" />
-        </Component>
+    <Component Id="InstallationMetadataComponent" Directory="INSTALLFOLDER" Guid="6E9C9D1E-1446-4306-8814-625734C8B5F8">
+      <CreateFolder />
+      <IniFile Id="InstallationModeIni"
+               Name="installation.ini"
+               Directory="INSTALLFOLDER"
+               Section="Installation"
+               Key="Mode"
+               Value="[INSTALLATION_MODE]"
+               Action="createLine" />
+    </Component>
 
-        <CustomAction Id="LaunchPanel"
-                      FileKey="PanelExeFile"
-                      Execute="immediate"
-                      Return="asyncNoWait"
-                      ExeCommand=""
-                      Impersonate="yes" />
+    <CustomAction Id="LaunchPanel"
+                  FileKey="PanelExeFile"
+                  Execute="immediate"
+                  Return="asyncNoWait"
+                  ExeCommand=""
+                  Impersonate="yes" />
 
-        <CustomAction Id="LaunchAgent"
-                      FileKey="AgentExeFile"
-                      Execute="immediate"
-                      Return="asyncNoWait"
-                      ExeCommand=""
-                      Impersonate="yes" />
+    <CustomAction Id="LaunchAgent"
+                  FileKey="AgentExeFile"
+                  Execute="immediate"
+                  Return="asyncNoWait"
+                  ExeCommand=""
+                  Impersonate="yes" />
 
-        <CustomAction Id="SetLocaleToPolish" Property="WixUILocaleId" Value="1045" />
-        <CustomAction Id="SetLicenseToPolish" Property="WixUILicenseRtf" Value="$(var.LicensePlRtf)" />
-        <CustomAction Id="SetLocaleToEnglish" Property="WixUILocaleId" Value="1033" />
-        <CustomAction Id="SetLicenseToEnglish" Property="WixUILicenseRtf" Value="$(var.LicenseEnRtf)" />
-        <CustomAction Id="SetInstallationModeAgent" Property="INSTALLATION_MODE" Value="QuickAgent" />
-        <CustomAction Id="SetInstallationModePanel" Property="INSTALLATION_MODE" Value="Panel" />
-        <CustomAction Id="SetInstallationModeFull" Property="INSTALLATION_MODE" Value="Full" />
+    <CustomAction Id="SetLocaleToPolish" Property="WixUILocaleId" Value="1045" />
+    <CustomAction Id="SetLicenseToPolish" Property="WixUILicenseRtf" Value="$(var.LicensePlRtf)" />
+    <CustomAction Id="SetLocaleToEnglish" Property="WixUILocaleId" Value="1033" />
+    <CustomAction Id="SetLicenseToEnglish" Property="WixUILicenseRtf" Value="$(var.LicenseEnRtf)" />
+    <CustomAction Id="SetInstallationModeAgent" Property="INSTALLATION_MODE" Value="QuickAgent" />
+    <CustomAction Id="SetInstallationModePanel" Property="INSTALLATION_MODE" Value="Panel" />
+    <CustomAction Id="SetInstallationModeFull" Property="INSTALLATION_MODE" Value="Full" />
 
-        <InstallExecuteSequence>
-            <Custom Action="SetInstallationModeFull" After="CostFinalize"><![CDATA[&PanelFeature = 3 AND &AgentFeature = 3]]></Custom>
-            <Custom Action="SetInstallationModeAgent" After="CostFinalize"><![CDATA[&PanelFeature <> 3 AND &AgentFeature = 3]]></Custom>
-            <Custom Action="SetInstallationModePanel" After="CostFinalize"><![CDATA[&PanelFeature = 3 AND &AgentFeature <> 3]]></Custom>
-            <Custom Action="LaunchPanel" After="InstallFinalize"><![CDATA[NOT Installed AND &PanelFeature = 3 AND RUN_PANEL_AFTER_INSTALL = "1"]]></Custom>
-            <Custom Action="LaunchAgent" After="InstallFinalize"><![CDATA[NOT Installed AND &AgentFeature = 3 AND RUN_AGENT_AFTER_INSTALL = "1"]]></Custom>
-        </InstallExecuteSequence>
+    <InstallExecuteSequence>
+      <Custom Action="SetInstallationModeFull" After="CostFinalize"><![CDATA[&PanelFeature = 3 AND &AgentFeature = 3]]></Custom>
+      <Custom Action="SetInstallationModeAgent" After="CostFinalize"><![CDATA[&PanelFeature <> 3 AND &AgentFeature = 3]]></Custom>
+      <Custom Action="SetInstallationModePanel" After="CostFinalize"><![CDATA[&PanelFeature = 3 AND &AgentFeature <> 3]]></Custom>
+      <Custom Action="LaunchPanel" After="InstallFinalize"><![CDATA[NOT Installed AND &PanelFeature = 3 AND RUN_PANEL_AFTER_INSTALL = "1"]]></Custom>
+      <Custom Action="LaunchAgent" After="InstallFinalize"><![CDATA[NOT Installed AND &AgentFeature = 3 AND RUN_AGENT_AFTER_INSTALL = "1"]]></Custom>
+    </InstallExecuteSequence>
 
-        <UI>
-            <TextStyle Id="WixUI_Font_Normal" FaceName="Tahoma" Size="8" />
-            <TextStyle Id="WixUI_Font_Bigger" FaceName="Tahoma" Size="12" />
-            <TextStyle Id="WixUI_Font_Title" FaceName="Tahoma" Size="9" Bold="yes" />
+    <UI>
+      <TextStyle Id="WixUI_Font_Normal" FaceName="Tahoma" Size="8" />
+      <TextStyle Id="WixUI_Font_Bigger" FaceName="Tahoma" Size="12" />
+      <TextStyle Id="WixUI_Font_Title" FaceName="Tahoma" Size="9" Bold="yes" />
 
-            <Property Id="DefaultUIFont" Value="WixUI_Font_Normal" />
-            <Property Id="WixUI_Mode" Value="FeatureTree" />
+      <Property Id="DefaultUIFont" Value="WixUI_Font_Normal" />
+      <Property Id="WixUI_Mode" Value="FeatureTree" />
 
-            <DialogRef Id="BrowseDlg" />
-            <DialogRef Id="CancelDlg" />
-            <DialogRef Id="DiskCostDlg" />
-            <DialogRef Id="ErrorDlg" />
-            <DialogRef Id="ExitDialog" />
-            <DialogRef Id="FatalError" />
-            <DialogRef Id="FilesInUse" />
-            <DialogRef Id="LicenseAgreementDlg" />
-            <DialogRef Id="MaintenanceTypeDlg" />
-            <DialogRef Id="MaintenanceWelcomeDlg" />
-            <DialogRef Id="MsiRMFilesInUse" />
-            <DialogRef Id="PrepareDlg" />
-            <DialogRef Id="ProgressDlg" />
-            <DialogRef Id="ResumeDlg" />
-            <DialogRef Id="UserExit" />
-            <DialogRef Id="VerifyReadyDlg" />
-            <DialogRef Id="WaitForCostingDlg" />
-            <DialogRef Id="WelcomeDlg" />
+      <DialogRef Id="BrowseDlg" />
+      <DialogRef Id="CancelDlg" />
+      <DialogRef Id="DiskCostDlg" />
+      <DialogRef Id="ErrorDlg" />
+      <DialogRef Id="ExitDialog" />
+      <DialogRef Id="FatalError" />
+      <DialogRef Id="FilesInUse" />
+      <DialogRef Id="LicenseAgreementDlg" />
+      <DialogRef Id="MaintenanceTypeDlg" />
+      <DialogRef Id="MaintenanceWelcomeDlg" />
+      <DialogRef Id="MsiRMFilesInUse" />
+      <DialogRef Id="PrepareDlg" />
+      <DialogRef Id="ProgressDlg" />
+      <DialogRef Id="ResumeDlg" />
+      <DialogRef Id="UserExit" />
+      <DialogRef Id="VerifyReadyDlg" />
+      <DialogRef Id="WaitForCostingDlg" />
+      <DialogRef Id="WelcomeDlg" />
 
-            <Publish Dialog="ExitDialog" Control="Finish" Event="EndDialog" Value="Return" Order="999">1</Publish>
+      <Publish Dialog="ExitDialog" Control="Finish" Event="EndDialog" Value="Return" Order="999">1</Publish>
 
-            <Publish Dialog="LanguageDlg" Control="Next" Event="DoAction" Value="SetLocaleToPolish">USER_SELECTED_LANGUAGE = "pl"</Publish>
-            <Publish Dialog="LanguageDlg" Control="Next" Event="DoAction" Value="SetLicenseToPolish">USER_SELECTED_LANGUAGE = "pl"</Publish>
-            <Publish Dialog="LanguageDlg" Control="Next" Event="DoAction" Value="SetLocaleToEnglish">USER_SELECTED_LANGUAGE = "en"</Publish>
-            <Publish Dialog="LanguageDlg" Control="Next" Event="DoAction" Value="SetLicenseToEnglish">USER_SELECTED_LANGUAGE = "en"</Publish>
-            <Publish Dialog="LanguageDlg" Control="Next" Event="NewDialog" Value="WelcomeDlg">1</Publish>
-            <Publish Dialog="LanguageDlg" Control="Cancel" Event="SpawnDialog" Value="CancelDlg">1</Publish>
+      <Publish Dialog="LanguageDlg" Control="Next" Event="DoAction" Value="SetLocaleToPolish">USER_SELECTED_LANGUAGE = "pl"</Publish>
+      <Publish Dialog="LanguageDlg" Control="Next" Event="DoAction" Value="SetLicenseToPolish">USER_SELECTED_LANGUAGE = "pl"</Publish>
+      <Publish Dialog="LanguageDlg" Control="Next" Event="DoAction" Value="SetLocaleToEnglish">USER_SELECTED_LANGUAGE = "en"</Publish>
+      <Publish Dialog="LanguageDlg" Control="Next" Event="DoAction" Value="SetLicenseToEnglish">USER_SELECTED_LANGUAGE = "en"</Publish>
+      <Publish Dialog="LanguageDlg" Control="Next" Event="NewDialog" Value="WelcomeDlg">1</Publish>
 
-            <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="LicenseAgreementDlg" Order="1">NOT Installed</Publish>
-            <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="VerifyReadyDlg" Order="2">Installed AND PATCH</Publish>
-            <Publish Dialog="WelcomeDlg" Control="Back" Event="NewDialog" Value="LanguageDlg">NOT Installed</Publish>
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="LicenseAgreementDlg" Order="1">NOT Installed</Publish>
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="VerifyReadyDlg" Order="2">Installed AND PATCH</Publish>
+      <Publish Dialog="WelcomeDlg" Control="Back" Event="NewDialog" Value="LanguageDlg">NOT Installed</Publish>
 
-            <Publish Dialog="LicenseAgreementDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg">1</Publish>
-            <Publish Dialog="LicenseAgreementDlg" Control="Next" Event="NewDialog" Value="CustomizeDlg_Custom">LicenseAccepted = "1"</Publish>
+      <Publish Dialog="LicenseAgreementDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg">1</Publish>
+      <Publish Dialog="LicenseAgreementDlg" Control="Next" Event="NewDialog" Value="CustomizeDlg_Custom">LicenseAccepted = "1"</Publish>
 
-            <Publish Dialog="CustomizeDlg_Custom" Control="Back" Event="NewDialog" Value="MaintenanceTypeDlg" Order="1">Installed</Publish>
-            <Publish Dialog="CustomizeDlg_Custom" Control="Back" Event="NewDialog" Value="LicenseAgreementDlg" Order="2">NOT Installed</Publish>
-            <Publish Dialog="CustomizeDlg_Custom" Control="Next" Event="NewDialog" Value="VerifyReadyDlg">1</Publish>
+      <Publish Dialog="CustomizeDlg_Custom" Control="Back" Event="NewDialog" Value="MaintenanceTypeDlg" Order="1">Installed</Publish>
+      <Publish Dialog="CustomizeDlg_Custom" Control="Back" Event="NewDialog" Value="LicenseAgreementDlg" Order="2">NOT Installed</Publish>
+      <Publish Dialog="CustomizeDlg_Custom" Control="Next" Event="NewDialog" Value="VerifyReadyDlg">1</Publish>
 
-            <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="CustomizeDlg_Custom" Order="1">NOT Installed OR WixUI_InstallMode = "Change"</Publish>
-            <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="MaintenanceTypeDlg" Order="2">Installed AND NOT PATCH</Publish>
-            <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" Order="3">Installed AND PATCH</Publish>
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="CustomizeDlg_Custom" Order="1">NOT Installed OR WixUI_InstallMode = "Change"</Publish>
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="MaintenanceTypeDlg" Order="2">Installed AND NOT PATCH</Publish>
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" Order="3">Installed AND PATCH</Publish>
 
-            <Publish Dialog="MaintenanceWelcomeDlg" Control="Next" Event="NewDialog" Value="MaintenanceTypeDlg">1</Publish>
+      <Publish Dialog="MaintenanceWelcomeDlg" Control="Next" Event="NewDialog" Value="MaintenanceTypeDlg">1</Publish>
 
-            <Publish Dialog="MaintenanceTypeDlg" Control="ChangeButton" Event="NewDialog" Value="CustomizeDlg_Custom">1</Publish>
-            <Publish Dialog="MaintenanceTypeDlg" Control="RepairButton" Event="NewDialog" Value="VerifyReadyDlg">1</Publish>
-            <Publish Dialog="MaintenanceTypeDlg" Control="RemoveButton" Event="NewDialog" Value="VerifyReadyDlg">1</Publish>
-            <Publish Dialog="MaintenanceTypeDlg" Control="Back" Event="NewDialog" Value="MaintenanceWelcomeDlg">1</Publish>
+      <Publish Dialog="MaintenanceTypeDlg" Control="ChangeButton" Event="NewDialog" Value="CustomizeDlg_Custom">1</Publish>
+      <Publish Dialog="MaintenanceTypeDlg" Control="RepairButton" Event="NewDialog" Value="VerifyReadyDlg">1</Publish>
+      <Publish Dialog="MaintenanceTypeDlg" Control="RemoveButton" Event="NewDialog" Value="VerifyReadyDlg">1</Publish>
+      <Publish Dialog="MaintenanceTypeDlg" Control="Back" Event="NewDialog" Value="MaintenanceWelcomeDlg">1</Publish>
 
-            <UIRef Id="WixUI_FeatureTree" />
-            <UIRef Id="WixUI_Common" />
-            <UIRef Id="WixUI_ErrorProgressText" />
+      <UIRef Id="WixUI_FeatureTree" />
+      <UIRef Id="WixUI_Common" />
+      <UIRef Id="WixUI_ErrorProgressText" />
 
-            <Dialog Id="LanguageDlg" Width="260" Height="120" Title="!(loc.LanguageDlgTitle)">
-                <Control Id="Title" Type="Text" X="15" Y="10" Width="230" Height="15" Transparent="yes" NoPrefix="yes" Text="!(loc.LanguageDlgTitle)" />
-                <Control Id="Description" Type="Text" X="15" Y="28" Width="230" Height="15" Text="!(loc.LanguageDlgDescription)" />
-                <Control Id="LanguageGroup" Type="RadioButtonGroup" X="15" Y="45" Width="180" Height="40" Property="USER_SELECTED_LANGUAGE">
-                    <RadioButton Value="pl" X="5" Y="0" Width="160" Height="16" Text="!(loc.LanguageDlgPolish)" />
-                    <RadioButton Value="en" X="5" Y="18" Width="160" Height="16" Text="!(loc.LanguageDlgEnglish)" />
-                </Control>
-                <Control Id="Next" Type="PushButton" X="150" Y="90" Width="56" Height="17" Default="yes" Text="!(loc.WixUINext)" />
-                <Control Id="Cancel" Type="PushButton" X="210" Y="90" Width="40" Height="17" Cancel="yes" Text="!(loc.WixUICancel)">
-                    <Publish Event="SpawnDialog" Value="CancelDlg">1</Publish>
-                </Control>
-            </Dialog>
+      <Dialog Id="LanguageDlg" Width="260" Height="120" Title="!(loc.LanguageDlgTitle)">
+        <Control Id="Title" Type="Text" X="15" Y="10" Width="230" Height="15" Transparent="yes" NoPrefix="yes" Text="!(loc.LanguageDlgTitle)" />
+        <Control Id="Description" Type="Text" X="15" Y="28" Width="230" Height="15" Text="!(loc.LanguageDlgDescription)" />
+        <Control Id="LanguageGroup" Type="RadioButtonGroup" X="15" Y="45" Width="180" Height="40">
+          <RadioButtonGroup Property="USER_SELECTED_LANGUAGE">
+            <RadioButton Value="pl" X="5" Y="0" Width="160" Height="16" Text="!(loc.LanguageDlgPolish)" />
+            <RadioButton Value="en" X="5" Y="18" Width="160" Height="16" Text="!(loc.LanguageDlgEnglish)" />
+          </RadioButtonGroup>
+        </Control>
+        <Control Id="Next" Type="PushButton" X="150" Y="90" Width="56" Height="17" Default="yes" Text="!(loc.WixUINext)" />
+        <Control Id="Cancel" Type="PushButton" X="210" Y="90" Width="40" Height="17" Cancel="yes" Text="!(loc.WixUICancel)">
+          <Publish Event="SpawnDialog" Value="CancelDlg">1</Publish>
+        </Control>
+      </Dialog>
 
-            <!-- Okno wyboru składników -->
-            <Dialog Id="CustomizeDlg_Custom" Width="370" Height="270" Title="!(loc.CustomizeDlg_Title)" TrackDiskSpace="yes">
-                <Control Id="Tree" Type="SelectionTree" X="25" Y="85" Width="175" Height="115" Property="_BrowseProperty" Sunken="yes" TabSkip="no" Text="!(loc.CustomizeDlgTree)" />
-                <Control Id="Reset" Type="PushButton" X="10" Y="243" Width="81" Height="17" Text="!(loc.CustomizeDlgReset)">
-                    <Publish Event="Reset" Value="0">1</Publish>
-                    <Subscribe Event="SelectionNoItems" Attribute="Enabled" />
-                </Control>
-                <Control Id="DiskCost" Type="PushButton" X="91" Y="243" Width="100" Height="17" Text="!(loc.CustomizeDlgDiskCost)">
-                    <Publish Event="SpawnDialog" Value="DiskCostDlg">1</Publish>
-                    <Subscribe Event="SelectionNoItems" Attribute="Enabled" />
-                </Control>
-                <Control Id="Back" Type="PushButton" X="192" Y="243" Width="56" Height="17" Text="!(loc.WixUIBack)" />
-                <Control Id="Next" Type="PushButton" X="248" Y="243" Width="56" Height="17" Default="yes" Text="!(loc.WixUINext)">
-                    <Subscribe Event="SelectionNoItems" Attribute="Enabled" />
-                </Control>
-                <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="!(loc.WixUICancel)">
-                    <Publish Event="SpawnDialog" Value="CancelDlg">1</Publish>
-                </Control>
-                <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="!(loc.CustomizeDlgBannerBitmap)" />
-                <Control Id="Text" Type="Text" X="25" Y="55" Width="320" Height="20" Text="Wybierz skladniki programu RemoteAccesor oraz dodatkowe opcje instalacji." />
-                <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
-                <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
-                <Control Id="Description" Type="Text" X="25" Y="23" Width="280" Height="15" Transparent="yes" NoPrefix="yes" Text="!(loc.CustomizeDlgDescription)" />
-                <Control Id="Title" Type="Text" X="15" Y="6" Width="210" Height="15" Transparent="yes" NoPrefix="yes" Text="!(loc.CustomizeDlgTitle)" />
-                <Control Id="Box" Type="GroupBox" X="210" Y="81" Width="150" Height="118" />
-                <Control Id="ItemDescription" Type="Text" X="215" Y="90" Width="131" Height="50" Text="!(loc.CustomizeDlgItemDescription)">
-                    <Subscribe Event="SelectionDescription" Attribute="Text" />
-                </Control>
-                <Control Id="ItemSize" Type="Text" X="215" Y="140" Width="131" Height="50" Text="!(loc.CustomizeDlgItemSize)">
-                    <Subscribe Event="SelectionSize" Attribute="Text" />
-                </Control>
-                <Control Id="CreateShortcutCheckbox" Type="CheckBox" X="25" Y="170" Width="250" Height="18" Property="CREATE_PANEL_SHORTCUT" CheckBoxValue="1" Text="!(loc.CustomizeDlgCreateShortcut)">
-                    <Condition Action="disable"><![CDATA[NOT ADDLOCAL~="PanelFeature"]]></Condition>
-                </Control>
-                <Control Id="RunPanelCheckbox" Type="CheckBox" X="25" Y="188" Width="250" Height="18" Property="RUN_PANEL_AFTER_INSTALL" CheckBoxValue="1" Text="!(loc.CustomizeDlgRunPanel)">
-                    <Condition Action="disable"><![CDATA[NOT ADDLOCAL~="PanelFeature"]]></Condition>
-                </Control>
-                <Control Id="RunAgentInfo" Type="Text" X="25" Y="206" Width="300" Height="16" Text="!(loc.CustomizeDlgRunAgentInfo)" />
-            </Dialog>
-        </UI>
+      <Dialog Id="CustomizeDlg_Custom" Width="370" Height="270" Title="!(loc.CustomizeDlg_Title)" TrackDiskSpace="yes">
+        <Control Id="Tree" Type="SelectionTree" X="25" Y="85" Width="175" Height="115" Property="_BrowseProperty" Sunken="yes" TabSkip="no" Text="!(loc.CustomizeDlgTree)" />
+        <Control Id="Reset" Type="PushButton" X="10" Y="243" Width="81" Height="17" Text="!(loc.CustomizeDlgReset)">
+          <Publish Event="Reset" Value="0">1</Publish>
+          <Subscribe Event="SelectionNoItems" Attribute="Enabled" />
+        </Control>
+        <Control Id="DiskCost" Type="PushButton" X="91" Y="243" Width="100" Height="17" Text="!(loc.CustomizeDlgDiskCost)">
+          <Publish Event="SpawnDialog" Value="DiskCostDlg">1</Publish>
+          <Subscribe Event="SelectionNoItems" Attribute="Enabled" />
+        </Control>
+        <Control Id="Back" Type="PushButton" X="192" Y="243" Width="56" Height="17" Text="!(loc.WixUIBack)" />
+        <Control Id="Next" Type="PushButton" X="248" Y="243" Width="56" Height="17" Default="yes" Text="!(loc.WixUINext)">
+          <Subscribe Event="SelectionNoItems" Attribute="Enabled" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="!(loc.WixUICancel)">
+          <Publish Event="SpawnDialog" Value="CancelDlg">1</Publish>
+        </Control>
+        <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="!(loc.CustomizeDlgBannerBitmap)" />
+        <Control Id="Text" Type="Text" X="25" Y="55" Width="320" Height="20" Text="Wybierz skladniki programu RemoteAccesor oraz dodatkowe opcje instalacji." />
+        <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Description" Type="Text" X="25" Y="23" Width="280" Height="15" Transparent="yes" NoPrefix="yes" Text="!(loc.CustomizeDlgDescription)" />
+        <Control Id="Title" Type="Text" X="15" Y="6" Width="210" Height="15" Transparent="yes" NoPrefix="yes" Text="!(loc.CustomizeDlgTitle)" />
+        <Control Id="Box" Type="GroupBox" X="210" Y="81" Width="150" Height="118" />
+        <Control Id="ItemDescription" Type="Text" X="215" Y="90" Width="131" Height="50" Text="!(loc.CustomizeDlgItemDescription)">
+          <Subscribe Event="SelectionDescription" Attribute="Text" />
+        </Control>
+        <Control Id="ItemSize" Type="Text" X="215" Y="140" Width="131" Height="50" Text="!(loc.CustomizeDlgItemSize)">
+          <Subscribe Event="SelectionSize" Attribute="Text" />
+        </Control>
+        <Control Id="CreateShortcutCheckbox" Type="CheckBox" X="25" Y="170" Width="250" Height="18" Property="CREATE_PANEL_SHORTCUT" CheckBoxValue="1" Text="!(loc.CustomizeDlgCreateShortcut)">
+          <Condition Action="disable"><![CDATA[NOT ADDLOCAL~="PanelFeature"]]></Condition>
+        </Control>
+        <Control Id="RunPanelCheckbox" Type="CheckBox" X="25" Y="188" Width="250" Height="18" Property="RUN_PANEL_AFTER_INSTALL" CheckBoxValue="1" Text="!(loc.CustomizeDlgRunPanel)">
+          <Condition Action="disable"><![CDATA[NOT ADDLOCAL~="PanelFeature"]]></Condition>
+        </Control>
+        <Control Id="RunAgentInfo" Type="Text" X="25" Y="206" Width="300" Height="16" Text="!(loc.CustomizeDlgRunAgentInfo)" />
+      </Dialog>
+    </UI>
 
-        <InstallUISequence>
-            <Show Dialog="LanguageDlg" Before="WelcomeDlg">NOT Installed</Show>
-        </InstallUISequence>
-    </Product>
+    <InstallUISequence>
+      <Show Dialog="LanguageDlg" Before="WelcomeDlg">NOT Installed</Show>
+    </InstallUISequence>
+  </Product>
 </Wix>
