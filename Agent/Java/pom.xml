@@ -23,6 +23,9 @@
         <distribution.msi.root>${project.build.directory}/msi</distribution.msi.root>
         <distribution.msi.payload.dir>${distribution.msi.root}/payload</distribution.msi.payload.dir>
         <distribution.msi.output.dir>${distribution.msi.root}/out</distribution.msi.output.dir>
+        <wix.candle.executable>candle.exe</wix.candle.executable>
+        <wix.light.executable>light.exe</wix.light.executable>
+        <wix.extension>WixUIExtension</wix.extension>
         <maven.compiler.source>17</maven.compiler.source>
         <maven.compiler.target>17</maven.compiler.target>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -354,45 +357,6 @@
             </plugin>
 
             <plugin>
-                <artifactId>maven-antrun-plugin</artifactId>
-                <version>3.1.0</version>
-                <executions>
-                    <execution>
-                        <id>prepare-msi-payload</id>
-                        <phase>package</phase>
-                        <configuration>
-                            <target>
-                                <mkdir dir="${distribution.msi.payload.dir}" />
-                                <mkdir dir="${distribution.msi.payload.dir}/Panel" />
-                                <mkdir dir="${distribution.msi.payload.dir}/Agent" />
-
-                                <copy file="${distribution.windows.all.dir}/RemoteAccesor-Panel-${agent.version}.exe"
-                                      todir="${distribution.msi.payload.dir}/Panel"
-                                      overwrite="true" />
-                                <copy file="${project.build.directory}/RemoteAccesor-Panel-${agent.version}.jar"
-                                      todir="${distribution.msi.payload.dir}/Panel"
-                                      overwrite="true" />
-
-                                <copy file="${distribution.windows.all.dir}/RemoteAccesor-Agent-${agent.version}.exe"
-                                      todir="${distribution.msi.payload.dir}/Agent"
-                                      overwrite="true" />
-                                <copy file="${project.build.directory}/RemoteAccesor-Agent-${agent.version}.jar"
-                                      todir="${distribution.msi.payload.dir}/Agent"
-                                      overwrite="true" />
-
-                                <copy file="${project.basedir}/src/main/resources/icon.ico"
-                                      todir="${distribution.msi.payload.dir}"
-                                      overwrite="true" />
-                            </target>
-                        </configuration>
-                        <goals>
-                            <goal>run</goal>
-                        </goals>
-                    </execution>
-                </executions>
-            </plugin>
-
-            <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <version>3.1.2</version>
@@ -428,4 +392,131 @@
             </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <profile>
+            <id>windows-msi</id>
+            <activation>
+                <os>
+                    <family>Windows</family>
+                </os>
+            </activation>
+            <build>
+                <plugins>
+
+                    <plugin>
+                        <artifactId>maven-antrun-plugin</artifactId>
+                        <version>3.1.0</version>
+                        <executions>
+                            <execution>
+                                <id>prepare-msi-payload</id>
+                                <phase>package</phase>
+                                <configuration>
+                                    <target>
+                                        <mkdir dir="${distribution.msi.root}" />
+                                        <mkdir dir="${distribution.msi.payload.dir}" />
+                                        <mkdir dir="${distribution.msi.payload.dir}/Panel" />
+                                        <mkdir dir="${distribution.msi.payload.dir}/Agent" />
+                                        <mkdir dir="${distribution.msi.output.dir}" />
+
+                                        <copy file="${distribution.windows.all.dir}/RemoteAccesor-Panel-${agent.version}.exe"
+                                              todir="${distribution.msi.payload.dir}/Panel"
+                                              overwrite="true" />
+                                        <copy file="${project.build.directory}/RemoteAccesor-Panel-${agent.version}.jar"
+                                              todir="${distribution.msi.payload.dir}/Panel"
+                                              overwrite="true" />
+
+                                        <copy file="${distribution.windows.all.dir}/RemoteAccesor-Agent-${agent.version}.exe"
+                                              todir="${distribution.msi.payload.dir}/Agent"
+                                              overwrite="true" />
+                                        <copy file="${project.build.directory}/RemoteAccesor-Agent-${agent.version}.jar"
+                                              todir="${distribution.msi.payload.dir}/Agent"
+                                              overwrite="true" />
+
+                                        <copy file="${project.basedir}/src/main/resources/icon.ico"
+                                              todir="${distribution.msi.payload.dir}"
+                                              overwrite="true" />
+                                    </target>
+                                </configuration>
+                                <goals>
+                                    <goal>run</goal>
+                                </goals>
+                            </execution>
+
+                            <execution>
+                                <id>copy-msi-to-distribution</id>
+                                <phase>package</phase>
+                                <configuration>
+                                    <target>
+                                        <mkdir dir="${distribution.windows.root}" />
+                                        <copy file="${distribution.msi.output.dir}/RemoteAccesor-ALL-${agent.version}.msi"
+                                              todir="${distribution.windows.root}"
+                                              overwrite="true" />
+                                    </target>
+                                </configuration>
+                                <goals>
+                                    <goal>run</goal>
+                                </goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+
+                    <plugin>
+                        <groupId>org.codehaus.mojo</groupId>
+                        <artifactId>exec-maven-plugin</artifactId>
+                        <version>3.3.0</version>
+                        <executions>
+                            <execution>
+                                <id>compile-wix</id>
+                                <phase>package</phase>
+                                <goals>
+                                    <goal>exec</goal>
+                                </goals>
+                                <configuration>
+                                    <executable>${wix.candle.executable}</executable>
+                                    <workingDirectory>${project.basedir}</workingDirectory>
+                                    <arguments>
+                                        <argument>-ext</argument>
+                                        <argument>${wix.extension}</argument>
+                                        <argument>-dProductVersion=${project.version}</argument>
+                                        <argument>-dPanelExecutable="${distribution.msi.payload.dir}/Panel/RemoteAccesor-Panel-${agent.version}.exe"</argument>
+                                        <argument>-dPanelJar="${distribution.msi.payload.dir}/Panel/RemoteAccesor-Panel-${agent.version}.jar"</argument>
+                                        <argument>-dAgentExecutable="${distribution.msi.payload.dir}/Agent/RemoteAccesor-Agent-${agent.version}.exe"</argument>
+                                        <argument>-dAgentJar="${distribution.msi.payload.dir}/Agent/RemoteAccesor-Agent-${agent.version}.jar"</argument>
+                                        <argument>-dPanelExecutableName=RemoteAccesor-Panel-${agent.version}.exe</argument>
+                                        <argument>-dAgentExecutableName=RemoteAccesor-Agent-${agent.version}.exe</argument>
+                                        <argument>-dRemoteAccesorIcon="${distribution.msi.payload.dir}/icon.ico"</argument>
+                                        <argument>-dLicenseRtf="${project.basedir}/src/main/wix/license-pl.rtf"</argument>
+                                        <argument>-out</argument>
+                                        <argument>${distribution.msi.root}/RemoteAccesorInstaller.wixobj</argument>
+                                        <argument>${project.basedir}/src/main/wix/RemoteAccesorInstaller.wxs</argument>
+                                    </arguments>
+                                </configuration>
+                            </execution>
+
+                            <execution>
+                                <id>link-wix</id>
+                                <phase>package</phase>
+                                <goals>
+                                    <goal>exec</goal>
+                                </goals>
+                                <configuration>
+                                    <executable>${wix.light.executable}</executable>
+                                    <workingDirectory>${project.basedir}</workingDirectory>
+                                    <arguments>
+                                        <argument>-ext</argument>
+                                        <argument>${wix.extension}</argument>
+                                        <argument>${distribution.msi.root}/RemoteAccesorInstaller.wixobj</argument>
+                                        <argument>-out</argument>
+                                        <argument>${distribution.msi.output.dir}/RemoteAccesor-ALL-${agent.version}.msi</argument>
+                                    </arguments>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>
