@@ -1,5 +1,7 @@
 package pl.tomekf1846.Agent.Panel;
 
+import pl.tomekf1846.Agent.Runtime.LibraryBootstrapper;
+
 /**
  * Bootstraps the admin panel runtime. The previous implementation downloaded
  * JavaFX modules on demand; the panel now relies on the lightweight JCEF
@@ -12,6 +14,7 @@ public final class PanelBootstrap {
     }
 
     public static void launchStandalone(String[] args) {
+        LibraryBootstrapper.ensureBaseLibraries();
         PanelWebCache.installPersistentCache();
         AdminPanelLauncher.launchStandalone();
     }
