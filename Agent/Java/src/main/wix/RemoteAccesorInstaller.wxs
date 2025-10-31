@@ -184,8 +184,8 @@
       <Publish Dialog="LanguageDlg" Control="Next" Event="DoAction" Value="SetLicenseToEnglish">USER_SELECTED_LANGUAGE = "en"</Publish>
       <Publish Dialog="LanguageDlg" Control="Next" Event="NewDialog" Value="WelcomeDlg">1</Publish>
 
-      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="LicenseAgreementDlg" Order="1">NOT Installed</Publish>
-      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="VerifyReadyDlg" Order="2">Installed AND PATCH</Publish>
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="LicenseAgreementDlg">NOT Installed</Publish>
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="VerifyReadyDlg">Installed AND PATCH</Publish>
       <Publish Dialog="WelcomeDlg" Control="Back" Event="NewDialog" Value="LanguageDlg">NOT Installed</Publish>
 
       <Publish Dialog="LicenseAgreementDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg">1</Publish>
@@ -205,10 +205,6 @@
       <Publish Dialog="MaintenanceTypeDlg" Control="RepairButton" Event="NewDialog" Value="VerifyReadyDlg">1</Publish>
       <Publish Dialog="MaintenanceTypeDlg" Control="RemoveButton" Event="NewDialog" Value="VerifyReadyDlg">1</Publish>
       <Publish Dialog="MaintenanceTypeDlg" Control="Back" Event="NewDialog" Value="MaintenanceWelcomeDlg">1</Publish>
-
-      <UIRef Id="WixUI_FeatureTree" />
-      <UIRef Id="WixUI_Common" />
-      <UIRef Id="WixUI_ErrorProgressText" />
 
       <Dialog Id="LanguageDlg" Width="260" Height="120" Title="!(loc.LanguageDlgTitle)">
         <Control Id="Title" Type="Text" X="15" Y="10" Width="230" Height="15" Transparent="yes" NoPrefix="yes" Text="!(loc.LanguageDlgTitle)" />
@@ -264,6 +260,9 @@
         <Control Id="RunAgentInfo" Type="Text" X="25" Y="206" Width="300" Height="16" Text="!(loc.CustomizeDlgRunAgentInfo)" />
       </Dialog>
     </UI>
+
+    <UIRef Id="WixUI_Common" />
+    <UIRef Id="WixUI_ErrorProgressText" />
 
     <InstallUISequence>
       <Show Dialog="LanguageDlg" Before="WelcomeDlg">NOT Installed</Show>
