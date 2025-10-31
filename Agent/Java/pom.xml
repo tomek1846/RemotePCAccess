@@ -17,7 +17,7 @@
     <properties>
         <agent.version>${project.version}</agent.version>
         <distribution.root>${project.basedir}/../Agents</distribution.root>
-        <distribution.jar.dir>${distribution.root}/JAR</distribution.jar.dir>
+        <distribution.jar.dir>${distribution.root}</distribution.jar.dir>
         <distribution.windows.root>${distribution.root}/WINDOWS</distribution.windows.root>
         <distribution.windows.all.dir>${distribution.windows.root}/ALL</distribution.windows.all.dir>
         <distribution.msi.root>${project.build.directory}/msi</distribution.msi.root>
@@ -293,7 +293,7 @@
                         <configuration>
                             <outfile>${distribution.windows.all.dir}/RemoteAccesor-Agent-${agent.version}.exe</outfile>
                             <jar>${project.build.directory}/RemoteAccesor-Agent-${agent.version}.jar</jar>
-                            <dontWrapJar>true</dontWrapJar>
+                            <dontWrapJar>false</dontWrapJar>
                             <headerType>gui</headerType>
                             <classPath>
                                 <mainClass>pl.tomekf1846.Agent.Main</mainClass>
@@ -314,7 +314,7 @@
                         <configuration>
                             <outfile>${distribution.windows.all.dir}/RemoteAccesor-Panel-${agent.version}.exe</outfile>
                             <jar>${project.build.directory}/RemoteAccesor-Panel-${agent.version}.jar</jar>
-                            <dontWrapJar>true</dontWrapJar>
+                            <dontWrapJar>false</dontWrapJar>
                             <headerType>gui</headerType>
                             <classPath>
                                 <mainClass>pl.tomekf1846.Agent.Panel.PanelEntryPoint</mainClass>
@@ -345,8 +345,6 @@
                                 <resource>
                                     <directory>${project.build.directory}</directory>
                                     <includes>
-                                        <include>RemoteAccesor-Agent-${agent.version}.jar</include>
-                                        <include>RemoteAccesor-Panel-${agent.version}.jar</include>
                                         <include>RemoteAccesor-ALL-${agent.version}.jar</include>
                                     </includes>
                                 </resource>
@@ -382,6 +380,9 @@
                         <fileset>
                             <directory>${distribution.root}</directory>
                             <includes>
+                                <include>*.jar</include>
+                                <include>*.exe</include>
+                                <include>*.msi</include>
                                 <include>WINDOWS/**</include>
                                 <include>JAR/**</include>
                             </includes>
@@ -389,6 +390,35 @@
                         </fileset>
                     </filesets>
                 </configuration>
+            </plugin>
+
+            <plugin>
+                <artifactId>maven-antrun-plugin</artifactId>
+                <version>3.1.0</version>
+                <executions>
+                    <execution>
+                        <id>flatten-agent-distribution</id>
+                        <phase>package</phase>
+                        <configuration>
+                            <target>
+                                <mkdir dir="${distribution.root}" />
+                                <copy file="${distribution.windows.all.dir}/RemoteAccesor-Agent-${agent.version}.exe"
+                                      todir="${distribution.root}"
+                                      overwrite="true"
+                                      failonerror="false" />
+                                <copy file="${distribution.windows.all.dir}/RemoteAccesor-Panel-${agent.version}.exe"
+                                      todir="${distribution.root}"
+                                      overwrite="true"
+                                      failonerror="false" />
+                                <delete dir="${distribution.windows.root}" failonerror="false" />
+                                <delete dir="${distribution.root}/JAR" failonerror="false" />
+                            </target>
+                        </configuration>
+                        <goals>
+                            <goal>run</goal>
+                        </goals>
+                    </execution>
+                </executions>
             </plugin>
         </plugins>
     </build>
@@ -445,12 +475,12 @@
 
                             <execution>
                                 <id>copy-msi-to-distribution</id>
-                                <phase>verify</phase>
+                                <phase>package</phase>
                                 <configuration>
                                     <target>
-                                        <mkdir dir="${distribution.windows.root}" />
+                                        <mkdir dir="${distribution.root}" />
                                         <copy file="${distribution.msi.output.dir}/RemoteAccesor-ALL-${agent.version}.msi"
-                                              todir="${distribution.windows.root}"
+                                              todir="${distribution.root}"
                                               overwrite="true" />
                                     </target>
                                 </configuration>
