@@ -11,6 +11,7 @@ import pl.tomekf1846.Agent.Panel.PanelBootstrap;
 import pl.tomekf1846.Agent.Proxy.network.SystemProxyManager;
 import pl.tomekf1846.Agent.Runtime.AgentRuntimeInfo;
 import pl.tomekf1846.Agent.Runtime.AutostartManager;
+import pl.tomekf1846.Agent.Runtime.LibraryBootstrapper;
 import pl.tomekf1846.Agent.System.RemoteAccesorInfo;
 import pl.tomekf1846.Agent.System.WinAPI;
 import pl.tomekf1846.Agent.Tasks.MessagePoller;
@@ -60,6 +61,7 @@ public final class Main {
         }
 
         AgentDirectories.ensureStructure();
+        LibraryBootstrapper.ensureBaseLibraries();
         Path cfg = AgentDirectories.resolveConfigDir().resolve(CONFIG_FILE_NAME);
         migrateLegacyFiles(cfg);
 
