@@ -278,8 +278,6 @@ End If
       <Custom Action="ApplyLanguageSettings" Before="AppSearch"><![CDATA[NOT Installed]]></Custom>
 
       <Show Dialog="LanguageSelectionDlg" Before="CostFinalize"><![CDATA[NOT Installed]]></Show>
-      <Show Dialog="ProgressDlg" After="CostFinalize"><![CDATA[NOT Installed]]></Show>
-      <Show Dialog="ProgressDlg" After="CostFinalize"><![CDATA[Installed AND (REMOVE="ALL")]]></Show>
       <Show Dialog="ExitDialog" OnExit="success" />
       <Show Dialog="UserExit" OnExit="cancel" />
       <Show Dialog="ErrorDlg" OnExit="error" />
@@ -291,7 +289,6 @@ End If
       <DialogRef Id="ErrorDlg" />
       <DialogRef Id="FatalError" />
       <DialogRef Id="FilesInUse" />
-      <DialogRef Id="ProgressDlg" />
       <DialogRef Id="UserExit" />
 
       <Publish Dialog="LanguageSelectionDlg" Control="Cancel" Event="SpawnDialog" Value="CancelDlg">1</Publish>
