@@ -24,12 +24,12 @@
     <Property Id="MSIRESTARTMANAGERCONTROL" Value="Disable" />
     <Property Id="WixAppFolder" Value="WixPerMachineFolder" />
     <Property Id="WIXUI_INSTALLDIR" Value="INSTALLDIR" />
-    <Property Id="WixShellExecTarget" Secure="yes" />
+    <Property Id="WIXSHELLEXECTARGET" Secure="yes" />
 
     <!-- Authentication and selection properties -->
     <Property Id="LOGIN_URL" Value="https://remoteaccesor.com/login" />
     <Property Id="AUTH_METHOD" Value="Browser" />
-    <Property Id="LOGIN_CODE" />
+    <Property Id="LOGIN_CODE" Secure="yes" Hidden="yes" />
     <Property Id="SELECTED_PRODUCT" Value="Panel" />
     <Property Id="SELECTED_LANGUAGE" Value="en-US" />
 
@@ -261,7 +261,11 @@ Else
 End If
 ]]></CustomAction>
 
-    <CustomAction Id="LaunchBrowserForLogin" BinaryKey="WixCA" DllEntry="WixShellExec" Return="asyncNoWait" Impersonate="yes" />
+    <CustomAction Id="LaunchBrowserForLogin"
+                  BinaryKey="WixCA"
+                  DllEntry="WixShellExec"
+                  Return="asyncNoWait"
+                  Impersonate="yes" />
     <CustomAction Id="ErrorEmptyLoginCode" Error="[LANG_ACCOUNT_CODE_ERROR]" />
 
     <CustomAction Id="LaunchPanel" FileKey="PanelExeFile" ExeCommand="" Return="asyncNoWait" Impersonate="yes" />
@@ -300,6 +304,7 @@ End If
         <Control Id="Description" Type="Text" X="20" Y="55" Width="330" Height="30" Transparent="yes" Text="[LANG_LANGUAGE_DESCRIPTION]" />
         <Control Id="LanguageLabel" Type="Text" X="20" Y="100" Width="150" Height="18" Transparent="yes" Text="[LANG_LANGUAGE_LABEL]" />
         <Control Id="LanguageCombo" Type="ComboBox" X="20" Y="120" Width="240" Height="60" Property="SELECTED_LANGUAGE" ComboList="yes" Sorted="no">
+        </Control>
           <ListItem Text="English (United States)" Value="en-US" />
           <ListItem Text="Polski (Poland)" Value="pl-PL" />
           <Publish Event="DoAction" Value="ApplyLanguageSettings">1</Publish>
@@ -316,10 +321,11 @@ End If
         <Control Id="Title" Type="Text" X="20" Y="20" Width="330" Height="30" Transparent="yes" NoPrefix="yes" Text="[LANG_ACCOUNT_TITLE]" />
         <Control Id="Description" Type="Text" X="20" Y="55" Width="330" Height="30" Transparent="yes" Text="[LANG_ACCOUNT_DESCRIPTION]" />
 
-        <Control Id="AuthMethodGroup" Type="RadioButtonGroup" X="20" Y="95" Width="330" Height="80" Property="AUTH_METHOD">
-          <RadioButton Value="Browser" X="0" Y="0" Width="300" Height="18" Text="[LANG_ACCOUNT_BROWSER_OPTION]" />
-          <RadioButton Value="Code" X="0" Y="30" Width="300" Height="18" Text="[LANG_ACCOUNT_CODE_OPTION]" />
-        </Control>
+        <Control Id="AuthMethodGroup" Type="RadioButtonGroup" X="20" Y="95" Width="330" Height="80" Property="AUTH_METHOD" />
+        <RadioButtonGroup Property="AUTH_METHOD">
+          <RadioButton Value="Browser" X="20" Y="95" Width="300" Height="18" Text="[LANG_ACCOUNT_BROWSER_OPTION]" />
+          <RadioButton Value="Code" X="20" Y="125" Width="300" Height="18" Text="[LANG_ACCOUNT_CODE_OPTION]" />
+        </RadioButtonGroup>
 
         <Control Id="BrowserNote" Type="Text" X="40" Y="115" Width="300" Height="18" Transparent="yes" Text="[LANG_ACCOUNT_BROWSER_NOTE]">
           <Condition Action="show"><![CDATA[AUTH_METHOD="Browser"]]></Condition>
@@ -347,7 +353,7 @@ End If
           <Publish Event="NewDialog" Value="LanguageSelectionDlg">1</Publish>
         </Control>
         <Control Id="Next" Type="PushButton" X="236" Y="237" Width="75" Height="23" Default="yes" Text="[LANG_BUTTON_NEXT]">
-          <Publish Event="SetProperty" Value="WixShellExecTarget=[LOGIN_URL]"><![CDATA[AUTH_METHOD="Browser"]]></Publish>
+          <Publish Event="SetProperty" Value="WIXSHELLEXECTARGET=[LOGIN_URL]"><![CDATA[AUTH_METHOD="Browser"]]></Publish>
           <Publish Event="DoAction" Value="LaunchBrowserForLogin"><![CDATA[AUTH_METHOD="Browser"]]></Publish>
           <Publish Event="DoAction" Value="ApplyLanguageSettings">1</Publish>
           <Publish Event="DoAction" Value="ErrorEmptyLoginCode"><![CDATA[AUTH_METHOD="Code" AND LOGIN_CODE=""]]></Publish>
