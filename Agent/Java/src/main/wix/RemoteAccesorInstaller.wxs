@@ -468,5 +468,9 @@ End If
 
     <CustomAction Id="SetInstallationMode" Property="INSTALLATION_MODE" Value="[SELECTED_PRODUCT]" />
 
+    <!-- Disable default WiX UI to avoid duplicate dialogs -->
+    <UIRef Id="WixUI_Minimal" />
+    <Property Id="WIXUI_MODE" Value="Custom" />
+
   </Product>
 </Wix>
