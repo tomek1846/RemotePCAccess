@@ -304,7 +304,6 @@ End If
         <Control Id="Description" Type="Text" X="20" Y="55" Width="330" Height="30" Transparent="yes" Text="[LANG_LANGUAGE_DESCRIPTION]" />
         <Control Id="LanguageLabel" Type="Text" X="20" Y="100" Width="150" Height="18" Transparent="yes" Text="[LANG_LANGUAGE_LABEL]" />
         <Control Id="LanguageCombo" Type="ComboBox" X="20" Y="120" Width="240" Height="60" Property="SELECTED_LANGUAGE" ComboList="yes" Sorted="no">
-        </Control>
           <ListItem Text="English (United States)" Value="en-US" />
           <ListItem Text="Polski (Poland)" Value="pl-PL" />
           <Publish Event="DoAction" Value="ApplyLanguageSettings">1</Publish>
