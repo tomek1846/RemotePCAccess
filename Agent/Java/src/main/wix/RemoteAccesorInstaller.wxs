@@ -147,7 +147,7 @@
 
       <Show Dialog="RaLanguageSelectionDlg" Before="CostFinalize" Condition="NOT Installed" />
       <Show Dialog="RaExitDialog" OnExit="success" />
-      <Show Dialog="UserExit" OnExit="cancel" />
+      <Show Dialog="CancelDlg" OnExit="cancel" />
       <Show Dialog="ErrorDlg" OnExit="error" />
     </InstallUISequence>
 
@@ -157,7 +157,6 @@
       <DialogRef Id="ErrorDlg" />
       <DialogRef Id="FatalError" />
       <DialogRef Id="FilesInUse" />
-      <DialogRef Id="UserExit" />
 
       <Publish Dialog="RaLanguageSelectionDlg" Control="Cancel" Event="SpawnDialog" Value="CancelDlg" />
       <Publish Dialog="RaAccountConnectionDlg" Control="Cancel" Event="SpawnDialog" Value="CancelDlg" />
