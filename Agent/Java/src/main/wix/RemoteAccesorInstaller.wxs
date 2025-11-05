@@ -5,9 +5,7 @@
 
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
 
-    <Property Id="DefaultUIFont" Value="DlgFont9" />
     <Property Id="ARPPRODUCTICON" Value="RemoteAccesorIcon" />
-    <Property Id="ARPNOMODIFY" Value="1" />
     <Property Id="MSIRESTARTMANAGERCONTROL" Value="Disable" />
     <Property Id="WixAppFolder" Value="WixPerMachineFolder" />
     <Property Id="WIXUI_INSTALLDIR" Value="INSTALLDIR" />
@@ -127,6 +125,8 @@
     </Component>
 
     <!-- Custom actions -->
+    <CustomAction Id="SetArpNoModify" Property="ARPNOMODIFY" Value="1" />
+
     <CustomAction Id="SetPolishLanguageFromSystem" Property="SELECTED_LANGUAGE" Value="pl-PL" />
 
     <CustomAction Id="ApplyLanguageSettings" Script="vbscript" ScriptSourceFile="$(var.ApplyLanguageSettingsScript)" />
@@ -141,11 +141,12 @@
     </InstallExecuteSequence>
 
     <InstallUISequence>
+      <Custom Action="SetArpNoModify" Before="SetPolishLanguageFromSystem" Condition="NOT Installed" />
       <Custom Action="SetPolishLanguageFromSystem" Before="ApplyLanguageSettings" Condition="NOT Installed AND UserLanguageID = 1045" />
       <Custom Action="ApplyLanguageSettings" Before="AppSearch" Condition="NOT Installed" />
 
-      <Show Dialog="LanguageSelectionDlg" Before="CostFinalize" Condition="NOT Installed" />
-      <Show Dialog="ExitDialog" OnExit="success" />
+      <Show Dialog="RaLanguageSelectionDlg" Before="CostFinalize" Condition="NOT Installed" />
+      <Show Dialog="RaExitDialog" OnExit="success" />
       <Show Dialog="UserExit" OnExit="cancel" />
       <Show Dialog="ErrorDlg" OnExit="error" />
     </InstallUISequence>
@@ -158,14 +159,14 @@
       <DialogRef Id="FilesInUse" />
       <DialogRef Id="UserExit" />
 
-      <Publish Dialog="LanguageSelectionDlg" Control="Cancel" Event="SpawnDialog" Value="CancelDlg" />
-      <Publish Dialog="AccountConnectionDlg" Control="Cancel" Event="SpawnDialog" Value="CancelDlg" />
-      <Publish Dialog="ProductSelectionDlg" Control="Cancel" Event="SpawnDialog" Value="CancelDlg" />
-      <Publish Dialog="InstallDirDlg" Control="Cancel" Event="SpawnDialog" Value="CancelDlg" />
-      <Publish Dialog="VerifyReadyDlg" Control="Cancel" Event="SpawnDialog" Value="CancelDlg" />
-      <Publish Dialog="ExitDialog" Control="Cancel" Event="EndDialog" Value="Exit" />
+      <Publish Dialog="RaLanguageSelectionDlg" Control="Cancel" Event="SpawnDialog" Value="CancelDlg" />
+      <Publish Dialog="RaAccountConnectionDlg" Control="Cancel" Event="SpawnDialog" Value="CancelDlg" />
+      <Publish Dialog="RaProductSelectionDlg" Control="Cancel" Event="SpawnDialog" Value="CancelDlg" />
+      <Publish Dialog="RaInstallDirDlg" Control="Cancel" Event="SpawnDialog" Value="CancelDlg" />
+      <Publish Dialog="RaVerifyReadyDlg" Control="Cancel" Event="SpawnDialog" Value="CancelDlg" />
+      <Publish Dialog="RaExitDialog" Control="Cancel" Event="EndDialog" Value="Exit" />
 
-      <Dialog Id="LanguageSelectionDlg" Width="370" Height="270" Title="[ProductName]">
+      <Dialog Id="RaLanguageSelectionDlg" Width="370" Height="270" Title="[ProductName]">
         <Control Id="Title" Type="Text" X="20" Y="20" Width="330" Height="30" Transparent="yes" NoPrefix="yes" Text="[LANG_LANGUAGE_TITLE]" />
         <Control Id="Description" Type="Text" X="20" Y="55" Width="330" Height="30" Transparent="yes" Text="[LANG_LANGUAGE_DESCRIPTION]" />
         <Control Id="LanguageLabel" Type="Text" X="20" Y="100" Width="150" Height="18" Transparent="yes" Text="[LANG_LANGUAGE_LABEL]" />
@@ -174,7 +175,7 @@
         </Control>
         <Control Id="Next" Type="PushButton" X="236" Y="237" Width="75" Height="23" Default="yes" Text="[LANG_BUTTON_NEXT]">
           <Publish Event="DoAction" Value="ApplyLanguageSettings" />
-          <Publish Event="NewDialog" Value="AccountConnectionDlg" />
+          <Publish Event="NewDialog" Value="RaAccountConnectionDlg" />
         </Control>
         <Control Id="Cancel" Type="PushButton" X="318" Y="237" Width="45" Height="23" Cancel="yes" Text="[LANG_BUTTON_CANCEL]" />
         <Control Id="Line" Type="Line" X="0" Y="225" Width="370" Height="1" />
@@ -185,7 +186,7 @@
         <ListItem Text="Polski (Poland)" Value="pl-PL" />
       </ComboBox>
 
-      <Dialog Id="AccountConnectionDlg" Width="370" Height="270" Title="[ProductName]">
+      <Dialog Id="RaAccountConnectionDlg" Width="370" Height="270" Title="[ProductName]">
         <Control Id="Title" Type="Text" X="20" Y="20" Width="330" Height="30" Transparent="yes" NoPrefix="yes" Text="[LANG_ACCOUNT_TITLE]" />
         <Control Id="Description" Type="Text" X="20" Y="55" Width="330" Height="30" Transparent="yes" Text="[LANG_ACCOUNT_DESCRIPTION]" />
 
@@ -205,20 +206,20 @@
         <Control Id="LoginCode" Type="Edit" X="40" Y="190" Width="200" Height="18" Property="LOGIN_CODE" ShowCondition="AUTH_METHOD=&quot;Code&quot;" HideCondition="AUTH_METHOD&lt;&gt;&quot;Code&quot;" EnableCondition="AUTH_METHOD=&quot;Code&quot;" DisableCondition="AUTH_METHOD&lt;&gt;&quot;Code&quot;" />
 
         <Control Id="Back" Type="PushButton" X="156" Y="237" Width="75" Height="23" Text="[LANG_BUTTON_BACK]">
-          <Publish Event="NewDialog" Value="LanguageSelectionDlg" />
+          <Publish Event="NewDialog" Value="RaLanguageSelectionDlg" />
         </Control>
         <Control Id="Next" Type="PushButton" X="236" Y="237" Width="75" Height="23" Default="yes" Text="[LANG_BUTTON_NEXT]">
           <Publish Event="SetProperty" Value="WIXSHELLEXECTARGET=[LOGIN_URL]" Condition="AUTH_METHOD=&quot;Browser&quot;" />
           <Publish Event="DoAction" Value="LaunchBrowserForLogin" Condition="AUTH_METHOD=&quot;Browser&quot;" />
           <Publish Event="DoAction" Value="ApplyLanguageSettings" />
           <Publish Event="DoAction" Value="ErrorEmptyLoginCode" Condition="AUTH_METHOD=&quot;Code&quot; AND LOGIN_CODE=&quot;&quot;" />
-          <Publish Event="NewDialog" Value="ProductSelectionDlg" Condition="AUTH_METHOD=&quot;Browser&quot; OR (AUTH_METHOD=&quot;Code&quot; AND LOGIN_CODE&lt;&gt;&quot;&quot;)" />
+          <Publish Event="NewDialog" Value="RaProductSelectionDlg" Condition="AUTH_METHOD=&quot;Browser&quot; OR (AUTH_METHOD=&quot;Code&quot; AND LOGIN_CODE&lt;&gt;&quot;&quot;)" />
         </Control>
         <Control Id="Cancel" Type="PushButton" X="318" Y="237" Width="45" Height="23" Cancel="yes" Text="[LANG_BUTTON_CANCEL]" />
         <Control Id="Line" Type="Line" X="0" Y="225" Width="370" Height="1" />
       </Dialog>
 
-      <Dialog Id="ProductSelectionDlg" Width="370" Height="270" Title="[ProductName]">
+      <Dialog Id="RaProductSelectionDlg" Width="370" Height="270" Title="[ProductName]">
         <Control Id="Title" Type="Text" X="20" Y="20" Width="330" Height="30" Transparent="yes" NoPrefix="yes" Text="[LANG_PRODUCT_TITLE]" />
         <Control Id="Description" Type="Text" X="20" Y="55" Width="330" Height="30" Transparent="yes" Text="[LANG_PRODUCT_DESCRIPTION]" />
 
@@ -234,7 +235,7 @@
         <Control Id="AgentDetails" Type="Text" X="40" Y="175" Width="300" Height="30" Transparent="yes" Text="[LANG_PRODUCT_AGENT_DESC]" ShowCondition="SELECTED_PRODUCT=&quot;Agent&quot;" HideCondition="SELECTED_PRODUCT&lt;&gt;&quot;Agent&quot;" />
 
         <Control Id="Back" Type="PushButton" X="156" Y="237" Width="75" Height="23" Text="[LANG_BUTTON_BACK]">
-          <Publish Event="NewDialog" Value="AccountConnectionDlg" />
+          <Publish Event="NewDialog" Value="RaAccountConnectionDlg" />
         </Control>
         <Control Id="Next" Type="PushButton" X="236" Y="237" Width="75" Height="23" Default="yes" Text="[LANG_BUTTON_NEXT]">
           <Publish Event="SetProperty" Value="PANEL_LAUNCH_ON_EXIT=1" Condition="SELECTED_PRODUCT=&quot;Panel&quot;" />
@@ -243,13 +244,13 @@
           <Publish Event="SetProperty" Value="PANEL_LAUNCH_ON_EXIT=0" Condition="SELECTED_PRODUCT&lt;&gt;&quot;Panel&quot;" />
           <Publish Event="SetProperty" Value="PANEL_ADD_START_MENU=0" Condition="SELECTED_PRODUCT&lt;&gt;&quot;Panel&quot;" />
           <Publish Event="SetProperty" Value="PANEL_ADD_DESKTOP=0" Condition="SELECTED_PRODUCT&lt;&gt;&quot;Panel&quot;" />
-          <Publish Event="NewDialog" Value="InstallDirDlg" />
+          <Publish Event="NewDialog" Value="RaInstallDirDlg" />
         </Control>
         <Control Id="Cancel" Type="PushButton" X="318" Y="237" Width="45" Height="23" Cancel="yes" Text="[LANG_BUTTON_CANCEL]" />
         <Control Id="Line" Type="Line" X="0" Y="225" Width="370" Height="1" />
       </Dialog>
 
-      <Dialog Id="InstallDirDlg" Width="370" Height="270" Title="[ProductName]">
+      <Dialog Id="RaInstallDirDlg" Width="370" Height="270" Title="[ProductName]">
         <Control Id="Title" Type="Text" X="20" Y="20" Width="330" Height="30" Transparent="yes" NoPrefix="yes" Text="[LANG_INSTALLDIR_TITLE]" />
         <Control Id="Description" Type="Text" X="20" Y="55" Width="330" Height="30" Transparent="yes" Text="[LANG_INSTALLDIR_DESCRIPTION]" />
         <Control Id="FolderEdit" Type="PathEdit" X="20" Y="120" Width="240" Height="18" Property="INSTALLDIR" />
@@ -257,20 +258,20 @@
           <Publish Event="SpawnDialog" Value="BrowseDlg" />
         </Control>
         <Control Id="Back" Type="PushButton" X="156" Y="237" Width="75" Height="23" Text="[LANG_BUTTON_BACK]">
-          <Publish Event="NewDialog" Value="ProductSelectionDlg" />
+          <Publish Event="NewDialog" Value="RaProductSelectionDlg" />
         </Control>
         <Control Id="Next" Type="PushButton" X="236" Y="237" Width="75" Height="23" Default="yes" Text="[LANG_BUTTON_NEXT]">
-          <Publish Event="NewDialog" Value="VerifyReadyDlg" />
+          <Publish Event="NewDialog" Value="RaVerifyReadyDlg" />
         </Control>
         <Control Id="Cancel" Type="PushButton" X="318" Y="237" Width="45" Height="23" Cancel="yes" Text="[LANG_BUTTON_CANCEL]" />
         <Control Id="Line" Type="Line" X="0" Y="225" Width="370" Height="1" />
       </Dialog>
 
-      <Dialog Id="VerifyReadyDlg" Width="370" Height="270" Title="[ProductName]">
+      <Dialog Id="RaVerifyReadyDlg" Width="370" Height="270" Title="[ProductName]">
         <Control Id="Title" Type="Text" X="20" Y="20" Width="330" Height="30" Transparent="yes" NoPrefix="yes" Text="[LANG_VERIFY_TITLE]" />
         <Control Id="Description" Type="Text" X="20" Y="55" Width="330" Height="30" Transparent="yes" Text="[LANG_VERIFY_DESCRIPTION]" />
         <Control Id="Back" Type="PushButton" X="156" Y="237" Width="75" Height="23" Text="[LANG_BUTTON_BACK]">
-          <Publish Event="NewDialog" Value="InstallDirDlg" />
+          <Publish Event="NewDialog" Value="RaInstallDirDlg" />
         </Control>
         <Control Id="Install" Type="PushButton" X="236" Y="237" Width="75" Height="23" Default="yes" Text="[LANG_VERIFY_INSTALL]">
           <Publish Event="EndDialog" Value="Return" />
@@ -279,7 +280,7 @@
         <Control Id="Line" Type="Line" X="0" Y="225" Width="370" Height="1" />
       </Dialog>
 
-      <Dialog Id="ExitDialog" Width="370" Height="270" Title="[ProductName]">
+      <Dialog Id="RaExitDialog" Width="370" Height="270" Title="[ProductName]">
         <Control Id="Title" Type="Text" X="20" Y="20" Width="330" Height="30" Transparent="yes" NoPrefix="yes" Text="[LANG_EXIT_TITLE]" />
         <Control Id="PanelDescription" Type="Text" X="20" Y="55" Width="330" Height="40" Transparent="yes" Text="[LANG_EXIT_DESCRIPTION_PANEL]" ShowCondition="SELECTED_PRODUCT=&quot;Panel&quot; AND NOT Installed" HideCondition="SELECTED_PRODUCT&lt;&gt;&quot;Panel&quot; OR Installed" />
         <Control Id="AgentDescription" Type="Text" X="20" Y="55" Width="330" Height="40" Transparent="yes" Text="[LANG_EXIT_DESCRIPTION_AGENT]" ShowCondition="SELECTED_PRODUCT=&quot;Agent&quot; AND NOT Installed" HideCondition="SELECTED_PRODUCT&lt;&gt;&quot;Agent&quot; OR Installed" />
@@ -295,7 +296,7 @@
         <Control Id="Line" Type="Line" X="0" Y="225" Width="370" Height="1" />
       </Dialog>
 
-      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="LaunchPanel" Condition="NOT Installed AND SELECTED_PRODUCT=&quot;Panel&quot; AND PANEL_LAUNCH_ON_EXIT=&quot;1&quot;" />
+      <Publish Dialog="RaExitDialog" Control="Finish" Event="DoAction" Value="LaunchPanel" Condition="NOT Installed AND SELECTED_PRODUCT=&quot;Panel&quot; AND PANEL_LAUNCH_ON_EXIT=&quot;1&quot;" />
     </UI>
 
     <CustomAction Id="SetInstallationMode" Property="INSTALLATION_MODE" Value="[SELECTED_PRODUCT]" />
