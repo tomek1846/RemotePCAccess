@@ -21,9 +21,11 @@
         <distribution.msi.root>${project.build.directory}/msi</distribution.msi.root>
         <distribution.msi.payload.dir>${distribution.msi.root}/payload</distribution.msi.payload.dir>
         <distribution.msi.output.dir>${distribution.msi.root}/out</distribution.msi.output.dir>
-        <wix.candle.executable>candle.exe</wix.candle.executable>
-        <wix.light.executable>light.exe</wix.light.executable>
-        <wix.extension>WixUIExtension</wix.extension>
+        <wix.executable>wix</wix.executable>
+        <wix.ui.extension>WixToolset.UI.wixext</wix.ui.extension>
+        <wix.util.extension>WixToolset.Util.wixext</wix.util.extension>
+        <wix.intermediate.dir>${distribution.msi.root}/obj</wix.intermediate.dir>
+        <apply.language.settings.script>${project.basedir}/src/main/wix/ApplyLanguageSettings.vbs</apply.language.settings.script>
         <maven.compiler.source>17</maven.compiler.source>
         <maven.compiler.target>17</maven.compiler.target>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -417,6 +419,9 @@
 
                                         <mkdir dir="${distribution.msi.root}" />
 
+                                        <delete dir="${wix.intermediate.dir}" quiet="true" />
+                                        <mkdir dir="${wix.intermediate.dir}" />
+
                                         <delete file="${distribution.msi.payload.dir}" quiet="true" />
                                         <delete dir="${distribution.msi.payload.dir}" quiet="true" />
                                         <mkdir dir="${distribution.msi.payload.dir}" />
@@ -477,19 +482,29 @@
                         <version>3.3.0</version>
                         <executions>
                             <execution>
-                                <id>compile-wix</id>
+                                <id>build-wix</id>
                                 <phase>package</phase>
                                 <goals>
                                     <goal>exec</goal>
                                 </goals>
                                 <configuration>
-                                    <executable>${wix.candle.executable}</executable>
+                                    <executable>${wix.executable}</executable>
                                     <workingDirectory>${project.basedir}</workingDirectory>
                                     <arguments>
+                                        <argument>build</argument>
+                                        <argument>${project.basedir}/src/main/wix/RemoteAccesorInstaller.wxs</argument>
                                         <argument>-ext</argument>
-                                        <argument>${wix.extension}</argument>
+                                        <argument>${wix.ui.extension}</argument>
                                         <argument>-ext</argument>
-                                        <argument>WixUtilExtension</argument>
+                                        <argument>${wix.util.extension}</argument>
+                                        <argument>-loc</argument>
+                                        <argument>${project.basedir}/src/main/wix/WixUI_en-us.wxl</argument>
+                                        <argument>-loc</argument>
+                                        <argument>${project.basedir}/src/main/wix/WixUI_pl-pl.wxl</argument>
+                                        <argument>-culture</argument>
+                                        <argument>en-us</argument>
+                                        <argument>-culture</argument>
+                                        <argument>pl-pl</argument>
                                         <argument>-dProductVersion=${project.version}</argument>
                                         <argument>-dPanelExecutable="${distribution.msi.payload.dir}/Panel/RemoteAccesor-Panel-${agent.version}.exe"</argument>
                                         <argument>-dPanelJar="${distribution.msi.payload.dir}/Panel/RemoteAccesor-Panel-${agent.version}.jar"</argument>
@@ -500,35 +515,13 @@
                                         <argument>-dRemoteAccesorIcon="${distribution.msi.payload.dir}/icon.ico"</argument>
                                         <argument>-dLicensePlRtf="${project.basedir}/src/main/wix/license-pl.rtf"</argument>
                                         <argument>-dLicenseEnRtf="${project.basedir}/src/main/wix/license-en.rtf"</argument>
-                                        <argument>-out</argument>
-                                        <argument>${distribution.msi.root}/RemoteAccesorInstaller.wixobj</argument>
-                                        <argument>${project.basedir}/src/main/wix/RemoteAccesorInstaller.wxs</argument>
-                                    </arguments>
-                                </configuration>
-                            </execution>
-
-                            <execution>
-                                <id>link-wix</id>
-                                <phase>package</phase>
-                                <goals>
-                                    <goal>exec</goal>
-                                </goals>
-                                <configuration>
-                                    <executable>${wix.light.executable}</executable>
-                                    <workingDirectory>${project.basedir}</workingDirectory>
-                                    <arguments>
-                                        <argument>-ext</argument>
-                                        <argument>${wix.extension}</argument>
-                                        <argument>-ext</argument>
-                                        <argument>WixUtilExtension</argument>
-                                        <argument>-loc</argument>
-                                        <argument>${project.basedir}/src/main/wix/WixUI_en-us.wxl</argument>
-                                        <argument>-loc</argument>
-                                        <argument>${project.basedir}/src/main/wix/WixUI_pl-pl.wxl</argument>
-                                        <argument>-cultures:en-us;pl-pl</argument>
-                                        <argument>${distribution.msi.root}/RemoteAccesorInstaller.wixobj</argument>
+                                        <argument>-dApplyLanguageSettingsScript="${apply.language.settings.script}"</argument>
+                                        <argument>-intermediatefolder</argument>
+                                        <argument>${wix.intermediate.dir}</argument>
                                         <argument>-out</argument>
                                         <argument>${distribution.msi.output.dir}/RemoteAccesor-ALL-${agent.version}.msi</argument>
+                                        <argument>-pdb</argument>
+                                        <argument>${distribution.msi.output.dir}/RemoteAccesor-ALL-${agent.version}.wixpdb</argument>
                                     </arguments>
                                 </configuration>
                             </execution>

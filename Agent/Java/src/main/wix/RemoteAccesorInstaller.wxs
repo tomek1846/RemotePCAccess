@@ -1,20 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
-  <Product Id="*"
-           Name="RemoteAccesor"
-           Language="1033"
-           Version="$(var.ProductVersion)"
-           Manufacturer="tomekf1846"
-           UpgradeCode="20D10AE3-E3C0-4794-90F9-E6C9D2EE1841">
-
-    <Package InstallerVersion="500"
-             Compressed="yes"
-             InstallScope="perMachine"
-             InstallPrivileges="elevated" />
-
-    <MajorUpgrade Schedule="afterInstallInitialize"
-                  AllowDowngrades="no"
-                  DowngradeErrorMessage="An older version of RemoteAccesor cannot be installed." />
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <Package Name="RemoteAccesor" Language="1033" Version="$(var.ProductVersion)" Manufacturer="tomekf1846" UpgradeCode="20D10AE3-E3C0-4794-90F9-E6C9D2EE1841">
+    <MajorUpgrade Schedule="afterInstallInitialize" AllowDowngrades="no" DowngradeErrorMessage="An older version of RemoteAccesor cannot be installed." />
 
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
 
@@ -84,200 +71,80 @@
     <Icon Id="RemoteAccesorIcon" SourceFile="$(var.RemoteAccesorIcon)" />
 
     <!-- Directory tree -->
-    <Directory Id="TARGETDIR" Name="SourceDir">
-      <Directory Id="ProgramFilesFolder">
-        <Directory Id="INSTALLDIR" Name="RemoteAccesor">
-          <Directory Id="PanelInstallDir" Name="Panel" />
-          <Directory Id="AgentInstallDir" Name="Agent" />
-        </Directory>
+    <StandardDirectory Id="ProgramFilesFolder">
+      <Directory Id="INSTALLDIR" Name="RemoteAccesor">
+        <Directory Id="PanelInstallDir" Name="Panel" />
+        <Directory Id="AgentInstallDir" Name="Agent" />
       </Directory>
-      <Directory Id="ProgramMenuFolder">
-        <Directory Id="ProgramMenuRemoteAccesor" Name="RemoteAccesor" />
-      </Directory>
-      <Directory Id="DesktopFolder" />
-    </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="ProgramMenuRemoteAccesor" Name="RemoteAccesor" />
+    </StandardDirectory>
+    <StandardDirectory Id="DesktopFolder" />
 
     <!-- Features -->
-    <Feature Id="RootFeature" Title="RemoteAccesor" Level="1" Display="expand" AllowAdvertise="no" Absent="disallow">
+    <Feature Id="RootFeature" Title="RemoteAccesor" Level="1" Display="expand" AllowAdvertise="no" AllowAbsent="no">
       <ComponentRef Id="InstallationMetadataComponent" />
-      <Feature Id="PanelFeature" Title="Panel" Level="0" AllowAdvertise="no" Absent="allow">
-        <Condition Level="1"><![CDATA[SELECTED_PRODUCT="Panel"]]></Condition>
+      <Feature Id="PanelFeature" Title="Panel" Level="0" AllowAdvertise="no">
+        <Level Value="1" Condition="SELECTED_PRODUCT=&quot;Panel&quot;" />
         <ComponentRef Id="PanelExecutableComponent" />
         <ComponentRef Id="PanelStartMenuShortcutComponent" />
         <ComponentRef Id="PanelDesktopShortcutComponent" />
       </Feature>
-      <Feature Id="AgentFeature" Title="Agent" Level="0" AllowAdvertise="no" Absent="allow">
-        <Condition Level="1"><![CDATA[SELECTED_PRODUCT="Agent"]]></Condition>
+      <Feature Id="AgentFeature" Title="Agent" Level="0" AllowAdvertise="no">
+        <Level Value="1" Condition="SELECTED_PRODUCT=&quot;Agent&quot;" />
         <ComponentRef Id="AgentExecutableComponent" />
       </Feature>
     </Feature>
 
     <!-- Components: Panel -->
     <Component Id="PanelExecutableComponent" Directory="PanelInstallDir" Guid="8F4C42F4-2F9B-45A7-A844-4B7DDCA28138">
-      <File Id="PanelExeFile"
-            Source="$(var.PanelExecutable)"
-            Name="RemoteAccesor-Panel-$(var.ProductVersion).exe"
-            KeyPath="yes"
-            Checksum="yes" />
+      <File Id="PanelExeFile" Source="$(var.PanelExecutable)" Name="RemoteAccesor-Panel-$(var.ProductVersion).exe" KeyPath="yes" Checksum="yes" />
     </Component>
 
-    <Component Id="PanelStartMenuShortcutComponent" Directory="ProgramMenuRemoteAccesor" Guid="9B9A3AB8-62BE-4E9C-9F02-770F289F6AC8">
-      <Condition><![CDATA[&PanelFeature=3 AND PANEL_ADD_START_MENU="1"]]></Condition>
-      <Shortcut Id="PanelStartMenuShortcut"
-                Name="RemoteAccesor Panel"
-                Directory="ProgramMenuRemoteAccesor"
-                Target="[PanelInstallDir]RemoteAccesor-Panel-$(var.ProductVersion).exe"
-                WorkingDirectory="PanelInstallDir"
-                Icon="RemoteAccesorIcon" />
+    <Component Id="PanelStartMenuShortcutComponent" Directory="ProgramMenuRemoteAccesor" Guid="9B9A3AB8-62BE-4E9C-9F02-770F289F6AC8" Condition="&amp;PanelFeature=3 AND PANEL_ADD_START_MENU=&quot;1&quot;">
+      
+      <Shortcut Id="PanelStartMenuShortcut" Name="RemoteAccesor Panel" Directory="ProgramMenuRemoteAccesor" Target="[PanelInstallDir]RemoteAccesor-Panel-$(var.ProductVersion).exe" WorkingDirectory="PanelInstallDir" Icon="RemoteAccesorIcon" />
       <RemoveFolder Id="RemoveProgramMenuRemoteAccesor" Directory="ProgramMenuRemoteAccesor" On="uninstall" />
       <RegistryValue Root="HKCU" Key="Software\RemoteAccesor\Installer" Name="PanelStartMenu" Type="integer" Value="1" KeyPath="yes" />
     </Component>
 
-    <Component Id="PanelDesktopShortcutComponent" Directory="DesktopFolder" Guid="747912D9-8CF0-4F5C-B087-CA4E4E18E178">
-      <Condition><![CDATA[&PanelFeature=3 AND PANEL_ADD_DESKTOP="1"]]></Condition>
-      <Shortcut Id="PanelDesktopShortcut"
-                Name="RemoteAccesor Panel"
-                Target="[PanelInstallDir]RemoteAccesor-Panel-$(var.ProductVersion).exe"
-                WorkingDirectory="PanelInstallDir"
-                Icon="RemoteAccesorIcon" />
+    <Component Id="PanelDesktopShortcutComponent" Directory="DesktopFolder" Guid="747912D9-8CF0-4F5C-B087-CA4E4E18E178" Condition="&amp;PanelFeature=3 AND PANEL_ADD_DESKTOP=&quot;1&quot;">
+      
+      <Shortcut Id="PanelDesktopShortcut" Name="RemoteAccesor Panel" Target="[PanelInstallDir]RemoteAccesor-Panel-$(var.ProductVersion).exe" WorkingDirectory="PanelInstallDir" Icon="RemoteAccesorIcon" />
       <RegistryValue Root="HKCU" Key="Software\RemoteAccesor\Installer" Name="PanelDesktop" Type="integer" Value="1" KeyPath="yes" />
     </Component>
 
     <!-- Components: Agent -->
     <Component Id="AgentExecutableComponent" Directory="AgentInstallDir" Guid="2E01F816-7E32-46BB-8BA8-3F6FAE0B0877">
-      <File Id="AgentExeFile"
-            Source="$(var.AgentExecutable)"
-            Name="RemoteAccesor-Agent-$(var.ProductVersion).exe"
-            KeyPath="yes"
-            Checksum="yes" />
+      <File Id="AgentExeFile" Source="$(var.AgentExecutable)" Name="RemoteAccesor-Agent-$(var.ProductVersion).exe" KeyPath="yes" Checksum="yes" />
     </Component>
 
     <!-- Installation metadata -->
     <Component Id="InstallationMetadataComponent" Directory="INSTALLDIR" Guid="641A594E-843A-4C40-8C1F-DB35845E0813">
       <CreateFolder />
-      <IniFile Id="InstallationModeIni"
-               Name="installation.ini"
-               Directory="INSTALLDIR"
-               Section="Installation"
-               Key="Mode"
-               Value="[SELECTED_PRODUCT]"
-               Action="createLine" />
+      <IniFile Id="InstallationModeIni" Name="installation.ini" Directory="INSTALLDIR" Section="Installation" Key="Mode" Value="[SELECTED_PRODUCT]" Action="createLine" />
     </Component>
 
     <!-- Custom actions -->
     <CustomAction Id="SetPolishLanguageFromSystem" Property="SELECTED_LANGUAGE" Value="pl-PL" />
 
-    <CustomAction Id="ApplyLanguageSettings" Script="vbscript"><![CDATA[
-Function SetText(propertyName, value)
-  Session.Property(propertyName) = value
-End Function
+    <CustomAction Id="ApplyLanguageSettings" Script="vbscript" ScriptSourceFile="$(var.ApplyLanguageSettingsScript)" />
 
-Dim lang
-lang = Session.Property("SELECTED_LANGUAGE")
-If lang = "" Then
-  lang = "en-US"
-End If
-
-If lang = "pl-PL" Then
-  SetText "LANG_BUTTON_NEXT", "Dalej >"
-  SetText "LANG_BUTTON_BACK", "< Wstecz"
-  SetText "LANG_BUTTON_CANCEL", "Anuluj"
-  SetText "LANG_BUTTON_FINISH", "Zakończ"
-
-  SetText "LANG_LANGUAGE_TITLE", "Wybierz język instalatora"
-  SetText "LANG_LANGUAGE_DESCRIPTION", "Wskaż język, którego chcesz używać podczas instalacji."
-  SetText "LANG_LANGUAGE_LABEL", "Język:"
-
-  SetText "LANG_ACCOUNT_TITLE", "Połącz z kontem RemoteAccesor"
-  SetText "LANG_ACCOUNT_DESCRIPTION", "Zaloguj się do konta RemoteAccesor, aby kontynuować."
-  SetText "LANG_ACCOUNT_BROWSER_OPTION", "Logowanie w przeglądarce"
-  SetText "LANG_ACCOUNT_BROWSER_NOTE", "Zostanie otwarte okno przeglądarki, aby dokończyć logowanie."
-  SetText "LANG_ACCOUNT_CODE_OPTION", "Użyj kodu logowania"
-  SetText "LANG_ACCOUNT_CODE_NOTE", "Wprowadź jednorazowy kod logowania wygenerowany w portalu RemoteAccesor."
-  SetText "LANG_ACCOUNT_CODE_LABEL", "Kod logowania:"
-  SetText "LANG_ACCOUNT_CODE_ERROR", "Aby kontynuować, podaj kod logowania."
-
-  SetText "LANG_PRODUCT_TITLE", "Wybierz produkt do instalacji"
-  SetText "LANG_PRODUCT_DESCRIPTION", "Wybierz, który komponent RemoteAccesor ma zostać zainstalowany na tym urządzeniu."
-  SetText "LANG_PRODUCT_AGENT", "RemoteAccesor Agent"
-  SetText "LANG_PRODUCT_AGENT_DESC", "Lekki serwis umożliwiający bezpieczny dostęp zdalny na zarządzanych komputerach."
-  SetText "LANG_PRODUCT_PANEL", "RemoteAccesor Panel"
-  SetText "LANG_PRODUCT_PANEL_DESC", "Konsola administracyjna do nadzoru i sterowania flotą RemoteAccesor."
-
-  SetText "LANG_INSTALLDIR_TITLE", "Wybierz folder instalacyjny"
-  SetText "LANG_INSTALLDIR_DESCRIPTION", "Określ, gdzie ma zostać zainstalowany RemoteAccesor."
-  SetText "LANG_INSTALLDIR_BROWSE", "Przeglądaj..."
-
-  SetText "LANG_VERIFY_TITLE", "Gotowe do instalacji"
-  SetText "LANG_VERIFY_DESCRIPTION", "Kliknij Instaluj, aby rozpocząć instalację."
-  SetText "LANG_VERIFY_INSTALL", "Instaluj"
-
-  SetText "LANG_EXIT_TITLE", "Instalacja zakończona"
-  SetText "LANG_EXIT_DESCRIPTION_PANEL", "RemoteAccesor Panel został pomyślnie zainstalowany."
-  SetText "LANG_EXIT_DESCRIPTION_AGENT", "RemoteAccesor Agent został pomyślnie zainstalowany."
-  SetText "LANG_EXIT_LAUNCH", "Uruchom RemoteAccesor Panel"
-  SetText "LANG_EXIT_STARTMENU", "Dodaj RemoteAccesor Panel do menu Start"
-  SetText "LANG_EXIT_DESKTOP", "Utwórz skrót na pulpicie"
-Else
-  SetText "LANG_BUTTON_NEXT", "Next >"
-  SetText "LANG_BUTTON_BACK", "< Back"
-  SetText "LANG_BUTTON_CANCEL", "Cancel"
-  SetText "LANG_BUTTON_FINISH", "Finish"
-
-  SetText "LANG_LANGUAGE_TITLE", "Choose installer language"
-  SetText "LANG_LANGUAGE_DESCRIPTION", "Select the language that will be used during this setup."
-  SetText "LANG_LANGUAGE_LABEL", "Language:"
-
-  SetText "LANG_ACCOUNT_TITLE", "Connect to RemoteAccesor"
-  SetText "LANG_ACCOUNT_DESCRIPTION", "Sign in to your RemoteAccesor account to continue."
-  SetText "LANG_ACCOUNT_BROWSER_OPTION", "Sign in with browser"
-  SetText "LANG_ACCOUNT_BROWSER_NOTE", "A browser window will open to finish signing in."
-  SetText "LANG_ACCOUNT_CODE_OPTION", "Use login code"
-  SetText "LANG_ACCOUNT_CODE_NOTE", "Enter the one-time login code you generated in the RemoteAccesor portal."
-  SetText "LANG_ACCOUNT_CODE_LABEL", "Login code:"
-  SetText "LANG_ACCOUNT_CODE_ERROR", "Provide a login code to continue."
-
-  SetText "LANG_PRODUCT_TITLE", "Select product to install"
-  SetText "LANG_PRODUCT_DESCRIPTION", "Choose which RemoteAccesor component should be installed on this device."
-  SetText "LANG_PRODUCT_AGENT", "RemoteAccesor Agent"
-  SetText "LANG_PRODUCT_AGENT_DESC", "Lightweight service that enables secure remote access on managed computers."
-  SetText "LANG_PRODUCT_PANEL", "RemoteAccesor Panel"
-  SetText "LANG_PRODUCT_PANEL_DESC", "Administration console used to supervise and control your RemoteAccesor fleet."
-
-  SetText "LANG_INSTALLDIR_TITLE", "Choose install folder"
-  SetText "LANG_INSTALLDIR_DESCRIPTION", "Select where RemoteAccesor will be installed."
-  SetText "LANG_INSTALLDIR_BROWSE", "Browse..."
-
-  SetText "LANG_VERIFY_TITLE", "Ready to install"
-  SetText "LANG_VERIFY_DESCRIPTION", "Click Install to begin the installation."
-  SetText "LANG_VERIFY_INSTALL", "Install"
-
-  SetText "LANG_EXIT_TITLE", "Installation complete"
-  SetText "LANG_EXIT_DESCRIPTION_PANEL", "RemoteAccesor Panel has been installed successfully."
-  SetText "LANG_EXIT_DESCRIPTION_AGENT", "RemoteAccesor Agent has been installed successfully."
-  SetText "LANG_EXIT_LAUNCH", "Launch RemoteAccesor Panel"
-  SetText "LANG_EXIT_STARTMENU", "Add RemoteAccesor Panel to Start menu"
-  SetText "LANG_EXIT_DESKTOP", "Create desktop shortcut"
-End If
-]]></CustomAction>
-
-    <CustomAction Id="LaunchBrowserForLogin"
-                  BinaryKey="WixCA"
-                  DllEntry="WixShellExec"
-                  Impersonate="yes" />
+    <CustomAction Id="LaunchBrowserForLogin" DllEntry="WixShellExec" Impersonate="yes" BinaryRef="Wix4UtilCA_X86" />
     <CustomAction Id="ErrorEmptyLoginCode" Error="[LANG_ACCOUNT_CODE_ERROR]" />
 
-    <CustomAction Id="LaunchPanel" FileKey="PanelExeFile" ExeCommand="&quot;&quot;" Return="asyncNoWait" Impersonate="yes" />
+    <CustomAction Id="LaunchPanel" ExeCommand="&quot;&quot;" Return="asyncNoWait" Impersonate="yes" FileRef="PanelExeFile" />
 
     <InstallExecuteSequence>
-      <Custom Action="SetInstallationMode" Before="InstallFinalize"><![CDATA[NOT Installed]]></Custom>
+      <Custom Action="SetInstallationMode" Before="InstallFinalize" Condition="NOT Installed" />
     </InstallExecuteSequence>
 
     <InstallUISequence>
-      <Custom Action="SetPolishLanguageFromSystem" Before="ApplyLanguageSettings"><![CDATA[NOT Installed AND UserLanguageID = 1045]]></Custom>
-      <Custom Action="ApplyLanguageSettings" Before="AppSearch"><![CDATA[NOT Installed]]></Custom>
+      <Custom Action="SetPolishLanguageFromSystem" Before="ApplyLanguageSettings" Condition="NOT Installed AND UserLanguageID = 1045" />
+      <Custom Action="ApplyLanguageSettings" Before="AppSearch" Condition="NOT Installed" />
 
-      <Show Dialog="LanguageSelectionDlg" Before="CostFinalize"><![CDATA[NOT Installed]]></Show>
+      <Show Dialog="LanguageSelectionDlg" Before="CostFinalize" Condition="NOT Installed" />
       <Show Dialog="ExitDialog" OnExit="success" />
       <Show Dialog="UserExit" OnExit="cancel" />
       <Show Dialog="ErrorDlg" OnExit="error" />
@@ -291,23 +158,23 @@ End If
       <DialogRef Id="FilesInUse" />
       <DialogRef Id="UserExit" />
 
-      <Publish Dialog="LanguageSelectionDlg" Control="Cancel" Event="SpawnDialog" Value="CancelDlg">1</Publish>
-      <Publish Dialog="AccountConnectionDlg" Control="Cancel" Event="SpawnDialog" Value="CancelDlg">1</Publish>
-      <Publish Dialog="ProductSelectionDlg" Control="Cancel" Event="SpawnDialog" Value="CancelDlg">1</Publish>
-      <Publish Dialog="InstallDirDlg" Control="Cancel" Event="SpawnDialog" Value="CancelDlg">1</Publish>
-      <Publish Dialog="VerifyReadyDlg" Control="Cancel" Event="SpawnDialog" Value="CancelDlg">1</Publish>
-      <Publish Dialog="ExitDialog" Control="Cancel" Event="EndDialog" Value="Exit">1</Publish>
+      <Publish Dialog="LanguageSelectionDlg" Control="Cancel" Event="SpawnDialog" Value="CancelDlg" />
+      <Publish Dialog="AccountConnectionDlg" Control="Cancel" Event="SpawnDialog" Value="CancelDlg" />
+      <Publish Dialog="ProductSelectionDlg" Control="Cancel" Event="SpawnDialog" Value="CancelDlg" />
+      <Publish Dialog="InstallDirDlg" Control="Cancel" Event="SpawnDialog" Value="CancelDlg" />
+      <Publish Dialog="VerifyReadyDlg" Control="Cancel" Event="SpawnDialog" Value="CancelDlg" />
+      <Publish Dialog="ExitDialog" Control="Cancel" Event="EndDialog" Value="Exit" />
 
       <Dialog Id="LanguageSelectionDlg" Width="370" Height="270" Title="[ProductName]">
         <Control Id="Title" Type="Text" X="20" Y="20" Width="330" Height="30" Transparent="yes" NoPrefix="yes" Text="[LANG_LANGUAGE_TITLE]" />
         <Control Id="Description" Type="Text" X="20" Y="55" Width="330" Height="30" Transparent="yes" Text="[LANG_LANGUAGE_DESCRIPTION]" />
         <Control Id="LanguageLabel" Type="Text" X="20" Y="100" Width="150" Height="18" Transparent="yes" Text="[LANG_LANGUAGE_LABEL]" />
         <Control Id="LanguageCombo" Type="ComboBox" X="20" Y="120" Width="240" Height="60" Property="SELECTED_LANGUAGE" ComboList="yes" Sorted="no">
-          <Publish Event="DoAction" Value="ApplyLanguageSettings">1</Publish>
+          <Publish Event="DoAction" Value="ApplyLanguageSettings" />
         </Control>
         <Control Id="Next" Type="PushButton" X="236" Y="237" Width="75" Height="23" Default="yes" Text="[LANG_BUTTON_NEXT]">
-          <Publish Event="DoAction" Value="ApplyLanguageSettings">1</Publish>
-          <Publish Event="NewDialog" Value="AccountConnectionDlg">1</Publish>
+          <Publish Event="DoAction" Value="ApplyLanguageSettings" />
+          <Publish Event="NewDialog" Value="AccountConnectionDlg" />
         </Control>
         <Control Id="Cancel" Type="PushButton" X="318" Y="237" Width="45" Height="23" Cancel="yes" Text="[LANG_BUTTON_CANCEL]" />
         <Control Id="Line" Type="Line" X="0" Y="225" Width="370" Height="1" />
@@ -329,37 +196,23 @@ End If
           </RadioButtonGroup>
         </Control>
 
-        <Control Id="BrowserNote" Type="Text" X="40" Y="115" Width="300" Height="18" Transparent="yes" Text="[LANG_ACCOUNT_BROWSER_NOTE]">
-          <Condition Action="show"><![CDATA[AUTH_METHOD="Browser"]]></Condition>
-          <Condition Action="hide"><![CDATA[AUTH_METHOD<>"Browser"]]></Condition>
-        </Control>
+        <Control Id="BrowserNote" Type="Text" X="40" Y="115" Width="300" Height="18" Transparent="yes" Text="[LANG_ACCOUNT_BROWSER_NOTE]" ShowCondition="AUTH_METHOD=&quot;Browser&quot;" HideCondition="AUTH_METHOD&lt;&gt;&quot;Browser&quot;" />
 
-        <Control Id="CodeNote" Type="Text" X="40" Y="145" Width="300" Height="18" Transparent="yes" Text="[LANG_ACCOUNT_CODE_NOTE]">
-          <Condition Action="show"><![CDATA[AUTH_METHOD="Code"]]></Condition>
-          <Condition Action="hide"><![CDATA[AUTH_METHOD<>"Code"]]></Condition>
-        </Control>
+        <Control Id="CodeNote" Type="Text" X="40" Y="145" Width="300" Height="18" Transparent="yes" Text="[LANG_ACCOUNT_CODE_NOTE]" ShowCondition="AUTH_METHOD=&quot;Code&quot;" HideCondition="AUTH_METHOD&lt;&gt;&quot;Code&quot;" />
 
-        <Control Id="CodeLabel" Type="Text" X="40" Y="170" Width="120" Height="18" Transparent="yes" Text="[LANG_ACCOUNT_CODE_LABEL]">
-          <Condition Action="show"><![CDATA[AUTH_METHOD="Code"]]></Condition>
-          <Condition Action="hide"><![CDATA[AUTH_METHOD<>"Code"]]></Condition>
-        </Control>
+        <Control Id="CodeLabel" Type="Text" X="40" Y="170" Width="120" Height="18" Transparent="yes" Text="[LANG_ACCOUNT_CODE_LABEL]" ShowCondition="AUTH_METHOD=&quot;Code&quot;" HideCondition="AUTH_METHOD&lt;&gt;&quot;Code&quot;" />
 
-        <Control Id="LoginCode" Type="Edit" X="40" Y="190" Width="200" Height="18" Property="LOGIN_CODE">
-          <Condition Action="show"><![CDATA[AUTH_METHOD="Code"]]></Condition>
-          <Condition Action="hide"><![CDATA[AUTH_METHOD<>"Code"]]></Condition>
-          <Condition Action="enable"><![CDATA[AUTH_METHOD="Code"]]></Condition>
-          <Condition Action="disable"><![CDATA[AUTH_METHOD<>"Code"]]></Condition>
-        </Control>
+        <Control Id="LoginCode" Type="Edit" X="40" Y="190" Width="200" Height="18" Property="LOGIN_CODE" ShowCondition="AUTH_METHOD=&quot;Code&quot;" HideCondition="AUTH_METHOD&lt;&gt;&quot;Code&quot;" EnableCondition="AUTH_METHOD=&quot;Code&quot;" DisableCondition="AUTH_METHOD&lt;&gt;&quot;Code&quot;" />
 
         <Control Id="Back" Type="PushButton" X="156" Y="237" Width="75" Height="23" Text="[LANG_BUTTON_BACK]">
-          <Publish Event="NewDialog" Value="LanguageSelectionDlg">1</Publish>
+          <Publish Event="NewDialog" Value="LanguageSelectionDlg" />
         </Control>
         <Control Id="Next" Type="PushButton" X="236" Y="237" Width="75" Height="23" Default="yes" Text="[LANG_BUTTON_NEXT]">
-          <Publish Event="SetProperty" Value="WIXSHELLEXECTARGET=[LOGIN_URL]"><![CDATA[AUTH_METHOD="Browser"]]></Publish>
-          <Publish Event="DoAction" Value="LaunchBrowserForLogin"><![CDATA[AUTH_METHOD="Browser"]]></Publish>
-          <Publish Event="DoAction" Value="ApplyLanguageSettings">1</Publish>
-          <Publish Event="DoAction" Value="ErrorEmptyLoginCode"><![CDATA[AUTH_METHOD="Code" AND LOGIN_CODE=""]]></Publish>
-          <Publish Event="NewDialog" Value="ProductSelectionDlg"><![CDATA[AUTH_METHOD="Browser" OR (AUTH_METHOD="Code" AND LOGIN_CODE<>"")]]></Publish>
+          <Publish Event="SetProperty" Value="WIXSHELLEXECTARGET=[LOGIN_URL]" Condition="AUTH_METHOD=&quot;Browser&quot;" />
+          <Publish Event="DoAction" Value="LaunchBrowserForLogin" Condition="AUTH_METHOD=&quot;Browser&quot;" />
+          <Publish Event="DoAction" Value="ApplyLanguageSettings" />
+          <Publish Event="DoAction" Value="ErrorEmptyLoginCode" Condition="AUTH_METHOD=&quot;Code&quot; AND LOGIN_CODE=&quot;&quot;" />
+          <Publish Event="NewDialog" Value="ProductSelectionDlg" Condition="AUTH_METHOD=&quot;Browser&quot; OR (AUTH_METHOD=&quot;Code&quot; AND LOGIN_CODE&lt;&gt;&quot;&quot;)" />
         </Control>
         <Control Id="Cancel" Type="PushButton" X="318" Y="237" Width="45" Height="23" Cancel="yes" Text="[LANG_BUTTON_CANCEL]" />
         <Control Id="Line" Type="Line" X="0" Y="225" Width="370" Height="1" />
@@ -376,27 +229,21 @@ End If
           </RadioButtonGroup>
         </Control>
 
-        <Control Id="PanelDetails" Type="Text" X="40" Y="115" Width="300" Height="30" Transparent="yes" Text="[LANG_PRODUCT_PANEL_DESC]">
-          <Condition Action="show"><![CDATA[SELECTED_PRODUCT="Panel"]]></Condition>
-          <Condition Action="hide"><![CDATA[SELECTED_PRODUCT<>"Panel"]]></Condition>
-        </Control>
+        <Control Id="PanelDetails" Type="Text" X="40" Y="115" Width="300" Height="30" Transparent="yes" Text="[LANG_PRODUCT_PANEL_DESC]" ShowCondition="SELECTED_PRODUCT=&quot;Panel&quot;" HideCondition="SELECTED_PRODUCT&lt;&gt;&quot;Panel&quot;" />
 
-        <Control Id="AgentDetails" Type="Text" X="40" Y="175" Width="300" Height="30" Transparent="yes" Text="[LANG_PRODUCT_AGENT_DESC]">
-          <Condition Action="show"><![CDATA[SELECTED_PRODUCT="Agent"]]></Condition>
-          <Condition Action="hide"><![CDATA[SELECTED_PRODUCT<>"Agent"]]></Condition>
-        </Control>
+        <Control Id="AgentDetails" Type="Text" X="40" Y="175" Width="300" Height="30" Transparent="yes" Text="[LANG_PRODUCT_AGENT_DESC]" ShowCondition="SELECTED_PRODUCT=&quot;Agent&quot;" HideCondition="SELECTED_PRODUCT&lt;&gt;&quot;Agent&quot;" />
 
         <Control Id="Back" Type="PushButton" X="156" Y="237" Width="75" Height="23" Text="[LANG_BUTTON_BACK]">
-          <Publish Event="NewDialog" Value="AccountConnectionDlg">1</Publish>
+          <Publish Event="NewDialog" Value="AccountConnectionDlg" />
         </Control>
         <Control Id="Next" Type="PushButton" X="236" Y="237" Width="75" Height="23" Default="yes" Text="[LANG_BUTTON_NEXT]">
-          <Publish Event="SetProperty" Value="PANEL_LAUNCH_ON_EXIT=1"><![CDATA[SELECTED_PRODUCT="Panel"]]></Publish>
-          <Publish Event="SetProperty" Value="PANEL_ADD_START_MENU=1"><![CDATA[SELECTED_PRODUCT="Panel"]]></Publish>
-          <Publish Event="SetProperty" Value="PANEL_ADD_DESKTOP=1"><![CDATA[SELECTED_PRODUCT="Panel"]]></Publish>
-          <Publish Event="SetProperty" Value="PANEL_LAUNCH_ON_EXIT=0"><![CDATA[SELECTED_PRODUCT<>"Panel"]]></Publish>
-          <Publish Event="SetProperty" Value="PANEL_ADD_START_MENU=0"><![CDATA[SELECTED_PRODUCT<>"Panel"]]></Publish>
-          <Publish Event="SetProperty" Value="PANEL_ADD_DESKTOP=0"><![CDATA[SELECTED_PRODUCT<>"Panel"]]></Publish>
-          <Publish Event="NewDialog" Value="InstallDirDlg">1</Publish>
+          <Publish Event="SetProperty" Value="PANEL_LAUNCH_ON_EXIT=1" Condition="SELECTED_PRODUCT=&quot;Panel&quot;" />
+          <Publish Event="SetProperty" Value="PANEL_ADD_START_MENU=1" Condition="SELECTED_PRODUCT=&quot;Panel&quot;" />
+          <Publish Event="SetProperty" Value="PANEL_ADD_DESKTOP=1" Condition="SELECTED_PRODUCT=&quot;Panel&quot;" />
+          <Publish Event="SetProperty" Value="PANEL_LAUNCH_ON_EXIT=0" Condition="SELECTED_PRODUCT&lt;&gt;&quot;Panel&quot;" />
+          <Publish Event="SetProperty" Value="PANEL_ADD_START_MENU=0" Condition="SELECTED_PRODUCT&lt;&gt;&quot;Panel&quot;" />
+          <Publish Event="SetProperty" Value="PANEL_ADD_DESKTOP=0" Condition="SELECTED_PRODUCT&lt;&gt;&quot;Panel&quot;" />
+          <Publish Event="NewDialog" Value="InstallDirDlg" />
         </Control>
         <Control Id="Cancel" Type="PushButton" X="318" Y="237" Width="45" Height="23" Cancel="yes" Text="[LANG_BUTTON_CANCEL]" />
         <Control Id="Line" Type="Line" X="0" Y="225" Width="370" Height="1" />
@@ -407,13 +254,13 @@ End If
         <Control Id="Description" Type="Text" X="20" Y="55" Width="330" Height="30" Transparent="yes" Text="[LANG_INSTALLDIR_DESCRIPTION]" />
         <Control Id="FolderEdit" Type="PathEdit" X="20" Y="120" Width="240" Height="18" Property="INSTALLDIR" />
         <Control Id="Browse" Type="PushButton" X="270" Y="119" Width="90" Height="19" Text="[LANG_INSTALLDIR_BROWSE]">
-          <Publish Event="SpawnDialog" Value="BrowseDlg">1</Publish>
+          <Publish Event="SpawnDialog" Value="BrowseDlg" />
         </Control>
         <Control Id="Back" Type="PushButton" X="156" Y="237" Width="75" Height="23" Text="[LANG_BUTTON_BACK]">
-          <Publish Event="NewDialog" Value="ProductSelectionDlg">1</Publish>
+          <Publish Event="NewDialog" Value="ProductSelectionDlg" />
         </Control>
         <Control Id="Next" Type="PushButton" X="236" Y="237" Width="75" Height="23" Default="yes" Text="[LANG_BUTTON_NEXT]">
-          <Publish Event="NewDialog" Value="VerifyReadyDlg">1</Publish>
+          <Publish Event="NewDialog" Value="VerifyReadyDlg" />
         </Control>
         <Control Id="Cancel" Type="PushButton" X="318" Y="237" Width="45" Height="23" Cancel="yes" Text="[LANG_BUTTON_CANCEL]" />
         <Control Id="Line" Type="Line" X="0" Y="225" Width="370" Height="1" />
@@ -423,10 +270,10 @@ End If
         <Control Id="Title" Type="Text" X="20" Y="20" Width="330" Height="30" Transparent="yes" NoPrefix="yes" Text="[LANG_VERIFY_TITLE]" />
         <Control Id="Description" Type="Text" X="20" Y="55" Width="330" Height="30" Transparent="yes" Text="[LANG_VERIFY_DESCRIPTION]" />
         <Control Id="Back" Type="PushButton" X="156" Y="237" Width="75" Height="23" Text="[LANG_BUTTON_BACK]">
-          <Publish Event="NewDialog" Value="InstallDirDlg">1</Publish>
+          <Publish Event="NewDialog" Value="InstallDirDlg" />
         </Control>
         <Control Id="Install" Type="PushButton" X="236" Y="237" Width="75" Height="23" Default="yes" Text="[LANG_VERIFY_INSTALL]">
-          <Publish Event="EndDialog" Value="Return">1</Publish>
+          <Publish Event="EndDialog" Value="Return" />
         </Control>
         <Control Id="Cancel" Type="PushButton" X="318" Y="237" Width="45" Height="23" Cancel="yes" Text="[LANG_BUTTON_CANCEL]" />
         <Control Id="Line" Type="Line" X="0" Y="225" Width="370" Height="1" />
@@ -434,43 +281,27 @@ End If
 
       <Dialog Id="ExitDialog" Width="370" Height="270" Title="[ProductName]">
         <Control Id="Title" Type="Text" X="20" Y="20" Width="330" Height="30" Transparent="yes" NoPrefix="yes" Text="[LANG_EXIT_TITLE]" />
-        <Control Id="PanelDescription" Type="Text" X="20" Y="55" Width="330" Height="40" Transparent="yes" Text="[LANG_EXIT_DESCRIPTION_PANEL]">
-          <Condition Action="show"><![CDATA[SELECTED_PRODUCT="Panel" AND NOT Installed]]></Condition>
-          <Condition Action="hide"><![CDATA[SELECTED_PRODUCT<>"Panel" OR Installed]]></Condition>
-        </Control>
-        <Control Id="AgentDescription" Type="Text" X="20" Y="55" Width="330" Height="40" Transparent="yes" Text="[LANG_EXIT_DESCRIPTION_AGENT]">
-          <Condition Action="show"><![CDATA[SELECTED_PRODUCT="Agent" AND NOT Installed]]></Condition>
-          <Condition Action="hide"><![CDATA[SELECTED_PRODUCT<>"Agent" OR Installed]]></Condition>
-        </Control>
+        <Control Id="PanelDescription" Type="Text" X="20" Y="55" Width="330" Height="40" Transparent="yes" Text="[LANG_EXIT_DESCRIPTION_PANEL]" ShowCondition="SELECTED_PRODUCT=&quot;Panel&quot; AND NOT Installed" HideCondition="SELECTED_PRODUCT&lt;&gt;&quot;Panel&quot; OR Installed" />
+        <Control Id="AgentDescription" Type="Text" X="20" Y="55" Width="330" Height="40" Transparent="yes" Text="[LANG_EXIT_DESCRIPTION_AGENT]" ShowCondition="SELECTED_PRODUCT=&quot;Agent&quot; AND NOT Installed" HideCondition="SELECTED_PRODUCT&lt;&gt;&quot;Agent&quot; OR Installed" />
 
-        <Control Id="LaunchPanel" Type="CheckBox" X="20" Y="110" Width="300" Height="18" Property="PANEL_LAUNCH_ON_EXIT" CheckBoxValue="1" Text="[LANG_EXIT_LAUNCH]">
-          <Condition Action="show"><![CDATA[SELECTED_PRODUCT="Panel" AND NOT Installed]]></Condition>
-          <Condition Action="hide"><![CDATA[SELECTED_PRODUCT<>"Panel" OR Installed]]></Condition>
-        </Control>
-        <Control Id="AddStartMenu" Type="CheckBox" X="20" Y="140" Width="300" Height="18" Property="PANEL_ADD_START_MENU" CheckBoxValue="1" Text="[LANG_EXIT_STARTMENU]">
-          <Condition Action="show"><![CDATA[SELECTED_PRODUCT="Panel" AND NOT Installed]]></Condition>
-          <Condition Action="hide"><![CDATA[SELECTED_PRODUCT<>"Panel" OR Installed]]></Condition>
-        </Control>
-        <Control Id="AddDesktop" Type="CheckBox" X="20" Y="170" Width="300" Height="18" Property="PANEL_ADD_DESKTOP" CheckBoxValue="1" Text="[LANG_EXIT_DESKTOP]">
-          <Condition Action="show"><![CDATA[SELECTED_PRODUCT="Panel" AND NOT Installed]]></Condition>
-          <Condition Action="hide"><![CDATA[SELECTED_PRODUCT<>"Panel" OR Installed]]></Condition>
-        </Control>
+        <Control Id="LaunchPanel" Type="CheckBox" X="20" Y="110" Width="300" Height="18" Property="PANEL_LAUNCH_ON_EXIT" CheckBoxValue="1" Text="[LANG_EXIT_LAUNCH]" ShowCondition="SELECTED_PRODUCT=&quot;Panel&quot; AND NOT Installed" HideCondition="SELECTED_PRODUCT&lt;&gt;&quot;Panel&quot; OR Installed" />
+        <Control Id="AddStartMenu" Type="CheckBox" X="20" Y="140" Width="300" Height="18" Property="PANEL_ADD_START_MENU" CheckBoxValue="1" Text="[LANG_EXIT_STARTMENU]" ShowCondition="SELECTED_PRODUCT=&quot;Panel&quot; AND NOT Installed" HideCondition="SELECTED_PRODUCT&lt;&gt;&quot;Panel&quot; OR Installed" />
+        <Control Id="AddDesktop" Type="CheckBox" X="20" Y="170" Width="300" Height="18" Property="PANEL_ADD_DESKTOP" CheckBoxValue="1" Text="[LANG_EXIT_DESKTOP]" ShowCondition="SELECTED_PRODUCT=&quot;Panel&quot; AND NOT Installed" HideCondition="SELECTED_PRODUCT&lt;&gt;&quot;Panel&quot; OR Installed" />
 
         <Control Id="Finish" Type="PushButton" X="236" Y="237" Width="75" Height="23" Default="yes" Text="[LANG_BUTTON_FINISH]">
-          <Publish Event="EndDialog" Value="Return">1</Publish>
+          <Publish Event="EndDialog" Value="Return" />
         </Control>
         <Control Id="Cancel" Type="PushButton" X="318" Y="237" Width="45" Height="23" Cancel="yes" Text="[LANG_BUTTON_CANCEL]" />
         <Control Id="Line" Type="Line" X="0" Y="225" Width="370" Height="1" />
       </Dialog>
 
-      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="LaunchPanel"><![CDATA[NOT Installed AND SELECTED_PRODUCT="Panel" AND PANEL_LAUNCH_ON_EXIT="1"]]></Publish>
+      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="LaunchPanel" Condition="NOT Installed AND SELECTED_PRODUCT=&quot;Panel&quot; AND PANEL_LAUNCH_ON_EXIT=&quot;1&quot;" />
     </UI>
 
     <CustomAction Id="SetInstallationMode" Property="INSTALLATION_MODE" Value="[SELECTED_PRODUCT]" />
 
     <!-- Disable default WiX UI to avoid duplicate dialogs -->
-    <UIRef Id="WixUI_Minimal" />
+    <ui:WixUI Id="WixUI_Minimal" />
     <Property Id="WIXUI_MODE" Value="Custom" />
-
-  </Product>
+  </Package>
 </Wix>
