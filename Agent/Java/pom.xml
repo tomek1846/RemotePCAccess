@@ -411,7 +411,7 @@
                         <executions>
                             <execution>
                                 <id>prepare-msi-payload</id>
-                                <phase>package</phase>
+                                <phase>verify</phase>
                                 <configuration>
                                     <target>
                                         <delete file="${distribution.msi.root}" quiet="true" />
@@ -505,17 +505,24 @@
                                         <argument>en-us</argument>
                                         <argument>-culture</argument>
                                         <argument>pl-pl</argument>
-                                        <argument>-dProductVersion=${project.version}</argument>
-                                        <argument>-dPanelExecutable="${distribution.msi.payload.dir}/Panel/RemoteAccesor-Panel-${agent.version}.exe"</argument>
-                                        <argument>-dPanelJar="${distribution.msi.payload.dir}/Panel/RemoteAccesor-Panel-${agent.version}.jar"</argument>
-                                        <argument>-dAgentExecutable="${distribution.msi.payload.dir}/Agent/RemoteAccesor-Agent-${agent.version}.exe"</argument>
-                                        <argument>-dAgentJar="${distribution.msi.payload.dir}/Agent/RemoteAccesor-Agent-${agent.version}.jar"</argument>
-                                        <argument>-dPanelExecutableName=RemoteAccesor-Panel-${agent.version}.exe</argument>
-                                        <argument>-dAgentExecutableName=RemoteAccesor-Agent-${agent.version}.exe</argument>
-                                        <argument>-dRemoteAccesorIcon="${distribution.msi.payload.dir}/icon.ico"</argument>
-                                        <argument>-dLicensePlRtf="${project.basedir}/src/main/wix/license-pl.rtf"</argument>
-                                        <argument>-dLicenseEnRtf="${project.basedir}/src/main/wix/license-en.rtf"</argument>
-                                        <argument>-dApplyLanguageSettingsScript="${apply.language.settings.script}"</argument>
+                                        <argument>-d</argument>
+                                        <argument>ProductVersion=${project.version}</argument>
+                                        <argument>-d</argument>
+                                        <argument>PanelExecutable=${distribution.msi.payload.dir}/Panel/RemoteAccesor-Panel-${agent.version}.exe</argument>
+                                        <argument>-d</argument>
+                                        <argument>PanelJar=${distribution.msi.payload.dir}/Panel/RemoteAccesor-Panel-${agent.version}.jar</argument>
+                                        <argument>-d</argument>
+                                        <argument>AgentExecutable=${distribution.msi.payload.dir}/Agent/RemoteAccesor-Agent-${agent.version}.exe</argument>
+                                        <argument>-d</argument>
+                                        <argument>AgentJar=${distribution.msi.payload.dir}/Agent/RemoteAccesor-Agent-${agent.version}.jar</argument>
+                                        <argument>-d</argument>
+                                        <argument>RemoteAccesorIcon=${distribution.msi.payload.dir}/icon.ico</argument>
+                                        <argument>-d</argument>
+                                        <argument>LicensePlRtf=${project.basedir}/src/main/wix/license-pl.rtf</argument>
+                                        <argument>-d</argument>
+                                        <argument>LicenseEnRtf=${project.basedir}/src/main/wix/license-en.rtf</argument>
+                                        <argument>-d</argument>
+                                        <argument>ApplyLanguageSettingsScript=${apply.language.settings.script}</argument>
                                         <argument>-intermediatefolder</argument>
                                         <argument>${wix.intermediate.dir}</argument>
                                         <argument>-out</argument>
