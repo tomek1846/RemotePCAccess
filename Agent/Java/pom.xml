@@ -411,7 +411,7 @@
                         <executions>
                             <execution>
                                 <id>prepare-msi-payload</id>
-                                <phase>verify</phase>
+                                <phase>package</phase>
                                 <configuration>
                                     <target>
                                         <delete file="${distribution.msi.root}" quiet="true" />
