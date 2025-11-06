@@ -71,7 +71,7 @@
 
     <Binary Id="RaBackgroundImage" SourceFile="$(var.InstallerBackground)" />
     <Binary Id="RaHeaderImage" SourceFile="$(var.InstallerHeader)" />
-    <Binary Id="RaAccentAnimation" SourceFile="$(var.InstallerAccent)" />
+    <Binary Id="RaAccentImage" SourceFile="$(var.InstallerAccent)" />
 
     <!-- Directory tree -->
     <StandardDirectory Id="ProgramFilesFolder">
@@ -175,10 +175,10 @@
       <Dialog Id="RaLanguageSelectionDlg" Width="370" Height="270" Title="[ProductName]">
         <Control Id="Background" Type="Bitmap" X="0" Y="0" Width="370" Height="270" TabSkip="yes" Text="RaBackgroundImage" />
         <Control Id="Header" Type="Bitmap" X="0" Y="0" Width="370" Height="80" TabSkip="yes" Text="RaHeaderImage" />
-        <Control Id="BrandTitle" Type="Text" X="20" Y="20" Width="230" Height="24" Transparent="yes" NoPrefix="yes" TextStyle="WixUI_Font_Bigger" Text="[ProductName]" />
+        <Control Id="BrandTitle" Type="Text" X="20" Y="20" Width="230" Height="24" Transparent="yes" NoPrefix="yes" Text="[ProductName]" />
         <Control Id="BrandTagline" Type="Text" X="20" Y="50" Width="240" Height="18" Transparent="yes" NoPrefix="yes" Text="[LANG_BRANDING_TAGLINE]" />
-        <Control Id="Accent" Type="Animation" X="260" Y="10" Width="100" Height="100" TabSkip="yes" Play="yes" Loop="yes" Text="RaAccentAnimation" />
-        <Control Id="Title" Type="Text" X="20" Y="100" Width="330" Height="24" Transparent="yes" NoPrefix="yes" TextStyle="WixUI_Font_Bigger" Text="[LANG_LANGUAGE_TITLE]" />
+        <Control Id="Accent" Type="Bitmap" X="260" Y="10" Width="100" Height="100" TabSkip="yes" Text="RaAccentImage" />
+        <Control Id="Title" Type="Text" X="20" Y="100" Width="330" Height="24" Transparent="yes" NoPrefix="yes" Text="[LANG_LANGUAGE_TITLE]" />
         <Control Id="Description" Type="Text" X="20" Y="135" Width="330" Height="30" Transparent="yes" Text="[LANG_LANGUAGE_DESCRIPTION]" />
         <Control Id="LanguageLabel" Type="Text" X="20" Y="180" Width="150" Height="18" Transparent="yes" Text="[LANG_LANGUAGE_LABEL]" />
         <Control Id="LanguageCombo" Type="ComboBox" X="20" Y="200" Width="240" Height="18" Property="SELECTED_LANGUAGE" ComboList="yes" Sorted="no">
@@ -201,10 +201,10 @@
       <Dialog Id="RaAccountConnectionDlg" Width="370" Height="270" Title="[ProductName]">
         <Control Id="Background" Type="Bitmap" X="0" Y="0" Width="370" Height="270" TabSkip="yes" Text="RaBackgroundImage" />
         <Control Id="Header" Type="Bitmap" X="0" Y="0" Width="370" Height="80" TabSkip="yes" Text="RaHeaderImage" />
-        <Control Id="BrandTitle" Type="Text" X="20" Y="20" Width="230" Height="24" Transparent="yes" NoPrefix="yes" TextStyle="WixUI_Font_Bigger" Text="[ProductName]" />
+        <Control Id="BrandTitle" Type="Text" X="20" Y="20" Width="230" Height="24" Transparent="yes" NoPrefix="yes" Text="[ProductName]" />
         <Control Id="BrandTagline" Type="Text" X="20" Y="50" Width="240" Height="18" Transparent="yes" NoPrefix="yes" Text="[LANG_BRANDING_TAGLINE]" />
-        <Control Id="Accent" Type="Animation" X="260" Y="10" Width="100" Height="100" TabSkip="yes" Play="yes" Loop="yes" Text="RaAccentAnimation" />
-        <Control Id="Title" Type="Text" X="20" Y="100" Width="330" Height="24" Transparent="yes" NoPrefix="yes" TextStyle="WixUI_Font_Bigger" Text="[LANG_ACCOUNT_TITLE]" />
+        <Control Id="Accent" Type="Bitmap" X="260" Y="10" Width="100" Height="100" TabSkip="yes" Text="RaAccentImage" />
+        <Control Id="Title" Type="Text" X="20" Y="100" Width="330" Height="24" Transparent="yes" NoPrefix="yes" Text="[LANG_ACCOUNT_TITLE]" />
         <Control Id="Description" Type="Text" X="20" Y="135" Width="330" Height="30" Transparent="yes" Text="[LANG_ACCOUNT_DESCRIPTION]" />
 
         <Control Id="AuthMethodGroup" Type="RadioButtonGroup" X="20" Y="170" Width="330" Height="60" Property="AUTH_METHOD">
@@ -239,10 +239,10 @@
       <Dialog Id="RaProductSelectionDlg" Width="370" Height="270" Title="[ProductName]">
         <Control Id="Background" Type="Bitmap" X="0" Y="0" Width="370" Height="270" TabSkip="yes" Text="RaBackgroundImage" />
         <Control Id="Header" Type="Bitmap" X="0" Y="0" Width="370" Height="80" TabSkip="yes" Text="RaHeaderImage" />
-        <Control Id="BrandTitle" Type="Text" X="20" Y="20" Width="230" Height="24" Transparent="yes" NoPrefix="yes" TextStyle="WixUI_Font_Bigger" Text="[ProductName]" />
+        <Control Id="BrandTitle" Type="Text" X="20" Y="20" Width="230" Height="24" Transparent="yes" NoPrefix="yes" Text="[ProductName]" />
         <Control Id="BrandTagline" Type="Text" X="20" Y="50" Width="240" Height="18" Transparent="yes" NoPrefix="yes" Text="[LANG_BRANDING_TAGLINE]" />
-        <Control Id="Accent" Type="Animation" X="260" Y="10" Width="100" Height="100" TabSkip="yes" Play="yes" Loop="yes" Text="RaAccentAnimation" />
-        <Control Id="Title" Type="Text" X="20" Y="100" Width="330" Height="24" Transparent="yes" NoPrefix="yes" TextStyle="WixUI_Font_Bigger" Text="[LANG_PRODUCT_TITLE]" />
+        <Control Id="Accent" Type="Bitmap" X="260" Y="10" Width="100" Height="100" TabSkip="yes" Text="RaAccentImage" />
+        <Control Id="Title" Type="Text" X="20" Y="100" Width="330" Height="24" Transparent="yes" NoPrefix="yes" Text="[LANG_PRODUCT_TITLE]" />
         <Control Id="Description" Type="Text" X="20" Y="135" Width="330" Height="30" Transparent="yes" Text="[LANG_PRODUCT_DESCRIPTION]" />
 
         <Control Id="ProductChoice" Type="RadioButtonGroup" X="20" Y="170" Width="330" Height="60" Property="SELECTED_PRODUCT">
@@ -275,10 +275,10 @@
       <Dialog Id="RaInstallDirDlg" Width="370" Height="270" Title="[ProductName]">
         <Control Id="Background" Type="Bitmap" X="0" Y="0" Width="370" Height="270" TabSkip="yes" Text="RaBackgroundImage" />
         <Control Id="Header" Type="Bitmap" X="0" Y="0" Width="370" Height="80" TabSkip="yes" Text="RaHeaderImage" />
-        <Control Id="BrandTitle" Type="Text" X="20" Y="20" Width="230" Height="24" Transparent="yes" NoPrefix="yes" TextStyle="WixUI_Font_Bigger" Text="[ProductName]" />
+        <Control Id="BrandTitle" Type="Text" X="20" Y="20" Width="230" Height="24" Transparent="yes" NoPrefix="yes" Text="[ProductName]" />
         <Control Id="BrandTagline" Type="Text" X="20" Y="50" Width="240" Height="18" Transparent="yes" NoPrefix="yes" Text="[LANG_BRANDING_TAGLINE]" />
-        <Control Id="Accent" Type="Animation" X="260" Y="10" Width="100" Height="100" TabSkip="yes" Play="yes" Loop="yes" Text="RaAccentAnimation" />
-        <Control Id="Title" Type="Text" X="20" Y="100" Width="330" Height="24" Transparent="yes" NoPrefix="yes" TextStyle="WixUI_Font_Bigger" Text="[LANG_INSTALLDIR_TITLE]" />
+        <Control Id="Accent" Type="Bitmap" X="260" Y="10" Width="100" Height="100" TabSkip="yes" Text="RaAccentImage" />
+        <Control Id="Title" Type="Text" X="20" Y="100" Width="330" Height="24" Transparent="yes" NoPrefix="yes" Text="[LANG_INSTALLDIR_TITLE]" />
         <Control Id="Description" Type="Text" X="20" Y="135" Width="330" Height="30" Transparent="yes" Text="[LANG_INSTALLDIR_DESCRIPTION]" />
         <Control Id="FolderEdit" Type="PathEdit" X="20" Y="185" Width="240" Height="18" Property="INSTALLDIR" />
         <Control Id="Browse" Type="PushButton" X="270" Y="184" Width="90" Height="19" Text="[LANG_INSTALLDIR_BROWSE]">
@@ -296,11 +296,11 @@
 
       <Dialog Id="RaVerifyReadyDlg" Width="370" Height="270" Title="[ProductName]">
         <Control Id="Background" Type="Bitmap" X="0" Y="0" Width="370" Height="270" TabSkip="yes" Text="RaBackgroundImage" />
-        <Control Id="Header" Type="Bitmap" X="0" Y="0" Width="370" Height="80" TabSkip="yes" Text="RaHeaderImage" />
+        <Control Id="BrandTitle" Type="Text" X="20" Y="20" Width="230" Height="24" Transparent="yes" NoPrefix="yes" Text="[ProductName]" />
         <Control Id="BrandTitle" Type="Text" X="20" Y="20" Width="230" Height="24" Transparent="yes" NoPrefix="yes" TextStyle="WixUI_Font_Bigger" Text="[ProductName]" />
         <Control Id="BrandTagline" Type="Text" X="20" Y="50" Width="240" Height="18" Transparent="yes" NoPrefix="yes" Text="[LANG_BRANDING_TAGLINE]" />
-        <Control Id="Accent" Type="Animation" X="260" Y="10" Width="100" Height="100" TabSkip="yes" Play="yes" Loop="yes" Text="RaAccentAnimation" />
-        <Control Id="Title" Type="Text" X="20" Y="100" Width="330" Height="24" Transparent="yes" NoPrefix="yes" TextStyle="WixUI_Font_Bigger" Text="[LANG_VERIFY_TITLE]" />
+        <Control Id="Accent" Type="Bitmap" X="260" Y="10" Width="100" Height="100" TabSkip="yes" Text="RaAccentImage" />
+        <Control Id="Title" Type="Text" X="20" Y="100" Width="330" Height="24" Transparent="yes" NoPrefix="yes" Text="[LANG_VERIFY_TITLE]" />
         <Control Id="Description" Type="Text" X="20" Y="135" Width="330" Height="30" Transparent="yes" Text="[LANG_VERIFY_DESCRIPTION]" />
         <Control Id="Back" Type="PushButton" X="156" Y="244" Width="75" Height="23" Text="[LANG_BUTTON_BACK]">
           <Publish Event="NewDialog" Value="RaInstallDirDlg" />
@@ -315,10 +315,10 @@
       <Dialog Id="RaExitDialog" Width="370" Height="270" Title="[ProductName]">
         <Control Id="Background" Type="Bitmap" X="0" Y="0" Width="370" Height="270" TabSkip="yes" Text="RaBackgroundImage" />
         <Control Id="Header" Type="Bitmap" X="0" Y="0" Width="370" Height="80" TabSkip="yes" Text="RaHeaderImage" />
-        <Control Id="BrandTitle" Type="Text" X="20" Y="20" Width="230" Height="24" Transparent="yes" NoPrefix="yes" TextStyle="WixUI_Font_Bigger" Text="[ProductName]" />
+        <Control Id="BrandTitle" Type="Text" X="20" Y="20" Width="230" Height="24" Transparent="yes" NoPrefix="yes" Text="[ProductName]" />
         <Control Id="BrandTagline" Type="Text" X="20" Y="50" Width="240" Height="18" Transparent="yes" NoPrefix="yes" Text="[LANG_BRANDING_TAGLINE]" />
-        <Control Id="Accent" Type="Animation" X="260" Y="10" Width="100" Height="100" TabSkip="yes" Play="yes" Loop="yes" Text="RaAccentAnimation" />
-        <Control Id="Title" Type="Text" X="20" Y="100" Width="330" Height="24" Transparent="yes" NoPrefix="yes" TextStyle="WixUI_Font_Bigger" Text="[LANG_EXIT_TITLE]" />
+        <Control Id="Accent" Type="Bitmap" X="260" Y="10" Width="100" Height="100" TabSkip="yes" Text="RaAccentImage" />
+        <Control Id="Title" Type="Text" X="20" Y="100" Width="330" Height="24" Transparent="yes" NoPrefix="yes" Text="[LANG_EXIT_TITLE]" />
         <Control Id="PanelDescription" Type="Text" X="20" Y="135" Width="330" Height="40" Transparent="yes" Text="[LANG_EXIT_DESCRIPTION_PANEL]" ShowCondition="SELECTED_PRODUCT=&quot;Panel&quot; AND NOT Installed" HideCondition="SELECTED_PRODUCT&lt;&gt;&quot;Panel&quot; OR Installed" />
         <Control Id="AgentDescription" Type="Text" X="20" Y="135" Width="330" Height="40" Transparent="yes" Text="[LANG_EXIT_DESCRIPTION_AGENT]" ShowCondition="SELECTED_PRODUCT=&quot;Agent&quot; AND NOT Installed" HideCondition="SELECTED_PRODUCT&lt;&gt;&quot;Agent&quot; OR Installed" />
 

@@ -522,7 +522,7 @@
                                         <argument>-d</argument>
                                         <argument>InstallerHeader=${project.basedir}/src/main/wix/installer-header.png</argument>
                                         <argument>-d</argument>
-                                        <argument>InstallerAccent=${project.basedir}/src/main/wix/installer-accent.avi</argument>
+                                        <argument>InstallerAccent=${project.basedir}/src/main/wix/installer-accent.png</argument>
                                         <argument>-d</argument>
                                         <argument>LicensePlRtf=${project.basedir}/src/main/wix/license-pl.rtf</argument>
                                         <argument>-d</argument>
