@@ -313,7 +313,7 @@ public final class Main {
             synchronizeArtifact(distributionRoot, AgentDirectories.resolveAgentsWindowsAllDir(),
                     "RemoteAccesor-Panel-" + AGENT_VERSION + ".exe");
             synchronizeArtifact(distributionRoot, AgentDirectories.resolveAgentsWindowsDir(),
-                    "RemoteAccesor-ALL-" + AGENT_VERSION + ".msi");
+                    "RemoteAccesor-ALL.msi");
         } catch (Exception e) {
             AgentLogger.log(LogCategory.ERROR, "Nie udało się zsynchronizować plików dystrybucyjnych agenta.", e);
         }

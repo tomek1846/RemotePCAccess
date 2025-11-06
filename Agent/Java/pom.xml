@@ -464,7 +464,7 @@
                                 <configuration>
                                     <target>
                                         <mkdir dir="${distribution.output.dir}" />
-                                        <copy file="${distribution.msi.output.dir}/RemoteAccesor-ALL-${agent.version}.msi"
+                                        <copy file="${distribution.msi.output.dir}/RemoteAccesor-ALL.msi"
                                               todir="${distribution.output.dir}"
                                               overwrite="true" />
                                     </target>
@@ -518,15 +518,23 @@
                                         <argument>-d</argument>
                                         <argument>RemoteAccesorIcon=${distribution.msi.payload.dir}/icon.ico</argument>
                                         <argument>-d</argument>
+                                        <argument>InstallerBackground=${project.basedir}/src/main/wix/installer-background.png</argument>
+                                        <argument>-d</argument>
+                                        <argument>InstallerHeader=${project.basedir}/src/main/wix/installer-header.png</argument>
+                                        <argument>-d</argument>
+                                        <argument>InstallerAccent=${project.basedir}/src/main/wix/installer-accent.avi</argument>
+                                        <argument>-d</argument>
                                         <argument>LicensePlRtf=${project.basedir}/src/main/wix/license-pl.rtf</argument>
                                         <argument>-d</argument>
                                         <argument>LicenseEnRtf=${project.basedir}/src/main/wix/license-en.rtf</argument>
                                         <argument>-d</argument>
                                         <argument>ApplyLanguageSettingsScript=${apply.language.settings.script}</argument>
+                                        <argument>-d</argument>
+                                        <argument>LaunchBrowserScript=${project.basedir}/src/main/wix/LaunchBrowser.vbs</argument>
                                         <argument>-intermediatefolder</argument>
                                         <argument>${wix.intermediate.dir}</argument>
                                         <argument>-out</argument>
-                                        <argument>${distribution.msi.output.dir}/RemoteAccesor-ALL-${agent.version}.msi</argument>
+                                        <argument>${distribution.msi.output.dir}/RemoteAccesor-ALL.msi</argument>
                                         <argument>-pdb</argument>
                                         <argument>${distribution.msi.output.dir}/RemoteAccesor-ALL-${agent.version}.wixpdb</argument>
                                     </arguments>

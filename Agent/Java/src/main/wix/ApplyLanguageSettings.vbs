@@ -1,3 +1,5 @@
+Option Explicit
+
 Function SetText(propertyName, value)
   Session.Property(propertyName) = value
 End Function
@@ -12,8 +14,9 @@ If lang = "pl-PL" Then
   SetText "LANG_BUTTON_NEXT", "Dalej >"
   SetText "LANG_BUTTON_BACK", "< Wstecz"
   SetText "LANG_BUTTON_CANCEL", "Anuluj"
-  SetText "LANG_BUTTON_FINISH", "Zakoñcz"
+    SetText "LANG_BUTTON_FINISH", "Zakoñcz"
 
+  SetText "LANG_BRANDING_TAGLINE", "Nowoczesne zdalne wsparcie dla Twojego zespo³u."
   SetText "LANG_LANGUAGE_TITLE", "Wybierz jêzyk instalatora"
   SetText "LANG_LANGUAGE_DESCRIPTION", "Wska¿ jêzyk, którego chcesz u¿ywaæ podczas instalacji."
   SetText "LANG_LANGUAGE_LABEL", "Jêzyk:"
@@ -55,6 +58,7 @@ Else
   SetText "LANG_BUTTON_CANCEL", "Cancel"
   SetText "LANG_BUTTON_FINISH", "Finish"
 
+  SetText "LANG_BRANDING_TAGLINE", "Secure remote support for modern teams."
   SetText "LANG_LANGUAGE_TITLE", "Choose installer language"
   SetText "LANG_LANGUAGE_DESCRIPTION", "Select the language that will be used during this setup."
   SetText "LANG_LANGUAGE_LABEL", "Language:"
