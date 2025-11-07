@@ -178,31 +178,31 @@
     <CustomAction Id="SetPolishLanguageFromSystem" Property="SELECTED_LANGUAGE" Value="pl-PL" />
 
     <CustomAction Id="ApplyLanguageSettings"
-                  BinaryKey="RemoteAccesorCustomActions"
-                  DllEntry="ApplyLanguageSettings"
+                  BinaryRef="RemoteAccesorCustomActions"
+                  EntryPoint="ApplyLanguageSettings"
                   Execute="immediate"
                   Return="check" />
 
     <CustomAction Id="EvaluateCompatibility"
-                  BinaryKey="RemoteAccesorCustomActions"
-                  DllEntry="EvaluateCompatibility"
+                  BinaryRef="RemoteAccesorCustomActions"
+                  EntryPoint="EvaluateCompatibility"
                   Execute="immediate"
                   Return="check" />
 
     <CustomAction Id="LaunchBrowserForLogin"
-                  BinaryKey="RemoteAccesorCustomActions"
-                  DllEntry="LaunchBrowserForLogin"
+                  BinaryRef="RemoteAccesorCustomActions"
+                  EntryPoint="LaunchBrowserForLogin"
                   Execute="immediate"
                   Return="check"
                   Impersonate="yes" />
     <CustomAction Id="ValidateInstallerLogin"
-                  BinaryKey="RemoteAccesorCustomActions"
-                  DllEntry="ValidateInstallerLogin"
+                  BinaryRef="RemoteAccesorCustomActions"
+                  EntryPoint="ValidateInstallerLogin"
                   Execute="immediate"
                   Return="check" />
     <CustomAction Id="CompleteInstallerTwoFactor"
-                  BinaryKey="RemoteAccesorCustomActions"
-                  DllEntry="CompleteInstallerTwoFactor"
+                  BinaryRef="RemoteAccesorCustomActions"
+                  EntryPoint="CompleteInstallerTwoFactor"
                   Execute="immediate"
                   Return="check" />
 
