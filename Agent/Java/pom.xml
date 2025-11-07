@@ -519,11 +519,9 @@
                                         <argument>-d</argument>
                                         <argument>RemoteAccesorIcon=${distribution.msi.payload.dir}/icon.ico</argument>
                                         <argument>-d</argument>
-                                        <argument>InstallerBackground=${project.basedir}/src/main/wix/installer-background.png</argument>
+                                        <argument>InstallerBackground=${project.basedir}/src/main/resource/installer-background.png</argument>
                                         <argument>-d</argument>
-                                        <argument>InstallerHeader=${project.basedir}/src/main/wix/installer-header.png</argument>
-                                        <argument>-d</argument>
-                                        <argument>InstallerAccent=${project.basedir}/src/main/wix/installer-accent.png</argument>
+                                        <argument>InstallerLogo=${project.basedir}/src/main/resources/logo.png</argument>
                                         <argument>-d</argument>
                                         <argument>LicensePlRtf=${project.basedir}/src/main/wix/license-pl.rtf</argument>
                                         <argument>-d</argument>

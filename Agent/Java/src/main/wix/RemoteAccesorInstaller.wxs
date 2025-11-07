@@ -20,7 +20,7 @@
     <Property Id="TWO_FACTOR_CHALLENGE" Secure="yes" Hidden="yes" />
     <Property Id="TWO_FACTOR_CODE" Secure="yes" Hidden="yes" />
     <Property Id="LOGIN_TWO_FACTOR_REQUIRED" Value="0" />
-    <Property Id="TWO_FACTOR_PROMPT" Value="[LANG_TWO_FACTOR_DESCRIPTION]" />
+    <Property Id="TWO_FACTOR_PROMPT" Value="This account requires an additional verification step." />
     <Property Id="SELECTED_PRODUCT" Value="Panel" />
     <Property Id="SELECTED_LANGUAGE" Value="en-US" />
 
@@ -90,12 +90,12 @@
     <Property Id="LANG_COMPAT_BADGE_OK" Value="MET" />
     <Property Id="LANG_COMPAT_BADGE_WARN" Value="ACTION NEEDED" />
     <Property Id="LANG_COMPAT_STATUS_PENDING" Value="Running checks..." />
-    <Property Id="LANG_COMPAT_JAVA_OK" Value="Requirement met - Java [VERSION] detected." />
-    <Property Id="LANG_COMPAT_JAVA_OUTDATED" Value="Needs attention - Java [VERSION] detected. Version [MIN_VERSION] or newer is required." />
+    <Property Id="LANG_COMPAT_JAVA_OK" Value="Requirement met - Java [[VERSION]] detected." />
+    <Property Id="LANG_COMPAT_JAVA_OUTDATED" Value="Needs attention - Java [[VERSION]] detected. Version [[MIN_VERSION]] or newer is required." />
     <Property Id="LANG_COMPAT_JAVA_MISSING" Value="Java runtime not found - install Java 17 or newer to unlock all features." />
     <Property Id="LANG_COMPAT_JAVA_BUTTON" Value="Download Java" />
-    <Property Id="LANG_COMPAT_OS_OK" Value="Requirement met - [OS_NAME] ([OS_VERSION]) is supported." />
-    <Property Id="LANG_COMPAT_OS_OLD" Value="Needs attention - [OS_NAME] ([OS_VERSION]) detected. Windows 7 SP1 or newer is required." />
+    <Property Id="LANG_COMPAT_OS_OK" Value="Requirement met - [[OS_NAME]] ([[OS_VERSION]]) is supported." />
+    <Property Id="LANG_COMPAT_OS_OLD" Value="Needs attention - [[OS_NAME]] ([[OS_VERSION]]) detected. Windows 7 SP1 or newer is required." />
     <Property Id="LANG_COMPAT_OS_UNKNOWN" Value="We could not detect your Windows version. Make sure you are running Windows 7 SP1 or newer." />
     <Property Id="LANG_COMPAT_OS_BUTTON" Value="Learn more" />
 
@@ -111,8 +111,7 @@
     <Icon Id="RemoteAccesorIcon" SourceFile="$(var.RemoteAccesorIcon)" />
 
     <Binary Id="RaBackgroundImage" SourceFile="$(var.InstallerBackground)" />
-    <Binary Id="RaHeaderImage" SourceFile="$(var.InstallerHeader)" />
-    <Binary Id="RaAccentImage" SourceFile="$(var.InstallerAccent)" />
+    <Binary Id="RaLogoImage" SourceFile="$(var.InstallerLogo)" />
 
     <!-- Directory tree -->
     <StandardDirectory Id="ProgramFilesFolder">
@@ -224,10 +223,9 @@
 
       <Dialog Id="RaLanguageSelectionDlg" Width="370" Height="270" Title="[ProductName]">
         <Control Id="Background" Type="Bitmap" X="0" Y="0" Width="370" Height="270" TabSkip="yes" Text="RaBackgroundImage" />
-        <Control Id="Header" Type="Bitmap" X="0" Y="0" Width="370" Height="80" TabSkip="yes" Text="RaHeaderImage" />
+        <Control Id="Logo" Type="Bitmap" X="280" Y="10" Width="80" Height="80" TabSkip="yes" Text="RaLogoImage" />
         <Control Id="BrandTitle" Type="Text" X="20" Y="20" Width="230" Height="24" Transparent="yes" NoPrefix="yes" Text="{\BrandTitleStyle}[ProductName]" />
         <Control Id="BrandTagline" Type="Text" X="20" Y="50" Width="240" Height="18" Transparent="yes" NoPrefix="yes" Text="{\BrandTaglineStyle}[LANG_BRANDING_TAGLINE]" />
-        <Control Id="Accent" Type="Bitmap" X="260" Y="10" Width="100" Height="100" TabSkip="yes" Text="RaAccentImage" />
         <Control Id="Title" Type="Text" X="20" Y="100" Width="330" Height="24" Transparent="yes" NoPrefix="yes" Text="{\HeadingStyle}[LANG_LANGUAGE_TITLE]" />
         <Control Id="Description" Type="Text" X="20" Y="135" Width="330" Height="30" Transparent="yes" Text="{\BodyStyle}[LANG_LANGUAGE_DESCRIPTION]" />
         <Control Id="LanguageLabel" Type="Text" X="20" Y="180" Width="150" Height="18" Transparent="yes" Text="{\BodyStyle}[LANG_LANGUAGE_LABEL]" />
@@ -250,10 +248,9 @@
 
       <Dialog Id="RaAccountConnectionDlg" Width="370" Height="270" Title="[ProductName]">
         <Control Id="Background" Type="Bitmap" X="0" Y="0" Width="370" Height="270" TabSkip="yes" Text="RaBackgroundImage" />
-        <Control Id="Header" Type="Bitmap" X="0" Y="0" Width="370" Height="80" TabSkip="yes" Text="RaHeaderImage" />
+        <Control Id="Logo" Type="Bitmap" X="280" Y="10" Width="80" Height="80" TabSkip="yes" Text="RaLogoImage" />
         <Control Id="BrandTitle" Type="Text" X="20" Y="20" Width="230" Height="24" Transparent="yes" NoPrefix="yes" Text="{\BrandTitleStyle}[ProductName]" />
         <Control Id="BrandTagline" Type="Text" X="20" Y="50" Width="240" Height="18" Transparent="yes" NoPrefix="yes" Text="{\BrandTaglineStyle}[LANG_BRANDING_TAGLINE]" />
-        <Control Id="Accent" Type="Bitmap" X="260" Y="10" Width="100" Height="100" TabSkip="yes" Text="RaAccentImage" />
         <Control Id="Title" Type="Text" X="20" Y="100" Width="330" Height="24" Transparent="yes" NoPrefix="yes" Text="{\HeadingStyle}[LANG_ACCOUNT_TITLE]" />
         <Control Id="Description" Type="Text" X="20" Y="135" Width="330" Height="30" Transparent="yes" Text="{\BodyStyle}[LANG_ACCOUNT_DESCRIPTION]" />
 
@@ -296,10 +293,9 @@
 
       <Dialog Id="RaTwoFactorDlg" Width="370" Height="270" Title="[ProductName]">
         <Control Id="Background" Type="Bitmap" X="0" Y="0" Width="370" Height="270" TabSkip="yes" Text="RaBackgroundImage" />
-        <Control Id="Header" Type="Bitmap" X="0" Y="0" Width="370" Height="80" TabSkip="yes" Text="RaHeaderImage" />
+        <Control Id="Logo" Type="Bitmap" X="280" Y="10" Width="80" Height="80" TabSkip="yes" Text="RaLogoImage" />
         <Control Id="BrandTitle" Type="Text" X="20" Y="20" Width="230" Height="24" Transparent="yes" NoPrefix="yes" Text="{\BrandTitleStyle}[ProductName]" />
         <Control Id="BrandTagline" Type="Text" X="20" Y="50" Width="240" Height="18" Transparent="yes" NoPrefix="yes" Text="{\BrandTaglineStyle}[LANG_BRANDING_TAGLINE]" />
-        <Control Id="Accent" Type="Bitmap" X="260" Y="10" Width="100" Height="100" TabSkip="yes" Text="RaAccentImage" />
         <Control Id="Title" Type="Text" X="20" Y="100" Width="330" Height="24" Transparent="yes" NoPrefix="yes" Text="{\HeadingStyle}[LANG_TWO_FACTOR_TITLE]" />
         <Control Id="Description" Type="Text" X="20" Y="135" Width="330" Height="24" Transparent="yes" Text="{\BodyStyle}[TWO_FACTOR_PROMPT]" />
         <Control Id="Note" Type="Text" X="20" Y="162" Width="330" Height="18" Transparent="yes" Text="{\BodyStyle}[LANG_TWO_FACTOR_NOTE]" />
@@ -320,10 +316,9 @@
 
       <Dialog Id="RaCompatibilityCheckDlg" Width="370" Height="270" Title="[ProductName]">
         <Control Id="Background" Type="Bitmap" X="0" Y="0" Width="370" Height="270" TabSkip="yes" Text="RaBackgroundImage" />
-        <Control Id="Header" Type="Bitmap" X="0" Y="0" Width="370" Height="80" TabSkip="yes" Text="RaHeaderImage" />
+        <Control Id="Logo" Type="Bitmap" X="280" Y="10" Width="80" Height="80" TabSkip="yes" Text="RaLogoImage" />
         <Control Id="BrandTitle" Type="Text" X="20" Y="20" Width="230" Height="24" Transparent="yes" NoPrefix="yes" Text="{\BrandTitleStyle}[ProductName]" />
         <Control Id="BrandTagline" Type="Text" X="20" Y="50" Width="240" Height="18" Transparent="yes" NoPrefix="yes" Text="{\BrandTaglineStyle}[LANG_BRANDING_TAGLINE]" />
-        <Control Id="Accent" Type="Bitmap" X="260" Y="10" Width="100" Height="100" TabSkip="yes" Text="RaAccentImage" />
         <Control Id="Title" Type="Text" X="20" Y="100" Width="330" Height="24" Transparent="yes" NoPrefix="yes" Text="{\HeadingStyle}[LANG_COMPAT_TITLE]" />
         <Control Id="Description" Type="Text" X="20" Y="126" Width="330" Height="24" Transparent="yes" Text="{\BodyStyle}[LANG_COMPAT_DESCRIPTION]" />
         <Control Id="Note" Type="Text" X="20" Y="150" Width="330" Height="20" Transparent="yes" Text="{\BodyStyle}[LANG_COMPAT_NOTE]" />
@@ -358,10 +353,9 @@
 
       <Dialog Id="RaProductSelectionDlg" Width="370" Height="270" Title="[ProductName]">
         <Control Id="Background" Type="Bitmap" X="0" Y="0" Width="370" Height="270" TabSkip="yes" Text="RaBackgroundImage" />
-        <Control Id="Header" Type="Bitmap" X="0" Y="0" Width="370" Height="80" TabSkip="yes" Text="RaHeaderImage" />
+        <Control Id="Logo" Type="Bitmap" X="280" Y="10" Width="80" Height="80" TabSkip="yes" Text="RaLogoImage" />
         <Control Id="BrandTitle" Type="Text" X="20" Y="20" Width="230" Height="24" Transparent="yes" NoPrefix="yes" Text="{\BrandTitleStyle}[ProductName]" />
         <Control Id="BrandTagline" Type="Text" X="20" Y="50" Width="240" Height="18" Transparent="yes" NoPrefix="yes" Text="{\BrandTaglineStyle}[LANG_BRANDING_TAGLINE]" />
-        <Control Id="Accent" Type="Bitmap" X="260" Y="10" Width="100" Height="100" TabSkip="yes" Text="RaAccentImage" />
         <Control Id="Title" Type="Text" X="20" Y="100" Width="330" Height="24" Transparent="yes" NoPrefix="yes" Text="{\HeadingStyle}[LANG_PRODUCT_TITLE]" />
         <Control Id="Description" Type="Text" X="20" Y="135" Width="330" Height="30" Transparent="yes" Text="{\BodyStyle}[LANG_PRODUCT_DESCRIPTION]" />
 
@@ -394,10 +388,9 @@
 
       <Dialog Id="RaInstallDirDlg" Width="370" Height="270" Title="[ProductName]">
         <Control Id="Background" Type="Bitmap" X="0" Y="0" Width="370" Height="270" TabSkip="yes" Text="RaBackgroundImage" />
-        <Control Id="Header" Type="Bitmap" X="0" Y="0" Width="370" Height="80" TabSkip="yes" Text="RaHeaderImage" />
+        <Control Id="Logo" Type="Bitmap" X="280" Y="10" Width="80" Height="80" TabSkip="yes" Text="RaLogoImage" />
         <Control Id="BrandTitle" Type="Text" X="20" Y="20" Width="230" Height="24" Transparent="yes" NoPrefix="yes" Text="{\BrandTitleStyle}[ProductName]" />
         <Control Id="BrandTagline" Type="Text" X="20" Y="50" Width="240" Height="18" Transparent="yes" NoPrefix="yes" Text="{\BrandTaglineStyle}[LANG_BRANDING_TAGLINE]" />
-        <Control Id="Accent" Type="Bitmap" X="260" Y="10" Width="100" Height="100" TabSkip="yes" Text="RaAccentImage" />
         <Control Id="Title" Type="Text" X="20" Y="100" Width="330" Height="24" Transparent="yes" NoPrefix="yes" Text="{\HeadingStyle}[LANG_INSTALLDIR_TITLE]" />
         <Control Id="Description" Type="Text" X="20" Y="135" Width="330" Height="30" Transparent="yes" Text="{\BodyStyle}[LANG_INSTALLDIR_DESCRIPTION]" />
         <Control Id="FolderEdit" Type="PathEdit" X="20" Y="185" Width="240" Height="18" Property="INSTALLDIR" />
@@ -416,9 +409,9 @@
 
       <Dialog Id="RaVerifyReadyDlg" Width="370" Height="270" Title="[ProductName]">
         <Control Id="Background" Type="Bitmap" X="0" Y="0" Width="370" Height="270" TabSkip="yes" Text="RaBackgroundImage" />
+        <Control Id="Logo" Type="Bitmap" X="280" Y="10" Width="80" Height="80" TabSkip="yes" Text="RaLogoImage" />
         <Control Id="BrandTitle" Type="Text" X="20" Y="20" Width="230" Height="24" Transparent="yes" NoPrefix="yes" Text="{\BrandTitleStyle}[ProductName]" />
         <Control Id="BrandTagline" Type="Text" X="20" Y="50" Width="240" Height="18" Transparent="yes" NoPrefix="yes" Text="{\BrandTaglineStyle}[LANG_BRANDING_TAGLINE]" />
-        <Control Id="Accent" Type="Bitmap" X="260" Y="10" Width="100" Height="100" TabSkip="yes" Text="RaAccentImage" />
         <Control Id="Title" Type="Text" X="20" Y="100" Width="330" Height="24" Transparent="yes" NoPrefix="yes" Text="{\HeadingStyle}[LANG_VERIFY_TITLE]" />
         <Control Id="Description" Type="Text" X="20" Y="135" Width="330" Height="30" Transparent="yes" Text="{\BodyStyle}[LANG_VERIFY_DESCRIPTION]" />
         <Control Id="Back" Type="PushButton" X="156" Y="244" Width="75" Height="23" Text="{\ButtonStyle}[LANG_BUTTON_BACK]">
@@ -433,10 +426,9 @@
 
       <Dialog Id="RaExitDialog" Width="370" Height="270" Title="[ProductName]">
         <Control Id="Background" Type="Bitmap" X="0" Y="0" Width="370" Height="270" TabSkip="yes" Text="RaBackgroundImage" />
-        <Control Id="Header" Type="Bitmap" X="0" Y="0" Width="370" Height="80" TabSkip="yes" Text="RaHeaderImage" />
+        <Control Id="Logo" Type="Bitmap" X="280" Y="10" Width="80" Height="80" TabSkip="yes" Text="RaLogoImage" />
         <Control Id="BrandTitle" Type="Text" X="20" Y="20" Width="230" Height="24" Transparent="yes" NoPrefix="yes" Text="{\BrandTitleStyle}[ProductName]" />
         <Control Id="BrandTagline" Type="Text" X="20" Y="50" Width="240" Height="18" Transparent="yes" NoPrefix="yes" Text="{\BrandTaglineStyle}[LANG_BRANDING_TAGLINE]" />
-        <Control Id="Accent" Type="Bitmap" X="260" Y="10" Width="100" Height="100" TabSkip="yes" Text="RaAccentImage" />
         <Control Id="Title" Type="Text" X="20" Y="100" Width="330" Height="24" Transparent="yes" NoPrefix="yes" Text="{\HeadingStyle}[LANG_EXIT_TITLE]" />
         <Control Id="PanelDescription" Type="Text" X="20" Y="135" Width="330" Height="40" Transparent="yes" Text="{\BodyStyle}[LANG_EXIT_DESCRIPTION_PANEL]" ShowCondition="SELECTED_PRODUCT=&quot;Panel&quot; AND NOT Installed" HideCondition="SELECTED_PRODUCT&lt;&gt;&quot;Panel&quot; OR Installed" />
         <Control Id="AgentDescription" Type="Text" X="20" Y="135" Width="330" Height="40" Transparent="yes" Text="{\BodyStyle}[LANG_EXIT_DESCRIPTION_AGENT]" ShowCondition="SELECTED_PRODUCT=&quot;Agent&quot; AND NOT Installed" HideCondition="SELECTED_PRODUCT&lt;&gt;&quot;Agent&quot; OR Installed" />
