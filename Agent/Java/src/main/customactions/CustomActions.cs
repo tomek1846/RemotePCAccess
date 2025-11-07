@@ -5,7 +5,8 @@ using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Text;
-using Microsoft.Deployment.WindowsInstaller;
+using WixToolset.Dtf.CustomAction;
+using WixToolset.Dtf.WindowsInstaller;
 using Microsoft.Win32;
 
 namespace RemoteAccesor.CustomActions;
