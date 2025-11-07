@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+<Wix xmlns="http://wixtoolset.org/schemas/v6/wxs" xmlns:ui="http://wixtoolset.org/schemas/v6/wxs/ui">
   <Package Name="RemoteAccesor" Language="1033" Version="$(var.ProductVersion)" Manufacturer="tomekf1846" UpgradeCode="20D10AE3-E3C0-4794-90F9-E6C9D2EE1841" Codepage="65001">
     <MajorUpgrade Schedule="afterInstallInitialize" AllowDowngrades="no" DowngradeErrorMessage="An older version of RemoteAccesor cannot be installed." />
 
@@ -9,7 +9,6 @@
     <Property Id="MSIRESTARTMANAGERCONTROL" Value="Disable" />
     <Property Id="WixAppFolder" Value="WixPerMachineFolder" />
     <Property Id="WIXUI_INSTALLDIR" Value="INSTALLDIR" />
-    <Property Id="DefaultUIFont" Value="BodyStyle" />
 
     <!-- Authentication and selection properties -->
     <Property Id="LOGIN_URL" Value="https://remoteaccesor.com/login" />
@@ -65,6 +64,30 @@
     <Property Id="LANG_EXIT_LAUNCH" Value="Launch RemoteAccesor Panel" />
     <Property Id="LANG_EXIT_STARTMENU" Value="Add RemoteAccesor Panel to Start menu" />
     <Property Id="LANG_EXIT_DESKTOP" Value="Create desktop shortcut" />
+
+    <Property Id="LANG_COMPAT_TITLE" Value="Verify compatibility" />
+    <Property Id="LANG_COMPAT_DESCRIPTION" Value="We checked your system configuration to ensure RemoteAccesor runs smoothly." />
+    <Property Id="LANG_COMPAT_NOTE" Value="You can continue with the installation, but we recommend meeting the requirements below for the best experience." />
+    <Property Id="LANG_COMPAT_JAVA_LABEL" Value="Java runtime (version 17 or newer)" />
+    <Property Id="LANG_COMPAT_OS_LABEL" Value="Windows operating system" />
+    <Property Id="LANG_COMPAT_BADGE_OK" Value="MET" />
+    <Property Id="LANG_COMPAT_BADGE_WARN" Value="ACTION NEEDED" />
+    <Property Id="LANG_COMPAT_STATUS_PENDING" Value="Running checks..." />
+    <Property Id="LANG_COMPAT_JAVA_OK" Value="Requirement met - Java [VERSION] detected." />
+    <Property Id="LANG_COMPAT_JAVA_OUTDATED" Value="Needs attention - Java [VERSION] detected. Version [MIN_VERSION] or newer is required." />
+    <Property Id="LANG_COMPAT_JAVA_MISSING" Value="Java runtime not found - install Java 17 or newer to unlock all features." />
+    <Property Id="LANG_COMPAT_JAVA_BUTTON" Value="Download Java" />
+    <Property Id="LANG_COMPAT_OS_OK" Value="Requirement met - [OS_NAME] ([OS_VERSION]) is supported." />
+    <Property Id="LANG_COMPAT_OS_OLD" Value="Needs attention - [OS_NAME] ([OS_VERSION]) detected. Windows 7 SP1 or newer is required." />
+    <Property Id="LANG_COMPAT_OS_UNKNOWN" Value="We could not detect your Windows version. Make sure you are running Windows 7 SP1 or newer." />
+    <Property Id="LANG_COMPAT_OS_BUTTON" Value="Learn more" />
+
+    <Property Id="JAVA_STATUS_TEXT" Value="Running checks..." />
+    <Property Id="OS_STATUS_TEXT" Value="Running checks..." />
+    <Property Id="JAVA_COMPATIBLE" Value="0" />
+    <Property Id="OS_COMPATIBLE" Value="0" />
+    <Property Id="JAVA_DOWNLOAD_URL" Value="https://adoptium.net/temurin/releases/?version=17" />
+    <Property Id="OS_INFO_URL" Value="https://support.microsoft.com/windows" />
 
     <Property Id="INSTALLATION_MODE" Value="Unknown" />
 
@@ -138,6 +161,8 @@
     <CustomAction Id="SetPolishLanguageFromSystem" Property="SELECTED_LANGUAGE" Value="pl-PL" />
 
     <CustomAction Id="ApplyLanguageSettings" Script="vbscript" ScriptSourceFile="$(var.ApplyLanguageSettingsScript)" />
+
+    <CustomAction Id="EvaluateCompatibility" Script="vbscript" ScriptSourceFile="$(var.CheckCompatibilityScript)" />
 
     <CustomAction Id="LaunchBrowserForLogin" Script="vbscript" ScriptSourceFile="$(var.LaunchBrowserScript)" />
     <CustomAction Id="ErrorEmptyLoginCode" Error="[LANG_ACCOUNT_CODE_ERROR]" />
@@ -233,14 +258,53 @@
           <Publish Event="NewDialog" Value="RaLanguageSelectionDlg" />
         </Control>
         <Control Id="Next" Type="PushButton" X="236" Y="244" Width="75" Height="23" Default="yes" Text="{\ButtonStyle}[LANG_BUTTON_NEXT]">
-          <Publish Event="SetProperty" Value="WIXSHELLEXECTARGET=[LOGIN_URL]" Condition="AUTH_METHOD=&quot;Browser&quot;" />
-          <Publish Event="DoAction" Value="LaunchBrowserForLogin" Condition="AUTH_METHOD=&quot;Browser&quot;" />
-          <Publish Event="DoAction" Value="ApplyLanguageSettings" />
-          <Publish Event="DoAction" Value="ErrorEmptyLoginCode" Condition="AUTH_METHOD=&quot;Code&quot; AND LOGIN_CODE=&quot;&quot;" />
-          <Publish Event="NewDialog" Value="RaProductSelectionDlg" Condition="AUTH_METHOD=&quot;Browser&quot; OR (AUTH_METHOD=&quot;Code&quot; AND LOGIN_CODE&lt;&gt;&quot;&quot;)" />
+          <Publish Event="SetProperty" Value="WIXSHELLEXECTARGET=[LOGIN_URL]" Condition="AUTH_METHOD=&quot;Browser&quot;" Order="1" />
+          <Publish Event="DoAction" Value="LaunchBrowserForLogin" Condition="AUTH_METHOD=&quot;Browser&quot;" Order="2" />
+          <Publish Event="DoAction" Value="ApplyLanguageSettings" Order="3" />
+          <Publish Event="DoAction" Value="EvaluateCompatibility" Order="4" />
+          <Publish Event="DoAction" Value="ErrorEmptyLoginCode" Condition="AUTH_METHOD=&quot;Code&quot; AND LOGIN_CODE=&quot;&quot;" Order="5" />
+          <Publish Event="NewDialog" Value="RaCompatibilityCheckDlg" Condition="AUTH_METHOD=&quot;Browser&quot; OR (AUTH_METHOD=&quot;Code&quot; AND LOGIN_CODE&lt;&gt;&quot;&quot;)" Order="6" />
         </Control>
         <Control Id="Cancel" Type="PushButton" X="318" Y="244" Width="45" Height="23" Cancel="yes" Text="{\ButtonStyle}[LANG_BUTTON_CANCEL]" />
         <Control Id="Line" Type="Line" X="0" Y="234" Width="370" Height="1" />
+      </Dialog>
+
+      <Dialog Id="RaCompatibilityCheckDlg" Width="370" Height="270" Title="[ProductName]">
+        <Control Id="Background" Type="Bitmap" X="0" Y="0" Width="370" Height="270" TabSkip="yes" Text="RaBackgroundImage" />
+        <Control Id="Header" Type="Bitmap" X="0" Y="0" Width="370" Height="80" TabSkip="yes" Text="RaHeaderImage" />
+        <Control Id="BrandTitle" Type="Text" X="20" Y="20" Width="230" Height="24" Transparent="yes" NoPrefix="yes" Text="{\BrandTitleStyle}[ProductName]" />
+        <Control Id="BrandTagline" Type="Text" X="20" Y="50" Width="240" Height="18" Transparent="yes" NoPrefix="yes" Text="{\BrandTaglineStyle}[LANG_BRANDING_TAGLINE]" />
+        <Control Id="Accent" Type="Bitmap" X="260" Y="10" Width="100" Height="100" TabSkip="yes" Text="RaAccentImage" />
+        <Control Id="Title" Type="Text" X="20" Y="100" Width="330" Height="24" Transparent="yes" NoPrefix="yes" Text="{\HeadingStyle}[LANG_COMPAT_TITLE]" />
+        <Control Id="Description" Type="Text" X="20" Y="126" Width="330" Height="24" Transparent="yes" Text="{\BodyStyle}[LANG_COMPAT_DESCRIPTION]" />
+        <Control Id="Note" Type="Text" X="20" Y="150" Width="330" Height="20" Transparent="yes" Text="{\BodyStyle}[LANG_COMPAT_NOTE]" />
+
+        <Control Id="JavaLabel" Type="Text" X="20" Y="170" Width="330" Height="14" Transparent="yes" NoPrefix="yes" Text="{\HeadingStyle}[LANG_COMPAT_JAVA_LABEL]" />
+        <Control Id="JavaBadgeOk" Type="Text" X="20" Y="184" Width="110" Height="14" Transparent="yes" NoPrefix="yes" Text="{\ButtonStyle}[LANG_COMPAT_BADGE_OK]" ShowCondition="JAVA_COMPATIBLE=&quot;1&quot;" HideCondition="JAVA_COMPATIBLE&lt;&gt;&quot;1&quot;" />
+        <Control Id="JavaBadgeWarn" Type="Text" X="20" Y="184" Width="150" Height="14" Transparent="yes" NoPrefix="yes" Text="{\ButtonStyle}[LANG_COMPAT_BADGE_WARN]" ShowCondition="JAVA_COMPATIBLE&lt;&gt;&quot;1&quot;" HideCondition="JAVA_COMPATIBLE=&quot;1&quot;" />
+        <Control Id="JavaStatus" Type="Text" X="20" Y="198" Width="230" Height="12" Transparent="yes" Text="{\BodyStyle}[JAVA_STATUS_TEXT]" />
+        <Control Id="JavaAction" Type="PushButton" X="260" Y="196" Width="90" Height="16" Text="{\ButtonStyle}[LANG_COMPAT_JAVA_BUTTON]" ShowCondition="JAVA_COMPATIBLE&lt;&gt;&quot;1&quot;" HideCondition="JAVA_COMPATIBLE=&quot;1&quot;">
+          <Publish Event="SetProperty" Value="WIXSHELLEXECTARGET=[JAVA_DOWNLOAD_URL]" Order="1" />
+          <Publish Event="DoAction" Value="LaunchBrowserForLogin" Order="2" />
+        </Control>
+
+        <Control Id="OsLabel" Type="Text" X="20" Y="210" Width="330" Height="14" Transparent="yes" NoPrefix="yes" Text="{\HeadingStyle}[LANG_COMPAT_OS_LABEL]" />
+        <Control Id="OsBadgeOk" Type="Text" X="20" Y="214" Width="110" Height="14" Transparent="yes" NoPrefix="yes" Text="{\ButtonStyle}[LANG_COMPAT_BADGE_OK]" ShowCondition="OS_COMPATIBLE=&quot;1&quot;" HideCondition="OS_COMPATIBLE&lt;&gt;&quot;1&quot;" />
+        <Control Id="OsBadgeWarn" Type="Text" X="20" Y="214" Width="150" Height="14" Transparent="yes" NoPrefix="yes" Text="{\ButtonStyle}[LANG_COMPAT_BADGE_WARN]" ShowCondition="OS_COMPATIBLE&lt;&gt;&quot;1&quot;" HideCondition="OS_COMPATIBLE=&quot;1&quot;" />
+        <Control Id="OsStatus" Type="Text" X="20" Y="228" Width="230" Height="10" Transparent="yes" Text="{\BodyStyle}[OS_STATUS_TEXT]" />
+        <Control Id="OsAction" Type="PushButton" X="260" Y="214" Width="90" Height="16" Text="{\ButtonStyle}[LANG_COMPAT_OS_BUTTON]" ShowCondition="OS_COMPATIBLE&lt;&gt;&quot;1&quot;" HideCondition="OS_COMPATIBLE=&quot;1&quot;">
+          <Publish Event="SetProperty" Value="WIXSHELLEXECTARGET=[OS_INFO_URL]" Order="1" />
+          <Publish Event="DoAction" Value="LaunchBrowserForLogin" Order="2" />
+        </Control>
+
+        <Control Id="Back" Type="PushButton" X="156" Y="244" Width="75" Height="23" Text="{\ButtonStyle}[LANG_BUTTON_BACK]">
+          <Publish Event="NewDialog" Value="RaAccountConnectionDlg" />
+        </Control>
+        <Control Id="Next" Type="PushButton" X="236" Y="244" Width="75" Height="23" Default="yes" Text="{\ButtonStyle}[LANG_BUTTON_NEXT]">
+          <Publish Event="NewDialog" Value="RaProductSelectionDlg" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="318" Y="244" Width="45" Height="23" Cancel="yes" Text="{\ButtonStyle}[LANG_BUTTON_CANCEL]" />
+        <Control Id="Line" Type="Line" X="0" Y="240" Width="370" Height="1" />
       </Dialog>
 
       <Dialog Id="RaProductSelectionDlg" Width="370" Height="270" Title="[ProductName]">
@@ -264,7 +328,7 @@
         <Control Id="AgentDetails" Type="Text" X="40" Y="200" Width="300" Height="28" Transparent="yes" Text="{\BodyStyle}[LANG_PRODUCT_AGENT_DESC]" ShowCondition="SELECTED_PRODUCT=&quot;Agent&quot;" HideCondition="SELECTED_PRODUCT&lt;&gt;&quot;Agent&quot;" />
 
         <Control Id="Back" Type="PushButton" X="156" Y="244" Width="75" Height="23" Text="{\ButtonStyle}[LANG_BUTTON_BACK]">
-          <Publish Event="NewDialog" Value="RaAccountConnectionDlg" />
+          <Publish Event="NewDialog" Value="RaCompatibilityCheckDlg" />
         </Control>
         <Control Id="Next" Type="PushButton" X="236" Y="244" Width="75" Height="23" Default="yes" Text="{\ButtonStyle}[LANG_BUTTON_NEXT]">
           <Publish Event="SetProperty" Value="PANEL_LAUNCH_ON_EXIT=1" Condition="SELECTED_PRODUCT=&quot;Panel&quot;" />
