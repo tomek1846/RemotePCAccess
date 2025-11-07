@@ -113,6 +113,7 @@
     <Binary Id="RaBackgroundImage" SourceFile="$(var.InstallerBackground)" />
     <Binary Id="RaLogoImage" SourceFile="$(var.InstallerLogo)" />
     <Binary Id="RemoteAccesorCustomActions" SourceFile="$(var.CustomActionsDll)" />
+    <Binary Id="RemoteAccesorCustomActionsConfig" SourceFile="$(var.CustomActionsConfig)" />
 
     <!-- Directory tree -->
     <StandardDirectory Id="ProgramFilesFolder">
@@ -179,29 +180,34 @@
 
     <CustomAction Id="ApplyLanguageSettings"
                   BinaryRef="RemoteAccesorCustomActions"
+                  ConfigFile="RemoteAccesorCustomActionsConfig"
                   DllEntry="ApplyLanguageSettings"
                   Execute="immediate"
                   Return="check" />
 
     <CustomAction Id="EvaluateCompatibility"
                   BinaryRef="RemoteAccesorCustomActions"
+                  ConfigFile="RemoteAccesorCustomActionsConfig"
                   DllEntry="EvaluateCompatibility"
                   Execute="immediate"
                   Return="check" />
 
     <CustomAction Id="LaunchBrowserForLogin"
                   BinaryRef="RemoteAccesorCustomActions"
+                  ConfigFile="RemoteAccesorCustomActionsConfig"
                   DllEntry="LaunchBrowserForLogin"
                   Execute="immediate"
                   Return="check"
                   Impersonate="yes" />
     <CustomAction Id="ValidateInstallerLogin"
                   BinaryRef="RemoteAccesorCustomActions"
+                  ConfigFile="RemoteAccesorCustomActionsConfig"
                   DllEntry="ValidateInstallerLogin"
                   Execute="immediate"
                   Return="check" />
     <CustomAction Id="CompleteInstallerTwoFactor"
                   BinaryRef="RemoteAccesorCustomActions"
+                  ConfigFile="RemoteAccesorCustomActionsConfig"
                   DllEntry="CompleteInstallerTwoFactor"
                   Execute="immediate"
                   Return="check" />

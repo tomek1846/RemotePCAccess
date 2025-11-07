@@ -29,6 +29,7 @@
         <custom.actions.output.dir>${project.build.directory}/custom-actions</custom.actions.output.dir>
         <custom.actions.configuration>Release</custom.actions.configuration>
         <custom.actions.dll>${custom.actions.output.dir}/RemoteAccesor.CustomActions.CA.dll</custom.actions.dll>
+        <custom.actions.config>${custom.actions.output.dir}/CustomAction.config</custom.actions.config>
         <maven.compiler.source>17</maven.compiler.source>
         <maven.compiler.target>17</maven.compiler.target>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -572,6 +573,8 @@
                                         <argument>LicenseEnRtf=${project.basedir}/src/main/wix/license-en.rtf</argument>
                                         <argument>-d</argument>
                                         <argument>CustomActionsDll=${custom.actions.dll}</argument>
+                                        <argument>-d</argument>
+                                        <argument>CustomActionsConfig=${custom.actions.config}</argument>
                                         <argument>-intermediatefolder</argument>
                                         <argument>${wix.intermediate.dir}</argument>
                                         <argument>-out</argument>
