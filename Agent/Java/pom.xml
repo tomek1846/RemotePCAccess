@@ -534,6 +534,8 @@
                                         <argument>CheckCompatibilityScript=${check.compatibility.script}</argument>
                                         <argument>-d</argument>
                                         <argument>LaunchBrowserScript=${project.basedir}/src/main/wix/LaunchBrowser.vbs</argument>
+                                        <argument>-d</argument>
+                                        <argument>InstallerLoginScript=${project.basedir}/src/main/wix/InstallerLogin.vbs</argument>
                                         <argument>-intermediatefolder</argument>
                                         <argument>${wix.intermediate.dir}</argument>
                                         <argument>-out</argument>

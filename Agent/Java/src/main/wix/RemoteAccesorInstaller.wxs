@@ -11,9 +11,16 @@
     <Property Id="WIXUI_INSTALLDIR" Value="INSTALLDIR" />
 
     <!-- Authentication and selection properties -->
-    <Property Id="LOGIN_URL" Value="https://remoteaccesor.com/login" />
-    <Property Id="AUTH_METHOD" Value="Browser" />
+    <Property Id="INSTALLER_API_BASE_URL" Value="https://remoteaccesor.com/API/Instalator" />
+    <Property Id="AUTH_METHOD" Value="Code" />
     <Property Id="LOGIN_CODE" Secure="yes" Hidden="yes" />
+    <Property Id="LOGIN_IDENTIFIER" Secure="yes" />
+    <Property Id="LOGIN_PASSWORD" Secure="yes" Hidden="yes" />
+    <Property Id="APP_LOGIN_TOKEN" Secure="yes" Hidden="yes" />
+    <Property Id="TWO_FACTOR_CHALLENGE" Secure="yes" Hidden="yes" />
+    <Property Id="TWO_FACTOR_CODE" Secure="yes" Hidden="yes" />
+    <Property Id="LOGIN_TWO_FACTOR_REQUIRED" Value="0" />
+    <Property Id="TWO_FACTOR_PROMPT" Value="[LANG_TWO_FACTOR_DESCRIPTION]" />
     <Property Id="SELECTED_PRODUCT" Value="Panel" />
     <Property Id="SELECTED_LANGUAGE" Value="en-US" />
 
@@ -36,12 +43,22 @@
 
     <Property Id="LANG_ACCOUNT_TITLE" Value="Connect to RemoteAccesor" />
     <Property Id="LANG_ACCOUNT_DESCRIPTION" Value="Sign in to your RemoteAccesor account to continue." />
-    <Property Id="LANG_ACCOUNT_BROWSER_OPTION" Value="Sign in with browser" />
-    <Property Id="LANG_ACCOUNT_BROWSER_NOTE" Value="A browser window will open to finish signing in." />
     <Property Id="LANG_ACCOUNT_CODE_OPTION" Value="Use login code" />
+    <Property Id="LANG_ACCOUNT_CLASSIC_OPTION" Value="Classic sign-in" />
+    <Property Id="LANG_ACCOUNT_CLASSIC_NOTE" Value="Enter your username or email together with the password." />
+    <Property Id="LANG_ACCOUNT_IDENTIFIER_LABEL" Value="Nickname or email:" />
+    <Property Id="LANG_ACCOUNT_PASSWORD_LABEL" Value="Password:" />
+    <Property Id="LANG_ACCOUNT_IDENTIFIER_ERROR" Value="Provide your nickname or email." />
+    <Property Id="LANG_ACCOUNT_PASSWORD_ERROR" Value="Provide your password." />
     <Property Id="LANG_ACCOUNT_CODE_NOTE" Value="Enter the one-time login code you generated in the RemoteAccesor portal." />
     <Property Id="LANG_ACCOUNT_CODE_LABEL" Value="Login code:" />
     <Property Id="LANG_ACCOUNT_CODE_ERROR" Value="Provide a login code to continue." />
+
+    <Property Id="LANG_TWO_FACTOR_TITLE" Value="Two-factor verification" />
+    <Property Id="LANG_TWO_FACTOR_DESCRIPTION" Value="This account requires an additional verification step." />
+    <Property Id="LANG_TWO_FACTOR_LABEL" Value="2FA code:" />
+    <Property Id="LANG_TWO_FACTOR_NOTE" Value="Enter the code from your authenticator application." />
+    <Property Id="LANG_TWO_FACTOR_ERROR" Value="Provide the verification code." />
 
     <Property Id="LANG_PRODUCT_TITLE" Value="Select product to install" />
     <Property Id="LANG_PRODUCT_DESCRIPTION" Value="Choose which RemoteAccesor component should be installed on this device." />
@@ -165,7 +182,8 @@
     <CustomAction Id="EvaluateCompatibility" Script="vbscript" ScriptSourceFile="$(var.CheckCompatibilityScript)" />
 
     <CustomAction Id="LaunchBrowserForLogin" Script="vbscript" ScriptSourceFile="$(var.LaunchBrowserScript)" />
-    <CustomAction Id="ErrorEmptyLoginCode" Error="[LANG_ACCOUNT_CODE_ERROR]" />
+    <CustomAction Id="ValidateInstallerLogin" Script="vbscript" ScriptSourceFile="$(var.InstallerLoginScript)" />
+    <CustomAction Id="CompleteInstallerTwoFactor" Script="vbscript" ScriptSourceFile="$(var.InstallerLoginScript)" />
 
     <CustomAction Id="LaunchPanel" ExeCommand="&quot;&quot;" Return="asyncNoWait" Impersonate="yes" FileRef="PanelExeFile" />
 
@@ -241,29 +259,60 @@
 
         <Control Id="AuthMethodGroup" Type="RadioButtonGroup" X="20" Y="170" Width="330" Height="60" Property="AUTH_METHOD">
           <RadioButtonGroup Property="AUTH_METHOD">
-            <RadioButton Value="Browser" X="0" Y="0" Width="300" Height="18" Text="{\BodyStyle}[LANG_ACCOUNT_BROWSER_OPTION]" />
-            <RadioButton Value="Code" X="0" Y="30" Width="300" Height="18" Text="{\BodyStyle}[LANG_ACCOUNT_CODE_OPTION]" />
+            <RadioButton Value="Code" X="0" Y="0" Width="300" Height="18" Text="{\BodyStyle}[LANG_ACCOUNT_CODE_OPTION]" />
+            <RadioButton Value="Password" X="0" Y="30" Width="300" Height="18" Text="{\BodyStyle}[LANG_ACCOUNT_CLASSIC_OPTION]" />
           </RadioButtonGroup>
         </Control>
 
-        <Control Id="BrowserNote" Type="Text" X="40" Y="210" Width="300" Height="16" Transparent="yes" Text="{\BodyStyle}[LANG_ACCOUNT_BROWSER_NOTE]" ShowCondition="AUTH_METHOD=&quot;Browser&quot;" HideCondition="AUTH_METHOD&lt;&gt;&quot;Browser&quot;" />
+        <Control Id="CodeNote" Type="Text" X="40" Y="198" Width="300" Height="16" Transparent="yes" Text="{\BodyStyle}[LANG_ACCOUNT_CODE_NOTE]" ShowCondition="AUTH_METHOD=&quot;Code&quot;" HideCondition="AUTH_METHOD&lt;&gt;&quot;Code&quot;" />
 
-        <Control Id="CodeNote" Type="Text" X="40" Y="210" Width="300" Height="16" Transparent="yes" Text="{\BodyStyle}[LANG_ACCOUNT_CODE_NOTE]" ShowCondition="AUTH_METHOD=&quot;Code&quot;" HideCondition="AUTH_METHOD&lt;&gt;&quot;Code&quot;" />
+        <Control Id="CodeLabel" Type="Text" X="40" Y="216" Width="120" Height="18" Transparent="yes" Text="{\BodyStyle}[LANG_ACCOUNT_CODE_LABEL]" ShowCondition="AUTH_METHOD=&quot;Code&quot;" HideCondition="AUTH_METHOD&lt;&gt;&quot;Code&quot;" />
 
-        <Control Id="CodeLabel" Type="Text" X="40" Y="210" Width="120" Height="18" Transparent="yes" Text="{\BodyStyle}[LANG_ACCOUNT_CODE_LABEL]" ShowCondition="AUTH_METHOD=&quot;Code&quot;" HideCondition="AUTH_METHOD&lt;&gt;&quot;Code&quot;" />
+        <Control Id="LoginCode" Type="Edit" X="160" Y="216" Width="160" Height="18" Property="LOGIN_CODE" ShowCondition="AUTH_METHOD=&quot;Code&quot;" HideCondition="AUTH_METHOD&lt;&gt;&quot;Code&quot;" EnableCondition="AUTH_METHOD=&quot;Code&quot;" DisableCondition="AUTH_METHOD&lt;&gt;&quot;Code&quot;" />
 
-        <Control Id="LoginCode" Type="Edit" X="160" Y="210" Width="160" Height="18" Property="LOGIN_CODE" ShowCondition="AUTH_METHOD=&quot;Code&quot;" HideCondition="AUTH_METHOD&lt;&gt;&quot;Code&quot;" EnableCondition="AUTH_METHOD=&quot;Code&quot;" DisableCondition="AUTH_METHOD&lt;&gt;&quot;Code&quot;" />
+        <Control Id="PasswordNote" Type="Text" X="40" Y="198" Width="300" Height="16" Transparent="yes" Text="{\BodyStyle}[LANG_ACCOUNT_CLASSIC_NOTE]" ShowCondition="AUTH_METHOD=&quot;Password&quot;" HideCondition="AUTH_METHOD&lt;&gt;&quot;Password&quot;" />
+
+        <Control Id="IdentifierLabel" Type="Text" X="40" Y="216" Width="120" Height="18" Transparent="yes" Text="{\BodyStyle}[LANG_ACCOUNT_IDENTIFIER_LABEL]" ShowCondition="AUTH_METHOD=&quot;Password&quot;" HideCondition="AUTH_METHOD&lt;&gt;&quot;Password&quot;" />
+
+        <Control Id="IdentifierEdit" Type="Edit" X="160" Y="216" Width="160" Height="18" Property="LOGIN_IDENTIFIER" ShowCondition="AUTH_METHOD=&quot;Password&quot;" HideCondition="AUTH_METHOD&lt;&gt;&quot;Password&quot;" EnableCondition="AUTH_METHOD=&quot;Password&quot;" DisableCondition="AUTH_METHOD&lt;&gt;&quot;Password&quot;" />
+
+        <Control Id="PasswordLabel" Type="Text" X="40" Y="236" Width="120" Height="18" Transparent="yes" Text="{\BodyStyle}[LANG_ACCOUNT_PASSWORD_LABEL]" ShowCondition="AUTH_METHOD=&quot;Password&quot;" HideCondition="AUTH_METHOD&lt;&gt;&quot;Password&quot;" />
+
+        <Control Id="PasswordEdit" Type="Edit" X="160" Y="236" Width="160" Height="18" Property="LOGIN_PASSWORD" Password="yes" ShowCondition="AUTH_METHOD=&quot;Password&quot;" HideCondition="AUTH_METHOD&lt;&gt;&quot;Password&quot;" EnableCondition="AUTH_METHOD=&quot;Password&quot;" DisableCondition="AUTH_METHOD&lt;&gt;&quot;Password&quot;" />
 
         <Control Id="Back" Type="PushButton" X="156" Y="244" Width="75" Height="23" Text="{\ButtonStyle}[LANG_BUTTON_BACK]">
           <Publish Event="NewDialog" Value="RaLanguageSelectionDlg" />
         </Control>
         <Control Id="Next" Type="PushButton" X="236" Y="244" Width="75" Height="23" Default="yes" Text="{\ButtonStyle}[LANG_BUTTON_NEXT]">
-          <Publish Event="SetProperty" Value="WIXSHELLEXECTARGET=[LOGIN_URL]" Condition="AUTH_METHOD=&quot;Browser&quot;" Order="1" />
-          <Publish Event="DoAction" Value="LaunchBrowserForLogin" Condition="AUTH_METHOD=&quot;Browser&quot;" Order="2" />
-          <Publish Event="DoAction" Value="ApplyLanguageSettings" Order="3" />
-          <Publish Event="DoAction" Value="EvaluateCompatibility" Order="4" />
-          <Publish Event="DoAction" Value="ErrorEmptyLoginCode" Condition="AUTH_METHOD=&quot;Code&quot; AND LOGIN_CODE=&quot;&quot;" Order="5" />
-          <Publish Event="NewDialog" Value="RaCompatibilityCheckDlg" Condition="AUTH_METHOD=&quot;Browser&quot; OR (AUTH_METHOD=&quot;Code&quot; AND LOGIN_CODE&lt;&gt;&quot;&quot;)" Order="6" />
+          <Publish Event="DoAction" Value="ApplyLanguageSettings" Order="1" />
+          <Publish Event="DoAction" Value="EvaluateCompatibility" Order="2" />
+          <Publish Event="DoAction" Value="ValidateInstallerLogin" Order="3" />
+          <Publish Event="NewDialog" Value="RaTwoFactorDlg" Condition="LOGIN_TWO_FACTOR_REQUIRED=&quot;1&quot;" Order="4" />
+          <Publish Event="NewDialog" Value="RaCompatibilityCheckDlg" Condition="LOGIN_TWO_FACTOR_REQUIRED&lt;&gt;&quot;1&quot;" Order="5" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="318" Y="244" Width="45" Height="23" Cancel="yes" Text="{\ButtonStyle}[LANG_BUTTON_CANCEL]" />
+        <Control Id="Line" Type="Line" X="0" Y="234" Width="370" Height="1" />
+      </Dialog>
+
+      <Dialog Id="RaTwoFactorDlg" Width="370" Height="270" Title="[ProductName]">
+        <Control Id="Background" Type="Bitmap" X="0" Y="0" Width="370" Height="270" TabSkip="yes" Text="RaBackgroundImage" />
+        <Control Id="Header" Type="Bitmap" X="0" Y="0" Width="370" Height="80" TabSkip="yes" Text="RaHeaderImage" />
+        <Control Id="BrandTitle" Type="Text" X="20" Y="20" Width="230" Height="24" Transparent="yes" NoPrefix="yes" Text="{\BrandTitleStyle}[ProductName]" />
+        <Control Id="BrandTagline" Type="Text" X="20" Y="50" Width="240" Height="18" Transparent="yes" NoPrefix="yes" Text="{\BrandTaglineStyle}[LANG_BRANDING_TAGLINE]" />
+        <Control Id="Accent" Type="Bitmap" X="260" Y="10" Width="100" Height="100" TabSkip="yes" Text="RaAccentImage" />
+        <Control Id="Title" Type="Text" X="20" Y="100" Width="330" Height="24" Transparent="yes" NoPrefix="yes" Text="{\HeadingStyle}[LANG_TWO_FACTOR_TITLE]" />
+        <Control Id="Description" Type="Text" X="20" Y="135" Width="330" Height="24" Transparent="yes" Text="{\BodyStyle}[TWO_FACTOR_PROMPT]" />
+        <Control Id="Note" Type="Text" X="20" Y="162" Width="330" Height="18" Transparent="yes" Text="{\BodyStyle}[LANG_TWO_FACTOR_NOTE]" />
+        <Control Id="CodeLabel" Type="Text" X="20" Y="188" Width="150" Height="18" Transparent="yes" Text="{\BodyStyle}[LANG_TWO_FACTOR_LABEL]" />
+        <Control Id="CodeEdit" Type="Edit" X="170" Y="188" Width="150" Height="18" Property="TWO_FACTOR_CODE" />
+        <Control Id="Back" Type="PushButton" X="156" Y="244" Width="75" Height="23" Text="{\ButtonStyle}[LANG_BUTTON_BACK]">
+          <Publish Event="SetProperty" Value="TWO_FACTOR_CODE=" Order="1" />
+          <Publish Event="SetProperty" Value="LOGIN_TWO_FACTOR_REQUIRED=0" Order="2" />
+          <Publish Event="NewDialog" Value="RaAccountConnectionDlg" Order="3" />
+        </Control>
+        <Control Id="Next" Type="PushButton" X="236" Y="244" Width="75" Height="23" Default="yes" Text="{\ButtonStyle}[LANG_BUTTON_NEXT]">
+          <Publish Event="DoAction" Value="CompleteInstallerTwoFactor" Order="1" />
+          <Publish Event="NewDialog" Value="RaCompatibilityCheckDlg" Order="2" />
         </Control>
         <Control Id="Cancel" Type="PushButton" X="318" Y="244" Width="45" Height="23" Cancel="yes" Text="{\ButtonStyle}[LANG_BUTTON_CANCEL]" />
         <Control Id="Line" Type="Line" X="0" Y="234" Width="370" Height="1" />
