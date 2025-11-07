@@ -721,7 +721,7 @@ public static class CustomActions
         return formatted;
     }
 
-    private static string? FormatMessage(string template, string placeholder, string value)
+    private static string? FormatMessage(string? template, string placeholder, string value)
     {
         if (string.IsNullOrWhiteSpace(template))
         {
@@ -731,7 +731,7 @@ public static class CustomActions
         return Regex.Replace(template, Regex.Escape(placeholder), value, RegexOptions.IgnoreCase);
     }
 
-    private static string? FormatMessage(string template, string placeholder1, string value1, string placeholder2, string value2)
+    private static string? FormatMessage(string? template, string placeholder1, string value1, string placeholder2, string value2)
     {
         var firstPass = FormatMessage(template, placeholder1, value1);
         return firstPass == null ? null : FormatMessage(firstPass, placeholder2, value2);
@@ -780,11 +780,11 @@ public static class CustomActions
         }
     }
 
-    private static string? TryGet(this Session session, string property)
+    private static string TryGet(this Session session, string property)
     {
         try
         {
-            return session?[property] ?? string.Empty;
+            return session[property] ?? string.Empty;
         }
         catch
         {
