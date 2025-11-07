@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
   <Package Name="RemoteAccesor" Language="1033" Version="$(var.ProductVersion)" Manufacturer="tomekf1846" UpgradeCode="20D10AE3-E3C0-4794-90F9-E6C9D2EE1841" Codepage="65001">
     <MajorUpgrade Schedule="afterInstallInitialize" AllowDowngrades="no" DowngradeErrorMessage="An older version of RemoteAccesor cannot be installed." />
 
@@ -112,6 +112,7 @@
 
     <Binary Id="RaBackgroundImage" SourceFile="$(var.InstallerBackground)" />
     <Binary Id="RaLogoImage" SourceFile="$(var.InstallerLogo)" />
+    <Binary Id="RemoteAccesorCustomActions" SourceFile="$(var.CustomActionsDll)" />
 
     <!-- Directory tree -->
     <StandardDirectory Id="ProgramFilesFolder">
@@ -176,13 +177,34 @@
 
     <CustomAction Id="SetPolishLanguageFromSystem" Property="SELECTED_LANGUAGE" Value="pl-PL" />
 
-    <CustomAction Id="ApplyLanguageSettings" Script="vbscript" ScriptSourceFile="$(var.ApplyLanguageSettingsScript)" />
+    <CustomAction Id="ApplyLanguageSettings"
+                  BinaryKey="RemoteAccesorCustomActions"
+                  DllEntry="ApplyLanguageSettings"
+                  Execute="immediate"
+                  Return="check" />
 
-    <CustomAction Id="EvaluateCompatibility" Script="vbscript" ScriptSourceFile="$(var.CheckCompatibilityScript)" />
+    <CustomAction Id="EvaluateCompatibility"
+                  BinaryKey="RemoteAccesorCustomActions"
+                  DllEntry="EvaluateCompatibility"
+                  Execute="immediate"
+                  Return="check" />
 
-    <CustomAction Id="LaunchBrowserForLogin" Script="vbscript" ScriptSourceFile="$(var.LaunchBrowserScript)" />
-    <CustomAction Id="ValidateInstallerLogin" Script="vbscript" ScriptSourceFile="$(var.InstallerLoginScript)" />
-    <CustomAction Id="CompleteInstallerTwoFactor" Script="vbscript" ScriptSourceFile="$(var.InstallerLoginScript)" />
+    <CustomAction Id="LaunchBrowserForLogin"
+                  BinaryKey="RemoteAccesorCustomActions"
+                  DllEntry="LaunchBrowserForLogin"
+                  Execute="immediate"
+                  Return="check"
+                  Impersonate="yes" />
+    <CustomAction Id="ValidateInstallerLogin"
+                  BinaryKey="RemoteAccesorCustomActions"
+                  DllEntry="ValidateInstallerLogin"
+                  Execute="immediate"
+                  Return="check" />
+    <CustomAction Id="CompleteInstallerTwoFactor"
+                  BinaryKey="RemoteAccesorCustomActions"
+                  DllEntry="CompleteInstallerTwoFactor"
+                  Execute="immediate"
+                  Return="check" />
 
     <CustomAction Id="LaunchPanel" ExeCommand="&quot;&quot;" Return="asyncNoWait" Impersonate="yes" FileRef="PanelExeFile" />
 
@@ -449,7 +471,6 @@
 
     <CustomAction Id="SetInstallationMode" Property="INSTALLATION_MODE" Value="[SELECTED_PRODUCT]" />
 
-    <ui:WixUI Id="WixUI_Minimal" />
     <Property Id="WIXUI_MODE" Value="Custom" />
   </Package>
 </Wix>
