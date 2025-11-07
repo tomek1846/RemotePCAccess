@@ -25,8 +25,10 @@
         <wix.ui.extension>WixToolset.UI.wixext</wix.ui.extension>
         <wix.util.extension>WixToolset.Util.wixext</wix.util.extension>
         <wix.intermediate.dir>${distribution.msi.root}/obj</wix.intermediate.dir>
-        <apply.language.settings.script>${project.basedir}/src/main/wix/ApplyLanguageSettings.vbs</apply.language.settings.script>
-        <check.compatibility.script>${project.basedir}/src/main/wix/CheckCompatibility.vbs</check.compatibility.script>
+        <custom.actions.project>${project.basedir}/src/main/customactions/RemoteAccesor.CustomActions.csproj</custom.actions.project>
+        <custom.actions.output.dir>${project.build.directory}/custom-actions</custom.actions.output.dir>
+        <custom.actions.configuration>Release</custom.actions.configuration>
+        <custom.actions.dll>${custom.actions.output.dir}/RemoteAccesor.CustomActions.CA.dll</custom.actions.dll>
         <maven.compiler.source>17</maven.compiler.source>
         <maven.compiler.target>17</maven.compiler.target>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -483,6 +485,25 @@
                         <version>3.3.0</version>
                         <executions>
                             <execution>
+                                <id>build-custom-actions</id>
+                                <phase>generate-resources</phase>
+                                <goals>
+                                    <goal>exec</goal>
+                                </goals>
+                                <configuration>
+                                    <executable>dotnet</executable>
+                                    <workingDirectory>${project.basedir}</workingDirectory>
+                                    <arguments>
+                                        <argument>build</argument>
+                                        <argument>${custom.actions.project}</argument>
+                                        <argument>-c</argument>
+                                        <argument>${custom.actions.configuration}</argument>
+                                        <argument>-o</argument>
+                                        <argument>${custom.actions.output.dir}</argument>
+                                    </arguments>
+                                </configuration>
+                            </execution>
+                            <execution>
                                 <id>build-wix</id>
                                 <phase>package</phase>
                                 <goals>
@@ -527,13 +548,7 @@
                                         <argument>-d</argument>
                                         <argument>LicenseEnRtf=${project.basedir}/src/main/wix/license-en.rtf</argument>
                                         <argument>-d</argument>
-                                        <argument>ApplyLanguageSettingsScript=${apply.language.settings.script}</argument>
-                                        <argument>-d</argument>
-                                        <argument>CheckCompatibilityScript=${check.compatibility.script}</argument>
-                                        <argument>-d</argument>
-                                        <argument>LaunchBrowserScript=${project.basedir}/src/main/wix/LaunchBrowser.vbs</argument>
-                                        <argument>-d</argument>
-                                        <argument>InstallerLoginScript=${project.basedir}/src/main/wix/InstallerLogin.vbs</argument>
+                                        <argument>CustomActionsDll=${custom.actions.dll}</argument>
                                         <argument>-intermediatefolder</argument>
                                         <argument>${wix.intermediate.dir}</argument>
                                         <argument>-out</argument>
