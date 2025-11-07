@@ -1,9 +1,12 @@
 Option Explicit
 
-Dim url
-url = Session.Property("LOGIN_URL")
-If url = "" Then
-    url = "https://remoteaccesor.tomekf1846.pl"
+Dim target
+target = Session.Property("WIXSHELLEXECTARGET")
+If target = "" Then
+    target = Session.Property("LOGIN_URL")
+End If
+If target = "" Then
+    target = "https://remoteaccesor.tomekf1846.pl"
 End If
 
 Dim shell
@@ -13,6 +16,6 @@ If Err.Number <> 0 Then
     Session.Message &H04000000, "Nie można otworzyć przeglądarki. Kod błędu: " & Err.Description
     Err.Clear
 Else
-    shell.Run url, 1, False
+    shell.Run target, 1, False
 End If
 On Error GoTo 0

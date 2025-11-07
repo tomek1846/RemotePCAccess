@@ -26,6 +26,7 @@
         <wix.util.extension>WixToolset.Util.wixext</wix.util.extension>
         <wix.intermediate.dir>${distribution.msi.root}/obj</wix.intermediate.dir>
         <apply.language.settings.script>${project.basedir}/src/main/wix/ApplyLanguageSettings.vbs</apply.language.settings.script>
+        <check.compatibility.script>${project.basedir}/src/main/wix/CheckCompatibility.vbs</check.compatibility.script>
         <maven.compiler.source>17</maven.compiler.source>
         <maven.compiler.target>17</maven.compiler.target>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -529,6 +530,8 @@
                                         <argument>LicenseEnRtf=${project.basedir}/src/main/wix/license-en.rtf</argument>
                                         <argument>-d</argument>
                                         <argument>ApplyLanguageSettingsScript=${apply.language.settings.script}</argument>
+                                        <argument>-d</argument>
+                                        <argument>CheckCompatibilityScript=${check.compatibility.script}</argument>
                                         <argument>-d</argument>
                                         <argument>LaunchBrowserScript=${project.basedir}/src/main/wix/LaunchBrowser.vbs</argument>
                                         <argument>-intermediatefolder</argument>
