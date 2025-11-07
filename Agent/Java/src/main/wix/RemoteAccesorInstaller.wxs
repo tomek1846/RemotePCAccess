@@ -9,6 +9,7 @@
     <Property Id="MSIRESTARTMANAGERCONTROL" Value="Disable" />
     <Property Id="WixAppFolder" Value="WixPerMachineFolder" />
     <Property Id="WIXUI_INSTALLDIR" Value="INSTALLDIR" />
+    <Property Id="DefaultUIFont" Value="BodyStyle" />
 
     <!-- Authentication and selection properties -->
     <Property Id="LOGIN_URL" Value="https://remoteaccesor.com/login" />
@@ -159,6 +160,12 @@
     </InstallUISequence>
 
     <UI>
+      <TextStyle Id="BrandTitleStyle" FaceName="Segoe UI" Size="14" Bold="yes" />
+      <TextStyle Id="BrandTaglineStyle" FaceName="Segoe UI" Size="9" Italic="yes" />
+      <TextStyle Id="HeadingStyle" FaceName="Segoe UI" Size="12" Bold="yes" />
+      <TextStyle Id="BodyStyle" FaceName="Segoe UI" Size="9" />
+      <TextStyle Id="ButtonStyle" FaceName="Segoe UI" Size="9" Bold="yes" />
+
       <DialogRef Id="CancelDlg" />
       <DialogRef Id="BrowseDlg" />
       <DialogRef Id="ErrorDlg" />
@@ -175,21 +182,21 @@
       <Dialog Id="RaLanguageSelectionDlg" Width="370" Height="270" Title="[ProductName]">
         <Control Id="Background" Type="Bitmap" X="0" Y="0" Width="370" Height="270" TabSkip="yes" Text="RaBackgroundImage" />
         <Control Id="Header" Type="Bitmap" X="0" Y="0" Width="370" Height="80" TabSkip="yes" Text="RaHeaderImage" />
-        <Control Id="BrandTitle" Type="Text" X="20" Y="20" Width="230" Height="24" Transparent="yes" NoPrefix="yes" Text="[ProductName]" />
-        <Control Id="BrandTagline" Type="Text" X="20" Y="50" Width="240" Height="18" Transparent="yes" NoPrefix="yes" Text="[LANG_BRANDING_TAGLINE]" />
+        <Control Id="BrandTitle" Type="Text" X="20" Y="20" Width="230" Height="24" Transparent="yes" NoPrefix="yes" Text="{\BrandTitleStyle}[ProductName]" />
+        <Control Id="BrandTagline" Type="Text" X="20" Y="50" Width="240" Height="18" Transparent="yes" NoPrefix="yes" Text="{\BrandTaglineStyle}[LANG_BRANDING_TAGLINE]" />
         <Control Id="Accent" Type="Bitmap" X="260" Y="10" Width="100" Height="100" TabSkip="yes" Text="RaAccentImage" />
-        <Control Id="Title" Type="Text" X="20" Y="100" Width="330" Height="24" Transparent="yes" NoPrefix="yes" Text="[LANG_LANGUAGE_TITLE]" />
-        <Control Id="Description" Type="Text" X="20" Y="135" Width="330" Height="30" Transparent="yes" Text="[LANG_LANGUAGE_DESCRIPTION]" />
-        <Control Id="LanguageLabel" Type="Text" X="20" Y="180" Width="150" Height="18" Transparent="yes" Text="[LANG_LANGUAGE_LABEL]" />
+        <Control Id="Title" Type="Text" X="20" Y="100" Width="330" Height="24" Transparent="yes" NoPrefix="yes" Text="{\HeadingStyle}[LANG_LANGUAGE_TITLE]" />
+        <Control Id="Description" Type="Text" X="20" Y="135" Width="330" Height="30" Transparent="yes" Text="{\BodyStyle}[LANG_LANGUAGE_DESCRIPTION]" />
+        <Control Id="LanguageLabel" Type="Text" X="20" Y="180" Width="150" Height="18" Transparent="yes" Text="{\BodyStyle}[LANG_LANGUAGE_LABEL]" />
         <Control Id="LanguageCombo" Type="ComboBox" X="20" Y="200" Width="240" Height="18" Property="SELECTED_LANGUAGE" ComboList="yes" Sorted="no">
           <Publish Event="DoAction" Value="ApplyLanguageSettings" Order="1" />
           <Publish Event="NewDialog" Value="RaLanguageSelectionDlg" Order="2" />
         </Control>
-        <Control Id="Next" Type="PushButton" X="236" Y="244" Width="75" Height="23" Default="yes" Text="[LANG_BUTTON_NEXT]">
+        <Control Id="Next" Type="PushButton" X="236" Y="244" Width="75" Height="23" Default="yes" Text="{\ButtonStyle}[LANG_BUTTON_NEXT]">
           <Publish Event="DoAction" Value="ApplyLanguageSettings" />
           <Publish Event="NewDialog" Value="RaAccountConnectionDlg" />
         </Control>
-        <Control Id="Cancel" Type="PushButton" X="318" Y="244" Width="45" Height="23" Cancel="yes" Text="[LANG_BUTTON_CANCEL]" />
+        <Control Id="Cancel" Type="PushButton" X="318" Y="244" Width="45" Height="23" Cancel="yes" Text="{\ButtonStyle}[LANG_BUTTON_CANCEL]" />
         <Control Id="Line" Type="Line" X="0" Y="234" Width="370" Height="1" />
       </Dialog>
 
@@ -201,65 +208,65 @@
       <Dialog Id="RaAccountConnectionDlg" Width="370" Height="270" Title="[ProductName]">
         <Control Id="Background" Type="Bitmap" X="0" Y="0" Width="370" Height="270" TabSkip="yes" Text="RaBackgroundImage" />
         <Control Id="Header" Type="Bitmap" X="0" Y="0" Width="370" Height="80" TabSkip="yes" Text="RaHeaderImage" />
-        <Control Id="BrandTitle" Type="Text" X="20" Y="20" Width="230" Height="24" Transparent="yes" NoPrefix="yes" Text="[ProductName]" />
-        <Control Id="BrandTagline" Type="Text" X="20" Y="50" Width="240" Height="18" Transparent="yes" NoPrefix="yes" Text="[LANG_BRANDING_TAGLINE]" />
+        <Control Id="BrandTitle" Type="Text" X="20" Y="20" Width="230" Height="24" Transparent="yes" NoPrefix="yes" Text="{\BrandTitleStyle}[ProductName]" />
+        <Control Id="BrandTagline" Type="Text" X="20" Y="50" Width="240" Height="18" Transparent="yes" NoPrefix="yes" Text="{\BrandTaglineStyle}[LANG_BRANDING_TAGLINE]" />
         <Control Id="Accent" Type="Bitmap" X="260" Y="10" Width="100" Height="100" TabSkip="yes" Text="RaAccentImage" />
-        <Control Id="Title" Type="Text" X="20" Y="100" Width="330" Height="24" Transparent="yes" NoPrefix="yes" Text="[LANG_ACCOUNT_TITLE]" />
-        <Control Id="Description" Type="Text" X="20" Y="135" Width="330" Height="30" Transparent="yes" Text="[LANG_ACCOUNT_DESCRIPTION]" />
+        <Control Id="Title" Type="Text" X="20" Y="100" Width="330" Height="24" Transparent="yes" NoPrefix="yes" Text="{\HeadingStyle}[LANG_ACCOUNT_TITLE]" />
+        <Control Id="Description" Type="Text" X="20" Y="135" Width="330" Height="30" Transparent="yes" Text="{\BodyStyle}[LANG_ACCOUNT_DESCRIPTION]" />
 
         <Control Id="AuthMethodGroup" Type="RadioButtonGroup" X="20" Y="170" Width="330" Height="60" Property="AUTH_METHOD">
           <RadioButtonGroup Property="AUTH_METHOD">
-            <RadioButton Value="Browser" X="0" Y="0" Width="300" Height="18" Text="[LANG_ACCOUNT_BROWSER_OPTION]" />
-            <RadioButton Value="Code" X="0" Y="30" Width="300" Height="18" Text="[LANG_ACCOUNT_CODE_OPTION]" />
+            <RadioButton Value="Browser" X="0" Y="0" Width="300" Height="18" Text="{\BodyStyle}[LANG_ACCOUNT_BROWSER_OPTION]" />
+            <RadioButton Value="Code" X="0" Y="30" Width="300" Height="18" Text="{\BodyStyle}[LANG_ACCOUNT_CODE_OPTION]" />
           </RadioButtonGroup>
         </Control>
 
-        <Control Id="BrowserNote" Type="Text" X="40" Y="210" Width="300" Height="16" Transparent="yes" Text="[LANG_ACCOUNT_BROWSER_NOTE]" ShowCondition="AUTH_METHOD=&quot;Browser&quot;" HideCondition="AUTH_METHOD&lt;&gt;&quot;Browser&quot;" />
+        <Control Id="BrowserNote" Type="Text" X="40" Y="210" Width="300" Height="16" Transparent="yes" Text="{\BodyStyle}[LANG_ACCOUNT_BROWSER_NOTE]" ShowCondition="AUTH_METHOD=&quot;Browser&quot;" HideCondition="AUTH_METHOD&lt;&gt;&quot;Browser&quot;" />
 
-        <Control Id="CodeNote" Type="Text" X="40" Y="210" Width="300" Height="16" Transparent="yes" Text="[LANG_ACCOUNT_CODE_NOTE]" ShowCondition="AUTH_METHOD=&quot;Code&quot;" HideCondition="AUTH_METHOD&lt;&gt;&quot;Code&quot;" />
+        <Control Id="CodeNote" Type="Text" X="40" Y="210" Width="300" Height="16" Transparent="yes" Text="{\BodyStyle}[LANG_ACCOUNT_CODE_NOTE]" ShowCondition="AUTH_METHOD=&quot;Code&quot;" HideCondition="AUTH_METHOD&lt;&gt;&quot;Code&quot;" />
 
-        <Control Id="CodeLabel" Type="Text" X="40" Y="210" Width="120" Height="18" Transparent="yes" Text="[LANG_ACCOUNT_CODE_LABEL]" ShowCondition="AUTH_METHOD=&quot;Code&quot;" HideCondition="AUTH_METHOD&lt;&gt;&quot;Code&quot;" />
+        <Control Id="CodeLabel" Type="Text" X="40" Y="210" Width="120" Height="18" Transparent="yes" Text="{\BodyStyle}[LANG_ACCOUNT_CODE_LABEL]" ShowCondition="AUTH_METHOD=&quot;Code&quot;" HideCondition="AUTH_METHOD&lt;&gt;&quot;Code&quot;" />
 
         <Control Id="LoginCode" Type="Edit" X="160" Y="210" Width="160" Height="18" Property="LOGIN_CODE" ShowCondition="AUTH_METHOD=&quot;Code&quot;" HideCondition="AUTH_METHOD&lt;&gt;&quot;Code&quot;" EnableCondition="AUTH_METHOD=&quot;Code&quot;" DisableCondition="AUTH_METHOD&lt;&gt;&quot;Code&quot;" />
 
-        <Control Id="Back" Type="PushButton" X="156" Y="244" Width="75" Height="23" Text="[LANG_BUTTON_BACK]">
+        <Control Id="Back" Type="PushButton" X="156" Y="244" Width="75" Height="23" Text="{\ButtonStyle}[LANG_BUTTON_BACK]">
           <Publish Event="NewDialog" Value="RaLanguageSelectionDlg" />
         </Control>
-        <Control Id="Next" Type="PushButton" X="236" Y="244" Width="75" Height="23" Default="yes" Text="[LANG_BUTTON_NEXT]">
+        <Control Id="Next" Type="PushButton" X="236" Y="244" Width="75" Height="23" Default="yes" Text="{\ButtonStyle}[LANG_BUTTON_NEXT]">
           <Publish Event="SetProperty" Value="WIXSHELLEXECTARGET=[LOGIN_URL]" Condition="AUTH_METHOD=&quot;Browser&quot;" />
           <Publish Event="DoAction" Value="LaunchBrowserForLogin" Condition="AUTH_METHOD=&quot;Browser&quot;" />
           <Publish Event="DoAction" Value="ApplyLanguageSettings" />
           <Publish Event="DoAction" Value="ErrorEmptyLoginCode" Condition="AUTH_METHOD=&quot;Code&quot; AND LOGIN_CODE=&quot;&quot;" />
           <Publish Event="NewDialog" Value="RaProductSelectionDlg" Condition="AUTH_METHOD=&quot;Browser&quot; OR (AUTH_METHOD=&quot;Code&quot; AND LOGIN_CODE&lt;&gt;&quot;&quot;)" />
         </Control>
-        <Control Id="Cancel" Type="PushButton" X="318" Y="244" Width="45" Height="23" Cancel="yes" Text="[LANG_BUTTON_CANCEL]" />
+        <Control Id="Cancel" Type="PushButton" X="318" Y="244" Width="45" Height="23" Cancel="yes" Text="{\ButtonStyle}[LANG_BUTTON_CANCEL]" />
         <Control Id="Line" Type="Line" X="0" Y="234" Width="370" Height="1" />
       </Dialog>
 
       <Dialog Id="RaProductSelectionDlg" Width="370" Height="270" Title="[ProductName]">
         <Control Id="Background" Type="Bitmap" X="0" Y="0" Width="370" Height="270" TabSkip="yes" Text="RaBackgroundImage" />
         <Control Id="Header" Type="Bitmap" X="0" Y="0" Width="370" Height="80" TabSkip="yes" Text="RaHeaderImage" />
-        <Control Id="BrandTitle" Type="Text" X="20" Y="20" Width="230" Height="24" Transparent="yes" NoPrefix="yes" Text="[ProductName]" />
-        <Control Id="BrandTagline" Type="Text" X="20" Y="50" Width="240" Height="18" Transparent="yes" NoPrefix="yes" Text="[LANG_BRANDING_TAGLINE]" />
+        <Control Id="BrandTitle" Type="Text" X="20" Y="20" Width="230" Height="24" Transparent="yes" NoPrefix="yes" Text="{\BrandTitleStyle}[ProductName]" />
+        <Control Id="BrandTagline" Type="Text" X="20" Y="50" Width="240" Height="18" Transparent="yes" NoPrefix="yes" Text="{\BrandTaglineStyle}[LANG_BRANDING_TAGLINE]" />
         <Control Id="Accent" Type="Bitmap" X="260" Y="10" Width="100" Height="100" TabSkip="yes" Text="RaAccentImage" />
-        <Control Id="Title" Type="Text" X="20" Y="100" Width="330" Height="24" Transparent="yes" NoPrefix="yes" Text="[LANG_PRODUCT_TITLE]" />
-        <Control Id="Description" Type="Text" X="20" Y="135" Width="330" Height="30" Transparent="yes" Text="[LANG_PRODUCT_DESCRIPTION]" />
+        <Control Id="Title" Type="Text" X="20" Y="100" Width="330" Height="24" Transparent="yes" NoPrefix="yes" Text="{\HeadingStyle}[LANG_PRODUCT_TITLE]" />
+        <Control Id="Description" Type="Text" X="20" Y="135" Width="330" Height="30" Transparent="yes" Text="{\BodyStyle}[LANG_PRODUCT_DESCRIPTION]" />
 
         <Control Id="ProductChoice" Type="RadioButtonGroup" X="20" Y="170" Width="330" Height="60" Property="SELECTED_PRODUCT">
           <RadioButtonGroup Property="SELECTED_PRODUCT">
-            <RadioButton Value="Panel" X="0" Y="0" Width="300" Height="18" Text="[LANG_PRODUCT_PANEL]" />
-            <RadioButton Value="Agent" X="0" Y="30" Width="300" Height="18" Text="[LANG_PRODUCT_AGENT]" />
+            <RadioButton Value="Panel" X="0" Y="0" Width="300" Height="18" Text="{\BodyStyle}[LANG_PRODUCT_PANEL]" />
+            <RadioButton Value="Agent" X="0" Y="30" Width="300" Height="18" Text="{\BodyStyle}[LANG_PRODUCT_AGENT]" />
           </RadioButtonGroup>
         </Control>
 
-        <Control Id="PanelDetails" Type="Text" X="40" Y="200" Width="300" Height="28" Transparent="yes" Text="[LANG_PRODUCT_PANEL_DESC]" ShowCondition="SELECTED_PRODUCT=&quot;Panel&quot;" HideCondition="SELECTED_PRODUCT&lt;&gt;&quot;Panel&quot;" />
+        <Control Id="PanelDetails" Type="Text" X="40" Y="200" Width="300" Height="28" Transparent="yes" Text="{\BodyStyle}[LANG_PRODUCT_PANEL_DESC]" ShowCondition="SELECTED_PRODUCT=&quot;Panel&quot;" HideCondition="SELECTED_PRODUCT&lt;&gt;&quot;Panel&quot;" />
 
-        <Control Id="AgentDetails" Type="Text" X="40" Y="200" Width="300" Height="28" Transparent="yes" Text="[LANG_PRODUCT_AGENT_DESC]" ShowCondition="SELECTED_PRODUCT=&quot;Agent&quot;" HideCondition="SELECTED_PRODUCT&lt;&gt;&quot;Agent&quot;" />
+        <Control Id="AgentDetails" Type="Text" X="40" Y="200" Width="300" Height="28" Transparent="yes" Text="{\BodyStyle}[LANG_PRODUCT_AGENT_DESC]" ShowCondition="SELECTED_PRODUCT=&quot;Agent&quot;" HideCondition="SELECTED_PRODUCT&lt;&gt;&quot;Agent&quot;" />
 
-        <Control Id="Back" Type="PushButton" X="156" Y="244" Width="75" Height="23" Text="[LANG_BUTTON_BACK]">
+        <Control Id="Back" Type="PushButton" X="156" Y="244" Width="75" Height="23" Text="{\ButtonStyle}[LANG_BUTTON_BACK]">
           <Publish Event="NewDialog" Value="RaAccountConnectionDlg" />
         </Control>
-        <Control Id="Next" Type="PushButton" X="236" Y="244" Width="75" Height="23" Default="yes" Text="[LANG_BUTTON_NEXT]">
+        <Control Id="Next" Type="PushButton" X="236" Y="244" Width="75" Height="23" Default="yes" Text="{\ButtonStyle}[LANG_BUTTON_NEXT]">
           <Publish Event="SetProperty" Value="PANEL_LAUNCH_ON_EXIT=1" Condition="SELECTED_PRODUCT=&quot;Panel&quot;" />
           <Publish Event="SetProperty" Value="PANEL_ADD_START_MENU=1" Condition="SELECTED_PRODUCT=&quot;Panel&quot;" />
           <Publish Event="SetProperty" Value="PANEL_ADD_DESKTOP=1" Condition="SELECTED_PRODUCT=&quot;Panel&quot;" />
@@ -268,67 +275,67 @@
           <Publish Event="SetProperty" Value="PANEL_ADD_DESKTOP=0" Condition="SELECTED_PRODUCT&lt;&gt;&quot;Panel&quot;" />
           <Publish Event="NewDialog" Value="RaInstallDirDlg" />
         </Control>
-        <Control Id="Cancel" Type="PushButton" X="318" Y="244" Width="45" Height="23" Cancel="yes" Text="[LANG_BUTTON_CANCEL]" />
+        <Control Id="Cancel" Type="PushButton" X="318" Y="244" Width="45" Height="23" Cancel="yes" Text="{\ButtonStyle}[LANG_BUTTON_CANCEL]" />
         <Control Id="Line" Type="Line" X="0" Y="234" Width="370" Height="1" />
       </Dialog>
 
       <Dialog Id="RaInstallDirDlg" Width="370" Height="270" Title="[ProductName]">
         <Control Id="Background" Type="Bitmap" X="0" Y="0" Width="370" Height="270" TabSkip="yes" Text="RaBackgroundImage" />
         <Control Id="Header" Type="Bitmap" X="0" Y="0" Width="370" Height="80" TabSkip="yes" Text="RaHeaderImage" />
-        <Control Id="BrandTitle" Type="Text" X="20" Y="20" Width="230" Height="24" Transparent="yes" NoPrefix="yes" Text="[ProductName]" />
-        <Control Id="BrandTagline" Type="Text" X="20" Y="50" Width="240" Height="18" Transparent="yes" NoPrefix="yes" Text="[LANG_BRANDING_TAGLINE]" />
+        <Control Id="BrandTitle" Type="Text" X="20" Y="20" Width="230" Height="24" Transparent="yes" NoPrefix="yes" Text="{\BrandTitleStyle}[ProductName]" />
+        <Control Id="BrandTagline" Type="Text" X="20" Y="50" Width="240" Height="18" Transparent="yes" NoPrefix="yes" Text="{\BrandTaglineStyle}[LANG_BRANDING_TAGLINE]" />
         <Control Id="Accent" Type="Bitmap" X="260" Y="10" Width="100" Height="100" TabSkip="yes" Text="RaAccentImage" />
-        <Control Id="Title" Type="Text" X="20" Y="100" Width="330" Height="24" Transparent="yes" NoPrefix="yes" Text="[LANG_INSTALLDIR_TITLE]" />
-        <Control Id="Description" Type="Text" X="20" Y="135" Width="330" Height="30" Transparent="yes" Text="[LANG_INSTALLDIR_DESCRIPTION]" />
+        <Control Id="Title" Type="Text" X="20" Y="100" Width="330" Height="24" Transparent="yes" NoPrefix="yes" Text="{\HeadingStyle}[LANG_INSTALLDIR_TITLE]" />
+        <Control Id="Description" Type="Text" X="20" Y="135" Width="330" Height="30" Transparent="yes" Text="{\BodyStyle}[LANG_INSTALLDIR_DESCRIPTION]" />
         <Control Id="FolderEdit" Type="PathEdit" X="20" Y="185" Width="240" Height="18" Property="INSTALLDIR" />
-        <Control Id="Browse" Type="PushButton" X="270" Y="184" Width="90" Height="19" Text="[LANG_INSTALLDIR_BROWSE]">
+        <Control Id="Browse" Type="PushButton" X="270" Y="184" Width="90" Height="19" Text="{\ButtonStyle}[LANG_INSTALLDIR_BROWSE]">
           <Publish Event="SpawnDialog" Value="BrowseDlg" />
         </Control>
-        <Control Id="Back" Type="PushButton" X="156" Y="244" Width="75" Height="23" Text="[LANG_BUTTON_BACK]">
+        <Control Id="Back" Type="PushButton" X="156" Y="244" Width="75" Height="23" Text="{\ButtonStyle}[LANG_BUTTON_BACK]">
           <Publish Event="NewDialog" Value="RaProductSelectionDlg" />
         </Control>
-        <Control Id="Next" Type="PushButton" X="236" Y="244" Width="75" Height="23" Default="yes" Text="[LANG_BUTTON_NEXT]">
+        <Control Id="Next" Type="PushButton" X="236" Y="244" Width="75" Height="23" Default="yes" Text="{\ButtonStyle}[LANG_BUTTON_NEXT]">
           <Publish Event="NewDialog" Value="RaVerifyReadyDlg" />
         </Control>
-        <Control Id="Cancel" Type="PushButton" X="318" Y="244" Width="45" Height="23" Cancel="yes" Text="[LANG_BUTTON_CANCEL]" />
+        <Control Id="Cancel" Type="PushButton" X="318" Y="244" Width="45" Height="23" Cancel="yes" Text="{\ButtonStyle}[LANG_BUTTON_CANCEL]" />
         <Control Id="Line" Type="Line" X="0" Y="234" Width="370" Height="1" />
       </Dialog>
 
       <Dialog Id="RaVerifyReadyDlg" Width="370" Height="270" Title="[ProductName]">
         <Control Id="Background" Type="Bitmap" X="0" Y="0" Width="370" Height="270" TabSkip="yes" Text="RaBackgroundImage" />
-        <Control Id="BrandTitle" Type="Text" X="20" Y="20" Width="230" Height="24" Transparent="yes" NoPrefix="yes" Text="[ProductName]" />
-        <Control Id="BrandTagline" Type="Text" X="20" Y="50" Width="240" Height="18" Transparent="yes" NoPrefix="yes" Text="[LANG_BRANDING_TAGLINE]" />
+        <Control Id="BrandTitle" Type="Text" X="20" Y="20" Width="230" Height="24" Transparent="yes" NoPrefix="yes" Text="{\BrandTitleStyle}[ProductName]" />
+        <Control Id="BrandTagline" Type="Text" X="20" Y="50" Width="240" Height="18" Transparent="yes" NoPrefix="yes" Text="{\BrandTaglineStyle}[LANG_BRANDING_TAGLINE]" />
         <Control Id="Accent" Type="Bitmap" X="260" Y="10" Width="100" Height="100" TabSkip="yes" Text="RaAccentImage" />
-        <Control Id="Title" Type="Text" X="20" Y="100" Width="330" Height="24" Transparent="yes" NoPrefix="yes" Text="[LANG_VERIFY_TITLE]" />
-        <Control Id="Description" Type="Text" X="20" Y="135" Width="330" Height="30" Transparent="yes" Text="[LANG_VERIFY_DESCRIPTION]" />
-        <Control Id="Back" Type="PushButton" X="156" Y="244" Width="75" Height="23" Text="[LANG_BUTTON_BACK]">
+        <Control Id="Title" Type="Text" X="20" Y="100" Width="330" Height="24" Transparent="yes" NoPrefix="yes" Text="{\HeadingStyle}[LANG_VERIFY_TITLE]" />
+        <Control Id="Description" Type="Text" X="20" Y="135" Width="330" Height="30" Transparent="yes" Text="{\BodyStyle}[LANG_VERIFY_DESCRIPTION]" />
+        <Control Id="Back" Type="PushButton" X="156" Y="244" Width="75" Height="23" Text="{\ButtonStyle}[LANG_BUTTON_BACK]">
           <Publish Event="NewDialog" Value="RaInstallDirDlg" />
         </Control>
-        <Control Id="Install" Type="PushButton" X="236" Y="244" Width="75" Height="23" Default="yes" Text="[LANG_VERIFY_INSTALL]">
+        <Control Id="Install" Type="PushButton" X="236" Y="244" Width="75" Height="23" Default="yes" Text="{\ButtonStyle}[LANG_VERIFY_INSTALL]">
           <Publish Event="EndDialog" Value="Return" />
         </Control>
-        <Control Id="Cancel" Type="PushButton" X="318" Y="244" Width="45" Height="23" Cancel="yes" Text="[LANG_BUTTON_CANCEL]" />
+        <Control Id="Cancel" Type="PushButton" X="318" Y="244" Width="45" Height="23" Cancel="yes" Text="{\ButtonStyle}[LANG_BUTTON_CANCEL]" />
         <Control Id="Line" Type="Line" X="0" Y="234" Width="370" Height="1" />
       </Dialog>
 
       <Dialog Id="RaExitDialog" Width="370" Height="270" Title="[ProductName]">
         <Control Id="Background" Type="Bitmap" X="0" Y="0" Width="370" Height="270" TabSkip="yes" Text="RaBackgroundImage" />
         <Control Id="Header" Type="Bitmap" X="0" Y="0" Width="370" Height="80" TabSkip="yes" Text="RaHeaderImage" />
-        <Control Id="BrandTitle" Type="Text" X="20" Y="20" Width="230" Height="24" Transparent="yes" NoPrefix="yes" Text="[ProductName]" />
-        <Control Id="BrandTagline" Type="Text" X="20" Y="50" Width="240" Height="18" Transparent="yes" NoPrefix="yes" Text="[LANG_BRANDING_TAGLINE]" />
+        <Control Id="BrandTitle" Type="Text" X="20" Y="20" Width="230" Height="24" Transparent="yes" NoPrefix="yes" Text="{\BrandTitleStyle}[ProductName]" />
+        <Control Id="BrandTagline" Type="Text" X="20" Y="50" Width="240" Height="18" Transparent="yes" NoPrefix="yes" Text="{\BrandTaglineStyle}[LANG_BRANDING_TAGLINE]" />
         <Control Id="Accent" Type="Bitmap" X="260" Y="10" Width="100" Height="100" TabSkip="yes" Text="RaAccentImage" />
-        <Control Id="Title" Type="Text" X="20" Y="100" Width="330" Height="24" Transparent="yes" NoPrefix="yes" Text="[LANG_EXIT_TITLE]" />
-        <Control Id="PanelDescription" Type="Text" X="20" Y="135" Width="330" Height="40" Transparent="yes" Text="[LANG_EXIT_DESCRIPTION_PANEL]" ShowCondition="SELECTED_PRODUCT=&quot;Panel&quot; AND NOT Installed" HideCondition="SELECTED_PRODUCT&lt;&gt;&quot;Panel&quot; OR Installed" />
-        <Control Id="AgentDescription" Type="Text" X="20" Y="135" Width="330" Height="40" Transparent="yes" Text="[LANG_EXIT_DESCRIPTION_AGENT]" ShowCondition="SELECTED_PRODUCT=&quot;Agent&quot; AND NOT Installed" HideCondition="SELECTED_PRODUCT&lt;&gt;&quot;Agent&quot; OR Installed" />
+        <Control Id="Title" Type="Text" X="20" Y="100" Width="330" Height="24" Transparent="yes" NoPrefix="yes" Text="{\HeadingStyle}[LANG_EXIT_TITLE]" />
+        <Control Id="PanelDescription" Type="Text" X="20" Y="135" Width="330" Height="40" Transparent="yes" Text="{\BodyStyle}[LANG_EXIT_DESCRIPTION_PANEL]" ShowCondition="SELECTED_PRODUCT=&quot;Panel&quot; AND NOT Installed" HideCondition="SELECTED_PRODUCT&lt;&gt;&quot;Panel&quot; OR Installed" />
+        <Control Id="AgentDescription" Type="Text" X="20" Y="135" Width="330" Height="40" Transparent="yes" Text="{\BodyStyle}[LANG_EXIT_DESCRIPTION_AGENT]" ShowCondition="SELECTED_PRODUCT=&quot;Agent&quot; AND NOT Installed" HideCondition="SELECTED_PRODUCT&lt;&gt;&quot;Agent&quot; OR Installed" />
 
-        <Control Id="LaunchPanel" Type="CheckBox" X="20" Y="175" Width="300" Height="18" Property="PANEL_LAUNCH_ON_EXIT" CheckBoxValue="1" Text="[LANG_EXIT_LAUNCH]" ShowCondition="SELECTED_PRODUCT=&quot;Panel&quot; AND NOT Installed" HideCondition="SELECTED_PRODUCT&lt;&gt;&quot;Panel&quot; OR Installed" />
-        <Control Id="AddStartMenu" Type="CheckBox" X="20" Y="200" Width="300" Height="18" Property="PANEL_ADD_START_MENU" CheckBoxValue="1" Text="[LANG_EXIT_STARTMENU]" ShowCondition="SELECTED_PRODUCT=&quot;Panel&quot; AND NOT Installed" HideCondition="SELECTED_PRODUCT&lt;&gt;&quot;Panel&quot; OR Installed" />
-        <Control Id="AddDesktop" Type="CheckBox" X="20" Y="215" Width="300" Height="18" Property="PANEL_ADD_DESKTOP" CheckBoxValue="1" Text="[LANG_EXIT_DESKTOP]" ShowCondition="SELECTED_PRODUCT=&quot;Panel&quot; AND NOT Installed" HideCondition="SELECTED_PRODUCT&lt;&gt;&quot;Panel&quot; OR Installed" />
+        <Control Id="LaunchPanel" Type="CheckBox" X="20" Y="175" Width="300" Height="18" Property="PANEL_LAUNCH_ON_EXIT" CheckBoxValue="1" Text="{\BodyStyle}[LANG_EXIT_LAUNCH]" ShowCondition="SELECTED_PRODUCT=&quot;Panel&quot; AND NOT Installed" HideCondition="SELECTED_PRODUCT&lt;&gt;&quot;Panel&quot; OR Installed" />
+        <Control Id="AddStartMenu" Type="CheckBox" X="20" Y="200" Width="300" Height="18" Property="PANEL_ADD_START_MENU" CheckBoxValue="1" Text="{\BodyStyle}[LANG_EXIT_STARTMENU]" ShowCondition="SELECTED_PRODUCT=&quot;Panel&quot; AND NOT Installed" HideCondition="SELECTED_PRODUCT&lt;&gt;&quot;Panel&quot; OR Installed" />
+        <Control Id="AddDesktop" Type="CheckBox" X="20" Y="215" Width="300" Height="18" Property="PANEL_ADD_DESKTOP" CheckBoxValue="1" Text="{\BodyStyle}[LANG_EXIT_DESKTOP]" ShowCondition="SELECTED_PRODUCT=&quot;Panel&quot; AND NOT Installed" HideCondition="SELECTED_PRODUCT&lt;&gt;&quot;Panel&quot; OR Installed" />
 
-        <Control Id="Finish" Type="PushButton" X="236" Y="244" Width="75" Height="23" Default="yes" Text="[LANG_BUTTON_FINISH]">
+        <Control Id="Finish" Type="PushButton" X="236" Y="244" Width="75" Height="23" Default="yes" Text="{\ButtonStyle}[LANG_BUTTON_FINISH]">
           <Publish Event="EndDialog" Value="Return" />
         </Control>
-        <Control Id="Cancel" Type="PushButton" X="318" Y="244" Width="45" Height="23" Cancel="yes" Text="[LANG_BUTTON_CANCEL]" />
+        <Control Id="Cancel" Type="PushButton" X="318" Y="244" Width="45" Height="23" Cancel="yes" Text="{\ButtonStyle}[LANG_BUTTON_CANCEL]" />
         <Control Id="Line" Type="Line" X="0" Y="234" Width="370" Height="1" />
       </Dialog>
 
