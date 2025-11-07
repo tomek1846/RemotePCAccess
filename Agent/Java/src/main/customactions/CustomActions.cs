@@ -7,6 +7,7 @@ using System.Net;
 using System.Text;
 using WixToolset.Dtf.WindowsInstaller;
 using Microsoft.Win32;
+using System.Text.RegularExpressions;
 
 namespace RemoteAccesor.CustomActions;
 
@@ -727,7 +728,7 @@ public static class CustomActions
             return template;
         }
 
-        return template.Replace(placeholder, value, StringComparison.OrdinalIgnoreCase);
+        return Regex.Replace(template, Regex.Escape(placeholder), value, RegexOptions.IgnoreCase);
     }
 
     private static string? FormatMessage(string template, string placeholder1, string value1, string placeholder2, string value2)
