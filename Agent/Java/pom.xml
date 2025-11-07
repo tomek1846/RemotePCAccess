@@ -391,6 +391,20 @@
                             </includes>
                             <followSymlinks>false</followSymlinks>
                         </fileset>
+                        <fileset>
+                            <directory>${project.basedir}/src/main/customactions/bin</directory>
+                            <includes>
+                                <include>**/*</include>
+                            </includes>
+                            <followSymlinks>false</followSymlinks>
+                        </fileset>
+                        <fileset>
+                            <directory>${project.basedir}/src/main/customactions/obj</directory>
+                            <includes>
+                                <include>**/*</include>
+                            </includes>
+                            <followSymlinks>false</followSymlinks>
+                        </fileset>
                     </filesets>
                 </configuration>
             </plugin>
@@ -493,6 +507,15 @@
                                 <configuration>
                                     <executable>dotnet</executable>
                                     <workingDirectory>${project.basedir}</workingDirectory>
+                                    <environmentVariables>
+                                        <DOTNET_CLI_UI_LANGUAGE>pl</DOTNET_CLI_UI_LANGUAGE>
+                                        <DOTNET_SYSTEM_GLOBALIZATION_INVARIANT>false</DOTNET_SYSTEM_GLOBALIZATION_INVARIANT>
+                                        <DOTNET_CLI_UI_ENCODING>UTF-8</DOTNET_CLI_UI_ENCODING>
+                                        <DOTNET_CLI_ENCODING>UTF-8</DOTNET_CLI_ENCODING>
+                                        <LANG>pl_PL.UTF-8</LANG>
+                                        <LC_ALL>pl_PL.UTF-8</LC_ALL>
+                                        <CHCP>65001</CHCP>
+                                    </environmentVariables>
                                     <arguments>
                                         <argument>build</argument>
                                         <argument>${custom.actions.project}</argument>
@@ -540,7 +563,7 @@
                                         <argument>-d</argument>
                                         <argument>RemoteAccesorIcon=${distribution.msi.payload.dir}/icon.ico</argument>
                                         <argument>-d</argument>
-                                        <argument>InstallerBackground=${project.basedir}/src/main/resource/installer-background.png</argument>
+                                        <argument>InstallerBackground=${project.basedir}/src/main/resources/installer-background.png</argument>
                                         <argument>-d</argument>
                                         <argument>InstallerLogo=${project.basedir}/src/main/resources/logo.png</argument>
                                         <argument>-d</argument>
@@ -560,7 +583,6 @@
                             </execution>
                         </executions>
                     </plugin>
-
                 </plugins>
             </build>
         </profile>

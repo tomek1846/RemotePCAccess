@@ -6,6 +6,9 @@
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
     <LangVersion>10.0</LangVersion>
     <Nullable>enable</Nullable>
+     <CodePage>65001</CodePage>
+     <Utf8Output>true</Utf8Output>
+     <Prefer32Bit>false</Prefer32Bit>
   </PropertyGroup>
 
   <ItemGroup>
