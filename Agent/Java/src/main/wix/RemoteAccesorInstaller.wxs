@@ -113,11 +113,7 @@
     <Binary Id="RaBackgroundImage" SourceFile="$(var.InstallerBackground)" />
     <Binary Id="RaLogoImage" SourceFile="$(var.InstallerLogo)" />
     <Binary Id="RemoteAccesorCustomActions" SourceFile="$(var.CustomActionsDll)" />
-    <Binary Id="ApplyLanguageSettings.config" SourceFile="$(var.CustomActionsConfig)" />
-    <Binary Id="EvaluateCompatibility.config" SourceFile="$(var.CustomActionsConfig)" />
-    <Binary Id="LaunchBrowserForLogin.config" SourceFile="$(var.CustomActionsConfig)" />
-    <Binary Id="ValidateInstallerLogin.config" SourceFile="$(var.CustomActionsConfig)" />
-    <Binary Id="CompleteInstallerTwoFactor.config" SourceFile="$(var.CustomActionsConfig)" />
+    <Binary Id="RemoteAccesorCustomActions.config" SourceFile="$(var.CustomActionsConfig)" />
 
     <!-- Directory tree -->
     <StandardDirectory Id="ProgramFilesFolder">
@@ -225,7 +221,7 @@
       <Show Dialog="RaLanguageSelectionDlg" Before="CostFinalize" Condition="NOT Installed" />
       <Show Dialog="RaExitDialog" OnExit="success" />
       <Show Dialog="CancelDlg" OnExit="cancel" />
-      <Show Dialog="ErrorDlg" OnExit="error" />
+      <Show Dialog="ErrorDlg" OnExit="error" Sequence="-4" />
     </InstallUISequence>
 
     <UI>
