@@ -10,7 +10,6 @@
     <Property Id="WixAppFolder" Value="WixPerMachineFolder" />
     <Property Id="WIXUI_INSTALLDIR" Value="INSTALLDIR" />
 
-    <!-- Authentication and selection properties -->
     <Property Id="INSTALLER_API_BASE_URL" Value="https://remoteaccesor.com/API/Instalator" />
     <Property Id="AUTH_METHOD" Value="Code" />
     <Property Id="LOGIN_CODE" Secure="yes" Hidden="yes" />
@@ -24,12 +23,10 @@
     <Property Id="SELECTED_PRODUCT" Value="Panel" />
     <Property Id="SELECTED_LANGUAGE" Value="en-US" />
 
-    <!-- Finish page options (defaults to enabled, updated dynamically) -->
     <Property Id="PANEL_LAUNCH_ON_EXIT" Value="1" />
     <Property Id="PANEL_ADD_START_MENU" Value="1" />
     <Property Id="PANEL_ADD_DESKTOP" Value="1" />
 
-    <!-- UI string placeholders controlled by ApplyLanguageSettings custom action -->
     <Property Id="LANG_BUTTON_NEXT" Value="Next &gt;" />
     <Property Id="LANG_BUTTON_BACK" Value="&lt; Back" />
     <Property Id="LANG_BUTTON_CANCEL" Value="Cancel" />
@@ -115,7 +112,6 @@
     <Binary Id="RemoteAccesorCustomActions" SourceFile="$(var.CustomActionsDll)" />
     <Binary Id="RemoteAccesorCustomActions.config" SourceFile="$(var.CustomActionsConfig)" />
 
-    <!-- Directory tree -->
     <StandardDirectory Id="ProgramFilesFolder">
       <Directory Id="INSTALLDIR" Name="RemoteAccesor">
         <Directory Id="PanelInstallDir" Name="Panel" />
@@ -127,7 +123,6 @@
     </StandardDirectory>
     <StandardDirectory Id="DesktopFolder" />
 
-    <!-- Features -->
     <Feature Id="RootFeature" Title="RemoteAccesor" Level="1" Display="expand" AllowAdvertise="no" AllowAbsent="no">
       <ComponentRef Id="InstallationMetadataComponent" />
       <Feature Id="PanelFeature" Title="Panel" Level="0" AllowAdvertise="no">
@@ -142,7 +137,6 @@
       </Feature>
     </Feature>
 
-    <!-- Components: Panel -->
     <Component Id="PanelExecutableComponent" Directory="PanelInstallDir" Guid="8F4C42F4-2F9B-45A7-A844-4B7DDCA28138">
       <File Id="PanelExeFile" Source="$(var.PanelExecutable)" Name="RemoteAccesor-Panel-$(var.ProductVersion).exe" KeyPath="yes" Checksum="yes" />
       <File Id="PanelJarFile" Source="$(var.PanelJar)" Name="RemoteAccesor-Panel-$(var.ProductVersion).jar" />
@@ -161,19 +155,16 @@
       <RegistryValue Root="HKCU" Key="Software\RemoteAccesor\Installer" Name="PanelDesktop" Type="integer" Value="1" KeyPath="yes" />
     </Component>
 
-    <!-- Components: Agent -->
     <Component Id="AgentExecutableComponent" Directory="AgentInstallDir" Guid="2E01F816-7E32-46BB-8BA8-3F6FAE0B0877">
       <File Id="AgentExeFile" Source="$(var.AgentExecutable)" Name="RemoteAccesor-Agent-$(var.ProductVersion).exe" KeyPath="yes" Checksum="yes" />
       <File Id="AgentJarFile" Source="$(var.AgentJar)" Name="RemoteAccesor-Agent-$(var.ProductVersion).jar" />
     </Component>
 
-    <!-- Installation metadata -->
     <Component Id="InstallationMetadataComponent" Directory="INSTALLDIR" Guid="641A594E-843A-4C40-8C1F-DB35845E0813">
       <CreateFolder />
       <IniFile Id="InstallationModeIni" Name="installation.ini" Directory="INSTALLDIR" Section="Installation" Key="Mode" Value="[SELECTED_PRODUCT]" Action="createLine" />
     </Component>
 
-    <!-- Custom actions -->
     <CustomAction Id="SetArpNoModify" Property="ARPNOMODIFY" Value="1" />
 
     <CustomAction Id="SetPolishLanguageFromSystem" Property="SELECTED_LANGUAGE" Value="pl-PL" />
@@ -221,7 +212,7 @@
       <Show Dialog="RaLanguageSelectionDlg" Before="CostFinalize" Condition="NOT Installed" />
       <Show Dialog="RaExitDialog" OnExit="success" />
       <Show Dialog="CancelDlg" OnExit="cancel" />
-      <Show Dialog="ErrorDlg" OnExit="error" Sequence="-4" />
+      <Show Dialog="ErrorDlg" OnExit="error" />
     </InstallUISequence>
 
     <UI>

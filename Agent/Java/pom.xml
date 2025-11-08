@@ -5,7 +5,7 @@
     <modelVersion>4.0.0</modelVersion>
 
     <groupId>pl.tomekf1846</groupId>
-    <artifactId>RemoteAccesorAgent</artifactId>
+    <artifactId>RemoteAccesor</artifactId>
     <version>1.0.7</version>
     <inceptionYear>2025</inceptionYear>
     <organization>
