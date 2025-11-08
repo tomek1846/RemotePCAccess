@@ -25,7 +25,7 @@
         <wix.ui.extension>WixToolset.UI.wixext</wix.ui.extension>
         <wix.util.extension>WixToolset.Util.wixext</wix.util.extension>
         <wix.intermediate.dir>${distribution.msi.root}/obj</wix.intermediate.dir>
-        <custom.actions.project>${project.basedir}/src/main/customactions/RemoteAccesor.CustomActions.csproj</custom.actions.project>
+        <custom.actions.project>${project.basedir}/src/main/CSharp/RemoteAccesor.CustomActions.csproj</custom.actions.project>
         <custom.actions.output.dir>${project.build.directory}/custom-actions</custom.actions.output.dir>
         <custom.actions.configuration>Release</custom.actions.configuration>
         <custom.actions.dll>${custom.actions.output.dir}/RemoteAccesor.CustomActions.CA.dll</custom.actions.dll>
@@ -393,14 +393,14 @@
                             <followSymlinks>false</followSymlinks>
                         </fileset>
                         <fileset>
-                            <directory>${project.basedir}/src/main/customactions/bin</directory>
+                            <directory>${project.basedir}/src/main/CSharp/bin</directory>
                             <includes>
                                 <include>**/*</include>
                             </includes>
                             <followSymlinks>false</followSymlinks>
                         </fileset>
                         <fileset>
-                            <directory>${project.basedir}/src/main/customactions/obj</directory>
+                            <directory>${project.basedir}/src/main/CSharp/obj</directory>
                             <includes>
                                 <include>**/*</include>
                             </includes>
