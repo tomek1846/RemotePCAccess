@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>pl.tomekf1846</groupId>
+        <artifactId>RemoteAccesor</artifactId>
+        <version>1.0.0</version>
+        <relativePath>../pom.xml</relativePath>
+    </parent>
+
+    <artifactId>RemoteAccesor-Panel</artifactId>
+    <version>${panel.version}</version>
+    <name>RemoteAccesor Panel</name>
+
+    <dependencies>
+        <dependency><groupId>me.friwi</groupId><artifactId>jcefmaven</artifactId></dependency>
+        <dependency><groupId>org.jetbrains</groupId><artifactId>annotations</artifactId></dependency>
+        <dependency><groupId>net.java.dev.jna</groupId><artifactId>jna</artifactId></dependency>
+        <dependency><groupId>net.java.dev.jna</groupId><artifactId>jna-platform</artifactId></dependency>
+
+        <dependency><groupId>org.junit.jupiter</groupId><artifactId>junit-jupiter</artifactId><scope>test</scope></dependency>
+    </dependencies>
+
+    <build>
+        <finalName>RemoteAccesor-Panel-${panel.version}</finalName>
+
+        <!-- Zasoby: WSZYSTKO oprócz ffmpeg.exe oraz proxy/** -->
+        <resources>
+            <resource>
+                <directory>src/main/resources</directory>
+                <filtering>false</filtering>
+                <excludes>
+                    <exclude>ffmpeg.exe</exclude>
+                    <exclude>proxy/**</exclude>
+                </excludes>
+            </resource>
+        </resources>
+
+        <plugins>
+            <!-- Main-Class -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <configuration>
+                    <archive>
+                        <manifest>
+                            <mainClass>pl.tomekf1846.Panel.Main</mainClass>
+                        </manifest>
+                    </archive>
+                </configuration>
+            </plugin>
+
+            <!-- Dołącz TYLKO JNA do środka JAR -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-shade-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <phase>package</phase>
+                        <goals><goal>shade</goal></goals>
+                        <configuration>
+                            <shadedArtifactAttached>false</shadedArtifactAttached>
+                            <createDependencyReducedPom>false</createDependencyReducedPom>
+                            <artifactSet>
+                                <includes>
+                                    <include>net.java.dev.jna:jna</include>
+                                    <include>net.java.dev.jna:jna-platform</include>
+                                </includes>
+                            </artifactSet>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+
+            <!-- EXE -->
+            <plugin>
+                <groupId>com.akathist.maven.plugins.launch4j</groupId>
+                <artifactId>launch4j-maven-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>panel-exe</id>
+                        <phase>package</phase>
+                        <goals><goal>launch4j</goal></goals>
+                        <configuration>
+                            <outfile>${project.build.directory}/RemoteAccesor-Panel-${panel.version}.exe</outfile>
+                            <jar>${project.build.directory}/${project.build.finalName}.jar</jar>
+                            <dontWrapJar>false</dontWrapJar>
+                            <headerType>gui</headerType>
+                            <classPath>
+                                <mainClass>pl.tomekf1846.Panel.Main</mainClass>
+                            </classPath>
+                            <jre><minVersion>17</minVersion></jre>
+                            <icon>${project.basedir}/src/main/resources/icon.ico</icon>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+
+            <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-surefire-plugin</artifactId></plugin>
+            <plugin><artifactId>maven-clean-plugin</artifactId></plugin>
+        </plugins>
+    </build>
+</project>
