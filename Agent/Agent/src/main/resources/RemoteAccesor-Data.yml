@@ -1,3 +1,0 @@
-agentVersion: ${agent.version}
-panelVersion: ${panel.version}
-InstallerVersion: ${installer.version}

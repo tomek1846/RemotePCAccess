@@ -6,175 +6,100 @@
 
     <parent>
         <groupId>pl.tomekf1846</groupId>
-        <artifactId>RemoteAccesor</artifactId>
+        <artifactId>remote-accessor-parent</artifactId>
         <version>1.0.0</version>
         <relativePath>../pom.xml</relativePath>
     </parent>
 
-    <artifactId>RemoteAccesor-Installer</artifactId>
-    <packaging>pom</packaging>
+    <artifactId>remote-accessor-installer</artifactId>
+    <version>${installer.version}</version>
+    <name>Remote Accessor :: Installer</name>
 
-    <properties>
-        <agent.version>${project.parent.properties.agent.version}</agent.version>
-        <panel.version>${project.parent.properties.panel.version}</panel.version>
+    <dependencies>
+        <dependency>
+            <groupId>pl.tomekf1846</groupId>
+            <artifactId>remote-accessor-common</artifactId>
+        </dependency>
+    </dependencies>
 
-        <root.dir>${project.parent.basedir}</root.dir>
-        <agent.target>${root.dir}/Agent/target</agent.target>
-        <panel.target>${root.dir}/Panel/target</panel.target>
-
-        <msi.root>${project.build.directory}/msi</msi.root>
-        <msi.payload.dir>${msi.root}/payload</msi.payload.dir>
-        <msi.out.dir>${msi.root}/out</msi.out.dir>
-        <msi.obj.dir>${msi.root}/obj</msi.obj.dir>
-
-        <distribution.dir>${root.dir}/Programy</distribution.dir>
-
-        <wix.executable>wix</wix.executable>
-        <wix.ui.extension>WixToolset.UI.wixext</wix.ui.extension>
-        <wix.util.extension>WixToolset.Util.wixext</wix.util.extension>
-
-        <custom.actions.project>${root.dir}/src/main/CSharp/RemoteAccesor.CustomActions.csproj</custom.actions.project>
-        <custom.actions.out.dir>${project.build.directory}/custom-actions</custom.actions.out.dir>
-        <custom.actions.dll>${custom.actions.out.dir}/RemoteAccesor.CustomActions.CA.dll</custom.actions.dll>
-        <custom.actions.config>${custom.actions.out.dir}/CustomAction.config</custom.actions.config>
-    </properties>
-
-    <profiles>
-        <profile>
-            <id>windows-msi</id>
-            <activation>
-                <os><family>Windows</family></os>
-            </activation>
-            <build>
-                <plugins>
-
-                    <!-- 1) Budowa Custom Actions (C#) → generate-resources -->
-                    <plugin>
-                        <groupId>org.codehaus.mojo</groupId>
-                        <artifactId>exec-maven-plugin</artifactId>
-                        <version>3.3.0</version>
-                        <executions>
-                            <execution>
-                                <id>build-custom-actions</id>
-                                <phase>generate-resources</phase>
-                                <goals><goal>exec</goal></goals>
-                                <configuration>
-                                    <executable>dotnet</executable>
-                                    <workingDirectory>..</workingDirectory>
-                                    <arguments>
-                                        <argument>build</argument>
-                                        <argument>${custom.actions.project}</argument>
-                                        <argument>-c</argument><argument>Release</argument>
-                                        <argument>-o</argument><argument>${custom.actions.out.dir}</argument>
-                                    </arguments>
-                                </configuration>
-                            </execution>
-
-                            <!-- 3) Budowa WiX → package (po przygotowaniu payloadu) -->
-                            <execution>
-                                <id>build-wix</id>
-                                <phase>package</phase>
-                                <goals><goal>exec</goal></goals>
-                                <configuration>
-                                    <executable>${wix.executable}</executable>
-                                    <workingDirectory>../src/main/wix/Installer</workingDirectory>
-                                    <arguments>
-                                        <argument>build</argument>
-                                        <argument>${project.basedir}/src/main/wix/RemoteAccesorInstaller.wxs</argument>
-                                        <argument>-ext</argument><argument>${wix.ui.extension}</argument>
-                                        <argument>-ext</argument><argument>${wix.util.extension}</argument>
-                                        <argument>-loc</argument><argument>${project.basedir}/src/main/wix/WixUI_en-us.wxl</argument>
-                                        <argument>-loc</argument><argument>${project.basedir}/src/main/wix/WixUI_pl-pl.wxl</argument>
-
-                                        <!-- definiujemy zmienne do .wxs -->
-                                        <argument>-d</argument><argument>ProductVersion=${project.version}</argument>
-                                        <argument>-d</argument><argument>PanelExecutable=${msi.payload.dir}/Panel/RemoteAccesor-Panel-${panel.version}.exe</argument>
-                                        <argument>-d</argument><argument>PanelJar=${msi.payload.dir}/Panel/RemoteAccesor-Panel-${panel.version}.jar</argument>
-                                        <argument>-d</argument><argument>AgentExecutable=${msi.payload.dir}/Agent/RemoteAccesor-Agent-${agent.version}.exe</argument>
-                                        <argument>-d</argument><argument>AgentJar=${msi.payload.dir}/Agent/RemoteAccesor-Agent-${agent.version}.jar</argument>
-                                        <argument>-d</argument><argument>RemoteAccesorIcon=${msi.payload.dir}/icon.ico</argument>
-                                        <argument>-d</argument><argument>InstallerBackground=${root.dir}/src/main/resources/installer-background.png</argument>
-                                        <argument>-d</argument><argument>InstallerLogo=${root.dir}/src/main/resources/logo.png</argument>
-                                        <argument>-d</argument><argument>CustomActionsDll=${custom.actions.dll}</argument>
-                                        <argument>-d</argument><argument>CustomActionsConfig=${custom.actions.config}</argument>
-
-                                        <argument>-intermediatefolder</argument><argument>${msi.obj.dir}</argument>
-                                        <argument>-out</argument><argument>${msi.out.dir}/RemoteAccesor-ALL.msi</argument>
-                                        <argument>-pdb</argument><argument>${msi.out.dir}/RemoteAccesor-ALL-${agent.version}.wixpdb</argument>
-                                    </arguments>
-                                </configuration>
-                            </execution>
-                        </executions>
-                    </plugin>
-
-                    <!-- 2) Przygotowanie payloadu → prepare-package (po JAR/EXE modułów) -->
-                    <plugin>
-                        <groupId>org.apache.maven.plugins</groupId>
-                        <artifactId>maven-antrun-plugin</artifactId>
-                        <version>3.1.0</version>
-                        <executions>
-                            <execution>
-                                <id>prepare-msi-payload</id>
-                                <phase>prepare-package</phase>
-                                <goals><goal>run</goal></goals>
-                                <configuration>
-                                    <target>
-                                        <delete dir="${msi.root}" quiet="true"/>
-                                        <mkdir dir="${msi.payload.dir}"/>
-                                        <mkdir dir="${msi.payload.dir}/Panel"/>
-                                        <mkdir dir="${msi.payload.dir}/Agent"/>
-                                        <mkdir dir="${msi.out.dir}"/>
-                                        <mkdir dir="${msi.obj.dir}"/>
-
-                                        <!-- kopiujemy gotowe binarki -->
-                                        <copy file="${panel.target}/RemoteAccesor-Panel-${panel.version}.exe"
-                                              todir="${msi.payload.dir}/Panel" overwrite="true"/>
-                                        <copy file="${panel.target}/RemoteAccesor-Panel-${panel.version}.jar"
-                                              todir="${msi.payload.dir}/Panel" overwrite="true"/>
-
-                                        <copy file="${agent.target}/RemoteAccesor-Agent-${agent.version}.exe"
-                                              todir="${msi.payload.dir}/Agent" overwrite="true"/>
-                                        <copy file="${agent.target}/RemoteAccesor-Agent-${agent.version}.jar"
-                                              todir="${msi.payload.dir}/Agent" overwrite="true"/>
-
-                                        <copy file="${root.dir}/src/main/resources/icon.ico"
-                                              todir="${msi.payload.dir}" overwrite="true"/>
-                                    </target>
-                                </configuration>
-                            </execution>
-
-                            <!-- 4) Kopiowanie MSI do Programy i do root → verify -->
-                            <execution>
-                                <id>copy-msi</id>
-                                <phase>verify</phase>
-                                <goals><goal>run</goal></goals>
-                                <configuration>
-                                    <target>
-                                        <mkdir dir="${distribution.dir}"/>
-                                        <copy file="${msi.out.dir}/RemoteAccesor-ALL.msi"
-                                              todir="${distribution.dir}" overwrite="true"/>
-                                        <copy file="${msi.out.dir}/RemoteAccesor-ALL.msi"
-                                              todir="${root.dir}" overwrite="true"/>
-                                    </target>
-                                </configuration>
-                            </execution>
-                        </executions>
-                    </plugin>
-
-                    <!-- sprzątanie Installera -->
-                    <plugin>
-                        <artifactId>maven-clean-plugin</artifactId>
-                        <version>3.3.2</version>
+    <build>
+        <finalName>remote-accessor-installer-${installer.version}</finalName>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-shade-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>shade</goal>
+                        </goals>
                         <configuration>
-                            <filesets>
-                                <fileset><directory>${msi.root}</directory></fileset>
-                                <fileset><directory>${custom.actions.out.dir}</directory></fileset>
-                            </filesets>
+                            <shadedArtifactAttached>false</shadedArtifactAttached>
+                            <createDependencyReducedPom>false</createDependencyReducedPom>
+                            <transformers>
+                                <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
+                                    <mainClass>pl.tomekf1846.remote.installer.InstallerApplication</mainClass>
+                                    <manifestEntries>
+                                        <Implementation-Version>${project.version}</Implementation-Version>
+                                        <Implementation-Title>Remote Accessor Installer</Implementation-Title>
+                                    </manifestEntries>
+                                </transformer>
+                            </transformers>
                         </configuration>
-                    </plugin>
-
-                </plugins>
-            </build>
-        </profile>
-    </profiles>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>com.akathist.maven.plugins.launch4j</groupId>
+                <artifactId>launch4j-maven-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>create-installer-exe</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>launch4j</goal>
+                        </goals>
+                        <configuration>
+                            <outfile>${project.build.directory}/${project.build.finalName}.exe</outfile>
+                            <jar>${project.build.directory}/${project.build.finalName}.jar</jar>
+                            <headerType>gui</headerType>
+                            <classPath>
+                                <mainClass>pl.tomekf1846.remote.installer.InstallerApplication</mainClass>
+                            </classPath>
+                            <jre>
+                                <minVersion>17</minVersion>
+                            </jre>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-antrun-plugin</artifactId>
+                <version>3.1.0</version>
+                <executions>
+                    <execution>
+                        <id>copy-installer-binaries</id>
+                        <phase>package</phase>
+                        <configuration>
+                            <target>
+                                <mkdir dir="${project.basedir}/../../target"/>
+                                <copy todir="${project.basedir}/../../target">
+                                    <fileset dir="${project.build.directory}">
+                                        <include name="${project.build.finalName}.jar"/>
+                                        <include name="${project.build.finalName}.exe"/>
+                                        <include name="*.msi"/>
+                                    </fileset>
+                                </copy>
+                            </target>
+                        </configuration>
+                        <goals>
+                            <goal>run</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
 </project>
