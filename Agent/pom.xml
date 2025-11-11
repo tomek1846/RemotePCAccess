@@ -5,83 +5,126 @@
     <modelVersion>4.0.0</modelVersion>
 
     <groupId>pl.tomekf1846</groupId>
-    <artifactId>RemoteAccesor</artifactId>
+    <artifactId>remote-accessor-parent</artifactId>
     <version>1.0.0</version>
     <packaging>pom</packaging>
+    <name>Remote Accessor :: Parent</name>
 
     <modules>
+        <module>ALL</module>
         <module>Agent</module>
         <module>Panel</module>
+        <module>Diagnostic</module>
         <module>Installer</module>
     </modules>
 
     <properties>
-        <agent.version>1.0.7</agent.version>
-        <panel.version>1.0.2</panel.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <maven.compiler.source>17</maven.compiler.source>
         <maven.compiler.target>17</maven.compiler.target>
+        <all.version>1.0.0</all.version>
+        <agent.version>2.1.0</agent.version>
+        <panel.version>2.1.0</panel.version>
+        <diagnostic.version>1.5.0</diagnostic.version>
+        <installer.version>1.2.0</installer.version>
+        <shared.launch4j.version>2.5.0</shared.launch4j.version>
+        <shared.shade.version>3.5.0</shared.shade.version>
+        <distribution.directory>${project.basedir}/../target</distribution.directory>
     </properties>
 
     <dependencyManagement>
         <dependencies>
-            <dependency><groupId>commons-codec</groupId><artifactId>commons-codec</artifactId><version>1.19.0</version></dependency>
-            <dependency><groupId>commons-io</groupId><artifactId>commons-io</artifactId><version>2.20.0</version></dependency>
-            <dependency><groupId>com.google.guava</groupId><artifactId>guava</artifactId><version>33.5.0-jre</version></dependency>
-            <dependency><groupId>org.apache.logging.log4j</groupId><artifactId>log4j-api</artifactId><version>2.25.2</version></dependency>
-            <dependency><groupId>org.apache.logging.log4j</groupId><artifactId>log4j-core</artifactId><version>2.25.2</version></dependency>
-            <dependency><groupId>org.bouncycastle</groupId><artifactId>bcprov-jdk18on</artifactId><version>1.82</version></dependency>
-            <dependency><groupId>org.bouncycastle</groupId><artifactId>bcpkix-jdk18on</artifactId><version>1.82</version></dependency>
-            <dependency><groupId>org.slf4j</groupId><artifactId>slf4j-simple</artifactId><version>2.0.17</version></dependency>
-            <dependency><groupId>org.apache.commons</groupId><artifactId>commons-lang3</artifactId><version>3.19.0</version></dependency>
-            <dependency><groupId>org.apache.commons</groupId><artifactId>commons-text</artifactId><version>1.12.0</version></dependency>
-            <dependency><groupId>com.fasterxml.jackson.core</groupId><artifactId>jackson-databind</artifactId><version>2.20.0</version></dependency>
-            <dependency><groupId>com.squareup.okhttp3</groupId><artifactId>okhttp</artifactId><version>5.2.1</version></dependency>
-            <dependency><groupId>org.jetbrains</groupId><artifactId>annotations</artifactId><version>26.0.2-1</version></dependency>
-            <dependency><groupId>net.java.dev.jna</groupId><artifactId>jna</artifactId><version>5.18.1</version></dependency>
-            <dependency><groupId>me.friwi</groupId><artifactId>jcefmaven</artifactId><version>135.0.20</version></dependency>
-            <dependency><groupId>net.java.dev.jna</groupId><artifactId>jna-platform</artifactId><version>5.18.1</version></dependency>
             <dependency>
-                <groupId>com.github.valfirst.browserup-proxy</groupId>
-                <artifactId>browserup-proxy-core</artifactId>
-                <version>3.2.2</version>
-                <exclusions>
-                    <exclusion><groupId>io.netty</groupId><artifactId>*</artifactId></exclusion>
-                    <exclusion><groupId>com.google.guava</groupId><artifactId>guava</artifactId></exclusion>
-                    <exclusion><groupId>org.apache.logging.log4j</groupId><artifactId>*</artifactId></exclusion>
-                </exclusions>
+                <groupId>pl.tomekf1846</groupId>
+                <artifactId>remote-accessor-common</artifactId>
+                <version>${all.version}</version>
             </dependency>
             <dependency>
-                <groupId>io.github.littleproxy</groupId>
-                <artifactId>littleproxy</artifactId>
-                <version>2.4.5</version>
-                <exclusions>
-                    <exclusion><groupId>io.netty</groupId><artifactId>*</artifactId></exclusion>
-                    <exclusion><groupId>com.google.guava</groupId><artifactId>guava</artifactId></exclusion>
-                    <exclusion><groupId>org.apache.logging.log4j</groupId><artifactId>*</artifactId></exclusion>
-                </exclusions>
+                <groupId>pl.tomekf1846</groupId>
+                <artifactId>remote-accessor-agent</artifactId>
+                <version>${agent.version}</version>
             </dependency>
-            <dependency><groupId>io.netty</groupId><artifactId>netty-all</artifactId><version>4.2.7.Final</version></dependency>
-            <dependency><groupId>javax.annotation</groupId><artifactId>javax.annotation-api</artifactId><version>1.3.2</version></dependency>
-            <dependency><groupId>com.google.code.findbugs</groupId><artifactId>jsr305</artifactId><version>3.0.2</version></dependency>
-
-            <!-- Testy -->
-            <dependency><groupId>org.junit.jupiter</groupId><artifactId>junit-jupiter</artifactId><version>5.14.0</version><scope>test</scope></dependency>
+            <dependency>
+                <groupId>pl.tomekf1846</groupId>
+                <artifactId>remote-accessor-panel</artifactId>
+                <version>${panel.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>pl.tomekf1846</groupId>
+                <artifactId>remote-accessor-diagnostic</artifactId>
+                <version>${diagnostic.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>pl.tomekf1846</groupId>
+                <artifactId>remote-accessor-installer</artifactId>
+                <version>${installer.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.slf4j</groupId>
+                <artifactId>slf4j-api</artifactId>
+                <version>2.0.13</version>
+            </dependency>
+            <dependency>
+                <groupId>org.slf4j</groupId>
+                <artifactId>slf4j-simple</artifactId>
+                <version>2.0.13</version>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.commons</groupId>
+                <artifactId>commons-lang3</artifactId>
+                <version>3.14.0</version>
+            </dependency>
+            <dependency>
+                <groupId>com.fasterxml.jackson.core</groupId>
+                <artifactId>jackson-databind</artifactId>
+                <version>2.17.1</version>
+            </dependency>
         </dependencies>
     </dependencyManagement>
 
     <build>
         <pluginManagement>
             <plugins>
-                <plugin><groupId>com.akathist.maven.plugins.launch4j</groupId><artifactId>launch4j-maven-plugin</artifactId><version>2.5.0</version></plugin>
-                <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-surefire-plugin</artifactId><version>3.1.2</version><configuration><useModulePath>false</useModulePath></configuration></plugin>
-                <plugin><artifactId>maven-clean-plugin</artifactId><version>3.3.2</version></plugin>
-                <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-jar-plugin</artifactId><version>3.4.2</version></plugin>
-                <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-shade-plugin</artifactId><version>3.5.0</version></plugin>
-                <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-resources-plugin</artifactId><version>3.3.1</version></plugin>
-                <plugin><groupId>org.codehaus.mojo</groupId><artifactId>exec-maven-plugin</artifactId><version>3.3.0</version></plugin>
-                <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-antrun-plugin</artifactId><version>3.1.0</version></plugin>
+                <plugin>
+                    <groupId>com.akathist.maven.plugins.launch4j</groupId>
+                    <artifactId>launch4j-maven-plugin</artifactId>
+                    <version>${shared.launch4j.version}</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-shade-plugin</artifactId>
+                    <version>${shared.shade.version}</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-clean-plugin</artifactId>
+                    <version>3.3.2</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-resources-plugin</artifactId>
+                    <version>3.3.1</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-compiler-plugin</artifactId>
+                    <version>3.13.0</version>
+                </plugin>
             </plugins>
         </pluginManagement>
+
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-clean-plugin</artifactId>
+                <configuration>
+                    <filesets>
+                        <fileset>
+                            <directory>${project.basedir}/../target</directory>
+                        </fileset>
+                    </filesets>
+                </configuration>
+            </plugin>
+        </plugins>
     </build>
 </project>
