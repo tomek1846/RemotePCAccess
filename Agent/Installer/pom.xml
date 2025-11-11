@@ -12,7 +12,7 @@
     </parent>
 
     <artifactId>remote-accessor-installer</artifactId>
-    <version>${installer.version}</version>
+    <version>1.2.0</version>
     <name>Remote Accessor :: Installer</name>
 
     <dependencies>
@@ -23,7 +23,7 @@
     </dependencies>
 
     <build>
-        <finalName>remote-accessor-installer-${installer.version}</finalName>
+        <finalName>remote-accessor-installer-${project.version}</finalName>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>

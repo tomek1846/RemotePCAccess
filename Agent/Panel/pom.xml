@@ -12,7 +12,7 @@
     </parent>
 
     <artifactId>remote-accessor-panel</artifactId>
-    <version>${panel.version}</version>
+    <version>2.1.0</version>
     <name>Remote Accessor :: Panel</name>
 
     <dependencies>
@@ -23,7 +23,7 @@
     </dependencies>
 
     <build>
-        <finalName>remote-accessor-panel-${panel.version}</finalName>
+        <finalName>remote-accessor-panel-${project.version}</finalName>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>

@@ -12,7 +12,7 @@
     </parent>
 
     <artifactId>remote-accessor-common</artifactId>
-    <version>${all.version}</version>
+    <version>1.0.0</version>
     <name>Remote Accessor :: Common</name>
 
     <dependencies>

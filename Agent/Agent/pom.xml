@@ -12,7 +12,7 @@
     </parent>
 
     <artifactId>remote-accessor-agent</artifactId>
-    <version>${agent.version}</version>
+    <version>2.1.0</version>
     <name>Remote Accessor :: Agent</name>
 
     <dependencies>
@@ -27,7 +27,7 @@
     </dependencies>
 
     <build>
-        <finalName>remote-accessor-agent-${agent.version}</finalName>
+        <finalName>remote-accessor-agent-${project.version}</finalName>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
