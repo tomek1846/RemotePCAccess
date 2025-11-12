@@ -25,11 +25,11 @@
         <wix.ui.extension>WixToolset.UI.wixext</wix.ui.extension>
         <wix.util.extension>WixToolset.Util.wixext</wix.util.extension>
         <wix.intermediate.dir>${distribution.msi.root}/obj</wix.intermediate.dir>
-        <custom.actions.project>${project.basedir}/src/main/CSharp/RemoteAccesor.CustomActions.csproj</custom.actions.project>
+        <custom.actions.project>${project.basedir}/src/main/Cpp/RemoteAccesor.CustomActions.vcxproj</custom.actions.project>
         <custom.actions.output.dir>${project.build.directory}/custom-actions</custom.actions.output.dir>
         <custom.actions.configuration>Release</custom.actions.configuration>
-        <custom.actions.dll>${custom.actions.output.dir}/RemoteAccesor.CustomActions.CA.dll</custom.actions.dll>
-        <custom.actions.config>${custom.actions.output.dir}/CustomAction.config</custom.actions.config>
+        <custom.actions.platform>Win32</custom.actions.platform>
+        <custom.actions.dll>${custom.actions.output.dir}/RemoteAccesor.CustomActions.dll</custom.actions.dll>
         <maven.compiler.source>17</maven.compiler.source>
         <maven.compiler.target>17</maven.compiler.target>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -508,24 +508,13 @@
                                     <goal>exec</goal>
                                 </goals>
                                 <configuration>
-                                    <executable>dotnet</executable>
+                                    <executable>msbuild</executable>
                                     <workingDirectory>${project.basedir}</workingDirectory>
-                                    <environmentVariables>
-                                        <DOTNET_CLI_UI_LANGUAGE>pl</DOTNET_CLI_UI_LANGUAGE>
-                                        <DOTNET_SYSTEM_GLOBALIZATION_INVARIANT>false</DOTNET_SYSTEM_GLOBALIZATION_INVARIANT>
-                                        <DOTNET_CLI_UI_ENCODING>UTF-8</DOTNET_CLI_UI_ENCODING>
-                                        <DOTNET_CLI_ENCODING>UTF-8</DOTNET_CLI_ENCODING>
-                                        <LANG>pl_PL.UTF-8</LANG>
-                                        <LC_ALL>pl_PL.UTF-8</LC_ALL>
-                                        <CHCP>65001</CHCP>
-                                    </environmentVariables>
                                     <arguments>
-                                        <argument>build</argument>
                                         <argument>${custom.actions.project}</argument>
-                                        <argument>-c</argument>
-                                        <argument>${custom.actions.configuration}</argument>
-                                        <argument>-o</argument>
-                                        <argument>${custom.actions.output.dir}</argument>
+                                        <argument>/p:Configuration=${custom.actions.configuration}</argument>
+                                        <argument>/p:Platform=${custom.actions.platform}</argument>
+                                        <argument>/p:OutDir=${custom.actions.output.dir}\</argument>
                                     </arguments>
                                 </configuration>
                             </execution>

@@ -4,46 +4,14 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="9dc4b1b3-f541-43d4-b0d2-aa4df547dd17" name="Changes" comment="">
-      <change beforePath="$PROJECT_DIR$/../Agents/RemoteAccesor-ALL-1.0.7.jar" beforeDir="false" afterPath="$PROJECT_DIR$/../Agents/RemoteAccesor-ALL-1.0.7.jar" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Agents/RemoteAccesor-Agent-1.0.7.exe" beforeDir="false" afterPath="$PROJECT_DIR$/../Agents/RemoteAccesor-Agent-1.0.7.exe" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Agents/RemoteAccesor-Panel-1.0.7.exe" beforeDir="false" afterPath="$PROJECT_DIR$/../Agents/RemoteAccesor-Panel-1.0.7.exe" afterDir="false" />
+    <list default="true" id="9dc4b1b3-f541-43d4-b0d2-aa4df547dd17" name="Changes" comment="Zaktualizowano działalność panelu aby był najlepiej zopytymalizowany">
+      <change afterPath="$PROJECT_DIR$/src/main/cpp/CustomActions.cpp" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/src/main/cpp/RemoteAccesor.CustomActions.vcxproj" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/pom.xml" beforeDir="false" afterPath="$PROJECT_DIR$/pom.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/CSharp/RemoteAccesor.CustomActions.csproj" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/CSharp/RemoteAccesor.CustomActions.csproj" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/CSharp/obj/Release/net48/.NETFramework,Version=v4.8.AssemblyAttributes.cs" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/CSharp/obj/Release/net48/RemoteAc.C8068E4C.Up2Date" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/CSharp/obj/Release/net48/RemoteAccesor.CustomActions.CA.dll" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/CSharp/obj/Release/net48/RemoteAccesor.CustomActions.CA.rsp" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/CSharp/obj/Release/net48/RemoteAccesor.CustomActions.GeneratedMSBuildEditorConfig.editorconfig" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/CSharp/obj/Release/net48/RemoteAccesor.CustomActions.assets.cache" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/CSharp/obj/Release/net48/RemoteAccesor.CustomActions.csproj.AssemblyReference.cache" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/CSharp/obj/Release/net48/RemoteAccesor.CustomActions.csproj.CoreCompileInputs.cache" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/CSharp/obj/Release/net48/RemoteAccesor.CustomActions.csproj.FileListAbsolute.txt" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/CSharp/obj/Release/net48/RemoteAccesor.CustomActions.dll" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/CSharp/obj/Release/net48/RemoteAccesor.CustomActions.pdb" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/CSharp/obj/RemoteAccesor.CustomActions.csproj.nuget.dgspec.json" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/CSharp/obj/RemoteAccesor.CustomActions.csproj.nuget.g.props" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/CSharp/obj/RemoteAccesor.CustomActions.csproj.nuget.g.targets" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/CSharp/obj/project.assets.json" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/CSharp/obj/project.nuget.cache" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Launcher/RemoteAccesorAllLauncher.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Launcher/RemoteAccesorAllLauncher.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Main.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Main.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Panel/AdminPanelLauncher.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Panel/APP/AdminPanelLauncher.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Panel/AdminPanelWindow.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Panel/UI/Window/AdminPanelWindow.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Panel/PanelBootstrap.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Panel/Startup/PanelBootstrap.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Panel/PanelConfig.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Panel/Config/PanelConfig.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Panel/PanelDirectories.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Panel/Config/PanelDirectories.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Panel/PanelEntryPoint.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Panel/APP/PanelEntryPoint.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Panel/PanelInstallerMain.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Panel/PanelInstallerMain.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Panel/PanelSplashScreen.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Panel/UI/Splash/PanelSplashScreen.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Panel/PanelWebCache.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Panel/WEB/Cache/PanelWebCache.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Panel/PersistentCookieStore.java" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Panel/SystemTheme.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Panel/Theme/SystemTheme.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Panel/SystemThemeDetector.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Panel/Theme/SystemThemeDetector.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Panel/WebResourceCache.java" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Panel/WindowResizer.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Panel/UI/Window/WindowResizer.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/wix/RemoteAccesorInstaller.wxs" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/wix/RemoteAccesorInstaller.wxs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/CSharp/CustomAction.config" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/CSharp/CustomActions.cs" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/CSharp/RemoteAccesor.CustomActions.csproj" beforeDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -53,56 +21,60 @@
   <component name="Git.Settings">
     <option name="RECENT_GIT_ROOT_PATH" value="$PROJECT_DIR$/../.." />
   </component>
-  <component name="GitHubPullRequestSearchHistory"><![CDATA[{
-  "lastFilter": {
-    "state": "OPEN",
-    "assignee": "tomek1846"
+  <component name="GitHubPullRequestSearchHistory">{
+  &quot;lastFilter&quot;: {
+    &quot;state&quot;: &quot;OPEN&quot;,
+    &quot;assignee&quot;: &quot;tomek1846&quot;
   }
-}]]></component>
-  <component name="GithubPullRequestsUISettings"><![CDATA[{
-  "selectedUrlAndAccountId": {
-    "url": "https://github.com/tomek1846/RemotePCAccess",
-    "accountId": "9a16bd46-370e-41dd-b899-d82d9b089976"
+}</component>
+  <component name="GithubPullRequestsUISettings">{
+  &quot;selectedUrlAndAccountId&quot;: {
+    &quot;url&quot;: &quot;https://github.com/tomek1846/RemotePCAccess&quot;,
+    &quot;accountId&quot;: &quot;9a16bd46-370e-41dd-b899-d82d9b089976&quot;
   }
-}]]></component>
+}</component>
   <component name="MavenRunner">
     <option name="vmOptions" value="-Dfile.encoding=UTF-8" />
   </component>
   <component name="ProblemsViewState">
     <option name="selectedTabId" value="CurrentFile" />
   </component>
-  <component name="ProjectColorInfo"><![CDATA[{
-  "associatedIndex": 4
-}]]></component>
+  <component name="ProjectColorInfo">{
+  &quot;associatedIndex&quot;: 4
+}</component>
   <component name="ProjectId" id="35O241gqPI3Orv1fO9lRJnuZWHp" />
+  <component name="ProjectLevelVcsManager">
+    <ConfirmationsSetting value="2" id="Add" />
+  </component>
   <component name="ProjectViewState">
     <option name="hideEmptyMiddlePackages" value="true" />
     <option name="showLibraryContents" value="true" />
   </component>
-  <component name="PropertiesComponent"><![CDATA[{
-  "keyToString": {
-    "Maven.RemoteAccesor [package].executor": "Run",
-    "ModuleVcsDetector.initialDetectionPerformed": "true",
-    "RunOnceActivity.ShowReadmeOnStart": "true",
-    "RunOnceActivity.TerminalTabsStorage.copyFrom.TerminalArrangementManager.252": "true",
-    "RunOnceActivity.git.unshallow": "true",
-    "com.intellij.ml.llm.matterhorn.ej.ui.settings.DefaultAutoModeForALLUsers.v1": "true",
-    "com.intellij.ml.llm.matterhorn.ej.ui.settings.DefaultModelSelectionForGA.v1": "true",
-    "git-widget-placeholder": "main",
-    "junie.onboarding.icon.badge.shown": "true",
-    "kotlin-language-version-configured": "true",
-    "last_opened_file_path": "D:/RemoteAccesor/Agent/Java",
-    "node.js.detected.package.eslint": "true",
-    "node.js.detected.package.tslint": "true",
-    "node.js.selected.package.eslint": "(autodetect)",
-    "node.js.selected.package.tslint": "(autodetect)",
-    "nodejs_package_manager_path": "npm",
-    "run.code.analysis.last.selected.profile": "pProject Default",
-    "settings.editor.selected.configurable": "project.propVCSSupport.DirectoryMappings",
-    "to.speed.mode.migration.done": "true",
-    "vue.rearranger.settings.migration": "true"
+  <component name="PropertiesComponent">{
+  &quot;keyToString&quot;: {
+    &quot;Maven.RemoteAccesor [clean].executor&quot;: &quot;Run&quot;,
+    &quot;Maven.RemoteAccesor [package].executor&quot;: &quot;Run&quot;,
+    &quot;ModuleVcsDetector.initialDetectionPerformed&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.ShowReadmeOnStart&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.TerminalTabsStorage.copyFrom.TerminalArrangementManager.252&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.git.unshallow&quot;: &quot;true&quot;,
+    &quot;com.intellij.ml.llm.matterhorn.ej.ui.settings.DefaultAutoModeForALLUsers.v1&quot;: &quot;true&quot;,
+    &quot;com.intellij.ml.llm.matterhorn.ej.ui.settings.DefaultModelSelectionForGA.v1&quot;: &quot;true&quot;,
+    &quot;git-widget-placeholder&quot;: &quot;main&quot;,
+    &quot;junie.onboarding.icon.badge.shown&quot;: &quot;true&quot;,
+    &quot;kotlin-language-version-configured&quot;: &quot;true&quot;,
+    &quot;last_opened_file_path&quot;: &quot;D:/RemoteAccesor/Agent/Java&quot;,
+    &quot;node.js.detected.package.eslint&quot;: &quot;true&quot;,
+    &quot;node.js.detected.package.tslint&quot;: &quot;true&quot;,
+    &quot;node.js.selected.package.eslint&quot;: &quot;(autodetect)&quot;,
+    &quot;node.js.selected.package.tslint&quot;: &quot;(autodetect)&quot;,
+    &quot;nodejs_package_manager_path&quot;: &quot;npm&quot;,
+    &quot;run.code.analysis.last.selected.profile&quot;: &quot;pProject Default&quot;,
+    &quot;settings.editor.selected.configurable&quot;: &quot;project.propVCSSupport.DirectoryMappings&quot;,
+    &quot;to.speed.mode.migration.done&quot;: &quot;true&quot;,
+    &quot;vue.rearranger.settings.migration&quot;: &quot;true&quot;
   }
-}]]></component>
+}</component>
   <component name="SharedIndexes">
     <attachedChunks>
       <set>
@@ -118,8 +90,21 @@
       <option name="number" value="Default" />
       <option name="presentableId" value="Default" />
       <updated>1762966602491</updated>
-      <workItem from="1762966603688" duration="9065000" />
+      <workItem from="1762966603688" duration="12039000" />
+      <workItem from="1762982415855" duration="61000" />
+      <workItem from="1762982789137" duration="394000" />
+      <workItem from="1762983657099" duration="850000" />
+      <workItem from="1762984530724" duration="683000" />
     </task>
+    <task id="LOCAL-00001" summary="Zaktualizowano działalność panelu aby był najlepiej zopytymalizowany">
+      <option name="closed" value="true" />
+      <created>1762979652061</created>
+      <option name="number" value="00001" />
+      <option name="presentableId" value="LOCAL-00001" />
+      <option name="project" value="LOCAL" />
+      <updated>1762979652061</updated>
+    </task>
+    <option name="localTasksCounter" value="2" />
     <servers />
   </component>
   <component name="TypeScriptGeneratedFilesManager">
@@ -140,5 +125,7 @@
     <ignored-roots>
       <path value="$PROJECT_DIR$" />
     </ignored-roots>
+    <MESSAGE value="Zaktualizowano działalność panelu aby był najlepiej zopytymalizowany" />
+    <option name="LAST_COMMIT_MESSAGE" value="Zaktualizowano działalność panelu aby był najlepiej zopytymalizowany" />
   </component>
 </project>
