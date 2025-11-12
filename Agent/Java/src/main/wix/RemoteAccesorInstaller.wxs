@@ -110,7 +110,6 @@
     <Binary Id="RaBackgroundImage" SourceFile="$(var.InstallerBackground)" />
     <Binary Id="RaLogoImage" SourceFile="$(var.InstallerLogo)" />
     <Binary Id="RemoteAccesorCustomActions" SourceFile="$(var.CustomActionsDll)" />
-    <Binary Id="RemoteAccesorCustomActions.config" SourceFile="$(var.CustomActionsConfig)" />
 
     <StandardDirectory Id="ProgramFilesFolder">
       <Directory Id="INSTALLDIR" Name="RemoteAccesor">
