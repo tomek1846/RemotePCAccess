@@ -510,7 +510,7 @@
                                 </goals>
                                 <configuration>
                                     <executable>cmake</executable>
-                                    <workingDirectory>${project.basedir}</workingDirectory>
+                                    <workingDirectory>${custom.actions.cmake.build.dir}</workingDirectory>
                                     <arguments>
                                         <argument>-S</argument>
                                         <argument>${project.basedir}/src/main/cpp</argument>
@@ -532,7 +532,7 @@
                                 </goals>
                                 <configuration>
                                     <executable>cmake</executable>
-                                    <workingDirectory>${project.basedir}</workingDirectory>
+                                    <workingDirectory>${custom.actions.cmake.build.dir}</workingDirectory>
                                     <arguments>
                                         <argument>--build</argument>
                                         <argument>${custom.actions.cmake.build.dir}</argument>
