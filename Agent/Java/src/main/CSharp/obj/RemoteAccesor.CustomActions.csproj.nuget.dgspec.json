@@ -1,0 +1,62 @@
+{
+  "format": 1,
+  "restore": {
+    "D:\\RemoteAccesor\\Agent\\Java\\src\\main\\CSharp\\RemoteAccesor.CustomActions.csproj": {}
+  },
+  "projects": {
+    "D:\\RemoteAccesor\\Agent\\Java\\src\\main\\CSharp\\RemoteAccesor.CustomActions.csproj": {
+      "version": "1.0.0",
+      "restore": {
+        "projectUniqueName": "D:\\RemoteAccesor\\Agent\\Java\\src\\main\\CSharp\\RemoteAccesor.CustomActions.csproj",
+        "projectName": "RemoteAccesor.CustomActions",
+        "projectPath": "D:\\RemoteAccesor\\Agent\\Java\\src\\main\\CSharp\\RemoteAccesor.CustomActions.csproj",
+        "packagesPath": "C:\\Users\\tomek\\.nuget\\packages\\",
+        "outputPath": "D:\\RemoteAccesor\\Agent\\Java\\src\\main\\CSharp\\obj\\",
+        "projectStyle": "PackageReference",
+        "configFilePaths": [
+          "C:\\Users\\tomek\\AppData\\Roaming\\NuGet\\NuGet.Config"
+        ],
+        "originalTargetFrameworks": [
+          "net48"
+        ],
+        "sources": {
+          "https://api.nuget.org/v3/index.json": {}
+        },
+        "frameworks": {
+          "net48": {
+            "targetAlias": "net48",
+            "projectReferences": {}
+          }
+        },
+        "warningProperties": {
+          "warnAsError": [
+            "NU1605"
+          ]
+        },
+        "restoreAuditProperties": {
+          "enableAudit": "true",
+          "auditLevel": "low",
+          "auditMode": "direct"
+        }
+      },
+      "frameworks": {
+        "net48": {
+          "targetAlias": "net48",
+          "dependencies": {
+            "Microsoft.NETFramework.ReferenceAssemblies": {
+              "suppressParent": "All",
+              "target": "Package",
+              "version": "[1.0.3, )",
+              "autoReferenced": true
+            },
+            "WixToolset.Dtf.CustomAction": {
+              "target": "Package",
+              "version": "[5.0.0, )"
+            }
+          },
+          "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\8.0.415\\RuntimeIdentifierGraph.json"
+        }
+      }
+    }
+  }
+}

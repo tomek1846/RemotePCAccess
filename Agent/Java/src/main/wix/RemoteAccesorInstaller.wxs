@@ -1,0 +1,468 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="RemoteAccesor" Language="1033" Version="$(var.ProductVersion)" Manufacturer="tomekf1846" UpgradeCode="20D10AE3-E3C0-4794-90F9-E6C9D2EE1841" Codepage="65001">
+    <MajorUpgrade Schedule="afterInstallInitialize" AllowDowngrades="no" DowngradeErrorMessage="An older version of RemoteAccesor cannot be installed." />
+
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Property Id="ARPPRODUCTICON" Value="RemoteAccesorIcon" />
+    <Property Id="MSIRESTARTMANAGERCONTROL" Value="Disable" />
+    <Property Id="WixAppFolder" Value="WixPerMachineFolder" />
+    <Property Id="WIXUI_INSTALLDIR" Value="INSTALLDIR" />
+
+    <Property Id="INSTALLER_API_BASE_URL" Value="https://remoteaccesor.com/API/Instalator" />
+    <Property Id="AUTH_METHOD" Value="Code" />
+    <Property Id="LOGIN_CODE" Secure="yes" Hidden="yes" />
+    <Property Id="LOGIN_IDENTIFIER" Secure="yes" />
+    <Property Id="LOGIN_PASSWORD" Secure="yes" Hidden="yes" />
+    <Property Id="APP_LOGIN_TOKEN" Secure="yes" Hidden="yes" />
+    <Property Id="TWO_FACTOR_CHALLENGE" Secure="yes" Hidden="yes" />
+    <Property Id="TWO_FACTOR_CODE" Secure="yes" Hidden="yes" />
+    <Property Id="LOGIN_TWO_FACTOR_REQUIRED" Value="0" />
+    <Property Id="TWO_FACTOR_PROMPT" Value="This account requires an additional verification step." />
+    <Property Id="SELECTED_PRODUCT" Value="Panel" />
+    <Property Id="SELECTED_LANGUAGE" Value="en-US" />
+
+    <Property Id="PANEL_LAUNCH_ON_EXIT" Value="1" />
+    <Property Id="PANEL_ADD_START_MENU" Value="1" />
+    <Property Id="PANEL_ADD_DESKTOP" Value="1" />
+
+    <Property Id="LANG_BUTTON_NEXT" Value="Next &gt;" />
+    <Property Id="LANG_BUTTON_BACK" Value="&lt; Back" />
+    <Property Id="LANG_BUTTON_CANCEL" Value="Cancel" />
+    <Property Id="LANG_BUTTON_FINISH" Value="Finish" />
+
+    <Property Id="LANG_LANGUAGE_TITLE" Value="Choose installer language" />
+    <Property Id="LANG_LANGUAGE_DESCRIPTION" Value="Select the language that will be used during this setup." />
+    <Property Id="LANG_LANGUAGE_LABEL" Value="Language:" />
+
+    <Property Id="LANG_BRANDING_TAGLINE" Value="Solid remote access for modern teams." />
+
+    <Property Id="LANG_ACCOUNT_TITLE" Value="Connect to RemoteAccesor" />
+    <Property Id="LANG_ACCOUNT_DESCRIPTION" Value="Sign in to your RemoteAccesor account to continue." />
+    <Property Id="LANG_ACCOUNT_CODE_OPTION" Value="Use login code" />
+    <Property Id="LANG_ACCOUNT_CLASSIC_OPTION" Value="Classic sign-in" />
+    <Property Id="LANG_ACCOUNT_CLASSIC_NOTE" Value="Enter your username or email together with the password." />
+    <Property Id="LANG_ACCOUNT_IDENTIFIER_LABEL" Value="Nickname or email:" />
+    <Property Id="LANG_ACCOUNT_PASSWORD_LABEL" Value="Password:" />
+    <Property Id="LANG_ACCOUNT_IDENTIFIER_ERROR" Value="Provide your nickname or email." />
+    <Property Id="LANG_ACCOUNT_PASSWORD_ERROR" Value="Provide your password." />
+    <Property Id="LANG_ACCOUNT_CODE_NOTE" Value="Enter the one-time login code you generated in the RemoteAccesor portal." />
+    <Property Id="LANG_ACCOUNT_CODE_LABEL" Value="Login code:" />
+    <Property Id="LANG_ACCOUNT_CODE_ERROR" Value="Provide a login code to continue." />
+
+    <Property Id="LANG_TWO_FACTOR_TITLE" Value="Two-factor verification" />
+    <Property Id="LANG_TWO_FACTOR_DESCRIPTION" Value="This account requires an additional verification step." />
+    <Property Id="LANG_TWO_FACTOR_LABEL" Value="2FA code:" />
+    <Property Id="LANG_TWO_FACTOR_NOTE" Value="Enter the code from your authenticator application." />
+    <Property Id="LANG_TWO_FACTOR_ERROR" Value="Provide the verification code." />
+
+    <Property Id="LANG_PRODUCT_TITLE" Value="Select product to install" />
+    <Property Id="LANG_PRODUCT_DESCRIPTION" Value="Choose which RemoteAccesor component should be installed on this device." />
+    <Property Id="LANG_PRODUCT_AGENT" Value="RemoteAccesor Agent" />
+    <Property Id="LANG_PRODUCT_AGENT_DESC" Value="Lightweight service that enables secure remote access on managed computers." />
+    <Property Id="LANG_PRODUCT_PANEL" Value="RemoteAccesor Panel" />
+    <Property Id="LANG_PRODUCT_PANEL_DESC" Value="Administration console used to supervise and control your RemoteAccesor fleet." />
+
+    <Property Id="LANG_INSTALLDIR_TITLE" Value="Choose install folder" />
+    <Property Id="LANG_INSTALLDIR_DESCRIPTION" Value="Select where RemoteAccesor will be installed." />
+    <Property Id="LANG_INSTALLDIR_BROWSE" Value="Browse..." />
+
+    <Property Id="LANG_VERIFY_TITLE" Value="Ready to install" />
+    <Property Id="LANG_VERIFY_DESCRIPTION" Value="Click Install to begin the installation." />
+    <Property Id="LANG_VERIFY_INSTALL" Value="Install" />
+
+    <Property Id="LANG_EXIT_TITLE" Value="Installation complete" />
+    <Property Id="LANG_EXIT_DESCRIPTION_PANEL" Value="RemoteAccesor Panel has been installed successfully." />
+    <Property Id="LANG_EXIT_DESCRIPTION_AGENT" Value="RemoteAccesor Agent has been installed successfully." />
+    <Property Id="LANG_EXIT_LAUNCH" Value="Launch RemoteAccesor Panel" />
+    <Property Id="LANG_EXIT_STARTMENU" Value="Add RemoteAccesor Panel to Start menu" />
+    <Property Id="LANG_EXIT_DESKTOP" Value="Create desktop shortcut" />
+
+    <Property Id="LANG_COMPAT_TITLE" Value="Verify compatibility" />
+    <Property Id="LANG_COMPAT_DESCRIPTION" Value="We checked your system configuration to ensure RemoteAccesor runs smoothly." />
+    <Property Id="LANG_COMPAT_NOTE" Value="You can continue with the installation, but we recommend meeting the requirements below for the best experience." />
+    <Property Id="LANG_COMPAT_JAVA_LABEL" Value="Java runtime (version 17 or newer)" />
+    <Property Id="LANG_COMPAT_OS_LABEL" Value="Windows operating system" />
+    <Property Id="LANG_COMPAT_BADGE_OK" Value="MET" />
+    <Property Id="LANG_COMPAT_BADGE_WARN" Value="ACTION NEEDED" />
+    <Property Id="LANG_COMPAT_STATUS_PENDING" Value="Running checks..." />
+    <Property Id="LANG_COMPAT_JAVA_OK" Value="Requirement met - Java [[VERSION]] detected." />
+    <Property Id="LANG_COMPAT_JAVA_OUTDATED" Value="Needs attention - Java [[VERSION]] detected. Version [[MIN_VERSION]] or newer is required." />
+    <Property Id="LANG_COMPAT_JAVA_MISSING" Value="Java runtime not found - install Java 17 or newer to unlock all features." />
+    <Property Id="LANG_COMPAT_JAVA_BUTTON" Value="Download Java" />
+    <Property Id="LANG_COMPAT_OS_OK" Value="Requirement met - [[OS_NAME]] ([[OS_VERSION]]) is supported." />
+    <Property Id="LANG_COMPAT_OS_OLD" Value="Needs attention - [[OS_NAME]] ([[OS_VERSION]]) detected. Windows 7 SP1 or newer is required." />
+    <Property Id="LANG_COMPAT_OS_UNKNOWN" Value="We could not detect your Windows version. Make sure you are running Windows 7 SP1 or newer." />
+    <Property Id="LANG_COMPAT_OS_BUTTON" Value="Learn more" />
+
+    <Property Id="JAVA_STATUS_TEXT" Value="Running checks..." />
+    <Property Id="OS_STATUS_TEXT" Value="Running checks..." />
+    <Property Id="JAVA_COMPATIBLE" Value="0" />
+    <Property Id="OS_COMPATIBLE" Value="0" />
+    <Property Id="JAVA_DOWNLOAD_URL" Value="https://adoptium.net/temurin/releases/?version=17" />
+    <Property Id="OS_INFO_URL" Value="https://support.microsoft.com/windows" />
+
+    <Property Id="INSTALLATION_MODE" Value="Unknown" />
+
+    <Icon Id="RemoteAccesorIcon" SourceFile="$(var.RemoteAccesorIcon)" />
+
+    <Binary Id="RaBackgroundImage" SourceFile="$(var.InstallerBackground)" />
+    <Binary Id="RaLogoImage" SourceFile="$(var.InstallerLogo)" />
+    <Binary Id="RemoteAccesorCustomActions" SourceFile="$(var.CustomActionsDll)" />
+    <Binary Id="RemoteAccesorCustomActions.config" SourceFile="$(var.CustomActionsConfig)" />
+
+    <StandardDirectory Id="ProgramFilesFolder">
+      <Directory Id="INSTALLDIR" Name="RemoteAccesor">
+        <Directory Id="PanelInstallDir" Name="Panel" />
+        <Directory Id="AgentInstallDir" Name="Agent" />
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="ProgramMenuRemoteAccesor" Name="RemoteAccesor" />
+    </StandardDirectory>
+    <StandardDirectory Id="DesktopFolder" />
+
+    <Feature Id="RootFeature" Title="RemoteAccesor" Level="1" Display="expand" AllowAdvertise="no" AllowAbsent="no">
+      <ComponentRef Id="InstallationMetadataComponent" />
+      <Feature Id="PanelFeature" Title="Panel" Level="0" AllowAdvertise="no">
+        <Level Value="1" Condition="SELECTED_PRODUCT=&quot;Panel&quot;" />
+        <ComponentRef Id="PanelExecutableComponent" />
+        <ComponentRef Id="PanelStartMenuShortcutComponent" />
+        <ComponentRef Id="PanelDesktopShortcutComponent" />
+      </Feature>
+      <Feature Id="AgentFeature" Title="Agent" Level="0" AllowAdvertise="no">
+        <Level Value="1" Condition="SELECTED_PRODUCT=&quot;Agent&quot;" />
+        <ComponentRef Id="AgentExecutableComponent" />
+      </Feature>
+    </Feature>
+
+    <Component Id="PanelExecutableComponent" Directory="PanelInstallDir" Guid="8F4C42F4-2F9B-45A7-A844-4B7DDCA28138">
+      <File Id="PanelExeFile" Source="$(var.PanelExecutable)" Name="RemoteAccesor-Panel-$(var.ProductVersion).exe" KeyPath="yes" Checksum="yes" />
+      <File Id="PanelJarFile" Source="$(var.PanelJar)" Name="RemoteAccesor-Panel-$(var.ProductVersion).jar" />
+    </Component>
+
+    <Component Id="PanelStartMenuShortcutComponent" Directory="ProgramMenuRemoteAccesor" Guid="9B9A3AB8-62BE-4E9C-9F02-770F289F6AC8" Condition="&amp;PanelFeature=3 AND PANEL_ADD_START_MENU=&quot;1&quot;">
+      
+      <Shortcut Id="PanelStartMenuShortcut" Name="RemoteAccesor Panel" Directory="ProgramMenuRemoteAccesor" Target="[PanelInstallDir]RemoteAccesor-Panel-$(var.ProductVersion).exe" WorkingDirectory="PanelInstallDir" Icon="RemoteAccesorIcon" />
+      <RemoveFolder Id="RemoveProgramMenuRemoteAccesor" Directory="ProgramMenuRemoteAccesor" On="uninstall" />
+      <RegistryValue Root="HKCU" Key="Software\RemoteAccesor\Installer" Name="PanelStartMenu" Type="integer" Value="1" KeyPath="yes" />
+    </Component>
+
+    <Component Id="PanelDesktopShortcutComponent" Directory="DesktopFolder" Guid="747912D9-8CF0-4F5C-B087-CA4E4E18E178" Condition="&amp;PanelFeature=3 AND PANEL_ADD_DESKTOP=&quot;1&quot;">
+      
+      <Shortcut Id="PanelDesktopShortcut" Name="RemoteAccesor Panel" Target="[PanelInstallDir]RemoteAccesor-Panel-$(var.ProductVersion).exe" WorkingDirectory="PanelInstallDir" Icon="RemoteAccesorIcon" />
+      <RegistryValue Root="HKCU" Key="Software\RemoteAccesor\Installer" Name="PanelDesktop" Type="integer" Value="1" KeyPath="yes" />
+    </Component>
+
+    <Component Id="AgentExecutableComponent" Directory="AgentInstallDir" Guid="2E01F816-7E32-46BB-8BA8-3F6FAE0B0877">
+      <File Id="AgentExeFile" Source="$(var.AgentExecutable)" Name="RemoteAccesor-Agent-$(var.ProductVersion).exe" KeyPath="yes" Checksum="yes" />
+      <File Id="AgentJarFile" Source="$(var.AgentJar)" Name="RemoteAccesor-Agent-$(var.ProductVersion).jar" />
+    </Component>
+
+    <Component Id="InstallationMetadataComponent" Directory="INSTALLDIR" Guid="641A594E-843A-4C40-8C1F-DB35845E0813">
+      <CreateFolder />
+      <IniFile Id="InstallationModeIni" Name="installation.ini" Directory="INSTALLDIR" Section="Installation" Key="Mode" Value="[SELECTED_PRODUCT]" Action="createLine" />
+    </Component>
+
+    <CustomAction Id="SetArpNoModify" Property="ARPNOMODIFY" Value="1" />
+
+    <CustomAction Id="SetPolishLanguageFromSystem" Property="SELECTED_LANGUAGE" Value="pl-PL" />
+
+    <CustomAction Id="ApplyLanguageSettings"
+                  BinaryRef="RemoteAccesorCustomActions"
+                  DllEntry="ApplyLanguageSettings"
+                  Execute="immediate"
+                  Return="check" />
+
+    <CustomAction Id="EvaluateCompatibility"
+                  BinaryRef="RemoteAccesorCustomActions"
+                  DllEntry="EvaluateCompatibility"
+                  Execute="immediate"
+                  Return="check" />
+
+    <CustomAction Id="LaunchBrowserForLogin"
+                  BinaryRef="RemoteAccesorCustomActions"
+                  DllEntry="LaunchBrowserForLogin"
+                  Execute="immediate"
+                  Return="check"
+                  Impersonate="yes" />
+    <CustomAction Id="ValidateInstallerLogin"
+                  BinaryRef="RemoteAccesorCustomActions"
+                  DllEntry="ValidateInstallerLogin"
+                  Execute="immediate"
+                  Return="check" />
+    <CustomAction Id="CompleteInstallerTwoFactor"
+                  BinaryRef="RemoteAccesorCustomActions"
+                  DllEntry="CompleteInstallerTwoFactor"
+                  Execute="immediate"
+                  Return="check" />
+
+    <CustomAction Id="LaunchPanel" ExeCommand="&quot;&quot;" Return="asyncNoWait" Impersonate="yes" FileRef="PanelExeFile" />
+
+    <InstallExecuteSequence>
+      <Custom Action="SetInstallationMode" Before="InstallFinalize" Condition="NOT Installed" />
+    </InstallExecuteSequence>
+
+    <InstallUISequence>
+      <Custom Action="SetArpNoModify" Before="SetPolishLanguageFromSystem" Condition="NOT Installed" />
+      <Custom Action="SetPolishLanguageFromSystem" Before="ApplyLanguageSettings" Condition="NOT Installed AND UserLanguageID = 1045" />
+      <Custom Action="ApplyLanguageSettings" Before="AppSearch" Condition="NOT Installed" />
+
+      <Show Dialog="RaLanguageSelectionDlg" Before="CostFinalize" Condition="NOT Installed" />
+      <Show Dialog="RaExitDialog" OnExit="success" />
+      <Show Dialog="CancelDlg" OnExit="cancel" />
+      <Show Dialog="ErrorDlg" OnExit="error" />
+    </InstallUISequence>
+
+    <UI>
+      <TextStyle Id="BrandTitleStyle" FaceName="Segoe UI" Size="14" Bold="yes" />
+      <TextStyle Id="BrandTaglineStyle" FaceName="Segoe UI" Size="9" Italic="yes" />
+      <TextStyle Id="HeadingStyle" FaceName="Segoe UI" Size="12" Bold="yes" />
+      <TextStyle Id="BodyStyle" FaceName="Segoe UI" Size="9" />
+      <TextStyle Id="ButtonStyle" FaceName="Segoe UI" Size="9" Bold="yes" />
+
+      <DialogRef Id="CancelDlg" />
+      <DialogRef Id="BrowseDlg" />
+      <DialogRef Id="ErrorDlg" />
+      <DialogRef Id="FatalError" />
+      <DialogRef Id="FilesInUse" />
+
+      <Publish Dialog="RaLanguageSelectionDlg" Control="Cancel" Event="SpawnDialog" Value="CancelDlg" />
+      <Publish Dialog="RaAccountConnectionDlg" Control="Cancel" Event="SpawnDialog" Value="CancelDlg" />
+      <Publish Dialog="RaProductSelectionDlg" Control="Cancel" Event="SpawnDialog" Value="CancelDlg" />
+      <Publish Dialog="RaInstallDirDlg" Control="Cancel" Event="SpawnDialog" Value="CancelDlg" />
+      <Publish Dialog="RaVerifyReadyDlg" Control="Cancel" Event="SpawnDialog" Value="CancelDlg" />
+      <Publish Dialog="RaExitDialog" Control="Cancel" Event="EndDialog" Value="Exit" />
+
+      <Dialog Id="RaLanguageSelectionDlg" Width="370" Height="270" Title="[ProductName]">
+        <Control Id="Background" Type="Bitmap" X="0" Y="0" Width="370" Height="270" TabSkip="yes" Text="RaBackgroundImage" />
+        <Control Id="Logo" Type="Bitmap" X="280" Y="10" Width="80" Height="80" TabSkip="yes" Text="RaLogoImage" />
+        <Control Id="BrandTitle" Type="Text" X="20" Y="20" Width="230" Height="24" Transparent="yes" NoPrefix="yes" Text="{\BrandTitleStyle}[ProductName]" />
+        <Control Id="BrandTagline" Type="Text" X="20" Y="50" Width="240" Height="18" Transparent="yes" NoPrefix="yes" Text="{\BrandTaglineStyle}[LANG_BRANDING_TAGLINE]" />
+        <Control Id="Title" Type="Text" X="20" Y="100" Width="330" Height="24" Transparent="yes" NoPrefix="yes" Text="{\HeadingStyle}[LANG_LANGUAGE_TITLE]" />
+        <Control Id="Description" Type="Text" X="20" Y="135" Width="330" Height="30" Transparent="yes" Text="{\BodyStyle}[LANG_LANGUAGE_DESCRIPTION]" />
+        <Control Id="LanguageLabel" Type="Text" X="20" Y="180" Width="150" Height="18" Transparent="yes" Text="{\BodyStyle}[LANG_LANGUAGE_LABEL]" />
+        <Control Id="LanguageCombo" Type="ComboBox" X="20" Y="200" Width="240" Height="18" Property="SELECTED_LANGUAGE" ComboList="yes" Sorted="no">
+          <Publish Event="DoAction" Value="ApplyLanguageSettings" Order="1" />
+          <Publish Event="NewDialog" Value="RaLanguageSelectionDlg" Order="2" />
+        </Control>
+        <Control Id="Next" Type="PushButton" X="236" Y="244" Width="75" Height="23" Default="yes" Text="{\ButtonStyle}[LANG_BUTTON_NEXT]">
+          <Publish Event="DoAction" Value="ApplyLanguageSettings" />
+          <Publish Event="NewDialog" Value="RaAccountConnectionDlg" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="318" Y="244" Width="45" Height="23" Cancel="yes" Text="{\ButtonStyle}[LANG_BUTTON_CANCEL]" />
+        <Control Id="Line" Type="Line" X="0" Y="234" Width="370" Height="1" />
+      </Dialog>
+
+      <ComboBox Property="SELECTED_LANGUAGE">
+        <ListItem Text="English (United States)" Value="en-US" />
+        <ListItem Text="Polski (Poland)" Value="pl-PL" />
+      </ComboBox>
+
+      <Dialog Id="RaAccountConnectionDlg" Width="370" Height="270" Title="[ProductName]">
+        <Control Id="Background" Type="Bitmap" X="0" Y="0" Width="370" Height="270" TabSkip="yes" Text="RaBackgroundImage" />
+        <Control Id="Logo" Type="Bitmap" X="280" Y="10" Width="80" Height="80" TabSkip="yes" Text="RaLogoImage" />
+        <Control Id="BrandTitle" Type="Text" X="20" Y="20" Width="230" Height="24" Transparent="yes" NoPrefix="yes" Text="{\BrandTitleStyle}[ProductName]" />
+        <Control Id="BrandTagline" Type="Text" X="20" Y="50" Width="240" Height="18" Transparent="yes" NoPrefix="yes" Text="{\BrandTaglineStyle}[LANG_BRANDING_TAGLINE]" />
+        <Control Id="Title" Type="Text" X="20" Y="100" Width="330" Height="24" Transparent="yes" NoPrefix="yes" Text="{\HeadingStyle}[LANG_ACCOUNT_TITLE]" />
+        <Control Id="Description" Type="Text" X="20" Y="135" Width="330" Height="30" Transparent="yes" Text="{\BodyStyle}[LANG_ACCOUNT_DESCRIPTION]" />
+
+        <Control Id="AuthMethodGroup" Type="RadioButtonGroup" X="20" Y="170" Width="330" Height="60" Property="AUTH_METHOD">
+          <RadioButtonGroup Property="AUTH_METHOD">
+            <RadioButton Value="Code" X="0" Y="0" Width="300" Height="18" Text="{\BodyStyle}[LANG_ACCOUNT_CODE_OPTION]" />
+            <RadioButton Value="Password" X="0" Y="30" Width="300" Height="18" Text="{\BodyStyle}[LANG_ACCOUNT_CLASSIC_OPTION]" />
+          </RadioButtonGroup>
+        </Control>
+
+        <Control Id="CodeNote" Type="Text" X="40" Y="198" Width="300" Height="16" Transparent="yes" Text="{\BodyStyle}[LANG_ACCOUNT_CODE_NOTE]" ShowCondition="AUTH_METHOD=&quot;Code&quot;" HideCondition="AUTH_METHOD&lt;&gt;&quot;Code&quot;" />
+
+        <Control Id="CodeLabel" Type="Text" X="40" Y="216" Width="120" Height="18" Transparent="yes" Text="{\BodyStyle}[LANG_ACCOUNT_CODE_LABEL]" ShowCondition="AUTH_METHOD=&quot;Code&quot;" HideCondition="AUTH_METHOD&lt;&gt;&quot;Code&quot;" />
+
+        <Control Id="LoginCode" Type="Edit" X="160" Y="216" Width="160" Height="18" Property="LOGIN_CODE" ShowCondition="AUTH_METHOD=&quot;Code&quot;" HideCondition="AUTH_METHOD&lt;&gt;&quot;Code&quot;" EnableCondition="AUTH_METHOD=&quot;Code&quot;" DisableCondition="AUTH_METHOD&lt;&gt;&quot;Code&quot;" />
+
+        <Control Id="PasswordNote" Type="Text" X="40" Y="198" Width="300" Height="16" Transparent="yes" Text="{\BodyStyle}[LANG_ACCOUNT_CLASSIC_NOTE]" ShowCondition="AUTH_METHOD=&quot;Password&quot;" HideCondition="AUTH_METHOD&lt;&gt;&quot;Password&quot;" />
+
+        <Control Id="IdentifierLabel" Type="Text" X="40" Y="216" Width="120" Height="18" Transparent="yes" Text="{\BodyStyle}[LANG_ACCOUNT_IDENTIFIER_LABEL]" ShowCondition="AUTH_METHOD=&quot;Password&quot;" HideCondition="AUTH_METHOD&lt;&gt;&quot;Password&quot;" />
+
+        <Control Id="IdentifierEdit" Type="Edit" X="160" Y="216" Width="160" Height="18" Property="LOGIN_IDENTIFIER" ShowCondition="AUTH_METHOD=&quot;Password&quot;" HideCondition="AUTH_METHOD&lt;&gt;&quot;Password&quot;" EnableCondition="AUTH_METHOD=&quot;Password&quot;" DisableCondition="AUTH_METHOD&lt;&gt;&quot;Password&quot;" />
+
+        <Control Id="PasswordLabel" Type="Text" X="40" Y="236" Width="120" Height="18" Transparent="yes" Text="{\BodyStyle}[LANG_ACCOUNT_PASSWORD_LABEL]" ShowCondition="AUTH_METHOD=&quot;Password&quot;" HideCondition="AUTH_METHOD&lt;&gt;&quot;Password&quot;" />
+
+        <Control Id="PasswordEdit" Type="Edit" X="160" Y="236" Width="160" Height="18" Property="LOGIN_PASSWORD" Password="yes" ShowCondition="AUTH_METHOD=&quot;Password&quot;" HideCondition="AUTH_METHOD&lt;&gt;&quot;Password&quot;" EnableCondition="AUTH_METHOD=&quot;Password&quot;" DisableCondition="AUTH_METHOD&lt;&gt;&quot;Password&quot;" />
+
+        <Control Id="Back" Type="PushButton" X="156" Y="244" Width="75" Height="23" Text="{\ButtonStyle}[LANG_BUTTON_BACK]">
+          <Publish Event="NewDialog" Value="RaLanguageSelectionDlg" />
+        </Control>
+        <Control Id="Next" Type="PushButton" X="236" Y="244" Width="75" Height="23" Default="yes" Text="{\ButtonStyle}[LANG_BUTTON_NEXT]">
+          <Publish Event="DoAction" Value="ApplyLanguageSettings" Order="1" />
+          <Publish Event="DoAction" Value="EvaluateCompatibility" Order="2" />
+          <Publish Event="DoAction" Value="ValidateInstallerLogin" Order="3" />
+          <Publish Event="NewDialog" Value="RaTwoFactorDlg" Condition="LOGIN_TWO_FACTOR_REQUIRED=&quot;1&quot;" Order="4" />
+          <Publish Event="NewDialog" Value="RaCompatibilityCheckDlg" Condition="LOGIN_TWO_FACTOR_REQUIRED&lt;&gt;&quot;1&quot;" Order="5" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="318" Y="244" Width="45" Height="23" Cancel="yes" Text="{\ButtonStyle}[LANG_BUTTON_CANCEL]" />
+        <Control Id="Line" Type="Line" X="0" Y="234" Width="370" Height="1" />
+      </Dialog>
+
+      <Dialog Id="RaTwoFactorDlg" Width="370" Height="270" Title="[ProductName]">
+        <Control Id="Background" Type="Bitmap" X="0" Y="0" Width="370" Height="270" TabSkip="yes" Text="RaBackgroundImage" />
+        <Control Id="Logo" Type="Bitmap" X="280" Y="10" Width="80" Height="80" TabSkip="yes" Text="RaLogoImage" />
+        <Control Id="BrandTitle" Type="Text" X="20" Y="20" Width="230" Height="24" Transparent="yes" NoPrefix="yes" Text="{\BrandTitleStyle}[ProductName]" />
+        <Control Id="BrandTagline" Type="Text" X="20" Y="50" Width="240" Height="18" Transparent="yes" NoPrefix="yes" Text="{\BrandTaglineStyle}[LANG_BRANDING_TAGLINE]" />
+        <Control Id="Title" Type="Text" X="20" Y="100" Width="330" Height="24" Transparent="yes" NoPrefix="yes" Text="{\HeadingStyle}[LANG_TWO_FACTOR_TITLE]" />
+        <Control Id="Description" Type="Text" X="20" Y="135" Width="330" Height="24" Transparent="yes" Text="{\BodyStyle}[TWO_FACTOR_PROMPT]" />
+        <Control Id="Note" Type="Text" X="20" Y="162" Width="330" Height="18" Transparent="yes" Text="{\BodyStyle}[LANG_TWO_FACTOR_NOTE]" />
+        <Control Id="CodeLabel" Type="Text" X="20" Y="188" Width="150" Height="18" Transparent="yes" Text="{\BodyStyle}[LANG_TWO_FACTOR_LABEL]" />
+        <Control Id="CodeEdit" Type="Edit" X="170" Y="188" Width="150" Height="18" Property="TWO_FACTOR_CODE" />
+        <Control Id="Back" Type="PushButton" X="156" Y="244" Width="75" Height="23" Text="{\ButtonStyle}[LANG_BUTTON_BACK]">
+          <Publish Event="SetProperty" Value="TWO_FACTOR_CODE=" Order="1" />
+          <Publish Event="SetProperty" Value="LOGIN_TWO_FACTOR_REQUIRED=0" Order="2" />
+          <Publish Event="NewDialog" Value="RaAccountConnectionDlg" Order="3" />
+        </Control>
+        <Control Id="Next" Type="PushButton" X="236" Y="244" Width="75" Height="23" Default="yes" Text="{\ButtonStyle}[LANG_BUTTON_NEXT]">
+          <Publish Event="DoAction" Value="CompleteInstallerTwoFactor" Order="1" />
+          <Publish Event="NewDialog" Value="RaCompatibilityCheckDlg" Order="2" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="318" Y="244" Width="45" Height="23" Cancel="yes" Text="{\ButtonStyle}[LANG_BUTTON_CANCEL]" />
+        <Control Id="Line" Type="Line" X="0" Y="234" Width="370" Height="1" />
+      </Dialog>
+
+      <Dialog Id="RaCompatibilityCheckDlg" Width="370" Height="270" Title="[ProductName]">
+        <Control Id="Background" Type="Bitmap" X="0" Y="0" Width="370" Height="270" TabSkip="yes" Text="RaBackgroundImage" />
+        <Control Id="Logo" Type="Bitmap" X="280" Y="10" Width="80" Height="80" TabSkip="yes" Text="RaLogoImage" />
+        <Control Id="BrandTitle" Type="Text" X="20" Y="20" Width="230" Height="24" Transparent="yes" NoPrefix="yes" Text="{\BrandTitleStyle}[ProductName]" />
+        <Control Id="BrandTagline" Type="Text" X="20" Y="50" Width="240" Height="18" Transparent="yes" NoPrefix="yes" Text="{\BrandTaglineStyle}[LANG_BRANDING_TAGLINE]" />
+        <Control Id="Title" Type="Text" X="20" Y="100" Width="330" Height="24" Transparent="yes" NoPrefix="yes" Text="{\HeadingStyle}[LANG_COMPAT_TITLE]" />
+        <Control Id="Description" Type="Text" X="20" Y="126" Width="330" Height="24" Transparent="yes" Text="{\BodyStyle}[LANG_COMPAT_DESCRIPTION]" />
+        <Control Id="Note" Type="Text" X="20" Y="150" Width="330" Height="20" Transparent="yes" Text="{\BodyStyle}[LANG_COMPAT_NOTE]" />
+
+        <Control Id="JavaLabel" Type="Text" X="20" Y="170" Width="330" Height="14" Transparent="yes" NoPrefix="yes" Text="{\HeadingStyle}[LANG_COMPAT_JAVA_LABEL]" />
+        <Control Id="JavaBadgeOk" Type="Text" X="20" Y="184" Width="110" Height="14" Transparent="yes" NoPrefix="yes" Text="{\ButtonStyle}[LANG_COMPAT_BADGE_OK]" ShowCondition="JAVA_COMPATIBLE=&quot;1&quot;" HideCondition="JAVA_COMPATIBLE&lt;&gt;&quot;1&quot;" />
+        <Control Id="JavaBadgeWarn" Type="Text" X="20" Y="184" Width="150" Height="14" Transparent="yes" NoPrefix="yes" Text="{\ButtonStyle}[LANG_COMPAT_BADGE_WARN]" ShowCondition="JAVA_COMPATIBLE&lt;&gt;&quot;1&quot;" HideCondition="JAVA_COMPATIBLE=&quot;1&quot;" />
+        <Control Id="JavaStatus" Type="Text" X="20" Y="198" Width="230" Height="12" Transparent="yes" Text="{\BodyStyle}[JAVA_STATUS_TEXT]" />
+        <Control Id="JavaAction" Type="PushButton" X="260" Y="196" Width="90" Height="16" Text="{\ButtonStyle}[LANG_COMPAT_JAVA_BUTTON]" ShowCondition="JAVA_COMPATIBLE&lt;&gt;&quot;1&quot;" HideCondition="JAVA_COMPATIBLE=&quot;1&quot;">
+          <Publish Event="SetProperty" Value="WIXSHELLEXECTARGET=[JAVA_DOWNLOAD_URL]" Order="1" />
+          <Publish Event="DoAction" Value="LaunchBrowserForLogin" Order="2" />
+        </Control>
+
+        <Control Id="OsLabel" Type="Text" X="20" Y="210" Width="330" Height="14" Transparent="yes" NoPrefix="yes" Text="{\HeadingStyle}[LANG_COMPAT_OS_LABEL]" />
+        <Control Id="OsBadgeOk" Type="Text" X="20" Y="214" Width="110" Height="14" Transparent="yes" NoPrefix="yes" Text="{\ButtonStyle}[LANG_COMPAT_BADGE_OK]" ShowCondition="OS_COMPATIBLE=&quot;1&quot;" HideCondition="OS_COMPATIBLE&lt;&gt;&quot;1&quot;" />
+        <Control Id="OsBadgeWarn" Type="Text" X="20" Y="214" Width="150" Height="14" Transparent="yes" NoPrefix="yes" Text="{\ButtonStyle}[LANG_COMPAT_BADGE_WARN]" ShowCondition="OS_COMPATIBLE&lt;&gt;&quot;1&quot;" HideCondition="OS_COMPATIBLE=&quot;1&quot;" />
+        <Control Id="OsStatus" Type="Text" X="20" Y="228" Width="230" Height="10" Transparent="yes" Text="{\BodyStyle}[OS_STATUS_TEXT]" />
+        <Control Id="OsAction" Type="PushButton" X="260" Y="214" Width="90" Height="16" Text="{\ButtonStyle}[LANG_COMPAT_OS_BUTTON]" ShowCondition="OS_COMPATIBLE&lt;&gt;&quot;1&quot;" HideCondition="OS_COMPATIBLE=&quot;1&quot;">
+          <Publish Event="SetProperty" Value="WIXSHELLEXECTARGET=[OS_INFO_URL]" Order="1" />
+          <Publish Event="DoAction" Value="LaunchBrowserForLogin" Order="2" />
+        </Control>
+
+        <Control Id="Back" Type="PushButton" X="156" Y="244" Width="75" Height="23" Text="{\ButtonStyle}[LANG_BUTTON_BACK]">
+          <Publish Event="NewDialog" Value="RaAccountConnectionDlg" />
+        </Control>
+        <Control Id="Next" Type="PushButton" X="236" Y="244" Width="75" Height="23" Default="yes" Text="{\ButtonStyle}[LANG_BUTTON_NEXT]">
+          <Publish Event="NewDialog" Value="RaProductSelectionDlg" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="318" Y="244" Width="45" Height="23" Cancel="yes" Text="{\ButtonStyle}[LANG_BUTTON_CANCEL]" />
+        <Control Id="Line" Type="Line" X="0" Y="240" Width="370" Height="1" />
+      </Dialog>
+
+      <Dialog Id="RaProductSelectionDlg" Width="370" Height="270" Title="[ProductName]">
+        <Control Id="Background" Type="Bitmap" X="0" Y="0" Width="370" Height="270" TabSkip="yes" Text="RaBackgroundImage" />
+        <Control Id="Logo" Type="Bitmap" X="280" Y="10" Width="80" Height="80" TabSkip="yes" Text="RaLogoImage" />
+        <Control Id="BrandTitle" Type="Text" X="20" Y="20" Width="230" Height="24" Transparent="yes" NoPrefix="yes" Text="{\BrandTitleStyle}[ProductName]" />
+        <Control Id="BrandTagline" Type="Text" X="20" Y="50" Width="240" Height="18" Transparent="yes" NoPrefix="yes" Text="{\BrandTaglineStyle}[LANG_BRANDING_TAGLINE]" />
+        <Control Id="Title" Type="Text" X="20" Y="100" Width="330" Height="24" Transparent="yes" NoPrefix="yes" Text="{\HeadingStyle}[LANG_PRODUCT_TITLE]" />
+        <Control Id="Description" Type="Text" X="20" Y="135" Width="330" Height="30" Transparent="yes" Text="{\BodyStyle}[LANG_PRODUCT_DESCRIPTION]" />
+
+        <Control Id="ProductChoice" Type="RadioButtonGroup" X="20" Y="170" Width="330" Height="60" Property="SELECTED_PRODUCT">
+          <RadioButtonGroup Property="SELECTED_PRODUCT">
+            <RadioButton Value="Panel" X="0" Y="0" Width="300" Height="18" Text="{\BodyStyle}[LANG_PRODUCT_PANEL]" />
+            <RadioButton Value="Agent" X="0" Y="30" Width="300" Height="18" Text="{\BodyStyle}[LANG_PRODUCT_AGENT]" />
+          </RadioButtonGroup>
+        </Control>
+
+        <Control Id="PanelDetails" Type="Text" X="40" Y="200" Width="300" Height="28" Transparent="yes" Text="{\BodyStyle}[LANG_PRODUCT_PANEL_DESC]" ShowCondition="SELECTED_PRODUCT=&quot;Panel&quot;" HideCondition="SELECTED_PRODUCT&lt;&gt;&quot;Panel&quot;" />
+
+        <Control Id="AgentDetails" Type="Text" X="40" Y="200" Width="300" Height="28" Transparent="yes" Text="{\BodyStyle}[LANG_PRODUCT_AGENT_DESC]" ShowCondition="SELECTED_PRODUCT=&quot;Agent&quot;" HideCondition="SELECTED_PRODUCT&lt;&gt;&quot;Agent&quot;" />
+
+        <Control Id="Back" Type="PushButton" X="156" Y="244" Width="75" Height="23" Text="{\ButtonStyle}[LANG_BUTTON_BACK]">
+          <Publish Event="NewDialog" Value="RaCompatibilityCheckDlg" />
+        </Control>
+        <Control Id="Next" Type="PushButton" X="236" Y="244" Width="75" Height="23" Default="yes" Text="{\ButtonStyle}[LANG_BUTTON_NEXT]">
+          <Publish Event="SetProperty" Value="PANEL_LAUNCH_ON_EXIT=1" Condition="SELECTED_PRODUCT=&quot;Panel&quot;" />
+          <Publish Event="SetProperty" Value="PANEL_ADD_START_MENU=1" Condition="SELECTED_PRODUCT=&quot;Panel&quot;" />
+          <Publish Event="SetProperty" Value="PANEL_ADD_DESKTOP=1" Condition="SELECTED_PRODUCT=&quot;Panel&quot;" />
+          <Publish Event="SetProperty" Value="PANEL_LAUNCH_ON_EXIT=0" Condition="SELECTED_PRODUCT&lt;&gt;&quot;Panel&quot;" />
+          <Publish Event="SetProperty" Value="PANEL_ADD_START_MENU=0" Condition="SELECTED_PRODUCT&lt;&gt;&quot;Panel&quot;" />
+          <Publish Event="SetProperty" Value="PANEL_ADD_DESKTOP=0" Condition="SELECTED_PRODUCT&lt;&gt;&quot;Panel&quot;" />
+          <Publish Event="NewDialog" Value="RaInstallDirDlg" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="318" Y="244" Width="45" Height="23" Cancel="yes" Text="{\ButtonStyle}[LANG_BUTTON_CANCEL]" />
+        <Control Id="Line" Type="Line" X="0" Y="234" Width="370" Height="1" />
+      </Dialog>
+
+      <Dialog Id="RaInstallDirDlg" Width="370" Height="270" Title="[ProductName]">
+        <Control Id="Background" Type="Bitmap" X="0" Y="0" Width="370" Height="270" TabSkip="yes" Text="RaBackgroundImage" />
+        <Control Id="Logo" Type="Bitmap" X="280" Y="10" Width="80" Height="80" TabSkip="yes" Text="RaLogoImage" />
+        <Control Id="BrandTitle" Type="Text" X="20" Y="20" Width="230" Height="24" Transparent="yes" NoPrefix="yes" Text="{\BrandTitleStyle}[ProductName]" />
+        <Control Id="BrandTagline" Type="Text" X="20" Y="50" Width="240" Height="18" Transparent="yes" NoPrefix="yes" Text="{\BrandTaglineStyle}[LANG_BRANDING_TAGLINE]" />
+        <Control Id="Title" Type="Text" X="20" Y="100" Width="330" Height="24" Transparent="yes" NoPrefix="yes" Text="{\HeadingStyle}[LANG_INSTALLDIR_TITLE]" />
+        <Control Id="Description" Type="Text" X="20" Y="135" Width="330" Height="30" Transparent="yes" Text="{\BodyStyle}[LANG_INSTALLDIR_DESCRIPTION]" />
+        <Control Id="FolderEdit" Type="PathEdit" X="20" Y="185" Width="240" Height="18" Property="INSTALLDIR" />
+        <Control Id="Browse" Type="PushButton" X="270" Y="184" Width="90" Height="19" Text="{\ButtonStyle}[LANG_INSTALLDIR_BROWSE]">
+          <Publish Event="SpawnDialog" Value="BrowseDlg" />
+        </Control>
+        <Control Id="Back" Type="PushButton" X="156" Y="244" Width="75" Height="23" Text="{\ButtonStyle}[LANG_BUTTON_BACK]">
+          <Publish Event="NewDialog" Value="RaProductSelectionDlg" />
+        </Control>
+        <Control Id="Next" Type="PushButton" X="236" Y="244" Width="75" Height="23" Default="yes" Text="{\ButtonStyle}[LANG_BUTTON_NEXT]">
+          <Publish Event="NewDialog" Value="RaVerifyReadyDlg" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="318" Y="244" Width="45" Height="23" Cancel="yes" Text="{\ButtonStyle}[LANG_BUTTON_CANCEL]" />
+        <Control Id="Line" Type="Line" X="0" Y="234" Width="370" Height="1" />
+      </Dialog>
+
+      <Dialog Id="RaVerifyReadyDlg" Width="370" Height="270" Title="[ProductName]">
+        <Control Id="Background" Type="Bitmap" X="0" Y="0" Width="370" Height="270" TabSkip="yes" Text="RaBackgroundImage" />
+        <Control Id="Logo" Type="Bitmap" X="280" Y="10" Width="80" Height="80" TabSkip="yes" Text="RaLogoImage" />
+        <Control Id="BrandTitle" Type="Text" X="20" Y="20" Width="230" Height="24" Transparent="yes" NoPrefix="yes" Text="{\BrandTitleStyle}[ProductName]" />
+        <Control Id="BrandTagline" Type="Text" X="20" Y="50" Width="240" Height="18" Transparent="yes" NoPrefix="yes" Text="{\BrandTaglineStyle}[LANG_BRANDING_TAGLINE]" />
+        <Control Id="Title" Type="Text" X="20" Y="100" Width="330" Height="24" Transparent="yes" NoPrefix="yes" Text="{\HeadingStyle}[LANG_VERIFY_TITLE]" />
+        <Control Id="Description" Type="Text" X="20" Y="135" Width="330" Height="30" Transparent="yes" Text="{\BodyStyle}[LANG_VERIFY_DESCRIPTION]" />
+        <Control Id="Back" Type="PushButton" X="156" Y="244" Width="75" Height="23" Text="{\ButtonStyle}[LANG_BUTTON_BACK]">
+          <Publish Event="NewDialog" Value="RaInstallDirDlg" />
+        </Control>
+        <Control Id="Install" Type="PushButton" X="236" Y="244" Width="75" Height="23" Default="yes" Text="{\ButtonStyle}[LANG_VERIFY_INSTALL]">
+          <Publish Event="EndDialog" Value="Return" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="318" Y="244" Width="45" Height="23" Cancel="yes" Text="{\ButtonStyle}[LANG_BUTTON_CANCEL]" />
+        <Control Id="Line" Type="Line" X="0" Y="234" Width="370" Height="1" />
+      </Dialog>
+
+      <Dialog Id="RaExitDialog" Width="370" Height="270" Title="[ProductName]">
+        <Control Id="Background" Type="Bitmap" X="0" Y="0" Width="370" Height="270" TabSkip="yes" Text="RaBackgroundImage" />
+        <Control Id="Logo" Type="Bitmap" X="280" Y="10" Width="80" Height="80" TabSkip="yes" Text="RaLogoImage" />
+        <Control Id="BrandTitle" Type="Text" X="20" Y="20" Width="230" Height="24" Transparent="yes" NoPrefix="yes" Text="{\BrandTitleStyle}[ProductName]" />
+        <Control Id="BrandTagline" Type="Text" X="20" Y="50" Width="240" Height="18" Transparent="yes" NoPrefix="yes" Text="{\BrandTaglineStyle}[LANG_BRANDING_TAGLINE]" />
+        <Control Id="Title" Type="Text" X="20" Y="100" Width="330" Height="24" Transparent="yes" NoPrefix="yes" Text="{\HeadingStyle}[LANG_EXIT_TITLE]" />
+        <Control Id="PanelDescription" Type="Text" X="20" Y="135" Width="330" Height="40" Transparent="yes" Text="{\BodyStyle}[LANG_EXIT_DESCRIPTION_PANEL]" ShowCondition="SELECTED_PRODUCT=&quot;Panel&quot; AND NOT Installed" HideCondition="SELECTED_PRODUCT&lt;&gt;&quot;Panel&quot; OR Installed" />
+        <Control Id="AgentDescription" Type="Text" X="20" Y="135" Width="330" Height="40" Transparent="yes" Text="{\BodyStyle}[LANG_EXIT_DESCRIPTION_AGENT]" ShowCondition="SELECTED_PRODUCT=&quot;Agent&quot; AND NOT Installed" HideCondition="SELECTED_PRODUCT&lt;&gt;&quot;Agent&quot; OR Installed" />
+
+        <Control Id="LaunchPanel" Type="CheckBox" X="20" Y="175" Width="300" Height="18" Property="PANEL_LAUNCH_ON_EXIT" CheckBoxValue="1" Text="{\BodyStyle}[LANG_EXIT_LAUNCH]" ShowCondition="SELECTED_PRODUCT=&quot;Panel&quot; AND NOT Installed" HideCondition="SELECTED_PRODUCT&lt;&gt;&quot;Panel&quot; OR Installed" />
+        <Control Id="AddStartMenu" Type="CheckBox" X="20" Y="200" Width="300" Height="18" Property="PANEL_ADD_START_MENU" CheckBoxValue="1" Text="{\BodyStyle}[LANG_EXIT_STARTMENU]" ShowCondition="SELECTED_PRODUCT=&quot;Panel&quot; AND NOT Installed" HideCondition="SELECTED_PRODUCT&lt;&gt;&quot;Panel&quot; OR Installed" />
+        <Control Id="AddDesktop" Type="CheckBox" X="20" Y="215" Width="300" Height="18" Property="PANEL_ADD_DESKTOP" CheckBoxValue="1" Text="{\BodyStyle}[LANG_EXIT_DESKTOP]" ShowCondition="SELECTED_PRODUCT=&quot;Panel&quot; AND NOT Installed" HideCondition="SELECTED_PRODUCT&lt;&gt;&quot;Panel&quot; OR Installed" />
+
+        <Control Id="Finish" Type="PushButton" X="236" Y="244" Width="75" Height="23" Default="yes" Text="{\ButtonStyle}[LANG_BUTTON_FINISH]">
+          <Publish Event="EndDialog" Value="Return" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="318" Y="244" Width="45" Height="23" Cancel="yes" Text="{\ButtonStyle}[LANG_BUTTON_CANCEL]" />
+        <Control Id="Line" Type="Line" X="0" Y="234" Width="370" Height="1" />
+      </Dialog>
+
+      <Publish Dialog="RaExitDialog" Control="Finish" Event="DoAction" Value="LaunchPanel" Condition="NOT Installed AND SELECTED_PRODUCT=&quot;Panel&quot; AND PANEL_LAUNCH_ON_EXIT=&quot;1&quot;" />
+    </UI>
+
+    <CustomAction Id="SetInstallationMode" Property="INSTALLATION_MODE" Value="[SELECTED_PRODUCT]" />
+
+    <Property Id="WIXUI_MODE" Value="Custom" />
+  </Package>
+</Wix>
