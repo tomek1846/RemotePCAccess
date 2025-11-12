@@ -140,7 +140,7 @@ namespace
     std::wstring GetProperty(MSIHANDLE hInstall, const std::wstring &name)
     {
         DWORD length = 0;
-        UINT status = MsiGetPropertyW(hInstall, name.c_str(), L"", &length);
+        UINT status = MsiGetPropertyW(hInstall, name.c_str(), nullptr, &length);
         if (status != ERROR_SUCCESS && status != ERROR_MORE_DATA)
         {
             return std::wstring();
