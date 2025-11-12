@@ -1,4 +1,4 @@
-package pl.tomekf1846.Agent.Panel;
+package pl.tomekf1846.Agent.Panel.Config;
 
 /**
  * Central place for admin panel configuration so the URL can be easily adjusted.

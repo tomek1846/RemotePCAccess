@@ -1,4 +1,4 @@
-package pl.tomekf1846.Agent.Panel;
+package pl.tomekf1846.Agent.Panel.UI.Splash;
 
 import javax.swing.JComponent;
 import javax.swing.JWindow;
@@ -22,7 +22,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * intentionally lightweight and implemented purely with Swing to avoid
  * initialising JavaFX early.
  */
-final class PanelSplashScreen {
+public final class PanelSplashScreen {
     private static final int SPLASH_WIDTH = 420;
     private static final int SPLASH_HEIGHT = 320;
     private static final int CORNER_RADIUS = 36;
@@ -32,7 +32,7 @@ final class PanelSplashScreen {
     private final AtomicBoolean closed = new AtomicBoolean(false);
     private Timer showTimer;
 
-    PanelSplashScreen(BufferedImage logo) {
+    public PanelSplashScreen(BufferedImage logo) {
         Objects.requireNonNull(logo, "logo");
         this.window = new JWindow();
         this.window.setBackground(new Color(0, 0, 0, 0));
@@ -43,14 +43,14 @@ final class PanelSplashScreen {
         this.window.setLocationRelativeTo(null);
     }
 
-    void show(long durationMillis, Runnable onDurationElapsed) {
+    public void show(Runnable onDurationElapsed) {
         if (closed.get()) {
             if (onDurationElapsed != null) {
                 onDurationElapsed.run();
             }
             return;
         }
-        long duration = Math.max(600, durationMillis);
+        long duration = Math.max(600, (long) 1400);
         long start = System.nanoTime();
         window.setOpacity(0f);
         window.setVisible(true);
@@ -72,7 +72,7 @@ final class PanelSplashScreen {
         showTimer.start();
     }
 
-    void fadeOut(long durationMillis, Runnable afterFade) {
+    public void fadeOut(long durationMillis, Runnable afterFade) {
         if (closed.getAndSet(true)) {
             if (afterFade != null) {
                 afterFade.run();
@@ -102,18 +102,18 @@ final class PanelSplashScreen {
         fade.start();
     }
 
-    void updateStatus(String status, double progress) {
+    public void updateStatus(String status, double progress) {
         if (closed.get()) {
             return;
         }
         SwingUtilities.invokeLater(() -> splashComponent.setStatus(status, progress));
     }
 
-    void showOfflineMessage(String title, String details) {
+    public void showOfflineMessage() {
         if (closed.get()) {
             return;
         }
-        SwingUtilities.invokeLater(() -> splashComponent.setErrorStatus(title, details));
+        SwingUtilities.invokeLater(splashComponent::setErrorStatus);
     }
 
     private double easeInOut(double t) {
@@ -134,9 +134,7 @@ final class PanelSplashScreen {
         SplashComponent(BufferedImage logo) {
             this.logo = logo;
             double referenceSize = 148.0;
-            this.baseLogoScale = referenceSize > 0
-                    ? referenceSize / Math.max(logo.getWidth(), logo.getHeight())
-                    : 1.0;
+            this.baseLogoScale = referenceSize / Math.max(logo.getWidth(), logo.getHeight());
             this.baseLogoHeight = logo.getHeight() * baseLogoScale;
             setPreferredSize(new Dimension(SPLASH_WIDTH, SPLASH_HEIGHT));
             setOpaque(false);
@@ -168,17 +166,9 @@ final class PanelSplashScreen {
             repaint();
         }
 
-        void setErrorStatus(String primary, String secondary) {
-            if (primary != null && !primary.isBlank()) {
-                this.statusText = primary;
-            } else {
-                this.statusText = "Brak połączenia z internetem";
-            }
-            if (secondary != null && !secondary.isBlank()) {
-                this.secondaryStatusText = secondary;
-            } else {
-                this.secondaryStatusText = null;
-            }
+        void setErrorStatus() {
+            this.statusText = "Brak połączenia z internetem";
+            this.secondaryStatusText = "RemoteAccesor wymaga aktywnego dostępu do sieci. Sprawdź ustawienia i uruchom ponownie.";
             this.progressValue = -1.0;
             this.errorStatus = true;
             repaint();
@@ -264,13 +254,11 @@ final class PanelSplashScreen {
                 g2.drawRoundRect(barX, barY, barWidth, barHeight, barHeight, barHeight);
             }
 
-            double maxLogoSize = 148;
             double appliedScale = baseLogoScale * scale;
             double scaledWidth = logo.getWidth() * appliedScale;
             double scaledHeight = logo.getHeight() * appliedScale;
-            double baseHeight = baseLogoHeight;
             double x = (getWidth() - scaledWidth) / 2.0;
-            double y = 72 - (scaledHeight - baseHeight) / 2.0;
+            double y = 72 - (scaledHeight - baseLogoHeight) / 2.0;
 
             g2.translate(x + scaledWidth / 2.0, y + scaledHeight / 2.0);
             g2.scale(appliedScale, appliedScale);

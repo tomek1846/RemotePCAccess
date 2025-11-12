@@ -7,7 +7,7 @@ import pl.tomekf1846.Agent.API.HttpUtil.HttpRequestException;
 import pl.tomekf1846.Agent.Logging.AgentLogger;
 import pl.tomekf1846.Agent.Logging.CrashReportHandler;
 import pl.tomekf1846.Agent.Logging.LogCategory;
-import pl.tomekf1846.Agent.Panel.PanelBootstrap;
+import pl.tomekf1846.Agent.Panel.Startup.PanelBootstrap;
 import pl.tomekf1846.Agent.Proxy.network.SystemProxyManager;
 import pl.tomekf1846.Agent.Runtime.AgentRuntimeInfo;
 import pl.tomekf1846.Agent.Runtime.AutostartManager;
@@ -15,7 +15,6 @@ import pl.tomekf1846.Agent.Runtime.LibraryBootstrapper;
 import pl.tomekf1846.Agent.System.RemoteAccesorInfo;
 import pl.tomekf1846.Agent.System.WinAPI;
 import pl.tomekf1846.Agent.Tasks.MessagePoller;
-import pl.tomekf1846.Agent.AgentDirectories;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -56,7 +55,7 @@ public final class Main {
         }
 
         if (args != null && Arrays.stream(args).anyMatch("panel"::equalsIgnoreCase)) {
-            PanelBootstrap.launchStandalone(args);
+            PanelBootstrap.launchStandalone();
             return;
         }
 

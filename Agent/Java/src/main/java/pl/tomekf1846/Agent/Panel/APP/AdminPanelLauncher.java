@@ -1,4 +1,7 @@
-package pl.tomekf1846.Agent.Panel;
+package pl.tomekf1846.Agent.Panel.APP;
+
+import pl.tomekf1846.Agent.Panel.UI.Window.AdminPanelWindow;
+import pl.tomekf1846.Agent.Panel.Config.PanelConfig;
 
 /**
  * Entrypoint responsible for showing the admin panel window when the agent is

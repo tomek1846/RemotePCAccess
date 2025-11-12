@@ -110,7 +110,6 @@
     <Binary Id="RaBackgroundImage" SourceFile="$(var.InstallerBackground)" />
     <Binary Id="RaLogoImage" SourceFile="$(var.InstallerLogo)" />
     <Binary Id="RemoteAccesorCustomActions" SourceFile="$(var.CustomActionsDll)" />
-    <Binary Id="RemoteAccesorCustomActions.config" SourceFile="$(var.CustomActionsConfig)" />
 
     <StandardDirectory Id="ProgramFilesFolder">
       <Directory Id="INSTALLDIR" Name="RemoteAccesor">
@@ -143,14 +142,14 @@
     </Component>
 
     <Component Id="PanelStartMenuShortcutComponent" Directory="ProgramMenuRemoteAccesor" Guid="9B9A3AB8-62BE-4E9C-9F02-770F289F6AC8" Condition="&amp;PanelFeature=3 AND PANEL_ADD_START_MENU=&quot;1&quot;">
-      
+
       <Shortcut Id="PanelStartMenuShortcut" Name="RemoteAccesor Panel" Directory="ProgramMenuRemoteAccesor" Target="[PanelInstallDir]RemoteAccesor-Panel-$(var.ProductVersion).exe" WorkingDirectory="PanelInstallDir" Icon="RemoteAccesorIcon" />
       <RemoveFolder Id="RemoveProgramMenuRemoteAccesor" Directory="ProgramMenuRemoteAccesor" On="uninstall" />
       <RegistryValue Root="HKCU" Key="Software\RemoteAccesor\Installer" Name="PanelStartMenu" Type="integer" Value="1" KeyPath="yes" />
     </Component>
 
     <Component Id="PanelDesktopShortcutComponent" Directory="DesktopFolder" Guid="747912D9-8CF0-4F5C-B087-CA4E4E18E178" Condition="&amp;PanelFeature=3 AND PANEL_ADD_DESKTOP=&quot;1&quot;">
-      
+
       <Shortcut Id="PanelDesktopShortcut" Name="RemoteAccesor Panel" Target="[PanelInstallDir]RemoteAccesor-Panel-$(var.ProductVersion).exe" WorkingDirectory="PanelInstallDir" Icon="RemoteAccesorIcon" />
       <RegistryValue Root="HKCU" Key="Software\RemoteAccesor\Installer" Name="PanelDesktop" Type="integer" Value="1" KeyPath="yes" />
     </Component>

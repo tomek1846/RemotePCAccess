@@ -1,4 +1,4 @@
-package pl.tomekf1846.Agent.Panel;
+package pl.tomekf1846.Agent.Panel.Theme;
 
 import com.sun.jna.Platform;
 import com.sun.jna.platform.win32.Advapi32Util;
@@ -10,7 +10,7 @@ import java.util.Locale;
  * Utility responsible for detecting the preferred system theme so that the
  * admin panel can mirror the appearance of the operating system.
  */
-final class SystemThemeDetector {
+public final class SystemThemeDetector {
     private static final String WINDOWS_THEME_REG_PATH =
             "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize";
     private static final String WINDOWS_THEME_VALUE = "AppsUseLightTheme";
@@ -18,7 +18,7 @@ final class SystemThemeDetector {
     private SystemThemeDetector() {
     }
 
-    static SystemTheme detectTheme() {
+    public static SystemTheme detectTheme() {
         String override = System.getProperty("remoteaccesor.panel.theme");
         if (override == null || override.isBlank()) {
             override = System.getProperty("remoteaccesor.panel.theme");
@@ -37,7 +37,7 @@ final class SystemThemeDetector {
         return SystemTheme.DARK;
     }
 
-    static boolean supportsAutomaticSwitching() {
+    public static boolean supportsAutomaticSwitching() {
         return Platform.isWindows();
     }
 
@@ -45,7 +45,6 @@ final class SystemThemeDetector {
         String normalized = override.trim().toLowerCase(Locale.ROOT);
         return switch (normalized) {
             case "light", "jasny" -> SystemTheme.LIGHT;
-            case "dark", "ciemny" -> SystemTheme.DARK;
             default -> SystemTheme.DARK;
         };
     }

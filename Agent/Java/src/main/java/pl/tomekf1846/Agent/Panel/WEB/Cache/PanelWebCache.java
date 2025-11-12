@@ -1,4 +1,7 @@
-package pl.tomekf1846.Agent.Panel;
+package pl.tomekf1846.Agent.Panel.WEB.Cache;
+
+
+import pl.tomekf1846.Agent.Panel.Config.PanelDirectories;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -12,13 +15,13 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * cache, preferences) are stored in these folders and shared between agent
  * launches so that the main application archive can remain lightweight.
  */
-final class PanelWebCache {
+public final class PanelWebCache {
     private static final AtomicBoolean CACHE_INITIALIZED = new AtomicBoolean(false);
 
     private PanelWebCache() {
     }
 
-    static void installPersistentCache() {
+    public static void installPersistentCache() {
         if (CACHE_INITIALIZED.compareAndSet(false, true)) {
             ensureDirectory(PanelDirectories.resolveLibraryCacheDir());
             ensureDirectory(PanelDirectories.resolveWebCacheDir());
@@ -26,12 +29,8 @@ final class PanelWebCache {
         }
     }
 
-    static Path resolveBrowserCacheDir() {
+    public static Path resolveBrowserCacheDir() {
         return PanelDirectories.resolveWebCacheDir();
-    }
-
-    static Path resolveBrowserDataDir() {
-        return PanelDirectories.resolveWebDataDir();
     }
 
     private static void ensureDirectory(Path path) {

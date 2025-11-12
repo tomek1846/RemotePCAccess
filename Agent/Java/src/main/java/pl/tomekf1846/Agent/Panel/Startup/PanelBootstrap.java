@@ -1,5 +1,7 @@
-package pl.tomekf1846.Agent.Panel;
+package pl.tomekf1846.Agent.Panel.Startup;
 
+import pl.tomekf1846.Agent.Panel.APP.AdminPanelLauncher;
+import pl.tomekf1846.Agent.Panel.WEB.Cache.PanelWebCache;
 import pl.tomekf1846.Agent.Runtime.LibraryBootstrapper;
 
 /**
@@ -13,7 +15,7 @@ public final class PanelBootstrap {
     private PanelBootstrap() {
     }
 
-    public static void launchStandalone(String[] args) {
+    public static void launchStandalone() {
         LibraryBootstrapper.ensureBaseLibraries();
         PanelWebCache.installPersistentCache();
         AdminPanelLauncher.launchStandalone();

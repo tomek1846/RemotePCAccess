@@ -257,7 +257,7 @@
                             </descriptorRefs>
                             <archive>
                                 <manifest>
-                                    <mainClass>pl.tomekf1846.Agent.Panel.PanelEntryPoint</mainClass>
+                                    <mainClass>pl.tomekf1846.Agent.Panel.APP.PanelEntryPoint</mainClass>
                                 </manifest>
                             </archive>
                         </configuration>
@@ -323,7 +323,7 @@
                             <dontWrapJar>true</dontWrapJar>
                             <headerType>gui</headerType>
                             <classPath>
-                                <mainClass>pl.tomekf1846.Agent.Panel.PanelEntryPoint</mainClass>
+                                <mainClass>pl.tomekf1846.Agent.Panel.APP.PanelEntryPoint</mainClass>
                             </classPath>
                             <jre>
                                 <path>%JAVA_HOME%</path>
@@ -575,8 +575,6 @@
                                         <argument>LicenseEnRtf=${project.basedir}/src/main/wix/license-en.rtf</argument>
                                         <argument>-d</argument>
                                         <argument>CustomActionsDll=${custom.actions.dll}</argument>
-                                        <argument>-d</argument>
-                                        <argument>CustomActionsConfig=${custom.actions.config}</argument>
                                         <argument>-intermediatefolder</argument>
                                         <argument>${wix.intermediate.dir}</argument>
                                         <argument>-out</argument>

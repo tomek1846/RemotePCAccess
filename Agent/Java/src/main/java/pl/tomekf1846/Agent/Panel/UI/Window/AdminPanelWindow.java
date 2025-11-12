@@ -1,4 +1,4 @@
-package pl.tomekf1846.Agent.Panel;
+package pl.tomekf1846.Agent.Panel.UI.Window;
 
 import me.friwi.jcefmaven.CefAppBuilder;
 import me.friwi.jcefmaven.CefInitializationException;
@@ -14,7 +14,12 @@ import org.cef.handler.CefLifeSpanHandlerAdapter;
 import org.cef.handler.CefLoadHandlerAdapter;
 import org.cef.handler.CefRequestHandlerAdapter;
 import org.cef.network.CefRequest;
-import org.cef.handler.CefLoadHandler.ErrorCode;
+import org.jetbrains.annotations.NotNull;
+import pl.tomekf1846.Agent.Panel.Config.PanelDirectories;
+import pl.tomekf1846.Agent.Panel.Theme.SystemTheme;
+import pl.tomekf1846.Agent.Panel.Theme.SystemThemeDetector;
+import pl.tomekf1846.Agent.Panel.UI.Splash.PanelSplashScreen;
+import pl.tomekf1846.Agent.Panel.WEB.Cache.PanelWebCache;
 
 import javax.swing.AbstractButton;
 import javax.swing.BorderFactory;
@@ -23,7 +28,6 @@ import javax.swing.BoxLayout;
 import javax.imageio.ImageIO;
 import javax.swing.JButton;
 import javax.swing.JFrame;
-import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
@@ -33,7 +37,6 @@ import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import javax.swing.UIManager;
 import javax.swing.WindowConstants;
-import java.awt.AWTException;
 import java.awt.AlphaComposite;
 import java.awt.BasicStroke;
 import java.awt.BorderLayout;
@@ -50,9 +53,7 @@ import java.awt.Graphics2D;
 import java.awt.GraphicsEnvironment;
 import java.awt.IllegalComponentStateException;
 import java.awt.Insets;
-import java.awt.MenuItem;
 import java.awt.Point;
-import java.awt.PopupMenu;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.awt.SystemTray;
@@ -87,7 +88,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.prefs.Preferences;
 
@@ -129,12 +129,10 @@ public final class AdminPanelWindow {
     private JButton offlineRetryButton;
 
     private JLabel brandingLabel;
-    private JLabel headerLogoLabel;
     private WindowButton minimizeButton;
     private WindowButton maximizeButton;
     private WindowButton closeButton;
 
-    private WindowResizer windowResizer;
     private Preferences preferences;
 
     private ThemePalette themePalette;
@@ -143,11 +141,9 @@ public final class AdminPanelWindow {
     private ScheduledExecutorService themeWatcher;
     private ScheduledExecutorService connectivityWatcher;
     private ExecutorService chromiumInitExecutor;
-    private volatile boolean offlineMode;
 
     private TrayIcon trayIcon;
     private boolean trayAdded;
-    private final AtomicBoolean trayMessageShown = new AtomicBoolean(false);
     private volatile boolean exitRequested;
 
     private boolean maximized;
@@ -155,7 +151,6 @@ public final class AdminPanelWindow {
 
     private BufferedImage appIconLarge;
     private BufferedImage appIconSmall;
-    private BufferedImage appIconTray;
     private BufferedImage baseLogoImage;
     private final Map<String, BufferedImage> iconCache = new ConcurrentHashMap<>();
 
@@ -163,7 +158,6 @@ public final class AdminPanelWindow {
     private CefClient cefClient;
     private CefBrowser cefBrowser;
     private java.awt.Component browserComponent;
-    private volatile boolean browserReady;
     private volatile boolean showingOfflineFallback;
 
     private String lastSuccessfulUrl;
@@ -174,19 +168,16 @@ public final class AdminPanelWindow {
     public void showAndWait() {
         PanelSplashScreen splash = new PanelSplashScreen(createAppIcon(180, false));
         CountDownLatch splashLatch = new CountDownLatch(2);
-        SwingUtilities.invokeLater(() -> splash.show(1400, splashLatch::countDown));
+        SwingUtilities.invokeLater(() -> splash.show(splashLatch::countDown));
         if (!checkConnectivity(1)) {
-            SwingUtilities.invokeLater(() -> splash.showOfflineMessage(
-                    "Brak połączenia z internetem",
-                    "RemoteAccesor wymaga aktywnego dostępu do sieci. Sprawdź ustawienia i uruchom ponownie."
-            ));
+            SwingUtilities.invokeLater(splash::showOfflineMessage);
             new Thread(() -> {
                 try {
                     Thread.sleep(4200);
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                 }
-                SwingUtilities.invokeLater(() -> splash.fadeOut(260, () -> closedLatch.countDown()));
+                SwingUtilities.invokeLater(() -> splash.fadeOut(260, closedLatch::countDown));
             }, "PanelStartupConnectivityGuard").start();
             await(closedLatch);
             return;
@@ -225,6 +216,7 @@ public final class AdminPanelWindow {
             createIcons();
             frame.setIconImages(List.of(appIconLarge, appIconSmall));
 
+            WindowResizer windowResizer;
             if (!systemDecorationsEnabled) {
                 windowResizer = new WindowResizer(frame);
                 windowResizer.setResizeEnabledSupplier(() -> !maximized);
@@ -318,10 +310,7 @@ public final class AdminPanelWindow {
             if (e instanceof RuntimeException runtimeException) {
                 throw runtimeException;
             }
-            if (e instanceof Error error) {
-                throw error;
-            }
-            throw new RuntimeException(e);
+            throw (Error) e;
         }
     }
 
@@ -363,7 +352,6 @@ public final class AdminPanelWindow {
 
                 cefBrowser = cefClient.createBrowser(panelUrl, false, false);
                 browserComponent = cefBrowser.getUIComponent();
-                browserReady = true;
 
                 SwingUtilities.invokeLater(() -> {
                     attachBrowserComponent();
@@ -430,7 +418,7 @@ public final class AdminPanelWindow {
     private void createIcons() {
         appIconLarge = createAppIcon(256, false);
         appIconSmall = createAppIcon(128, false);
-        appIconTray = createAppIcon(32, false);
+        createAppIcon(32, false);
     }
 
     private JPanel buildChrome() {
@@ -484,7 +472,7 @@ public final class AdminPanelWindow {
         JPanel branding = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
         branding.setOpaque(false);
 
-        headerLogoLabel = new JLabel(new javax.swing.ImageIcon(createAppIcon(24, false)));
+        JLabel headerLogoLabel = new JLabel(new javax.swing.ImageIcon(createAppIcon(24, false)));
         headerLogoLabel.setBorder(createEmptyBorder(0, 4, 0, 4));
         branding.add(headerLogoLabel);
 
@@ -658,7 +646,6 @@ public final class AdminPanelWindow {
     }
 
     private void showOfflineOverlay() {
-        offlineMode = true;
         startConnectivityWatcher();
         SwingUtilities.invokeLater(() -> {
             if (offlineOverlay != null) {
@@ -676,7 +663,6 @@ public final class AdminPanelWindow {
     }
 
     private void hideOfflineOverlay() {
-        offlineMode = false;
         showingOfflineFallback = false;
         SwingUtilities.invokeLater(() -> {
             if (offlineOverlay != null) {
@@ -692,63 +678,12 @@ public final class AdminPanelWindow {
         exitApplication();
     }
 
-    private void minimizeToTray() {
-        setupTrayIcon();
-        if (trayIcon == null) {
-            exitApplication();
-            return;
-        }
-        if (frame != null) {
-            frame.setVisible(false);
-        }
-        if (trayMessageShown.compareAndSet(false, true)) {
-            trayIcon.displayMessage("RemoteAccesor", "Aplikacja działa w tle", TrayIcon.MessageType.INFO);
-        }
-    }
-
-    private void restoreFromTray() {
-        if (frame == null) {
-            return;
-        }
-        frame.setVisible(true);
-        frame.setExtendedState(JFrame.NORMAL);
-        frame.toFront();
-        frame.requestFocus();
-        applyRoundedCorners();
-    }
-
     private void exitApplication() {
         exitRequested = true;
         removeTrayIcon();
         if (frame != null) {
             lastSuccessfulUrl = null;
             frame.dispose();
-        }
-    }
-
-    private void setupTrayIcon() {
-        if (trayAdded || !SystemTray.isSupported()) {
-            return;
-        }
-        SystemTray tray = SystemTray.getSystemTray();
-        PopupMenu menu = new PopupMenu();
-        MenuItem openItem = new MenuItem("Otwórz ponownie");
-        openItem.addActionListener(e -> SwingUtilities.invokeLater(this::restoreFromTray));
-        MenuItem exitItem = new MenuItem("Zamknij");
-        exitItem.addActionListener(e -> SwingUtilities.invokeLater(this::exitApplication));
-        menu.add(openItem);
-        menu.add(exitItem);
-
-        TrayIcon icon = new TrayIcon(appIconTray, "RemoteAccesor", menu);
-        icon.setImageAutoSize(true);
-        icon.addActionListener(e -> SwingUtilities.invokeLater(this::restoreFromTray));
-        try {
-            tray.add(icon);
-            trayIcon = icon;
-            trayAdded = true;
-        } catch (AWTException e) {
-            trayIcon = null;
-            trayAdded = false;
         }
     }
 
@@ -832,10 +767,9 @@ public final class AdminPanelWindow {
             for (int attempt = 0; attempt < attempts; attempt++) {
                 HttpURLConnection connection = openConnection(current, "HEAD");
                 int status;
-                String location;
                 try {
                     status = connection.getResponseCode();
-                    location = connection.getHeaderField("Location");
+                    connection.getHeaderField("Location");
                 } finally {
                     connection.disconnect();
                 }
@@ -844,7 +778,7 @@ public final class AdminPanelWindow {
                     connection = openConnection(current, "GET");
                     try {
                         status = connection.getResponseCode();
-                        location = connection.getHeaderField("Location");
+                        connection.getHeaderField("Location");
                     } finally {
                         connection.disconnect();
                     }
@@ -852,13 +786,6 @@ public final class AdminPanelWindow {
 
                 if (status >= 200 && status < 400) {
                     return true;
-                }
-                if (status >= 300 && status < 400) {
-                    if (location == null || location.isBlank()) {
-                        return true;
-                    }
-                    current = new URL(current, location);
-                    continue;
                 }
                 if (status > 0 && status < 600) {
                     return true;
@@ -900,7 +827,7 @@ public final class AdminPanelWindow {
         }
         if (headerPanel != null) {
             headerPanel.setBackground(themePalette.titleBarBackground);
-            ((JComponent) headerPanel).setBorder(BorderFactory.createCompoundBorder(
+            headerPanel.setBorder(BorderFactory.createCompoundBorder(
                     BorderFactory.createMatteBorder(0, 0, 1, 0, themePalette.titleBarBorder),
                     BorderFactory.createEmptyBorder(6, 10, 6, 6)
             ));
@@ -1052,25 +979,25 @@ public final class AdminPanelWindow {
 
     private boolean shouldStayInPanel(String location) {
         if (location == null || location.isBlank()) {
-            return true;
+            return false;
         }
         String normalized = location.trim();
         if (!normalized.regionMatches(true, 0, "http", 0, 4)) {
-            return true;
+            return false;
         }
         try {
             URI uri = new URI(normalized);
             String host = uri.getHost();
             if (host == null) {
-                return true;
+                return false;
             }
             String normalizedHost = host.toLowerCase(Locale.ROOT);
             if (ALLOWED_HOSTS.contains(normalizedHost)) {
-                return true;
+                return false;
             }
-            return isEmbeddedGoogleMaps(uri, normalizedHost);
+            return !isEmbeddedGoogleMaps(uri, normalizedHost);
         } catch (URISyntaxException ignored) {
-            return true;
+            return false;
         }
     }
 
@@ -1087,18 +1014,6 @@ public final class AdminPanelWindow {
             return true;
         }
         return query.contains("output=embed");
-    }
-
-    private void restoreLastAllowedLocation() {
-        String target = lastSuccessfulUrl != null ? lastSuccessfulUrl : panelUrl;
-        if (target == null || target.isBlank()) {
-            return;
-        }
-        SwingUtilities.invokeLater(() -> {
-            if (cefBrowser != null) {
-                cefBrowser.loadURL(target);
-            }
-        });
     }
 
     private void openInExternalBrowser(String location) {
@@ -1132,7 +1047,6 @@ public final class AdminPanelWindow {
             cefApp = null;
         }
         browserComponent = null;
-        browserReady = false;
         lastSuccessfulUrl = null;
     }
 
@@ -1400,7 +1314,7 @@ public final class AdminPanelWindow {
         @Override
         public boolean onBeforeBrowse(CefBrowser browser, CefFrame frame, CefRequest request, boolean userGesture, boolean isRedirect) {
             String url = request != null ? request.getURL() : null;
-            if (!shouldStayInPanel(url)) {
+            if (shouldStayInPanel(url)) {
                 if (frame != null && !frame.isMain()) {
                     return false;
                 }
@@ -1414,7 +1328,7 @@ public final class AdminPanelWindow {
     private final class PanelLifeSpanHandler extends CefLifeSpanHandlerAdapter {
         @Override
         public boolean onBeforePopup(CefBrowser browser, CefFrame frame, String targetUrl, String targetFrameName) {
-            if (!shouldStayInPanel(targetUrl)) {
+            if (shouldStayInPanel(targetUrl)) {
                 openInExternalBrowser(targetUrl);
                 return true;
             }
@@ -1453,39 +1367,39 @@ public final class AdminPanelWindow {
         }
     }
 
-    private final class SplashProgressHandler implements IProgressHandler {
-        private final PanelSplashScreen splash;
-
-        SplashProgressHandler(PanelSplashScreen splash) {
-            this.splash = splash;
-        }
+    private record SplashProgressHandler(PanelSplashScreen splash) implements IProgressHandler {
 
         @Override
-        public void handleProgress(EnumProgress state, float percent) {
-            double normalized = percent;
-            if (normalized > 1.5f) {
-                normalized = normalized / 100.0;
+            public void handleProgress(EnumProgress state, float percent) {
+                double normalized = percent;
+                if (normalized > 1.5f) {
+                    normalized = normalized / 100.0;
+                }
+                if (normalized < 0) {
+                    normalized = -1;
+                } else {
+                    normalized = Math.max(0.0, Math.min(1.0, normalized));
+                }
+                int percentage = normalized >= 0 ? (int) Math.round(normalized * 100) : -1;
+                String message = getString(state, percentage);
+                splash.updateStatus(message, normalized);
             }
-            if (normalized < 0) {
-                normalized = -1;
-            } else {
-                normalized = Math.max(0.0, Math.min(1.0, normalized));
+
+            private static @NotNull String getString(EnumProgress state, int percentage) {
+                String message = switch (state) {
+                    case LOCATING -> "Wyszukiwanie bibliotek Chromium";
+                    case DOWNLOADING -> "Pobieranie bibliotek Chromium";
+                    case EXTRACTING -> "Rozpakowywanie bibliotek Chromium";
+                    case INSTALL -> "Instalowanie Chromium";
+                    case INITIALIZING -> "Inicjalizacja silnika Chromium";
+                    case INITIALIZED -> "Finalizowanie uruchamiania";
+                };
+                if (percentage >= 0) {
+                    message = message + " " + percentage + "%";
+                }
+                return message;
             }
-            int percentage = normalized >= 0 ? (int) Math.round(normalized * 100) : -1;
-            String message = switch (state) {
-                case LOCATING -> "Wyszukiwanie bibliotek Chromium";
-                case DOWNLOADING -> "Pobieranie bibliotek Chromium";
-                case EXTRACTING -> "Rozpakowywanie bibliotek Chromium";
-                case INSTALL -> "Instalowanie Chromium";
-                case INITIALIZING -> "Inicjalizacja silnika Chromium";
-                case INITIALIZED -> "Finalizowanie uruchamiania";
-            };
-            if (percentage >= 0) {
-                message = message + " " + percentage + "%";
-            }
-            splash.updateStatus(message, normalized);
         }
-    }
 
     private static final class ThemePalette {
         Color windowBackgroundBottom;

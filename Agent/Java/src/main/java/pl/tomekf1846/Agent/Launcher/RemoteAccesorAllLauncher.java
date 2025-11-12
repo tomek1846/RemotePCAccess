@@ -2,7 +2,7 @@ package pl.tomekf1846.Agent.Launcher;
 
 import org.jetbrains.annotations.NotNull;
 import pl.tomekf1846.Agent.Main;
-import pl.tomekf1846.Agent.Panel.PanelBootstrap;
+import pl.tomekf1846.Agent.Panel.Startup.PanelBootstrap;
 
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
@@ -87,7 +87,7 @@ public final class RemoteAccesorAllLauncher {
     private static void startPanel() {
         Thread thread = new Thread(() -> {
             try {
-                PanelBootstrap.launchStandalone(new String[0]);
+                PanelBootstrap.launchStandalone();
             } catch (Exception exception) {
                 SwingUtilities.invokeLater(() -> javax.swing.JOptionPane.showMessageDialog(
                         null,

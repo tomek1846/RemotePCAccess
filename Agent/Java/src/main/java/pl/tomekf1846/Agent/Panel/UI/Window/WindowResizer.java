@@ -1,4 +1,4 @@
-package pl.tomekf1846.Agent.Panel;
+package pl.tomekf1846.Agent.Panel.UI.Window;
 
 import javax.swing.SwingUtilities;
 import java.awt.Component;

@@ -1,4 +1,4 @@
-package pl.tomekf1846.Agent.Panel;
+package pl.tomekf1846.Agent.Panel.Config;
 
 import pl.tomekf1846.Agent.AgentDirectories;
 
@@ -10,7 +10,7 @@ import java.nio.file.Path;
  * folders are grouped under a single base directory so that caches and
  * downloaded libraries are easy to locate and clean up.
  */
-final class PanelDirectories {
+public final class PanelDirectories {
     private static final String PANEL_DIR = "Panel";
     private static final String PANEL_LIB_SUBDIR = "Panel";
     private static final String PANEL_WEB_CACHE = "webcache";
@@ -23,16 +23,16 @@ final class PanelDirectories {
         return ensureDirectory(AgentDirectories.resolveBaseDir().resolve(PANEL_DIR));
     }
 
-    static Path resolveLibraryCacheDir() {
+    public static Path resolveLibraryCacheDir() {
         Path libraries = ensureDirectory(AgentDirectories.resolveLibrariesDir());
         return ensureDirectory(libraries.resolve(PANEL_LIB_SUBDIR));
     }
 
-    static Path resolveWebCacheDir() {
+    public static Path resolveWebCacheDir() {
         return ensureDirectory(resolveBaseDir().resolve(PANEL_WEB_CACHE));
     }
 
-    static Path resolveWebDataDir() {
+    public static Path resolveWebDataDir() {
         return ensureDirectory(resolveBaseDir().resolve(PANEL_WEB_DATA));
     }
 
