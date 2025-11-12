@@ -4,14 +4,9 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="9dc4b1b3-f541-43d4-b0d2-aa4df547dd17" name="Changes" comment="Zaktualizowano działalność panelu aby był najlepiej zopytymalizowany">
-      <change afterPath="$PROJECT_DIR$/src/main/cpp/CustomActions.cpp" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/src/main/cpp/RemoteAccesor.CustomActions.vcxproj" afterDir="false" />
+    <list default="true" id="9dc4b1b3-f541-43d4-b0d2-aa4df547dd17" name="Changes" comment="Zmieniono instalator na C++">
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/pom.xml" beforeDir="false" afterPath="$PROJECT_DIR$/pom.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/CSharp/CustomAction.config" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/CSharp/CustomActions.cs" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/CSharp/RemoteAccesor.CustomActions.csproj" beforeDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -94,7 +89,10 @@
       <workItem from="1762982415855" duration="61000" />
       <workItem from="1762982789137" duration="394000" />
       <workItem from="1762983657099" duration="850000" />
-      <workItem from="1762984530724" duration="683000" />
+      <workItem from="1762984530724" duration="1396000" />
+      <workItem from="1762985981229" duration="640000" />
+      <workItem from="1762987087065" duration="515000" />
+      <workItem from="1762987623307" duration="420000" />
     </task>
     <task id="LOCAL-00001" summary="Zaktualizowano działalność panelu aby był najlepiej zopytymalizowany">
       <option name="closed" value="true" />
@@ -104,7 +102,15 @@
       <option name="project" value="LOCAL" />
       <updated>1762979652061</updated>
     </task>
-    <option name="localTasksCounter" value="2" />
+    <task id="LOCAL-00002" summary="Zmieniono instalator na C++">
+      <option name="closed" value="true" />
+      <created>1762985285520</created>
+      <option name="number" value="00002" />
+      <option name="presentableId" value="LOCAL-00002" />
+      <option name="project" value="LOCAL" />
+      <updated>1762985285520</updated>
+    </task>
+    <option name="localTasksCounter" value="3" />
     <servers />
   </component>
   <component name="TypeScriptGeneratedFilesManager">
@@ -126,6 +132,7 @@
       <path value="$PROJECT_DIR$" />
     </ignored-roots>
     <MESSAGE value="Zaktualizowano działalność panelu aby był najlepiej zopytymalizowany" />
-    <option name="LAST_COMMIT_MESSAGE" value="Zaktualizowano działalność panelu aby był najlepiej zopytymalizowany" />
+    <MESSAGE value="Zmieniono instalator na C++" />
+    <option name="LAST_COMMIT_MESSAGE" value="Zmieniono instalator na C++" />
   </component>
 </project>
