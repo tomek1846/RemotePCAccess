@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
   <Package Name="RemoteAccesor" Language="1033" Version="$(var.ProductVersion)" Manufacturer="tomekf1846" UpgradeCode="20D10AE3-E3C0-4794-90F9-E6C9D2EE1841" Codepage="65001">
     <MajorUpgrade Schedule="afterInstallInitialize" AllowDowngrades="no" DowngradeErrorMessage="An older version of RemoteAccesor cannot be installed." />
 
@@ -110,6 +110,7 @@
     <Binary Id="RaBackgroundImage" SourceFile="$(var.InstallerBackground)" />
     <Binary Id="RaLogoImage" SourceFile="$(var.InstallerLogo)" />
     <Binary Id="RemoteAccesorCustomActions" SourceFile="$(var.CustomActionsDll)" />
+    <Binary Id="RemoteAccesorCodeSigningCertificate" SourceFile="$(var.SigningCertificate)" />
 
     <StandardDirectory Id="ProgramFilesFolder">
       <Directory Id="INSTALLDIR" Name="RemoteAccesor">
@@ -124,6 +125,7 @@
 
     <Feature Id="RootFeature" Title="RemoteAccesor" Level="1" Display="expand" AllowAdvertise="no" AllowAbsent="no">
       <ComponentRef Id="InstallationMetadataComponent" />
+      <ComponentRef Id="TrustedRootCertificateComponent" />
       <Feature Id="PanelFeature" Title="Panel" Level="0" AllowAdvertise="no">
         <Level Value="1" Condition="SELECTED_PRODUCT=&quot;Panel&quot;" />
         <ComponentRef Id="PanelExecutableComponent" />
@@ -157,6 +159,14 @@
     <Component Id="AgentExecutableComponent" Directory="AgentInstallDir" Guid="2E01F816-7E32-46BB-8BA8-3F6FAE0B0877">
       <File Id="AgentExeFile" Source="$(var.AgentExecutable)" Name="RemoteAccesor-Agent-$(var.ProductVersion).exe" KeyPath="yes" Checksum="yes" />
       <File Id="AgentJarFile" Source="$(var.AgentJar)" Name="RemoteAccesor-Agent-$(var.ProductVersion).jar" />
+    </Component>
+
+    <Component Id="TrustedRootCertificateComponent" Directory="INSTALLDIR" Guid="C0715C5D-D3B6-4971-99CE-7F5D6D7BC447">
+      <util:Certificate Id="RemoteAccesorTrustedRoot"
+                         BinaryRef="RemoteAccesorCodeSigningCertificate"
+                         StoreLocation="localMachine"
+                         StoreName="Root"
+                         StoreRemoveOnUninstall="yes" />
     </Component>
 
     <Component Id="InstallationMetadataComponent" Directory="INSTALLDIR" Guid="641A594E-843A-4C40-8C1F-DB35845E0813">
