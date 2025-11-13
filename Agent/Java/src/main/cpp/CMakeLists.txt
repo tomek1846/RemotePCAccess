@@ -1,9 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 
 # --- WYMUSZENIE POPRAWNEGO TOOLSETU MSVC 14.44.35207 ---
-set(_REMOTEACCESOR_DEFAULT_MSVC_PATH "C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/VC/Tools/MSVC/14.44.35207")
-set(REMOTEACCESOR_MSVC_PATH "${_REMOTEACCESOR_DEFAULT_MSVC_PATH}" CACHE PATH "Ścieżka do katalogu MSVC używanego przez RemoteAccesor")
-set(VS_MSVC_PATH "${REMOTEACCESOR_MSVC_PATH}")
+set(VS_MSVC_PATH "C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/VC/Tools/MSVC/14.44.35207")
 
 # Wymuś toolset Visual Studio 2022 (v143)
 set(CMAKE_GENERATOR_TOOLSET "v143" CACHE STRING "" FORCE)
@@ -77,4 +75,4 @@ if(DEFINED REMOTEACCESOR_OUTPUT_DIR)
     )
 endif()
 
-#UWAGA: ŚCIEŻKĘ można nadpisać zmienną REMOTEACCESOR_MSVC_PATH lub parametrem -DREMOTEACCESOR_MSVC_PATH=...
+#UWAGA TUTAJ ORAZ POM MAJĄ OKREŚLNĄ ŚCIEŻKĘ DO TEGO KOMPILATORA C++
