@@ -15,10 +15,9 @@
     </configurations>
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="9dc4b1b3-f541-43d4-b0d2-aa4df547dd17" name="Changes" comment="Zmieniono instalator na C++">
+    <list default="true" id="9dc4b1b3-f541-43d4-b0d2-aa4df547dd17" name="Changes" comment="Poprawki z C++">
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/cpp/CMakeLists.txt" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/cpp/CMakeLists.txt" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/cpp/RemoteAccesor.CustomActions.vcxproj" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/pom.xml" beforeDir="false" afterPath="$PROJECT_DIR$/pom.xml" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -88,7 +87,7 @@
     &quot;node.js.selected.package.tslint&quot;: &quot;(autodetect)&quot;,
     &quot;nodejs_package_manager_path&quot;: &quot;npm&quot;,
     &quot;run.code.analysis.last.selected.profile&quot;: &quot;pProject Default&quot;,
-    &quot;settings.editor.selected.configurable&quot;: &quot;project.propVCSSupport.DirectoryMappings&quot;,
+    &quot;settings.editor.selected.configurable&quot;: &quot;configurable.group.database.main&quot;,
     &quot;to.speed.mode.migration.done&quot;: &quot;true&quot;,
     &quot;vue.rearranger.settings.migration&quot;: &quot;true&quot;
   }
@@ -119,7 +118,9 @@
       <workItem from="1763043273136" duration="1712000" />
       <workItem from="1763045530930" duration="923000" />
       <workItem from="1763046576888" duration="494000" />
-      <workItem from="1763047431510" duration="1380000" />
+      <workItem from="1763047431510" duration="2066000" />
+      <workItem from="1763050655919" duration="1498000" />
+      <workItem from="1763052176826" duration="319000" />
     </task>
     <task id="LOCAL-00001" summary="Zaktualizowano działalność panelu aby był najlepiej zopytymalizowany">
       <option name="closed" value="true" />
@@ -153,7 +154,15 @@
       <option name="project" value="LOCAL" />
       <updated>1763043356751</updated>
     </task>
-    <option name="localTasksCounter" value="5" />
+    <task id="LOCAL-00005" summary="Poprawki z C++">
+      <option name="closed" value="true" />
+      <created>1763048965368</created>
+      <option name="number" value="00005" />
+      <option name="presentableId" value="LOCAL-00005" />
+      <option name="project" value="LOCAL" />
+      <updated>1763048965368</updated>
+    </task>
+    <option name="localTasksCounter" value="6" />
     <servers />
   </component>
   <component name="TypeScriptGeneratedFilesManager">
@@ -176,6 +185,7 @@
     </ignored-roots>
     <MESSAGE value="Zaktualizowano działalność panelu aby był najlepiej zopytymalizowany" />
     <MESSAGE value="Zmieniono instalator na C++" />
-    <option name="LAST_COMMIT_MESSAGE" value="Zmieniono instalator na C++" />
+    <MESSAGE value="Poprawki z C++" />
+    <option name="LAST_COMMIT_MESSAGE" value="Poprawki z C++" />
   </component>
 </project>

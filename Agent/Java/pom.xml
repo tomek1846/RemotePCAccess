@@ -505,30 +505,46 @@
                             <execution>
                                 <id>configure-custom-actions</id>
                                 <phase>generate-resources</phase>
-                                <goals>
-                                    <goal>exec</goal>
-                                </goals>
+                                <goals><goal>exec</goal></goals>
                                 <configuration>
-                                    <executable>cmd.exe</executable>
+                                    <executable>cmd</executable>
                                     <workingDirectory>${project.basedir}/src/main/cpp</workingDirectory>
                                     <arguments>
                                         <argument>/c</argument>
-                                        <argument>"call \"C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat\" &amp;&amp; cmake -S ${project.basedir}/src/main/cpp -B ${custom.actions.cmake.build.dir} -G ${custom.actions.cmake.generator} -A ${custom.actions.platform} -DCMAKE_CXX_COMPILER=C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x64/cl.exe -DREMOTEACCESOR_OUTPUT_DIR=${custom.actions.output.dir}"</argument>
+                                        <argument>call</argument>
+                                        <argument>C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat</argument>
+                                        <argument>&amp;&amp;</argument>
+
+                                        <argument>cmake</argument>
+                                        <argument>-S</argument>
+                                        <argument>${project.basedir}/src/main/cpp</argument>
+                                        <argument>-B</argument>
+                                        <argument>${custom.actions.cmake.build.dir}</argument>
+                                        <argument>-G</argument>
+                                        <argument>${custom.actions.cmake.generator}</argument>
+                                        <argument>-A</argument>
+                                        <argument>${custom.actions.platform}</argument>
                                     </arguments>
                                 </configuration>
                             </execution>
                             <execution>
                                 <id>build-custom-actions</id>
                                 <phase>generate-resources</phase>
-                                <goals>
-                                    <goal>exec</goal>
-                                </goals>
+                                <goals><goal>exec</goal></goals>
                                 <configuration>
-                                    <executable>cmd.exe</executable>
+                                    <executable>cmd</executable>
                                     <workingDirectory>${project.basedir}/src/main/cpp</workingDirectory>
                                     <arguments>
                                         <argument>/c</argument>
-                                        <argument>"call \"C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat\" &amp;&amp; cmake --build ${custom.actions.cmake.build.dir} --config ${custom.actions.configuration}"</argument>
+                                        <argument>call</argument>
+                                        <argument>C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat</argument>
+                                        <argument>&amp;&amp;</argument>
+
+                                        <argument>cmake</argument>
+                                        <argument>--build</argument>
+                                        <argument>${custom.actions.cmake.build.dir}</argument>
+                                        <argument>--config</argument>
+                                        <argument>${custom.actions.configuration}</argument>
                                     </arguments>
                                 </configuration>
                             </execution>
