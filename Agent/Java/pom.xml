@@ -27,7 +27,7 @@
         <wix.intermediate.dir>${distribution.msi.root}/obj</wix.intermediate.dir>
         <custom.actions.output.dir>${project.build.directory}/custom-actions</custom.actions.output.dir>
         <custom.actions.configuration>Release</custom.actions.configuration>
-        <custom.actions.platform>X64</custom.actions.platform>
+        <custom.actions.platform>x64</custom.actions.platform>
         <custom.actions.dll>${custom.actions.output.dir}/RemoteAccesor.CustomActions.dll</custom.actions.dll>
         <custom.actions.cmake.build.dir>${project.build.directory}/custom-actions-cmake</custom.actions.cmake.build.dir>
         <custom.actions.cmake.generator>Visual Studio 17 2022</custom.actions.cmake.generator>

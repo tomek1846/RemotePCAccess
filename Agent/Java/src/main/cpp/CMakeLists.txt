@@ -1,18 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
 
-# --- WYMUSZENIE POPRAWNEGO TOOLSETU MSVC 14.44.35207 ---
-set(VS_MSVC_PATH "C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/VC/Tools/MSVC/14.44.35207")
-
-# Wymuś toolset Visual Studio 2022 (v143)
-set(CMAKE_GENERATOR_TOOLSET "v143" CACHE STRING "" FORCE)
-set(CMAKE_VS_PLATFORM_TOOLSET "v143" CACHE STRING "" FORCE)
-
-# Nadpisz ścieżki używane przez MSBuild (to naprawia error MSB8070)
-set(CMAKE_VS_GLOBALS
-    "VCToolsInstallDir=${VS_MSVC_PATH}/"
-    "VCTargetsPath=C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/MSBuild/Microsoft/VC/v170/"
-)
-
 if(NOT WIN32)
     message(FATAL_ERROR "RemoteAccesor custom actions can only be built on Windows.")
 endif()
