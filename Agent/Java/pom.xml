@@ -510,7 +510,7 @@
                                 </goals>
                                 <configuration>
                                     <executable>cmake</executable>
-                                    <workingDirectory>${custom.actions.cmake.build.dir}</workingDirectory>
+                                    <workingDirectory>${project.basedir}/src/main/cpp</workingDirectory>
                                     <arguments>
                                         <argument>-S</argument>
                                         <argument>${project.basedir}/src/main/cpp</argument>
@@ -520,6 +520,7 @@
                                         <argument>${custom.actions.cmake.generator}</argument>
                                         <argument>-A</argument>
                                         <argument>${custom.actions.platform}</argument>
+                                        <argument>-DCMAKE_CXX_COMPILER=C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x64/cl.exe</argument>
                                         <argument>-DREMOTEACCESOR_OUTPUT_DIR=${custom.actions.output.dir}</argument>
                                     </arguments>
                                 </configuration>
@@ -532,7 +533,7 @@
                                 </goals>
                                 <configuration>
                                     <executable>cmake</executable>
-                                    <workingDirectory>${custom.actions.cmake.build.dir}</workingDirectory>
+                                    <workingDirectory>${project.basedir}/src/main/cpp</workingDirectory>
                                     <arguments>
                                         <argument>--build</argument>
                                         <argument>${custom.actions.cmake.build.dir}</argument>
