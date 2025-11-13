@@ -44,7 +44,6 @@
         <signing.certificate.dname>CN=RemoteAccesor Code Signing, O=RemoteAccesor, C=PL</signing.certificate.dname>
         <signing.certificate.password>RemoteAccesor!2025</signing.certificate.password>
         <signing.timestamp.url>http://timestamp.digicert.com</signing.timestamp.url>
-        <powershell.executable>powershell.exe</powershell.executable>
         <signtool.executable>signtool</signtool.executable>
         <jarsigner.executable>jarsigner</jarsigner.executable>
 
@@ -356,25 +355,61 @@
                         <phase>initialize</phase>
                         <configuration>
                             <target>
-                                <exec executable="${powershell.executable}" osfamily="windows">
-                                    <arg value="-NoProfile" />
-                                    <arg value="-ExecutionPolicy" />
-                                    <arg value="Bypass" />
-                                    <arg value="-File" />
-                                    <arg value="&quot;${project.basedir}\scripts\ensure-signing-certificate.ps1&quot;" />
-                                    <arg value="-CertificateDirectory" />
-                                    <arg value="&quot;${signing.certificate.dir}&quot;" />
-                                    <arg value="-PfxPath" />
-                                    <arg value="&quot;${signing.certificate.pfx}&quot;" />
-                                    <arg value="-CerPath" />
-                                    <arg value="&quot;${signing.certificate.cer}&quot;" />
-                                    <arg value="-Alias" />
-                                    <arg value="${signing.certificate.alias}" />
-                                    <arg value="-StorePassword" />
+                                <mkdir dir="${signing.certificate.dir}" />
+
+                                <exec executable="keytool" failifexecutionfails="false" resultproperty="signing.certificate.pfx.result">
+                                    <arg value="-genkeypair" />
+                                    <arg value="-keystore" />
+                                    <arg value="${signing.certificate.pfx}" />
+                                    <arg value="-storetype" />
+                                    <arg value="PKCS12" />
+                                    <arg value="-storepass" />
                                     <arg value="${signing.certificate.password}" />
-                                    <arg value="-DistinguishedName" />
-                                    <arg value="&quot;${signing.certificate.dname}&quot;" />
+                                    <arg value="-keypass" />
+                                    <arg value="${signing.certificate.password}" />
+                                    <arg value="-alias" />
+                                    <arg value="${signing.certificate.alias}" />
+                                    <arg value="-keyalg" />
+                                    <arg value="RSA" />
+                                    <arg value="-keysize" />
+                                    <arg value="4096" />
+                                    <arg value="-validity" />
+                                    <arg value="3650" />
+                                    <arg value="-dname" />
+                                    <arg value="${signing.certificate.dname}" />
+                                    <arg value="-noprompt" />
                                 </exec>
+
+                                <fail message="Failed to create signing certificate keystore at ${signing.certificate.pfx}">
+                                    <condition>
+                                        <not>
+                                            <available file="${signing.certificate.pfx}" />
+                                        </not>
+                                    </condition>
+                                </fail>
+
+                                <exec executable="keytool" failifexecutionfails="false" resultproperty="signing.certificate.cer.result">
+                                    <arg value="-exportcert" />
+                                    <arg value="-alias" />
+                                    <arg value="${signing.certificate.alias}" />
+                                    <arg value="-keystore" />
+                                    <arg value="${signing.certificate.pfx}" />
+                                    <arg value="-storetype" />
+                                    <arg value="PKCS12" />
+                                    <arg value="-storepass" />
+                                    <arg value="${signing.certificate.password}" />
+                                    <arg value="-rfc" />
+                                    <arg value="-file" />
+                                    <arg value="${signing.certificate.cer}" />
+                                </exec>
+
+                                <fail message="Failed to export signing certificate to ${signing.certificate.cer}">
+                                    <condition>
+                                        <not>
+                                            <available file="${signing.certificate.cer}" />
+                                        </not>
+                                    </condition>
+                                </fail>
                             </target>
                         </configuration>
                         <goals>
@@ -387,38 +422,44 @@
                         <phase>package</phase>
                         <configuration>
                             <target>
-                                <macrodef name="sign-artifact">
-                                    <attribute name="path" />
-                                    <sequential>
-                                        <exec executable="${powershell.executable}" osfamily="windows">
-                                            <arg value="-NoProfile" />
-                                            <arg value="-ExecutionPolicy" />
-                                            <arg value="Bypass" />
-                                            <arg value="-File" />
-                                            <arg value="&quot;${project.basedir}\scripts\sign-artifact.ps1&quot;" />
-                                            <arg value="-FilePath" />
-                                            <arg value="&quot;@{path}&quot;" />
-                                            <arg value="-PfxPath" />
-                                            <arg value="&quot;${signing.certificate.pfx}&quot;" />
-                                            <arg value="-Password" />
-                                            <arg value="${signing.certificate.password}" />
-                                            <arg value="-TimestampUrl" />
-                                            <arg value="${signing.timestamp.url}" />
-                                            <arg value="-Alias" />
-                                            <arg value="${signing.certificate.alias}" />
-                                            <arg value="-SignToolExecutable" />
-                                            <arg value="${signtool.executable}" />
-                                            <arg value="-JarSignerExecutable" />
-                                            <arg value="${jarsigner.executable}" />
-                                        </exec>
-                                    </sequential>
-                                </macrodef>
+                                <apply executable="${jarsigner.executable}" osfamily="windows" failonerror="true">
+                                    <fileset dir="${project.build.directory}">
+                                        <include name="RemoteAccesor-Agent-${agent.version}.jar" />
+                                        <include name="RemoteAccesor-Panel-${agent.version}.jar" />
+                                        <include name="RemoteAccesor-ALL-${agent.version}.jar" />
+                                    </fileset>
+                                    <arg value="-keystore" />
+                                    <arg value="${signing.certificate.pfx}" />
+                                    <arg value="-storetype" />
+                                    <arg value="PKCS12" />
+                                    <arg value="-storepass" />
+                                    <arg value="${signing.certificate.password}" />
+                                    <arg value="-keypass" />
+                                    <arg value="${signing.certificate.password}" />
+                                    <arg value="-tsa" />
+                                    <arg value="${signing.timestamp.url}" />
+                                    <srcfile />
+                                    <arg value="${signing.certificate.alias}" />
+                                </apply>
 
-                                <sign-artifact path="${project.build.directory}\RemoteAccesor-Agent-${agent.version}.jar" />
-                                <sign-artifact path="${project.build.directory}\RemoteAccesor-Panel-${agent.version}.jar" />
-                                <sign-artifact path="${project.build.directory}\RemoteAccesor-ALL-${agent.version}.jar" />
-                                <sign-artifact path="${project.build.directory}\RemoteAccesor-Agent-${agent.version}.exe" />
-                                <sign-artifact path="${project.build.directory}\RemoteAccesor-Panel-${agent.version}.exe" />
+                                <apply executable="${signtool.executable}" osfamily="windows" failonerror="true">
+                                    <fileset dir="${project.build.directory}">
+                                        <include name="RemoteAccesor-Agent-${agent.version}.exe" />
+                                        <include name="RemoteAccesor-Panel-${agent.version}.exe" />
+                                    </fileset>
+                                    <arg value="sign" />
+                                    <arg value="/f" />
+                                    <arg value="${signing.certificate.pfx}" />
+                                    <arg value="/p" />
+                                    <arg value="${signing.certificate.password}" />
+                                    <arg value="/tr" />
+                                    <arg value="${signing.timestamp.url}" />
+                                    <arg value="/td" />
+                                    <arg value="SHA256" />
+                                    <arg value="/fd" />
+                                    <arg value="SHA256" />
+                                    <srcfile />
+                                </apply>
                             </target>
                         </configuration>
                         <goals>
@@ -709,28 +750,21 @@
                                 <phase>generate-resources</phase>
                                 <configuration>
                                     <target>
-                                        <exec executable="${powershell.executable}" osfamily="windows">
-                                            <arg value="-NoProfile" />
-                                            <arg value="-ExecutionPolicy" />
-                                            <arg value="Bypass" />
-                                            <arg value="-File" />
-                                            <arg value="&quot;${project.basedir}\scripts\sign-artifact.ps1&quot;" />
-                                            <arg value="-FilePath" />
-                                            <arg value="&quot;${custom.actions.dll}&quot;" />
-                                            <arg value="-PfxPath" />
-                                            <arg value="&quot;${signing.certificate.pfx}&quot;" />
-                                            <arg value="-Password" />
+                                        <apply executable="${signtool.executable}" osfamily="windows" failonerror="true">
+                                            <fileset dir="${custom.actions.output.dir}" includes="RemoteAccesor.CustomActions.dll" erroronmissingdir="false" />
+                                            <arg value="sign" />
+                                            <arg value="/f" />
+                                            <arg value="${signing.certificate.pfx}" />
+                                            <arg value="/p" />
                                             <arg value="${signing.certificate.password}" />
-                                            <arg value="-TimestampUrl" />
+                                            <arg value="/tr" />
                                             <arg value="${signing.timestamp.url}" />
-                                            <arg value="-Alias" />
-                                            <arg value="${signing.certificate.alias}" />
-                                            <arg value="-SignToolExecutable" />
-                                            <arg value="${signtool.executable}" />
-                                            <arg value="-JarSignerExecutable" />
-                                            <arg value="${jarsigner.executable}" />
-                                            <arg value="-Optional" />
-                                        </exec>
+                                            <arg value="/td" />
+                                            <arg value="SHA256" />
+                                            <arg value="/fd" />
+                                            <arg value="SHA256" />
+                                            <srcfile />
+                                        </apply>
                                     </target>
                                 </configuration>
                                 <goals>
@@ -743,28 +777,21 @@
                                 <phase>package</phase>
                                 <configuration>
                                     <target>
-                                        <exec executable="${powershell.executable}" osfamily="windows">
-                                            <arg value="-NoProfile" />
-                                            <arg value="-ExecutionPolicy" />
-                                            <arg value="Bypass" />
-                                            <arg value="-File" />
-                                            <arg value="&quot;${project.basedir}\scripts\sign-artifact.ps1&quot;" />
-                                            <arg value="-FilePath" />
-                                            <arg value="&quot;${distribution.msi.output.dir}\RemoteAccesor-ALL.msi&quot;" />
-                                            <arg value="-PfxPath" />
-                                            <arg value="&quot;${signing.certificate.pfx}&quot;" />
-                                            <arg value="-Password" />
+                                        <apply executable="${signtool.executable}" osfamily="windows" failonerror="true">
+                                            <fileset dir="${distribution.msi.output.dir}" includes="RemoteAccesor-ALL.msi" erroronmissingdir="false" />
+                                            <arg value="sign" />
+                                            <arg value="/f" />
+                                            <arg value="${signing.certificate.pfx}" />
+                                            <arg value="/p" />
                                             <arg value="${signing.certificate.password}" />
-                                            <arg value="-TimestampUrl" />
+                                            <arg value="/tr" />
                                             <arg value="${signing.timestamp.url}" />
-                                            <arg value="-Alias" />
-                                            <arg value="${signing.certificate.alias}" />
-                                            <arg value="-SignToolExecutable" />
-                                            <arg value="${signtool.executable}" />
-                                            <arg value="-JarSignerExecutable" />
-                                            <arg value="${jarsigner.executable}" />
-                                            <arg value="-Optional" />
-                                        </exec>
+                                            <arg value="/td" />
+                                            <arg value="SHA256" />
+                                            <arg value="/fd" />
+                                            <arg value="SHA256" />
+                                            <srcfile />
+                                        </apply>
                                     </target>
                                 </configuration>
                                 <goals>
