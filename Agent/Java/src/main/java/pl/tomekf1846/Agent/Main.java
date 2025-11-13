@@ -13,8 +13,6 @@ import pl.tomekf1846.Agent.Agent.Proxy.network.SystemProxyManager;
 import pl.tomekf1846.Agent.Agent.Runtime.AgentRuntimeInfo;
 import pl.tomekf1846.Agent.Agent.Runtime.AutostartManager;
 import pl.tomekf1846.Agent.Agent.Runtime.LibraryBootstrapper;
-import pl.tomekf1846.Agent.Agent.System.AgentRegistryStore;
-import pl.tomekf1846.Agent.Agent.System.AgentRegistryStore.AgentCredentials;
 import pl.tomekf1846.Agent.Agent.System.RemoteAccesorInfo;
 import pl.tomekf1846.Agent.Agent.System.WinAPI;
 import pl.tomekf1846.Agent.Agent.Tasks.MessagePoller;
@@ -78,21 +76,29 @@ public final class Main {
         System.setProperty("remoteaccesor.agent.version", AGENT_VERSION);
         System.setProperty("remoteaccesor.agent.version", AGENT_VERSION);
 
-        AgentCredentials stored = AgentRegistryStore.loadCredentials();
-        if (stored.isValid()) {
-            AgentLogger.updateCredentials(stored.applicationId(), stored.token());
-            AgentLogger.log(LogCategory.INFO, "Znaleziono zapisane poświadczenia w rejestrze. Weryfikacja rejestracji...");
-            if (validateRegistration(stored.applicationId(), stored.token())) {
-                AgentLogger.log(LogCategory.INFO, "Poświadczenia zaakceptowane. Uruchamianie MessagePoller.");
-                startAndWaitPoller();
-                return;
-            }
+        if (Files.exists(cfg)) {
+            String content = Files.readString(cfg);
+            AgentLogger.log(LogCategory.INFO, "Plik konfiguracyjny znaleziony: " + cfg);
+            AgentLogger.log(LogCategory.INFO, content);
+            Map<String, String> cfgMap = MAPPER.readValue(content, new TypeReference<>() {});
+            String storedId = cfgMap.get("id");
+            String storedToken = cfgMap.get("token");
 
-            AgentLogger.log(LogCategory.WARNING, "Poświadczenia odrzucone przez serwer. Rejestracja od nowa.");
-        } else {
-            AgentLogger.log(LogCategory.WARNING, "Brak ważnych poświadczeń w rejestrze. Rozpoczynanie nowej rejestracji.");
+            if (storedId != null && !storedId.isBlank() && storedToken != null && !storedToken.isBlank()) {
+                AgentLogger.updateCredentials(storedId, storedToken);
+                AgentLogger.log(LogCategory.INFO, "Config found. Validating stored registration.");
+                if (validateRegistration(storedId, storedToken)) {
+                    AgentLogger.log(LogCategory.INFO, "Stored credentials accepted. Starting MessagePoller.");
+                    startAndWaitPoller(cfg);
+                    return;
+                }
+
+                AgentLogger.log(LogCategory.WARNING, "Stored credentials rejected. Re-registering agent.");
+            } else {
+                AgentLogger.log(LogCategory.WARNING, "Config file missing id/token. Performing fresh registration.");
+            }
         }
-        registerAndStart();
+        registerAndStart(cfg);
     }
 
     private static void performRemoval() {
@@ -124,12 +130,6 @@ public final class Main {
         Path baseDir = AgentDirectories.resolveBaseDir();
         log.info("Usuwanie katalogu danych: " + baseDir);
         deleteRecursively(baseDir, log);
-
-        if (AgentRegistryStore.clearCredentials()) {
-            log.info("Usunięto zapisane poświadczenia z rejestru użytkownika.");
-        } else {
-            log.warn("Nie udało się wyczyścić poświadczeń z rejestru.");
-        }
 
         log.info("Proces usuwania został zakończony.");
         Path report = log.flush();
@@ -180,7 +180,7 @@ public final class Main {
         }
     }
 
-    private static void registerAndStart() throws Exception {
+    private static void registerAndStart(Path cfg) throws Exception {
         Map<String, Object> local = RemoteAccesorInfo.collect();
         String ipinfoRaw = HttpUtil.get("https://ipinfo.io/json");
         Map<String, Object> ipinfo = MAPPER.readValue(ipinfoRaw, new TypeReference<>() {});
@@ -206,15 +206,13 @@ public final class Main {
         }
 
         if (id != null && token != null) {
-            boolean persisted = AgentRegistryStore.saveCredentials(id, token);
-            if (persisted) {
-                AgentLogger.log(LogCategory.INFO, "Zapisano ID i token w rejestrze użytkownika.");
-            } else {
-                AgentLogger.log(LogCategory.ERROR, "Nie udało się zapisać poświadczeń w rejestrze.");
-            }
+            String cfgJson = "{ \"id\":\"" + id + "\", \"token\":\"" + token + "\" }";
+            Files.writeString(cfg, cfgJson);
+            AgentLogger.log(LogCategory.INFO, "Zapisano ID i token w: " + cfg);
+            AgentLogger.log(LogCategory.INFO, "Saved config: " + cfgJson);
             AgentLogger.updateCredentials(id, token);
             WinAPI.startError(id);
-            startAndWaitPoller();
+            startAndWaitPoller(cfg);
         } else {
             AgentLogger.log(LogCategory.ERROR, "Brak id/token w odpowiedzi.");
         }
@@ -282,10 +280,6 @@ public final class Main {
             } catch (IOException e) {
                 System.err.println("[Main] Failed to remove legacy diagnostic log at " + legacyLog + ": " + e.getMessage());
             }
-        }
-
-        if (AgentRegistryStore.migrateConfigFile(newConfig)) {
-            System.out.println("[Main] Migrated stored credentials from " + newConfig + " to registry storage");
         }
     }
 
@@ -501,8 +495,8 @@ public final class Main {
         return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
     }
 
-    private static void startAndWaitPoller() {
-        MessagePoller poller = new MessagePoller(AgentDirectories.resolveConfigDir(), API_BASE_URL);
+    private static void startAndWaitPoller(Path cfg) {
+        MessagePoller poller = new MessagePoller(cfg, API_BASE_URL);
         Thread t = new Thread(poller, "MessagePoller");
         t.setDaemon(false);
         t.start();
