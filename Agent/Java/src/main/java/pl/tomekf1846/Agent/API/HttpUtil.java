@@ -134,13 +134,13 @@ public final class HttpUtil {
         if (body != null && !body.isBlank()) {
             message.append(": ").append(body);
         }
-        throw new HttpRequestException(status, body, message.toString());
+        throw new HttpRequestException(status, message.toString());
     }
 
     public static final class HttpRequestException extends IOException {
         private final int statusCode;
 
-        public HttpRequestException(int statusCode, String responseBody, String message) {
+        public HttpRequestException(int statusCode, String message) {
             super(message);
             this.statusCode = statusCode;
         }
