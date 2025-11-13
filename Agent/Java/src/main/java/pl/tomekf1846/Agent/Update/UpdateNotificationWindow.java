@@ -1,5 +1,6 @@
 package pl.tomekf1846.Agent.Update;
 
+import org.jetbrains.annotations.NotNull;
 import pl.tomekf1846.Agent.Logging.AgentLogger;
 import pl.tomekf1846.Agent.Logging.LogCategory;
 
@@ -75,12 +76,12 @@ final class UpdateNotificationWindow {
     private boolean visible;
 
     boolean isDisplaySupported() {
-        return !GraphicsEnvironment.isHeadless();
+        return GraphicsEnvironment.isHeadless();
     }
 
     boolean isVisible() {
         synchronized (lock) {
-            return visible;
+            return !visible;
         }
     }
 
@@ -91,7 +92,7 @@ final class UpdateNotificationWindow {
     }
 
     void show(AgentUpdateInfo info, ZoneId zone, Runnable onDismiss) {
-        if (info == null || !isDisplaySupported()) {
+        if (info == null || isDisplaySupported()) {
             return;
         }
         ZoneId effectiveZone = zone != null ? zone : ZoneId.systemDefault();
@@ -374,10 +375,6 @@ final class UpdateNotificationWindow {
             panel.applyDisplayMetrics(deviceBounds, scale);
         }
 
-        void updateInfo(AgentUpdateInfo info, ZoneId zone) {
-            panel.updateInfo(info, zone);
-        }
-
         void showOverlay() {
             panel.applyDisplayMetrics(deviceBounds, scale);
             panel.updateInfo(currentInfo, currentZone);
@@ -587,7 +584,7 @@ final class UpdateNotificationWindow {
             String latestRelease = info != null ? info.formatReleaseLabel(info.latestReleasedAt(), zone) : null;
             String nextLatest;
             if (latestVersion != null && !latestVersion.isBlank()) {
-                boolean sameVersion = version != null && version.equals(latestVersion);
+                boolean sameVersion = version.equals(latestVersion);
                 boolean sameRelease = targetRelease != null && targetRelease.equals(latestRelease);
                 StringBuilder latestBuilder;
                 if (sameVersion) {
@@ -713,14 +710,14 @@ final class UpdateNotificationWindow {
                 Dimension preferred = content.getPreferredSize();
                 double nextScale = appliedScale;
                 boolean adjust = false;
-                if (maxWidthLimit > 0 && preferred.width > maxWidthLimit && preferred.width > 0) {
+                if (maxWidthLimit > 0 && preferred.width > maxWidthLimit) {
                     double ratio = (double) maxWidthLimit / (double) preferred.width;
                     if (ratio < 1.0) {
                         nextScale = Math.min(nextScale, appliedScale * ratio);
                         adjust = true;
                     }
                 }
-                if (maxHeightLimit > 0 && preferred.height > maxHeightLimit && preferred.height > 0) {
+                if (maxHeightLimit > 0 && preferred.height > maxHeightLimit) {
                     double ratio = (double) maxHeightLimit / (double) preferred.height;
                     if (ratio < 1.0) {
                         nextScale = Math.min(nextScale, appliedScale * ratio);
@@ -871,6 +868,30 @@ final class UpdateNotificationWindow {
         }
 
         private JComponent createChangelogItem(String text) {
+            JPanel item = getJPanel();
+
+            JLabel bullet = new JLabel("•");
+            registerDynamicFont(bullet, Font.BOLD, 30);
+            bullet.setForeground(ACCENT_COLOR);
+            bullet.setAlignmentY(Component.TOP_ALIGNMENT);
+
+            JLabel contentLabel = new JLabel();
+            registerDynamicFont(contentLabel, Font.PLAIN, 20);
+            int fontSize = Math.max(14, Math.round(18 * (float) scale));
+            contentLabel.setText("<html><div style='font-size:" + fontSize + "px; line-height:1.45;'>"
+                    + escapeHtml(text) + "</div></html>");
+            contentLabel.setForeground(TEXT_PRIMARY);
+            contentLabel.setAlignmentY(Component.TOP_ALIGNMENT);
+            int maxWidth = Math.max(360, Math.round(760 * (float) scale));
+            contentLabel.setMaximumSize(new Dimension(maxWidth, Integer.MAX_VALUE));
+
+            item.add(bullet);
+            item.add(Box.createHorizontalStrut(Math.max(6, Math.round(14 * (float) scale))));
+            item.add(contentLabel);
+            return item;
+        }
+
+        private @NotNull JPanel getJPanel() {
             JPanel item = new JPanel() {
                 @Override
                 protected void paintComponent(Graphics g) {
@@ -894,60 +915,25 @@ final class UpdateNotificationWindow {
             int paddingVertical = Math.max(8, Math.round(12 * (float) scale));
             int paddingHorizontal = Math.max(12, Math.round(18 * (float) scale));
             item.setBorder(javax.swing.BorderFactory.createEmptyBorder(paddingVertical, paddingHorizontal, paddingVertical, paddingHorizontal));
-
-            JLabel bullet = new JLabel("•");
-            registerDynamicFont(bullet, Font.BOLD, 30);
-            bullet.setForeground(ACCENT_COLOR);
-            bullet.setAlignmentY(Component.TOP_ALIGNMENT);
-
-            JLabel contentLabel = new JLabel();
-            registerDynamicFont(contentLabel, Font.PLAIN, 20);
-            int fontSize = Math.max(14, Math.round(18 * (float) scale));
-            contentLabel.setText("<html><div style='font-size:" + fontSize + "px; line-height:1.45;'>"
-                    + escapeHtml(text) + "</div></html>");
-            contentLabel.setForeground(TEXT_PRIMARY);
-            contentLabel.setAlignmentY(Component.TOP_ALIGNMENT);
-            int maxWidth = Math.max(360, Math.round(760 * (float) scale));
-            contentLabel.setMaximumSize(new Dimension(maxWidth, Integer.MAX_VALUE));
-
-            item.add(bullet);
-            item.add(Box.createHorizontalStrut(Math.max(6, Math.round(14 * (float) scale))));
-            item.add(contentLabel);
             return item;
         }
 
-        private static final class FontTarget {
-            private final JComponent component;
-            private final int style;
-            private final int size;
-
-            FontTarget(JComponent component, int style, int size) {
-                this.component = component;
-                this.style = style;
-                this.size = size;
-            }
+        private record FontTarget(JComponent component, int style, int size) {
 
             void apply(double scale) {
-                int scaledSize = Math.max(12, Math.round((float) size * (float) scale));
-                component.setFont(new Font("Segoe UI", style, scaledSize));
-            }
-        }
+                        int scaledSize = Math.max(12, Math.round((float) size * (float) scale));
+                        component.setFont(new Font("Segoe UI", style, scaledSize));
+                    }
+                }
 
-        private static final class SpacerTarget {
-            private final Box.Filler filler;
-            private final int baseLength;
-
-            SpacerTarget(Box.Filler filler, int baseLength) {
-                this.filler = filler;
-                this.baseLength = baseLength;
-            }
+        private record SpacerTarget(Box.Filler filler, int baseLength) {
 
             void apply(double scale) {
-                int length = Math.max(0, Math.round(baseLength * (float) scale));
-                Dimension dimension = new Dimension(0, length);
-                filler.changeShape(dimension, dimension, dimension);
-            }
-        }
+                        int length = Math.max(0, Math.round(baseLength * (float) scale));
+                        Dimension dimension = new Dimension(0, length);
+                        filler.changeShape(dimension, dimension, dimension);
+                    }
+                }
 
         private static Color lightenColor(Color color, float factor) {
             factor = Math.max(0f, Math.min(factor, 1f));
@@ -983,9 +969,6 @@ final class UpdateNotificationWindow {
 
     private static final class WarningBadge extends JComponent {
         private float glowPhase = 0.6f;
-        private final int basePreferred = 240;
-        private final int baseMinimum = 200;
-        private final int baseMaximum = 280;
 
         WarningBadge() {
             setOpaque(false);
@@ -998,8 +981,11 @@ final class UpdateNotificationWindow {
         }
 
         void applyScale(double scale) {
+            int basePreferred = 240;
             int preferred = Math.max(160, Math.round(basePreferred * (float) scale));
+            int baseMinimum = 200;
             int minimum = Math.max(120, Math.round(baseMinimum * (float) scale));
+            int baseMaximum = 280;
             int maximum = Math.max(preferred, Math.round(baseMaximum * (float) scale));
             Dimension preferredSize = new Dimension(preferred, preferred);
             Dimension minimumSize = new Dimension(minimum, minimum);
@@ -1088,7 +1074,7 @@ final class UpdateNotificationWindow {
             int baseSize = image != null ? Math.max(image.getWidth(), image.getHeight()) : 0;
             int dimension = Math.max(260, Math.min(420, baseSize));
             basePreferred = dimension;
-            baseMinimum = Math.min(220, dimension);
+            baseMinimum = 220;
             baseMaximum = Math.max(320, dimension);
             applyScale(1.0);
         }

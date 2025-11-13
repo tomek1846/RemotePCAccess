@@ -9,18 +9,7 @@ public enum StreamingBackend {
     AMD(true),
     CPU_FALLBACK(false);
 
-    private final boolean hardwareAccelerated;
-
     StreamingBackend(boolean hardwareAccelerated) {
-        this.hardwareAccelerated = hardwareAccelerated;
     }
 
-    /**
-     * Indicates whether this backend uses a dedicated hardware encoder.
-     *
-     * @return {@code true} when hardware acceleration is used, {@code false} otherwise.
-     */
-    public boolean isHardwareAccelerated() {
-        return hardwareAccelerated;
-    }
 }

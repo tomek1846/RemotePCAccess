@@ -1,5 +1,7 @@
 package pl.tomekf1846.Agent;
 
+import org.jetbrains.annotations.NotNull;
+
 import java.io.IOException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.FileVisitResult;
@@ -23,7 +25,6 @@ public final class AgentDirectories {
     private static final String AGENTS_WINDOWS_ALL_DIR = "ALL";
     private static final String LEGACY_AGENTS_EXE_DIR = "EXE";
     private static final String UPDATES_DIR = "Updates";
-    private static final String LATEST_LOG_NAME = "latest.log";
 
     private AgentDirectories() {
     }
@@ -59,10 +60,6 @@ public final class AgentDirectories {
 
     public static Path resolveUpdatesDir() {
         return resolveBaseDir().resolve(UPDATES_DIR);
-    }
-
-    public static Path resolveLatestLogFile() {
-        return resolveLogsDir().resolve(LATEST_LOG_NAME);
     }
 
     public static void ensureStructure() throws IOException {
@@ -135,13 +132,13 @@ public final class AgentDirectories {
 
         Files.walkFileTree(root, new SimpleFileVisitor<>() {
             @Override
-            public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
+            public @NotNull FileVisitResult visitFile(@NotNull Path file, @NotNull BasicFileAttributes attrs) throws IOException {
                 Files.deleteIfExists(file);
                 return FileVisitResult.CONTINUE;
             }
 
             @Override
-            public FileVisitResult postVisitDirectory(Path dir, IOException exc) throws IOException {
+            public @NotNull FileVisitResult postVisitDirectory(@NotNull Path dir, IOException exc) throws IOException {
                 if (exc != null) {
                     throw exc;
                 }

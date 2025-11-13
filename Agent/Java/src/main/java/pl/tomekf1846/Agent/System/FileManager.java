@@ -1,5 +1,6 @@
 package pl.tomekf1846.Agent.System;
 
+import org.jetbrains.annotations.NotNull;
 import pl.tomekf1846.Agent.Logging.AgentLogger;
 import pl.tomekf1846.Agent.Logging.LogCategory;
 
@@ -181,7 +182,7 @@ public final class FileManager {
         List<Entry> entries;
         try (Stream<Path> stream = Files.list(normalized)) {
             entries = stream
-                    .sorted((left, right) -> comparePaths(normalized, left, right))
+                    .sorted(FileManager::comparePaths)
                     .map(FileManager::toEntry)
                     .collect(Collectors.toList());
         } catch (AccessDeniedException denied) {
@@ -212,13 +213,13 @@ public final class FileManager {
         if (Files.isDirectory(normalized)) {
             Files.walkFileTree(normalized, new SimpleFileVisitor<>() {
                 @Override
-                public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
+                public @NotNull FileVisitResult visitFile(@NotNull Path file, @NotNull BasicFileAttributes attrs) throws IOException {
                     Files.deleteIfExists(file);
                     return FileVisitResult.CONTINUE;
                 }
 
                 @Override
-                public FileVisitResult postVisitDirectory(Path dir, IOException exc) throws IOException {
+                public @NotNull FileVisitResult postVisitDirectory(@NotNull Path dir, IOException exc) throws IOException {
                     Files.deleteIfExists(dir);
                     return FileVisitResult.CONTINUE;
                 }
@@ -336,7 +337,7 @@ public final class FileManager {
         Files.write(destination, bytes, options);
         invalidateDirectoryCacheBranch(destination);
         return new Result(true, Operation.UPLOAD, "Wysłano", destination, parentOf(destination), null, fileName, null,
-                Long.valueOf(writtenBytes), null);
+                writtenBytes, null);
     }
 
     private static Result createDirectory(Map<String, Object> payload) throws IOException {
@@ -425,10 +426,9 @@ public final class FileManager {
                 try {
                     size = Files.size(path);
                 } catch (IOException ignored) {
-                    size = null;
                 }
             }
-            String modified = null;
+            String modified;
             try {
                 FileTime fileTime = Files.getLastModifiedTime(path);
                 Instant instant = fileTime.toInstant();
@@ -451,7 +451,7 @@ public final class FileManager {
         }
     }
 
-    private static int comparePaths(Path root, Path left, Path right) {
+    private static int comparePaths(Path left, Path right) {
         boolean leftDir = Files.isDirectory(left);
         boolean rightDir = Files.isDirectory(right);
         if (leftDir && !rightDir) {
@@ -597,9 +597,6 @@ public final class FileManager {
         String text = Objects.toString(value, "").trim();
         if (text.isEmpty()) {
             return null;
-        }
-        if (text.startsWith("\\\\")) {
-            return Paths.get(text);
         }
         return Paths.get(text);
     }

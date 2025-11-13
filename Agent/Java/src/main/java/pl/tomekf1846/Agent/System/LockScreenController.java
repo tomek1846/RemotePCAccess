@@ -157,7 +157,6 @@ public final class LockScreenController {
         private BufferedImage image;
         private BufferedImage scaledImage;
         private Dimension scaledImageSize;
-        private Rectangle availableBounds;
 
         LockScreenPanel() {
             setLayout(new BorderLayout());
@@ -188,8 +187,7 @@ public final class LockScreenController {
                 config = LockScreenConfiguration.defaultConfiguration();
             }
             this.configuration = config;
-            this.availableBounds = bounds != null ? new Rectangle(bounds) : null;
-            this.image = loadImage(config.getImage());
+            this.image = loadImage(config.image());
             this.scaledImage = null;
             this.scaledImageSize = null;
             updateContent();
@@ -197,19 +195,19 @@ public final class LockScreenController {
         }
 
         private void updateContent() {
-            Color textColor = parseColor(configuration.getTextColor(), DEFAULT_TEXT_COLOR);
+            Color textColor = parseColor(configuration.textColor(), DEFAULT_TEXT_COLOR);
             messageLabel.setForeground(textColor);
-            int messageFontSize = configuration.getMessageFontSize();
+            int messageFontSize = configuration.messageFontSize();
             if (messageFontSize <= 0) {
                 messageFontSize = DEFAULT_MESSAGE_FONT_SIZE;
             }
             messageLabel.setFont(createFont(Font.BOLD, messageFontSize, MESSAGE_FONT_MIN, MESSAGE_FONT_MAX));
-            messageLabel.setText(wrapCentered(configuration.getMessage()));
+            messageLabel.setText(wrapCentered(configuration.message()));
 
             linesPanel.removeAll();
-            List<String> lines = configuration.getLines();
+            List<String> lines = configuration.lines();
             if (lines != null && !lines.isEmpty()) {
-                int lineFontSize = configuration.getLineFontSize();
+                int lineFontSize = configuration.lineFontSize();
                 if (lineFontSize <= 0) {
                     lineFontSize = DEFAULT_LINE_FONT_SIZE;
                 }
@@ -246,24 +244,24 @@ public final class LockScreenController {
                 return;
             }
             paintBackgroundImage(g2d, width, height);
-            LockScreenConfiguration.Background background = configuration.getBackground();
+            LockScreenConfiguration.Background background = configuration.background();
             if (background == null) {
-                background = LockScreenConfiguration.fromPayload(Collections.emptyMap()).getBackground();
+                background = LockScreenConfiguration.fromPayload(Collections.emptyMap()).background();
             }
-            Color baseColor = parseColor(background.getColor(), Color.WHITE);
-            int opacity = Math.max(0, Math.min(100, background.getOpacity()));
+            Color baseColor = parseColor(background.color(), Color.WHITE);
+            int opacity = Math.max(0, Math.min(100, background.opacity()));
             Color base = applyOpacity(baseColor, opacity);
             if (image != null) {
                 applyImageOverlay(g2d, opacity);
                 return;
             }
-            if ("gradient".equalsIgnoreCase(background.getMode()) && background.getGradient() != null) {
-                LockScreenConfiguration.Gradient gradient = background.getGradient();
-                Color startBase = parseColor(gradient.getStart(), baseColor);
-                Color endBase = parseColor(gradient.getEnd(), startBase);
+            if ("gradient".equalsIgnoreCase(background.mode()) && background.gradient() != null) {
+                LockScreenConfiguration.Gradient gradient = background.gradient();
+                Color startBase = parseColor(gradient.start(), baseColor);
+                Color endBase = parseColor(gradient.end(), startBase);
                 Color start = applyOpacity(startBase, opacity);
                 Color end = applyOpacity(endBase, opacity);
-                if ("radial".equalsIgnoreCase(gradient.getType())) {
+                if ("radial".equalsIgnoreCase(gradient.type())) {
                     float radius = Math.max(width, height);
                     Point center = new Point(width / 2, height / 2);
                     RadialGradientPaint paint = new RadialGradientPaint(center, radius,
@@ -271,7 +269,7 @@ public final class LockScreenController {
                     g2d.setPaint(paint);
                     g2d.fillRect(0, 0, width, height);
                 } else {
-                    double angle = Math.toRadians(gradient.getAngle());
+                    double angle = Math.toRadians(gradient.angle());
                     float half = (float) Math.sqrt(width * width + height * height) / 2f;
                     float centerX = width / 2f;
                     float centerY = height / 2f;
@@ -331,14 +329,14 @@ public final class LockScreenController {
                 return;
             }
             int effectiveOpacity = Math.max(0, Math.min(100, opacity));
-            if (effectiveOpacity <= 0) {
+            if (effectiveOpacity == 0) {
                 return;
             }
-            LockScreenConfiguration.Background background = configuration.getBackground();
+            LockScreenConfiguration.Background background = configuration.background();
             if (background == null) {
-                background = LockScreenConfiguration.fromPayload(Collections.emptyMap()).getBackground();
+                background = LockScreenConfiguration.fromPayload(Collections.emptyMap()).background();
             }
-            Color baseColor = parseColor(background.getColor(), new Color(15, 23, 42));
+            Color baseColor = parseColor(background.color(), new Color(15, 23, 42));
             Color overlayColor = applyOpacity(baseColor, effectiveOpacity);
             g2d.setColor(overlayColor);
             g2d.fillRect(0, 0, width, height);
@@ -377,8 +375,8 @@ public final class LockScreenController {
                 return null;
             }
             try {
-                if ("upload".equalsIgnoreCase(imageDefinition.getMode()) && imageDefinition.getDataUri() != null) {
-                    String dataUri = imageDefinition.getDataUri();
+                if ("upload".equalsIgnoreCase(imageDefinition.mode()) && imageDefinition.dataUri() != null) {
+                    String dataUri = imageDefinition.dataUri();
                     int commaIndex = dataUri.indexOf(',');
                     String base64 = commaIndex >= 0 ? dataUri.substring(commaIndex + 1) : dataUri;
                     byte[] bytes = Base64.getDecoder().decode(base64);
@@ -386,8 +384,8 @@ public final class LockScreenController {
                         return ImageIO.read(stream);
                     }
                 }
-                if ("url".equalsIgnoreCase(imageDefinition.getMode()) && imageDefinition.getUrl() != null) {
-                    URL url = new URL(imageDefinition.getUrl());
+                if ("url".equalsIgnoreCase(imageDefinition.mode()) && imageDefinition.url() != null) {
+                    URL url = new URL(imageDefinition.url());
                     return ImageIO.read(url);
                 }
             } catch (Exception e) {

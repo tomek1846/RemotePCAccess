@@ -174,12 +174,12 @@ public class RemoteAccesorInfo {
         }
         String composed = composeOsVersion(version, arch);
         if (!composed.isBlank()) {
-            if (builder.length() > 0) {
+            if (!builder.isEmpty()) {
                 builder.append(' ');
             }
             builder.append(composed);
         }
-        if (builder.length() == 0) {
+        if (builder.isEmpty()) {
             return UNKNOWN_LABEL;
         }
         return builder.toString().trim();
@@ -193,7 +193,7 @@ public class RemoteAccesorInfo {
             builder.append(sanitizedVersion);
         }
         if (sanitizedArch != null) {
-            if (builder.length() > 0) {
+            if (!builder.isEmpty()) {
                 builder.append(' ');
             }
             builder.append('(').append(sanitizedArch).append(')');

@@ -14,6 +14,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
+import java.util.Objects;
 
 public final class SystemProxyManager implements AutoCloseable {
     private static final ObjectMapper MAPPER = createMapper();
@@ -51,7 +52,7 @@ public final class SystemProxyManager implements AutoCloseable {
         }
 
         String proxyServer = "127.0.0.1:" + port;
-        applyProxySettings(proxyServer, "<local>");
+        applyProxySettings(proxyServer);
         importWinHttpSettings();
         applied = true;
         AgentLogger.log(LogCategory.INFO, "Włączono systemowy serwer proxy RemoteAccesor na porcie " + port);
@@ -85,17 +86,17 @@ public final class SystemProxyManager implements AutoCloseable {
         persistedSnapshot = null;
     }
 
-    private void applyProxySettings(String server, String override) {
-        applyProxyToPath(USER_PROXY_PATH, 1, server, override);
+    private void applyProxySettings(String server) {
+        applyProxyToPath(USER_PROXY_PATH, server);
         if (allowMachineProxy) {
-            applyProxyToPath(MACHINE_PROXY_PATH, 1, server, override);
-            applyProxyToPath(WOW6432_PROXY_PATH, 1, server, override);
+            applyProxyToPath(MACHINE_PROXY_PATH, server);
+            applyProxyToPath(WOW6432_PROXY_PATH, server);
         }
     }
 
-    private void applyProxyToPath(String path, int enabled, String server, String override) {
+    private void applyProxyToPath(String path, String server) {
         try {
-            configureProxy(path, enabled, server, override);
+            configureProxy(path, 1, server, "<local>");
         } catch (Exception error) {
             AgentLogger.log(LogCategory.WARNING,
                     "Nie udało się ustawić proxy dla " + path + ": " + error.getMessage(), error);
@@ -214,11 +215,7 @@ public final class SystemProxyManager implements AutoCloseable {
         }
         try {
             ProxySnapshot snapshot = readPersistedSnapshot();
-            if (snapshot != null) {
-                restoreProxySettings(snapshot);
-            } else {
-                restoreProxySettings(new ProxySnapshot());
-            }
+            restoreProxySettings(Objects.requireNonNullElseGet(snapshot, ProxySnapshot::new));
             importWinHttpSettings();
             Files.deleteIfExists(stateFile);
         } catch (Exception error) {

@@ -11,7 +11,6 @@ import java.util.concurrent.TimeUnit;
 
 public final class CmdRunner {
     private static final long COMMAND_TIMEOUT_MS = TimeUnit.MINUTES.toMillis(2);
-    private static final String DEFAULT_PROMPT = "C:\\>";
 
     private CmdRunner() {
     }
@@ -79,23 +78,6 @@ public final class CmdRunner {
         return new PowershellRunner.Result(exitCode, output, durationMs, false);
     }
 
-    public static String currentPrompt() {
-        Path workingDirectory = ShellContext.workingDirectory();
-        if (workingDirectory == null) {
-            return DEFAULT_PROMPT;
-        }
-
-        String normalized = workingDirectory.toString().replace('/', '\\');
-        if (normalized.isBlank()) {
-            return DEFAULT_PROMPT;
-        }
-
-        if (!normalized.endsWith("\\")) {
-            normalized += '\\';
-        }
-
-        return normalized + '>';
-    }
     private static boolean isCdCommand(String command) {
         String lower = command.toLowerCase(Locale.ROOT);
         return lower.equals("cd") || lower.startsWith("cd ");
@@ -112,7 +94,7 @@ public final class CmdRunner {
         Path target = ShellContext.resolve(argument.replace('"', ' ').trim());
         if (Files.isDirectory(target)) {
             ShellContext.workingDirectory(target);
-            return new PowershellRunner.Result(0, target.toString() + System.lineSeparator(), 0L, false);
+            return new PowershellRunner.Result(0, target + System.lineSeparator(), 0L, false);
         }
 
         String message = "System nie może odnaleźć określonej ścieżki: " + target;

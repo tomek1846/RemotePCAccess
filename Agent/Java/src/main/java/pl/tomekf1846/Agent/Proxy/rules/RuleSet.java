@@ -45,10 +45,6 @@ public final class RuleSet {
         return whitelist;
     }
 
-    public String modeName() {
-        return modeName;
-    }
-
     public String note() {
         return note;
     }

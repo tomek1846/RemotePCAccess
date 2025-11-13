@@ -20,7 +20,6 @@ public final class RuleEngine {
     private volatile List<RuleDefinition> regexDefinitions = List.of();
     private final List<Pattern> whitelistRegex = new CopyOnWriteArrayList<>();
     private volatile BloomFilter bloomFilter;
-    private volatile RuleSet activeRules = RuleSet.empty();
 
     public synchronized void loadRuleSet(RuleSet ruleSet) {
         DomainTrie newBlocked = new DomainTrie();
@@ -69,14 +68,9 @@ public final class RuleEngine {
         this.whitelistRegex.clear();
         this.whitelistRegex.addAll(whitelistWildcards);
         this.bloomFilter = newBloom;
-        this.activeRules = ruleSet;
         this.domainDefinitions = Collections.unmodifiableList(domainDefs);
         this.wildcardDefinitions = Collections.unmodifiableList(wildcardDefs);
         this.regexDefinitions = Collections.unmodifiableList(regexDefs);
-    }
-
-    public RuleSet getActiveRules() {
-        return activeRules;
     }
 
     public Optional<RuleMatch> shouldBlock(String url, String host) {
@@ -99,7 +93,7 @@ public final class RuleEngine {
         }
 
         if (blockedDomains.matches(normalizedHost)) {
-            RuleDefinition definition = findDefinition(domainDefinitions, normalizedHost, RuleType.DOMAIN);
+            RuleDefinition definition = findDefinition(domainDefinitions, normalizedHost);
             return Optional.of(new RuleMatch(definition, "Domena znajduje się na liście blokad"));
         }
 
@@ -153,7 +147,7 @@ public final class RuleEngine {
     }
 
     private boolean isWhitelisted(String host, String url) {
-        if (host != null && isHostWhitelisted(host)) {
+        if (isHostWhitelisted(host)) {
             return true;
         }
         if (url != null) {
@@ -181,12 +175,12 @@ public final class RuleEngine {
         return Pattern.compile("^" + regex + "$", Pattern.CASE_INSENSITIVE);
     }
 
-    private static RuleDefinition findDefinition(List<RuleDefinition> definitions, String pattern, RuleType type) {
+    private static RuleDefinition findDefinition(List<RuleDefinition> definitions, String pattern) {
         for (RuleDefinition definition : definitions) {
             if (definition.pattern().equalsIgnoreCase(pattern)) {
                 return definition;
             }
         }
-        return new RuleDefinition(type, pattern);
+        return new RuleDefinition(RuleType.DOMAIN, pattern);
     }
 }

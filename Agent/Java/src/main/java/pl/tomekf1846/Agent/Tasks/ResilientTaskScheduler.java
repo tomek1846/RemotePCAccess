@@ -1,15 +1,17 @@
 package pl.tomekf1846.Agent.Tasks;
 
+import org.jetbrains.annotations.NotNull;
 import pl.tomekf1846.Agent.Logging.AgentLogger;
 import pl.tomekf1846.Agent.Logging.LogCategory;
 
 import java.util.Objects;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+
+import static java.lang.Thread.*;
 
 final class ResilientTaskScheduler implements AutoCloseable {
     private final ScheduledExecutorService executor;
@@ -18,44 +20,20 @@ final class ResilientTaskScheduler implements AutoCloseable {
         this.executor = Executors.newScheduledThreadPool(poolSize, new NamedThreadFactory(threadPrefix));
     }
 
-    ScheduledFuture<?> scheduleWithFixedDelay(String name,
-                                              Runnable task,
-                                              long initialDelay,
-                                              long delay,
-                                              TimeUnit unit) {
+    void scheduleWithFixedDelay(String name,
+                                Runnable task,
+                                long initialDelay,
+                                long delay,
+                                TimeUnit unit) {
         Objects.requireNonNull(task, "task");
         Runnable wrapped = () -> {
             try {
                 task.run();
             } catch (Throwable t) {
-                if (t instanceof InterruptedException ie) {
-                    Thread.currentThread().interrupt();
-                    return;
-                }
                 AgentLogger.log(LogCategory.ERROR, "Task '" + name + "' failed: " + t.getMessage(), t);
             }
         };
-        return executor.scheduleWithFixedDelay(wrapped, initialDelay, delay, unit);
-    }
-
-    ScheduledFuture<?> scheduleAtFixedRate(String name,
-                                           Runnable task,
-                                           long initialDelay,
-                                           long period,
-                                           TimeUnit unit) {
-        Objects.requireNonNull(task, "task");
-        Runnable wrapped = () -> {
-            try {
-                task.run();
-            } catch (Throwable t) {
-                if (t instanceof InterruptedException ie) {
-                    Thread.currentThread().interrupt();
-                    return;
-                }
-                AgentLogger.log(LogCategory.ERROR, "Task '" + name + "' failed: " + t.getMessage(), t);
-            }
-        };
-        return executor.scheduleAtFixedRate(wrapped, initialDelay, period, unit);
+        executor.scheduleWithFixedDelay(wrapped, initialDelay, delay, unit);
     }
 
     void submitAsync(String name, Runnable task) {
@@ -64,10 +42,6 @@ final class ResilientTaskScheduler implements AutoCloseable {
             try {
                 task.run();
             } catch (Throwable t) {
-                if (t instanceof InterruptedException ie) {
-                    Thread.currentThread().interrupt();
-                    return;
-                }
                 AgentLogger.log(LogCategory.ERROR, "Async task '" + name + "' failed: " + t.getMessage(), t);
             }
         });
@@ -81,7 +55,7 @@ final class ResilientTaskScheduler implements AutoCloseable {
                 AgentLogger.log(LogCategory.WARNING, "Scheduler did not terminate in time");
             }
         } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
+            currentThread().interrupt();
         }
     }
 
@@ -94,7 +68,7 @@ final class ResilientTaskScheduler implements AutoCloseable {
         }
 
         @Override
-        public Thread newThread(Runnable r) {
+        public Thread newThread(@NotNull Runnable r) {
             Thread thread = new Thread(r);
             thread.setName(prefix + '-' + sequence.getAndIncrement());
             thread.setDaemon(true);

@@ -15,7 +15,7 @@ public final class SystemController {
 
     private static boolean isWindows() {
         String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
-        return os.contains("windows");
+        return !os.contains("windows");
     }
 
     public static void restartComputer() throws Exception {
@@ -27,7 +27,7 @@ public final class SystemController {
     }
 
     private static void executeShutdownCommand(String flag) throws Exception {
-        if (!isWindows()) {
+        if (isWindows()) {
             throw new UnsupportedOperationException("Zdalne sterowanie zasilaniem jest dostępne tylko w systemie Windows.");
         }
 
@@ -49,20 +49,20 @@ public final class SystemController {
             throw new IllegalArgumentException("Brak szczegółów polecenia zakończenia procesu.");
         }
 
-        if (!isWindows()) {
+        if (isWindows()) {
             throw new UnsupportedOperationException(
                     "Zamykanie procesów jest obecnie obsługiwane tylko w systemie Windows.");
         }
 
-        String processName = command.getProcessName();
+        String processName = command.processName();
         if (processName == null || processName.isBlank()) {
             throw new IllegalArgumentException("Nie podano nazwy procesu do zakończenia.");
         }
 
         AgentLogger.log(LogCategory.TASK, "Próba zakończenia procesu " + processName
-                + (command.isPrivileged() ? " z podwyższonymi uprawnieniami" : ""));
-        if (command.getRunAs() != null && !command.getRunAs().isBlank()) {
-            AgentLogger.log(LogCategory.INFO, "Żądany użytkownik do wykonania polecenia: " + command.getRunAs());
+                + (command.privileged() ? " z podwyższonymi uprawnieniami" : ""));
+        if (command.runAs() != null && !command.runAs().isBlank()) {
+            AgentLogger.log(LogCategory.INFO, "Żądany użytkownik do wykonania polecenia: " + command.runAs());
         }
 
         List<String> arguments = new ArrayList<>();

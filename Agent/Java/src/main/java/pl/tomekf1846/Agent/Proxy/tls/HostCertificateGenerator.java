@@ -86,7 +86,7 @@ public final class HostCertificateGenerator {
         }
     }
 
-    public KeyStore keystoreForHost(String host) throws Exception {
+    public KeyStore keystoreForHost(String host) {
         String normalized = normalizeHost(host);
         String cacheKey = normalized.toLowerCase(Locale.ROOT);
         return cache.computeIfAbsent(cacheKey, h -> {

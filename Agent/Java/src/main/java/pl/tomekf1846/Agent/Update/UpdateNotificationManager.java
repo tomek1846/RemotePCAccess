@@ -30,9 +30,8 @@ public final class UpdateNotificationManager implements AutoCloseable {
             String versionKey = info.resolveVersionKey();
             logIfNeeded(info, versionKey);
             if (info.forceNotification()) {
-                if (versionKey != null && dismissedVersion != null
-                        && versionKey.equalsIgnoreCase(dismissedVersion)
-                        && !window.isVisible()) {
+                if (versionKey != null && versionKey.equalsIgnoreCase(dismissedVersion)
+                        && window.isVisible()) {
                     return;
                 }
                 showOverlayLocked(info);
@@ -43,10 +42,10 @@ public final class UpdateNotificationManager implements AutoCloseable {
     }
 
     private void showOverlayLocked(AgentUpdateInfo info) {
-        if (!window.isDisplaySupported()) {
+        if (window.isDisplaySupported()) {
             return;
         }
-        boolean shouldLockKeyboard = !window.isVisible();
+        boolean shouldLockKeyboard = window.isVisible();
         if (!shouldLockKeyboard) {
             String currentVersion = window.getDisplayedVersion();
             String nextVersion = info.resolveVersionKey();
@@ -56,7 +55,7 @@ public final class UpdateNotificationManager implements AutoCloseable {
             lockKeyboardIfNeeded();
         }
         if (info.resolveVersionKey() != null && (dismissedVersion == null
-                || !info.resolveVersionKey().equalsIgnoreCase(dismissedVersion))) {
+                || !Objects.requireNonNull(info.resolveVersionKey()).equalsIgnoreCase(dismissedVersion))) {
             dismissedVersion = null;
         }
         window.show(info, zoneId, this::handleOverlayDismissed);
@@ -75,11 +74,7 @@ public final class UpdateNotificationManager implements AutoCloseable {
             InputLockManager.ActionOutcome outcome = InputLockManager.getInstance().lockKeyboard();
             if (outcome.success()) {
                 String message = outcome.message();
-                if (message != null && message.toLowerCase(Locale.ROOT).contains("już zablokowana")) {
-                    keyboardLocked = false;
-                } else {
-                    keyboardLocked = true;
-                }
+                keyboardLocked = message == null || !message.toLowerCase(Locale.ROOT).contains("już zablokowana");
             } else {
                 keyboardLocked = false;
                 AgentLogger.log(LogCategory.WARNING,

@@ -139,21 +139,16 @@ public final class HttpUtil {
 
     public static final class HttpRequestException extends IOException {
         private final int statusCode;
-        private final String responseBody;
 
         public HttpRequestException(int statusCode, String responseBody, String message) {
             super(message);
             this.statusCode = statusCode;
-            this.responseBody = responseBody;
         }
 
         public int statusCode() {
             return statusCode;
         }
 
-        public String responseBody() {
-            return responseBody;
-        }
     }
 
     private static final class TrustAllManager implements X509TrustManager {

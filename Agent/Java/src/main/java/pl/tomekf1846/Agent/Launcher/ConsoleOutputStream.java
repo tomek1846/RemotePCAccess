@@ -1,5 +1,7 @@
 package pl.tomekf1846.Agent.Launcher;
 
+import org.jetbrains.annotations.NotNull;
+
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -31,7 +33,7 @@ final class ConsoleOutputStream extends OutputStream {
     }
 
     @Override
-    public synchronized void write(byte[] b, int off, int len) throws IOException {
+    public synchronized void write(byte @NotNull [] b, int off, int len) throws IOException {
         if (delegate != null) {
             delegate.write(b, off, len);
         }

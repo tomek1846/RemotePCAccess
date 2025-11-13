@@ -2,6 +2,7 @@ package pl.tomekf1846.Agent;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.jetbrains.annotations.NotNull;
 import pl.tomekf1846.Agent.API.HttpUtil;
 import pl.tomekf1846.Agent.API.HttpUtil.HttpRequestException;
 import pl.tomekf1846.Agent.Logging.AgentLogger;
@@ -49,7 +50,7 @@ public final class Main {
     }
 
     public static void main(String[] args) throws Exception {
-        if (args != null && Arrays.stream(args).anyMatch(arg -> "remove".equalsIgnoreCase(arg))) {
+        if (args != null && Arrays.stream(args).anyMatch("remove"::equalsIgnoreCase)) {
             performRemoval();
             return;
         }
@@ -150,7 +151,7 @@ public final class Main {
         try {
             Files.walkFileTree(root, new SimpleFileVisitor<>() {
                 @Override
-                public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
+                public @NotNull FileVisitResult visitFile(@NotNull Path file, @NotNull BasicFileAttributes attrs) {
                     try {
                         Files.deleteIfExists(file);
                         log.info("Usunięto plik: " + file);
@@ -161,7 +162,7 @@ public final class Main {
                 }
 
                 @Override
-                public FileVisitResult postVisitDirectory(Path dir, IOException exc) {
+                public @NotNull FileVisitResult postVisitDirectory(@NotNull Path dir, IOException exc) {
                     if (exc != null) {
                         log.error("Błąd podczas odwiedzania katalogu " + dir + ": " + exc.getMessage());
                     }

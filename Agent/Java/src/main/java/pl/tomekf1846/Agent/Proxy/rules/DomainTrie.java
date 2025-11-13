@@ -36,7 +36,7 @@ final class DomainTrie {
                 return true;
             }
         }
-        return node != null && node.terminal;
+        return node.terminal;
     }
 
     public void copyFrom(DomainTrie other) {

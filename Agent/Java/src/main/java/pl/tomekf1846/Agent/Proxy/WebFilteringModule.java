@@ -16,12 +16,11 @@ import pl.tomekf1846.Agent.Proxy.web.BlockTemplateEngine;
 public final class WebFilteringModule implements AutoCloseable {
     private final FilteringProxyServer proxyServer;
     private final SystemProxyManager proxyManager;
-    private final NavigationEventDispatcher navigationDispatcher;
 
     public WebFilteringModule(String baseApiUrl, String applicationId) throws Exception {
         RuleEngine engine = new RuleEngine();
         BlockAlertDispatcher dispatcher = new BlockAlertDispatcher(baseApiUrl);
-        this.navigationDispatcher = new NavigationEventDispatcher(baseApiUrl);
+        NavigationEventDispatcher navigationDispatcher = new NavigationEventDispatcher(baseApiUrl);
         FilteringAuditLog auditLog = new FilteringAuditLog();
         BlockTemplateEngine renderer = new BlockTemplateEngine();
         ModeManager modeManager = new ModeManager(baseApiUrl, applicationId);

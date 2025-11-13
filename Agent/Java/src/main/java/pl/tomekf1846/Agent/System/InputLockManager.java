@@ -61,7 +61,7 @@ public final class InputLockManager {
         if (!WINDOWS) {
             return ActionOutcome.failure("Blokada myszy jest obsługiwana wyłącznie w systemie Windows.");
         }
-        if (!ensureHooksInitialized()) {
+        if (ensureHooksInitialized()) {
             return ActionOutcome.failure("Nie udało się zainicjować blokady urządzeń wejściowych.");
         }
         synchronized (stateLock) {
@@ -94,7 +94,7 @@ public final class InputLockManager {
         if (!WINDOWS) {
             return ActionOutcome.failure("Blokada klawiatury jest obsługiwana wyłącznie w systemie Windows.");
         }
-        if (!ensureHooksInitialized()) {
+        if (ensureHooksInitialized()) {
             return ActionOutcome.failure("Nie udało się zainicjować blokady urządzeń wejściowych.");
         }
         synchronized (stateLock) {
@@ -123,7 +123,7 @@ public final class InputLockManager {
         if (!WINDOWS) {
             return ActionOutcome.failure("Blokada komputera jest obsługiwana wyłącznie w systemie Windows.");
         }
-        if (!ensureHooksInitialized()) {
+        if (ensureHooksInitialized()) {
             return ActionOutcome.failure("Nie udało się zainicjować blokady urządzeń wejściowych.");
         }
 
@@ -190,12 +190,12 @@ public final class InputLockManager {
 
     private boolean ensureHooksInitialized() {
         if (!WINDOWS) {
-            return false;
+            return true;
         }
         HookThread thread = hookThread;
         if (thread != null && thread.isAlive()) {
             thread.awaitReady();
-            return !hookInitializationFailed;
+            return hookInitializationFailed;
         }
         synchronized (hookLock) {
             thread = hookThread;
@@ -211,7 +211,7 @@ public final class InputLockManager {
         if (thread != null) {
             thread.awaitReady();
         }
-        return !hookInitializationFailed;
+        return hookInitializationFailed;
     }
 
     private void refreshMouseConstraints() {

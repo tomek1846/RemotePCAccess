@@ -26,7 +26,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-final class StreamSegmentUploader implements AutoCloseable {
+public final class StreamSegmentUploader implements AutoCloseable {
 
     private static final Pattern SEGMENT_PATTERN = Pattern.compile("segment-(\\d{5})\\.m4s");
     private static final Duration POLL_INTERVAL = Duration.ofMillis(500);

@@ -1,5 +1,6 @@
 package pl.tomekf1846.Agent.Runtime;
 
+import org.jetbrains.annotations.NotNull;
 import pl.tomekf1846.Agent.Main;
 import pl.tomekf1846.Agent.System.InputLockManager;
 
@@ -84,14 +85,7 @@ public final class AgentRuntimeInfo {
         Path agentJar = locateAgentJar();
 
         if (javaExecutable != null && agentJar != null) {
-            Path workingDir = agentJar.getParent();
-            String workingDirString = workingDir != null ? workingDir.toString() : agentJar.toString();
-
-            String script = String.format(Locale.ROOT,
-                    "$java='%s';$jar='%s';$dir='%s';Start-Process -FilePath $java -ArgumentList @('-jar', $jar) -Verb RunAs -WorkingDirectory $dir -WindowStyle Hidden",
-                    escapeForSingleQuotes(javaExecutable.toString()),
-                    escapeForSingleQuotes(agentJar.toString()),
-                    escapeForSingleQuotes(workingDirString));
+            String script = getString(agentJar, javaExecutable);
 
             try {
                 Process process = new ProcessBuilder("powershell.exe", "-NoProfile", "-WindowStyle", "Hidden", "-Command", script)
@@ -106,6 +100,17 @@ public final class AgentRuntimeInfo {
             }
         }
         return false;
+    }
+
+    private static @NotNull String getString(Path agentJar, Path javaExecutable) {
+        Path workingDir = agentJar.getParent();
+        String workingDirString = workingDir != null ? workingDir.toString() : agentJar.toString();
+
+        return String.format(Locale.ROOT,
+                "$java='%s';$jar='%s';$dir='%s';Start-Process -FilePath $java -ArgumentList @('-jar', $jar) -Verb RunAs -WorkingDirectory $dir -WindowStyle Hidden",
+                escapeForSingleQuotes(javaExecutable.toString()),
+                escapeForSingleQuotes(agentJar.toString()),
+                escapeForSingleQuotes(workingDirString));
     }
 
     private static boolean waitForElevationProcess(Process process) {
@@ -183,7 +188,7 @@ public final class AgentRuntimeInfo {
         String classPath = System.getProperty("java.class.path");
         if (classPath != null && !classPath.isBlank()) {
             for (String entry : classPath.split(File.pathSeparator)) {
-                if (entry == null || entry.isBlank()) {
+                if (entry.isBlank()) {
                     continue;
                 }
                 Path candidate = Path.of(entry.trim());

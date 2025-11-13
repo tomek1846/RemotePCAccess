@@ -2,6 +2,7 @@ package pl.tomekf1846.Agent.Streaming;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.jetbrains.annotations.NotNull;
 import pl.tomekf1846.Agent.AgentDirectories;
 import pl.tomekf1846.Agent.Logging.AgentLogger;
 import pl.tomekf1846.Agent.Logging.LogCategory;
@@ -9,14 +10,14 @@ import pl.tomekf1846.Agent.Logging.LogCategory;
 import java.awt.Dimension;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 
 /**
  * Represents the runtime configuration of the FFmpeg based desktop stream.
  */
-public final class StreamConfiguration {
+public record StreamConfiguration(Dimension targetResolution, int targetFps, String videoBitrate, String serverAddress,
+                                  int serverPort, int screenId, Path configFile) {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final String CONFIG_FILE_NAME = "stream_config.json";
@@ -27,21 +28,13 @@ public final class StreamConfiguration {
     private static final int DEFAULT_PORT = 5000;
     private static final int DEFAULT_SCREEN_ID = 0;
 
-    private final Dimension targetResolution;
-    private final int targetFps;
-    private final String videoBitrate;
-    private final String serverAddress;
-    private final int serverPort;
-    private final int screenId;
-    private final Path configFile;
-
-    private StreamConfiguration(Dimension targetResolution,
-                                int targetFps,
-                                String videoBitrate,
-                                String serverAddress,
-                                int serverPort,
-                                int screenId,
-                                Path configFile) {
+    public StreamConfiguration(Dimension targetResolution,
+                               int targetFps,
+                               String videoBitrate,
+                               String serverAddress,
+                               int serverPort,
+                               int screenId,
+                               Path configFile) {
         this.targetResolution = Objects.requireNonNull(targetResolution, "targetResolution");
         this.targetFps = targetFps;
         this.videoBitrate = Objects.requireNonNull(videoBitrate, "videoBitrate");
@@ -68,7 +61,8 @@ public final class StreamConfiguration {
             if (raw.length == 0) {
                 return defaults;
             }
-            Map<String, Object> payload = MAPPER.readValue(raw, new TypeReference<>() { });
+            Map<String, Object> payload = MAPPER.readValue(raw, new TypeReference<>() {
+            });
             return merge(payload, defaults);
         } catch (Exception error) {
             AgentLogger.log(LogCategory.WARNING,
@@ -81,19 +75,7 @@ public final class StreamConfiguration {
         String host = "127.0.0.1";
         if (apiBaseUrl != null && !apiBaseUrl.isBlank()) {
             try {
-                String normalized = apiBaseUrl.trim();
-                int schemeIndex = normalized.indexOf("//");
-                if (schemeIndex >= 0) {
-                    normalized = normalized.substring(schemeIndex + 2);
-                }
-                int slashIndex = normalized.indexOf('/');
-                if (slashIndex >= 0) {
-                    normalized = normalized.substring(0, slashIndex);
-                }
-                int colonIndex = normalized.indexOf(':');
-                if (colonIndex >= 0) {
-                    normalized = normalized.substring(0, colonIndex);
-                }
+                String normalized = getString(apiBaseUrl);
                 if (!normalized.isBlank()) {
                     host = normalized;
                 }
@@ -104,6 +86,23 @@ public final class StreamConfiguration {
         Dimension resolution = new Dimension(DEFAULT_WIDTH, DEFAULT_HEIGHT);
         return new StreamConfiguration(resolution, DEFAULT_FPS, DEFAULT_BITRATE, host, DEFAULT_PORT,
                 DEFAULT_SCREEN_ID, configPath);
+    }
+
+    private static @NotNull String getString(String apiBaseUrl) {
+        String normalized = apiBaseUrl.trim();
+        int schemeIndex = normalized.indexOf("//");
+        if (schemeIndex >= 0) {
+            normalized = normalized.substring(schemeIndex + 2);
+        }
+        int slashIndex = normalized.indexOf('/');
+        if (slashIndex >= 0) {
+            normalized = normalized.substring(0, slashIndex);
+        }
+        int colonIndex = normalized.indexOf(':');
+        if (colonIndex >= 0) {
+            normalized = normalized.substring(0, colonIndex);
+        }
+        return normalized;
     }
 
     private static StreamConfiguration merge(Map<String, Object> payload, StreamConfiguration defaults) {
@@ -177,35 +176,9 @@ public final class StreamConfiguration {
         return fallback;
     }
 
+    @Override
     public Dimension targetResolution() {
         return new Dimension(targetResolution);
     }
 
-    public int targetFps() {
-        return targetFps;
-    }
-
-    public String videoBitrate() {
-        return videoBitrate;
-    }
-
-    public String serverAddress() {
-        return serverAddress;
-    }
-
-    public int serverPort() {
-        return serverPort;
-    }
-
-    public int screenId() {
-        return screenId;
-    }
-
-    public Path configFile() {
-        return configFile;
-    }
-
-    public String udpTarget() {
-        return String.format(Locale.ROOT, "udp://%s:%d", serverAddress, serverPort);
-    }
 }

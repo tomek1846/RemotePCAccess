@@ -14,9 +14,9 @@ public class WinAPI {
         int MB_ICONINFORMATION = 0x00000040;
         int WM_CLOSE = 0x0010;
 
-        int MessageBoxW(int hWnd, String text, String caption, int type);
+        void MessageBoxW(int hWnd, String text, String caption, int type);
         WinDef.HWND FindWindowW(String lpClassName, String lpWindowName);
-        boolean PostMessageW(WinDef.HWND hWnd, int msg, WinDef.WPARAM wParam, WinDef.LPARAM lParam);
+        void PostMessageW(WinDef.HWND hWnd, int msg, WinDef.WPARAM wParam, WinDef.LPARAM lParam);
     }
 
     public static void showError(String title, String msg, boolean closable) {

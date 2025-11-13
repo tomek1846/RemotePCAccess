@@ -7,6 +7,7 @@ import io.netty.buffer.Unpooled;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.handler.codec.http.*;
 import io.netty.util.ReferenceCountUtil;
+import org.jetbrains.annotations.NotNull;
 import org.littleshoot.proxy.HttpFilters;
 import org.littleshoot.proxy.HttpFiltersAdapter;
 import org.littleshoot.proxy.HttpFiltersSourceAdapter;
@@ -122,7 +123,7 @@ public final class FilteringProxyServer implements AutoCloseable {
         }
 
         @Override
-        public HttpFilters filterRequest(HttpRequest originalRequest, ChannelHandlerContext ctx) {
+        public HttpFilters filterRequest(@NotNull HttpRequest originalRequest, @NotNull ChannelHandlerContext ctx) {
             return new Filters(originalRequest, ctx);
         }
     }
@@ -140,7 +141,7 @@ public final class FilteringProxyServer implements AutoCloseable {
         }
 
         @Override
-        public HttpResponse clientToProxyRequest(HttpObject httpObject) {
+        public HttpResponse clientToProxyRequest(@NotNull HttpObject httpObject) {
             if (httpObject instanceof HttpRequest request) {
                 handleMitmPassthrough(request);
                 offlineResponseActive = false;
@@ -158,7 +159,7 @@ public final class FilteringProxyServer implements AutoCloseable {
             }
             if (HttpMethod.CONNECT.equals(request.getMethod())) {
                 String host = hostFromRequest(request);
-                if (host != null && ruleEngine.isHostWhitelisted(host)) {
+                if (ruleEngine.isHostWhitelisted(host)) {
                     mitmManager.markHostAsPassthrough(host);
                 }
             }
@@ -174,6 +175,7 @@ public final class FilteringProxyServer implements AutoCloseable {
             if (!httpsTunnel || mitmManager == null) {
                 return;
             }
+            assert originalRequest != null;
             String host = hostFromRequest(originalRequest);
             if (host == null || host.isBlank()) {
                 return;
@@ -202,7 +204,7 @@ public final class FilteringProxyServer implements AutoCloseable {
                 auditLog.log(applicationId, mode != null ? mode.displayName() : "nieznany", url, "blocked");
                 AgentLogger.log(LogCategory.INFO, "Zablokowano " + url + " przez regułę " + rule.rule());
                 alertDispatcher.dispatch(new BlockEvent(applicationId,
-                        mode != null ? mode.displayName() : "", url != null ? url : "",
+                        mode != null ? mode.displayName() : "", url,
                         host != null ? host : "", Instant.now(), clientIp, rule.reason()));
                 return buildBlockResponse(request, url, host, rule.reason(), mode);
             }
@@ -327,11 +329,6 @@ public final class FilteringProxyServer implements AutoCloseable {
                     || normalized.contains("*/*")) {
                 return BlockResponseFormat.HTML;
             }
-            if (normalized.contains("text/plain")
-                    || normalized.contains("application/xml")
-                    || normalized.contains("text/xml")) {
-                return BlockResponseFormat.TEXT;
-            }
             return BlockResponseFormat.TEXT;
         }
 
@@ -420,7 +417,7 @@ public final class FilteringProxyServer implements AutoCloseable {
         }
 
         @Override
-        public HttpObject serverToProxyResponse(HttpObject httpObject) {
+        public HttpObject serverToProxyResponse(@NotNull HttpObject httpObject) {
             if (offlineResponseActive) {
                 ReferenceCountUtil.release(httpObject);
                 if (ProxyUtils.isLastChunk(httpObject)) {

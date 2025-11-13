@@ -24,9 +24,6 @@ public final class AutostartManager {
     }
 
     public record Status(boolean enabled, Mode mode) {
-        public boolean isAdmin() {
-            return enabled && mode == Mode.ADMIN;
-        }
     }
 
     public record Result(boolean success, String message) {
@@ -162,7 +159,7 @@ public final class AutostartManager {
     private static String buildUserShortcutCommand(Path startupDir, Path javaExecutable, Path agentJar) {
         String workingDir = agentJar.getParent() != null ? agentJar.getParent().toString() : agentJar.toString();
         String shortcutPath = startupDir.resolve(SHORTCUT_PRIMARY).toString();
-        String iconLocation = agentJar.toString() + ",0";
+        String iconLocation = agentJar + ",0";
 
         return String.format(Locale.ROOT,
                 "try { " +

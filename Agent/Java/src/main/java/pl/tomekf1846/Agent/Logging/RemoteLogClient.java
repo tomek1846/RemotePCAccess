@@ -7,13 +7,8 @@ import pl.tomekf1846.Agent.API.HttpUtil;
 import java.util.HashMap;
 import java.util.Map;
 
-public final class RemoteLogClient {
+public record RemoteLogClient(String baseUrl) {
     private static final ObjectMapper MAPPER = new ObjectMapper();
-    private final String baseUrl;
-
-    public RemoteLogClient(String baseUrl) {
-        this.baseUrl = baseUrl;
-    }
 
     public void sendLog(RemoteLogEntry entry) {
         if (entry == null || entry.applicationId() == null || entry.token() == null) {

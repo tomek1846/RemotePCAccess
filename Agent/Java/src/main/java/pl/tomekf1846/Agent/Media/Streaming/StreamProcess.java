@@ -73,10 +73,6 @@ final class StreamProcess implements AutoCloseable {
         return proc.waitFor();
     }
 
-    synchronized boolean isAlive() {
-        return process != null && process.isAlive();
-    }
-
     synchronized void stop() {
         Process proc = process;
         if (proc == null) {
@@ -181,11 +177,7 @@ final class StreamProcess implements AutoCloseable {
                 args.add("-hwaccel");
                 args.add("cuda");
             }
-            case INTEL -> {
-                args.add("-hwaccel");
-                args.add("d3d11va");
-            }
-            case AMD -> {
+            case INTEL, AMD -> {
                 args.add("-hwaccel");
                 args.add("d3d11va");
             }
@@ -251,7 +243,7 @@ final class StreamProcess implements AutoCloseable {
         }
         StringBuilder builder = new StringBuilder();
         for (String part : command) {
-            if (builder.length() > 0) {
+            if (!builder.isEmpty()) {
                 builder.append(' ');
             }
             if (part.indexOf(' ') >= 0) {

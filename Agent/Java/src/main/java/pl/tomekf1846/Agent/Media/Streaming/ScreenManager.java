@@ -2,6 +2,7 @@ package pl.tomekf1846.Agent.Media.Streaming;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.jetbrains.annotations.NotNull;
 import pl.tomekf1846.Agent.API.HttpUtil;
 import pl.tomekf1846.Agent.AgentDirectories;
 import pl.tomekf1846.Agent.Logging.AgentLogger;
@@ -142,7 +143,7 @@ public final class ScreenManager implements AutoCloseable {
                     AgentLogger.log(LogCategory.INFO,
                             "Restarting stream for monitor " + monitorId + " due to configuration change");
                     restarted.close();
-                    sendStatus(restarted.status().withOnline(false));
+                    sendStatus(restarted.status().withOnline());
                 }
             }
         }
@@ -155,7 +156,7 @@ public final class ScreenManager implements AutoCloseable {
                     AgentLogger.log(LogCategory.INFO,
                             "Stopping stream for removed monitor " + monitorId);
                     removed.close();
-                    sendStatus(removed.status().withOnline(false));
+                    sendStatus(removed.status().withOnline());
                 }
             }
         }
@@ -240,7 +241,7 @@ public final class ScreenManager implements AutoCloseable {
                 if (monitorId < 0) {
                     return;
                 }
-                Map<String, Object> monitorConfig = value instanceof Map<?, ?> map
+                Map<String, Object> monitorConfig = value instanceof Map<?, ?>
                         ? new LinkedHashMap<>()
                         : Collections.emptyMap();
                 if (value instanceof Map<?, ?> map) {
@@ -321,17 +322,7 @@ public final class ScreenManager implements AutoCloseable {
             return;
         }
         try {
-            Map<String, Object> payload = new LinkedHashMap<>();
-            payload.put("application_id", applicationId);
-            payload.put("monitor", status.monitorId());
-            payload.put("status", status.online() ? "online" : "offline");
-            payload.put("fps", status.fps());
-            payload.put("width", status.width());
-            payload.put("height", status.height());
-            payload.put("timestamp", status.timestamp());
-            if (token != null && !token.isBlank()) {
-                payload.put("token", token);
-            }
+            Map<String, Object> payload = getStringObjectMap(status);
             byte[] body = MAPPER.writeValueAsBytes(payload);
             HttpRequest request = HttpRequest.newBuilder(statusEndpoint)
                     .timeout(Duration.ofSeconds(5))
@@ -350,9 +341,24 @@ public final class ScreenManager implements AutoCloseable {
         }
     }
 
+    private @NotNull Map<String, Object> getStringObjectMap(MonitorStatus status) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("application_id", applicationId);
+        payload.put("monitor", status.monitorId());
+        payload.put("status", status.online() ? "online" : "offline");
+        payload.put("fps", status.fps());
+        payload.put("width", status.width());
+        payload.put("height", status.height());
+        payload.put("timestamp", status.timestamp());
+        if (token != null && !token.isBlank()) {
+            payload.put("token", token);
+        }
+        return payload;
+    }
+
     private void sendOfflineStatuses() {
         for (ScreenStreamer streamer : streamers.values()) {
-            sendStatus(streamer.status().withOnline(false));
+            sendStatus(streamer.status().withOnline());
         }
     }
 
@@ -374,100 +380,66 @@ public final class ScreenManager implements AutoCloseable {
         return URI.create(normalized + "API/stream_status.php");
     }
 
-    private static final class StreamSettings {
-        private final int width;
-        private final int height;
-        private final int fps;
-        private final String bitrate;
-
-        StreamSettings(int width, int height, int fps, String bitrate) {
-            this.width = Math.max(16, width);
-            this.height = Math.max(16, height);
-            this.fps = Math.max(1, fps);
-            this.bitrate = (bitrate == null || bitrate.isBlank()) ? DEFAULT_BITRATE : bitrate;
-        }
-
-        static StreamSettings defaultSettings() {
-            return new StreamSettings(DEFAULT_TARGET_WIDTH, DEFAULT_TARGET_HEIGHT, DEFAULT_FPS, DEFAULT_BITRATE);
-        }
-
-        int width() {
-            return width;
-        }
-
-        int height() {
-            return height;
-        }
-
-        int fps() {
-            return fps;
-        }
-
-        String bitrate() {
-            return bitrate;
-        }
-
-        @Override
-        public boolean equals(Object o) {
-            if (this == o) {
-                return true;
+    private record StreamSettings(int width, int height, int fps, String bitrate) {
+            private StreamSettings(int width, int height, int fps, String bitrate) {
+                this.width = Math.max(16, width);
+                this.height = Math.max(16, height);
+                this.fps = Math.max(1, fps);
+                this.bitrate = (bitrate == null || bitrate.isBlank()) ? DEFAULT_BITRATE : bitrate;
             }
-            if (!(o instanceof StreamSettings that)) {
-                return false;
+
+            static StreamSettings defaultSettings() {
+                return new StreamSettings(DEFAULT_TARGET_WIDTH, DEFAULT_TARGET_HEIGHT, DEFAULT_FPS, DEFAULT_BITRATE);
             }
-            return width == that.width
-                    && height == that.height
-                    && fps == that.fps
-                    && bitrate.equals(that.bitrate);
-        }
 
-        @Override
-        public int hashCode() {
-            int result = Integer.hashCode(width);
-            result = 31 * result + Integer.hashCode(height);
-            result = 31 * result + Integer.hashCode(fps);
-            result = 31 * result + bitrate.hashCode();
-            return result;
-        }
-    }
-
-    private static final class StreamSettingsBundle {
-        private final StreamSettings defaults;
-        private final Map<Integer, StreamSettings> perMonitor;
-
-        StreamSettingsBundle(StreamSettings defaults, Map<Integer, StreamSettings> perMonitor) {
-            this.defaults = defaults;
-            this.perMonitor = Collections.unmodifiableMap(new LinkedHashMap<>(perMonitor));
-        }
-
-        static StreamSettingsBundle defaultBundle() {
-            return new StreamSettingsBundle(StreamSettings.defaultSettings(), Collections.emptyMap());
-        }
-
-        StreamSettings resolve(int monitorId) {
-            return perMonitor.getOrDefault(monitorId, defaults);
-        }
-
-        StreamSettings defaults() {
-            return defaults;
-        }
-
-        @Override
-        public boolean equals(Object o) {
-            if (this == o) {
-                return true;
+            @Override
+            public boolean equals(Object o) {
+                if (this == o) {
+                    return true;
+                }
+                if (!(o instanceof StreamSettings that)) {
+                    return false;
+                }
+                return width == that.width
+                        && height == that.height
+                        && fps == that.fps
+                        && bitrate.equals(that.bitrate);
             }
-            if (!(o instanceof StreamSettingsBundle that)) {
-                return false;
+
+            @Override
+            public int hashCode() {
+                int result = Integer.hashCode(width);
+                result = 31 * result + Integer.hashCode(height);
+                result = 31 * result + Integer.hashCode(fps);
+                result = 31 * result + bitrate.hashCode();
+                return result;
             }
-            return defaults.equals(that.defaults) && perMonitor.equals(that.perMonitor);
         }
 
-        @Override
-        public int hashCode() {
-            int result = defaults.hashCode();
-            result = 31 * result + perMonitor.hashCode();
-            return result;
-        }
+    private record StreamSettingsBundle(StreamSettings defaults, Map<Integer, StreamSettings> perMonitor) {
+            private StreamSettingsBundle(StreamSettings defaults, Map<Integer, StreamSettings> perMonitor) {
+                this.defaults = defaults;
+                this.perMonitor = Collections.unmodifiableMap(new LinkedHashMap<>(perMonitor));
+            }
+
+            static StreamSettingsBundle defaultBundle() {
+                return new StreamSettingsBundle(StreamSettings.defaultSettings(), Collections.emptyMap());
+            }
+
+            StreamSettings resolve(int monitorId) {
+                return perMonitor.getOrDefault(monitorId, defaults);
+            }
+
+            @Override
+            public boolean equals(Object o) {
+                if (this == o) {
+                    return true;
+                }
+                if (!(o instanceof StreamSettingsBundle that)) {
+                    return false;
+                }
+                return defaults.equals(that.defaults) && perMonitor.equals(that.perMonitor);
+            }
+
     }
 }

@@ -5,18 +5,7 @@ import java.awt.GraphicsEnvironment;
 import java.awt.Rectangle;
 import java.util.Locale;
 
-final class MonitorDescriptor {
-    private final int id;
-    private final Rectangle bounds;
-
-    MonitorDescriptor(int id, Rectangle bounds, String label) {
-        this.id = id;
-        this.bounds = new Rectangle(bounds);
-    }
-
-    int id() {
-        return id;
-    }
+record MonitorDescriptor(int id, Rectangle bounds, String s) {
 
     int offsetX() {
         return bounds.x;

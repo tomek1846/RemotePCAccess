@@ -11,15 +11,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
-public final class RuleService {
+public record RuleService(String baseUrl, String applicationId) {
     private static final ObjectMapper MAPPER = new ObjectMapper();
-    private final String baseUrl;
-    private final String applicationId;
-
-    public RuleService(String baseUrl, String applicationId) {
-        this.baseUrl = baseUrl;
-        this.applicationId = applicationId;
-    }
 
     public RuleSet fetchGlobalRules() {
         return fetch("mode=global");

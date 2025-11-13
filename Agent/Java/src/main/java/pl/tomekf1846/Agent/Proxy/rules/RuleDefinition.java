@@ -1,11 +1,10 @@
 package pl.tomekf1846.Agent.Proxy.rules;
 
+import org.jetbrains.annotations.NotNull;
+
 import java.util.Objects;
 
-public final class RuleDefinition {
-    private final RuleType type;
-    private final String pattern;
-
+public record RuleDefinition(RuleType type, String pattern) {
     public RuleDefinition(RuleType type, String pattern) {
         this.type = Objects.requireNonNull(type, "type");
         this.pattern = Objects.requireNonNull(pattern, "pattern").trim();
@@ -14,16 +13,8 @@ public final class RuleDefinition {
         }
     }
 
-    public RuleType type() {
-        return type;
-    }
-
-    public String pattern() {
-        return pattern;
-    }
-
     @Override
-    public String toString() {
+    public @NotNull String toString() {
         return type + ":" + pattern;
     }
 }

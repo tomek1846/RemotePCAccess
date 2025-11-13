@@ -7,7 +7,6 @@ import pl.tomekf1846.Agent.API.EventReporter;
 import pl.tomekf1846.Agent.API.HttpUtil;
 import pl.tomekf1846.Agent.Logging.AgentLogger;
 import pl.tomekf1846.Agent.Logging.LogCategory;
-import pl.tomekf1846.Agent.Main;
 import pl.tomekf1846.Agent.Media.Streaming.ScreenManager;
 import pl.tomekf1846.Agent.Notifications.NotificationManager;
 import pl.tomekf1846.Agent.Notifications.NotificationPayload;
@@ -27,7 +26,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
@@ -63,10 +61,6 @@ public final class MessagePoller implements Runnable, AutoCloseable {
         this.baseUrl = baseUrl;
         Path parent = config != null ? config.getParent() : null;
         this.notificationStore = new PersistentNotificationStore(parent);
-    }
-
-    public MessagePoller(Path config) {
-        this(config, Main.API_BASE_URL);
     }
 
     @Override
@@ -229,64 +223,65 @@ public final class MessagePoller implements Runnable, AutoCloseable {
             String query = "?application_id=" + URLEncoder.encode(appId, StandardCharsets.UTF_8)
                     + "&token=" + URLEncoder.encode(tok, StandardCharsets.UTF_8);
             String body = HttpUtil.get(baseUrl + "/requests.php" + query);
-            String trimmedBody = body != null ? body.trim() : "";
-            if (trimmedBody.isEmpty()) {
-                AgentLogger.log(LogCategory.ERROR, "Failed to fetch requests: Empty response body");
-                return;
-            }
-            if (!(trimmedBody.startsWith("{") || trimmedBody.startsWith("["))) {
-                String snippet = trimmedBody.length() > 200 ? trimmedBody.substring(0, 200) + "…" : trimmedBody;
-                AgentLogger.log(LogCategory.ERROR,
-                        "Failed to fetch requests: Unexpected response content: " + snippet);
-                return;
-            }
-
-            Map<String, Object> parsed = MAPPER.readValue(trimmedBody, new TypeReference<>() {});
-            if (!Boolean.TRUE.equals(parsed.get("success"))) {
-                if (isAuthFailure(parsed)) {
-                    AgentLogger.log(LogCategory.ERROR, "Server rejected stored credentials: "
-                            + parsed.getOrDefault("error", "unknown_error"));
+            String trimmedBody = body.trim();
+            if (!trimmedBody.isEmpty()) {
+                if (!(trimmedBody.startsWith("{") || trimmedBody.startsWith("["))) {
+                    String snippet = trimmedBody.length() > 200 ? trimmedBody.substring(0, 200) + "…" : trimmedBody;
+                    AgentLogger.log(LogCategory.ERROR,
+                            "Failed to fetch requests: Unexpected response content: " + snippet);
+                    return;
                 }
-                return;
-            }
-            List<Map<String, Object>> messages = (List<Map<String, Object>>) parsed.get("messages");
-            if (messages != null) {
-                for (Map<String, Object> message : messages) {
-                    int messageId = ((Number) message.get("id")).intValue();
-                    boolean closableFlag = isMessageClosable(message);
-                    boolean acknowledged = false;
-                    try {
-                        NotificationPayload payload = NotificationPayload.fromMap(MAPPER, message)
-                                .withBaseUrl(baseUrl);
-                        if (payload.closable()) {
-                            closableFlag = true;
-                            removePersistentNotification(messageId);
-                            NotificationManager.show(payload);
-                            acknowledgeMessage(appId, tok, messageId);
-                            acknowledged = true;
-                        } else {
-                            handlePersistentNotification(messageId, payload);
+
+                Map<String, Object> parsed = MAPPER.readValue(trimmedBody, new TypeReference<>() {
+                });
+                if (!Boolean.TRUE.equals(parsed.get("success"))) {
+                    if (isAuthFailure(parsed)) {
+                        AgentLogger.log(LogCategory.ERROR, "Server rejected stored credentials: "
+                                + parsed.getOrDefault("error", "unknown_error"));
+                    }
+                    return;
+                }
+                List<Map<String, Object>> messages = (List<Map<String, Object>>) parsed.get("messages");
+                if (messages != null) {
+                    for (Map<String, Object> message : messages) {
+                        int messageId = ((Number) message.get("id")).intValue();
+                        boolean closableFlag = isMessageClosable(message);
+                        boolean acknowledged = false;
+                        try {
+                            NotificationPayload payload = NotificationPayload.fromMap(MAPPER, message)
+                                    .withBaseUrl(baseUrl);
+                            if (payload.closable()) {
+                                closableFlag = true;
+                                removePersistentNotification(messageId);
+                                NotificationManager.show(payload);
+                                acknowledgeMessage(appId, tok, messageId);
+                                acknowledged = true;
+                            } else {
+                                handlePersistentNotification(messageId, payload);
+                            }
+                        } catch (Exception parseError) {
+                            AgentLogger.log(LogCategory.ERROR, "Failed to render notification: " + parseError.getMessage(), parseError);
+                            String type = String.valueOf(message.getOrDefault("type", "INFO"));
+                            String title = String.valueOf(message.getOrDefault("title", type));
+                            String bodyText = String.valueOf(message.getOrDefault("body", ""));
+                            showLegacyMessage(type, title, bodyText, closableFlag);
                         }
-                    } catch (Exception parseError) {
-                        AgentLogger.log(LogCategory.ERROR, "Failed to render notification: " + parseError.getMessage(), parseError);
-                        String type = String.valueOf(message.getOrDefault("type", "INFO"));
-                        String title = String.valueOf(message.getOrDefault("title", type));
-                        String bodyText = String.valueOf(message.getOrDefault("body", ""));
-                        showLegacyMessage(type, title, bodyText, closableFlag);
-                    }
-                    if (closableFlag && !acknowledged) {
-                        acknowledgeMessage(appId, tok, messageId);
+                        if (closableFlag && !acknowledged) {
+                            acknowledgeMessage(appId, tok, messageId);
+                        }
                     }
                 }
-            }
 
-            List<Map<String, Object>> commands = (List<Map<String, Object>>) parsed.get("commands");
-            if (commands != null) {
-                processRemoteCommands(appId, tok, commands);
-            }
+                List<Map<String, Object>> commands = (List<Map<String, Object>>) parsed.get("commands");
+                if (commands != null) {
+                    processRemoteCommands(appId, tok, commands);
+                }
 
-            Map<String, Object> updatePayload = asObjectMap(parsed.get("update"));
-            updateNotificationManager.handlePayload(updatePayload);
+                Map<String, Object> updatePayload = asObjectMap(parsed.get("update"));
+                updateNotificationManager.handlePayload(updatePayload);
+            } else {
+                AgentLogger.log(LogCategory.ERROR, "Failed to fetch requests: Empty response body");
+            }
         } catch (InterruptedException e) {
             throw e;
         } catch (Exception e) {
@@ -625,7 +620,7 @@ public final class MessagePoller implements Runnable, AutoCloseable {
             byte[] buffer = new byte[8192];
             while ((entry = zip.getNextEntry()) != null) {
                 String name = entry.getName();
-                if (name == null || name.isBlank()) {
+                if (name.isBlank()) {
                     continue;
                 }
                 Path resolved = destination.resolve(name).normalize();

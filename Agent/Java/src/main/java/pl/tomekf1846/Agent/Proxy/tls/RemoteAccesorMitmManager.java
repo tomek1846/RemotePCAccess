@@ -36,10 +36,6 @@ public final class RemoteAccesorMitmManager implements MitmManager {
     private final X509ExtendedTrustManager[] trustManagers;
     private final CertificateFailureTracker failureTracker = new CertificateFailureTracker();
 
-    public RemoteAccesorMitmManager(RootCertificateAuthority authority) throws Exception {
-        this(authority, host -> false);
-    }
-
     public RemoteAccesorMitmManager(RootCertificateAuthority authority, Predicate<String> bypassDecider) throws Exception {
         this.password = authority.password();
         KeyStore root = authority.loadKeyStore();
@@ -167,8 +163,7 @@ public final class RemoteAccesorMitmManager implements MitmManager {
         return false;
     }
 
-    private static X509ExtendedTrustManager[] loadDefaultTrustManagers() throws GeneralSecurityException {
-        GeneralSecurityException failure = null;
+    private static X509ExtendedTrustManager[] loadDefaultTrustManagers() {
         String[] algorithms = new String[] {
                 TrustManagerFactory.getDefaultAlgorithm(),
                 "PKIX",
@@ -191,8 +186,7 @@ public final class RemoteAccesorMitmManager implements MitmManager {
                         return converted;
                     }
                 }
-            } catch (GeneralSecurityException e) {
-                failure = e;
+            } catch (GeneralSecurityException ignored) {
             }
         }
 
@@ -216,20 +210,17 @@ public final class RemoteAccesorMitmManager implements MitmManager {
                                 System.out.println("[MITM] using cacerts from JAVA_HOME: " + cacertsPath);
                                 return converted;
                             }
-                        } catch (Exception ex) {
-                            failure = new GeneralSecurityException("Failed to load cacerts: " + ex.getMessage(), ex);
+                        } catch (Exception ignored) {
                         }
                     }
                 }
             }
-        } catch (Exception e) {
-            failure = new GeneralSecurityException("Error when attempting to load cacerts: " + e.getMessage(), e);
+        } catch (Exception ignored) {
         }
 
         System.out.println("[MITM][WARN] Nie znaleziono X509TrustManagerów w systemowych TrustManagerFactory. "
                 + "Używam fallbacku TrustAll (niezalecane w produkcji). Napraw truststore / zainstaluj root CA.");
-        X509ExtendedTrustManager[] fallback = new X509ExtendedTrustManager[] { new TrustAllExtendedTrustManager() };
-        return fallback;
+        return new X509ExtendedTrustManager[] { new TrustAllExtendedTrustManager() };
     }
 
     private TrustManager[] wrapTrustManagersForHost(String host) {
@@ -241,13 +232,6 @@ public final class RemoteAccesorMitmManager implements MitmManager {
             wrapped[i] = new RecordingTrustManager(trustManagers[i], host, failureTracker);
         }
         return wrapped;
-    }
-
-    private static X509ExtendedTrustManager[] extractX509Managers(TrustManager[] managers) {
-        return java.util.Arrays.stream(managers)
-                .map(RemoteAccesorMitmManager::toExtended)
-                .filter(java.util.Objects::nonNull)
-                .toArray(X509ExtendedTrustManager[]::new);
     }
 
     private static X509ExtendedTrustManager toExtended(TrustManager trustManager) {
@@ -392,11 +376,11 @@ public final class RemoteAccesorMitmManager implements MitmManager {
 
     private static final class TrustAllExtendedTrustManager extends X509ExtendedTrustManager {
         @Override
-        public void checkClientTrusted(X509Certificate[] chain, String authType) throws CertificateException {
+        public void checkClientTrusted(X509Certificate[] chain, String authType) {
         }
 
         @Override
-        public void checkServerTrusted(X509Certificate[] chain, String authType) throws CertificateException {
+        public void checkServerTrusted(X509Certificate[] chain, String authType) {
         }
 
         @Override
@@ -405,19 +389,19 @@ public final class RemoteAccesorMitmManager implements MitmManager {
         }
 
         @Override
-        public void checkClientTrusted(X509Certificate[] chain, String authType, Socket socket) throws CertificateException {
+        public void checkClientTrusted(X509Certificate[] chain, String authType, Socket socket) {
         }
 
         @Override
-        public void checkServerTrusted(X509Certificate[] chain, String authType, Socket socket) throws CertificateException {
+        public void checkServerTrusted(X509Certificate[] chain, String authType, Socket socket) {
         }
 
         @Override
-        public void checkClientTrusted(X509Certificate[] chain, String authType, SSLEngine engine) throws CertificateException {
+        public void checkClientTrusted(X509Certificate[] chain, String authType, SSLEngine engine) {
         }
 
         @Override
-        public void checkServerTrusted(X509Certificate[] chain, String authType, SSLEngine engine) throws CertificateException {
+        public void checkServerTrusted(X509Certificate[] chain, String authType, SSLEngine engine) {
         }
     }
 }

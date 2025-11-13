@@ -26,7 +26,7 @@ public final class LocationReporter {
         try {
             AgentLogger.log(LogCategory.INFO, "Fetching location data from ipinfo.io");
             String ipinfoRaw = HttpUtil.get("https://ipinfo.io/json");
-            Map<String, Object> ipinfo = MAPPER.readValue(ipinfoRaw, new TypeReference<Map<String, Object>>() {
+            Map<String, Object> ipinfo = MAPPER.readValue(ipinfoRaw, new TypeReference<>() {
             });
 
             Map<String, Object> payload = new HashMap<>();

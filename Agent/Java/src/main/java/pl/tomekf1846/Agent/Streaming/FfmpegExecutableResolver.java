@@ -100,7 +100,7 @@ public final class FfmpegExecutableResolver {
             String protocol = url.getProtocol();
             if ("file".equalsIgnoreCase(protocol)) {
                 Path directory = Path.of(url.toURI());
-                InputStream stream = locateExecutableInPath(loader, directory, resourceName, "ffmpeg");
+                InputStream stream = locateExecutableInPath(loader, directory, resourceName);
                 if (stream != null) {
                     return stream;
                 }
@@ -120,7 +120,7 @@ public final class FfmpegExecutableResolver {
                 }
                 try {
                     Path rootPath = entryName.isBlank() ? fs.getPath("ffmpeg") : fs.getPath(entryName);
-                    InputStream stream = locateExecutableInPath(loader, rootPath, resourceName, "ffmpeg");
+                    InputStream stream = locateExecutableInPath(loader, rootPath, resourceName);
                     if (stream != null) {
                         return stream;
                     }
@@ -136,14 +136,13 @@ public final class FfmpegExecutableResolver {
 
     private static InputStream locateExecutableInPath(ClassLoader loader,
                                                       Path rootPath,
-                                                      String resourceName,
-                                                      String resourcePrefix) throws IOException {
+                                                      String resourceName) throws IOException {
         Path match = findExecutablePath(rootPath, resourceName);
         if (match == null) {
             return null;
         }
         Path relative = rootPath.relativize(match);
-        String candidate = resourcePrefix + "/" + relative.toString().replace('\\', '/');
+        String candidate = "ffmpeg" + "/" + relative.toString().replace('\\', '/');
         return loader.getResourceAsStream(candidate);
     }
 
