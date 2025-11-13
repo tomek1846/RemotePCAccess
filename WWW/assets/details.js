@@ -10,9 +10,6 @@
         'Wymagane są uprawnienia administratora, aby włączyć autostart w tym trybie. Okno zostało zamknięte.';
     const AUTOSTART_ADMIN_UNAVAILABLE_MESSAGE =
         'Autostart z uprawnieniami administratora będzie dostępny w przyszłości. Okno zostało zamknięte.';
-    const OFFLINE_SNAPSHOT_INTERVAL = 60_000;
-    const OFFLINE_SNAPSHOT_MIN_INTERVAL = 5_000;
-    const OFFLINE_STORAGE_PREFIX = 'remoteaccesor.offlineSnapshot.';
 
     let adminButton = null;
     let adminActionState = 'ready';
@@ -20,7 +17,6 @@
     let adminButtonLocked = false;
     let lastKnownAdminValue = null;
     let mediaStreamControls = null;
-    let offlineController = null;
     const ready = (fn) => {
         if (document.readyState !== 'loading') {
             fn();
@@ -2926,9 +2922,6 @@
             updateHardware(computer);
             updateTimestamp(payload.generated_at);
             updateRelativeElements();
-            if (offlineController && typeof offlineController.captureNow === 'function') {
-                offlineController.captureNow();
-            }
             return true;
         } catch (error) {
             console.warn('Nie można odświeżyć danych komputera:', error);
@@ -3002,276 +2995,6 @@
                 }
             }, duration);
         }
-    };
-
-    const createOfflineController = () => {
-        const offlineSource = document.querySelector('[data-offline-source]');
-        const offlineOverlay = document.querySelector('[data-offline-overlay]');
-        const offlineContent = offlineOverlay ? offlineOverlay.querySelector('[data-offline-content]') : null;
-        const offlineTimestamp = offlineOverlay ? offlineOverlay.querySelector('[data-offline-timestamp]') : null;
-        const offlineBanner = document.querySelector('[data-offline-banner]');
-        const offlineBannerClose = offlineBanner ? offlineBanner.querySelector('[data-offline-banner-close]') : null;
-        const overlayCloseButtons = offlineOverlay ? offlineOverlay.querySelectorAll('[data-offline-overlay-close]') : [];
-        const overlayDialog = offlineOverlay ? offlineOverlay.querySelector('[data-offline-dialog]') : null;
-        const body = document.body;
-        const OFFLINE_EMPTY_MESSAGE = 'Brak zapisanej wersji offline.';
-        const OFFLINE_MISSING_MESSAGE = 'Brak zapisanej wersji offline dla tej strony.';
-
-        if (!offlineSource || !offlineOverlay || !offlineContent || !body || typeof window.localStorage === 'undefined') {
-            return null;
-        }
-
-        const appId = body.getAttribute('data-application-id') || window.location.href;
-        const storageKey = `${OFFLINE_STORAGE_PREFIX}${appId}`;
-        const getOfflineOpenButtons = () => Array.from(document.querySelectorAll('[data-offline-open]'));
-
-        const state = {
-            isAgentOffline: (body.getAttribute('data-status-state') || '').toLowerCase() === 'offline',
-            overlayActive: false,
-            saveTimer: null,
-            lastSnapshot: 0,
-        };
-
-        const readSnapshot = () => {
-            try {
-                const raw = window.localStorage.getItem(storageKey);
-                if (!raw) {
-                    return null;
-                }
-                const parsed = JSON.parse(raw);
-                if (!parsed || typeof parsed.html !== 'string') {
-                    return null;
-                }
-                return parsed;
-            } catch (error) {
-                console.warn('Nie można odczytać wersji offline:', error);
-                return null;
-            }
-        };
-
-        const setBannerVisible = (visible) => {
-            if (!offlineBanner) {
-                return;
-            }
-            const shouldShow = Boolean(visible);
-            offlineBanner.hidden = !shouldShow;
-            offlineBanner.setAttribute('aria-hidden', shouldShow ? 'false' : 'true');
-        };
-
-        const renderSnapshot = (snapshot) => {
-            if (!offlineContent) {
-                return;
-            }
-            offlineContent.innerHTML = '';
-            if (snapshot && typeof snapshot.html === 'string' && snapshot.html.trim()) {
-                offlineContent.innerHTML = snapshot.html;
-                return;
-            }
-            const empty = document.createElement('p');
-            empty.className = 'offline-overlay__empty';
-            empty.textContent = OFFLINE_EMPTY_MESSAGE;
-            offlineContent.appendChild(empty);
-        };
-
-        const updateTimestamp = (snapshot) => {
-            if (!offlineTimestamp) {
-                return;
-            }
-            if (snapshot && snapshot.timestamp) {
-                const iso = new Date(snapshot.timestamp).toISOString();
-                const formatted = formatDateTime(iso);
-                const relative = diffForHumans(iso);
-                const parts = [];
-                if (formatted) {
-                    parts.push(`Ostatnia aktualizacja: ${formatted}`);
-                }
-                if (relative) {
-                    parts.push(`(${relative} temu)`);
-                }
-                offlineTimestamp.textContent = parts.join(' ') || 'Ostatnia aktualizacja: nieznana.';
-            } else {
-                offlineTimestamp.textContent = OFFLINE_EMPTY_MESSAGE;
-            }
-        };
-
-        const attachOpenButtonListeners = () => {
-            getOfflineOpenButtons().forEach((button) => {
-                if (!(button instanceof HTMLButtonElement)) {
-                    return;
-                }
-                if (button.dataset.offlineBound === 'true') {
-                    return;
-                }
-                button.dataset.offlineBound = 'true';
-                button.addEventListener('click', (event) => {
-                    event.preventDefault();
-                    openOverlay();
-                });
-            });
-        };
-
-        const updateOpenButtonState = () => {
-            attachOpenButtonListeners();
-            const snapshot = readSnapshot();
-            const hasSnapshot = Boolean(snapshot && snapshot.html && snapshot.html.trim());
-            getOfflineOpenButtons().forEach((button) => {
-                if (!(button instanceof HTMLButtonElement)) {
-                    return;
-                }
-                button.disabled = !hasSnapshot;
-                button.setAttribute('aria-disabled', hasSnapshot ? 'false' : 'true');
-                if (!hasSnapshot) {
-                    if (!button.title) {
-                        button.title = OFFLINE_EMPTY_MESSAGE;
-                    }
-                } else if (button.title === OFFLINE_EMPTY_MESSAGE) {
-                    button.removeAttribute('title');
-                }
-            });
-        };
-
-        const saveSnapshot = ({ force = false } = {}) => {
-            if (!offlineSource) {
-                return;
-            }
-            if (state.isAgentOffline && !force) {
-                return;
-            }
-            const now = Date.now();
-            if (!force && now - state.lastSnapshot < OFFLINE_SNAPSHOT_MIN_INTERVAL) {
-                return;
-            }
-            const html = offlineSource.innerHTML;
-            if (!html || !html.trim()) {
-                return;
-            }
-            const snapshot = {
-                html,
-                timestamp: now,
-                title: document.title || '',
-            };
-            try {
-                window.localStorage.setItem(storageKey, JSON.stringify(snapshot));
-                state.lastSnapshot = now;
-            } catch (error) {
-                console.warn('Nie można zapisać wersji offline:', error);
-            }
-            updateOpenButtonState();
-        };
-
-        const closeOverlay = ({ focusTrigger = false } = {}) => {
-            if (!state.overlayActive) {
-                setBannerVisible(false);
-                return;
-            }
-            state.overlayActive = false;
-            offlineOverlay.classList.remove('is-active');
-            offlineOverlay.setAttribute('aria-hidden', 'true');
-            window.setTimeout(() => {
-                if (!state.overlayActive) {
-                    offlineOverlay.hidden = true;
-                    renderSnapshot(null);
-                    updateTimestamp(null);
-                }
-            }, 200);
-            document.body.classList.remove('offline-mode--active');
-            setBannerVisible(false);
-            if (focusTrigger) {
-                const [trigger] = getOfflineOpenButtons();
-                if (trigger && typeof trigger.focus === 'function') {
-                    trigger.focus({ preventScroll: true });
-                }
-            }
-        };
-
-        const openOverlay = () => {
-            const snapshot = readSnapshot();
-            if (!snapshot || !snapshot.html || !snapshot.html.trim()) {
-                showInlineAlert('warning', OFFLINE_MISSING_MESSAGE, { dedupeKey: 'offline-snapshot-missing' });
-                return;
-            }
-            renderSnapshot(snapshot);
-            updateTimestamp(snapshot);
-            state.overlayActive = true;
-            offlineOverlay.hidden = false;
-            offlineOverlay.classList.add('is-active');
-            offlineOverlay.setAttribute('aria-hidden', 'false');
-            setBannerVisible(true);
-            document.body.classList.add('offline-mode--active');
-            if (overlayDialog && typeof overlayDialog.focus === 'function') {
-                overlayDialog.focus({ preventScroll: true });
-            }
-        };
-
-        overlayCloseButtons.forEach((button) => {
-            button.addEventListener('click', (event) => {
-                event.preventDefault();
-                closeOverlay({ focusTrigger: true });
-            });
-        });
-
-        if (offlineBannerClose) {
-            offlineBannerClose.addEventListener('click', (event) => {
-                event.preventDefault();
-                closeOverlay({ focusTrigger: true });
-            });
-        }
-
-        offlineOverlay.addEventListener('click', (event) => {
-            if (event.target === offlineOverlay) {
-                closeOverlay({ focusTrigger: true });
-            }
-        });
-
-        document.addEventListener('keydown', (event) => {
-            if (event.key === 'Escape' && state.overlayActive) {
-                event.preventDefault();
-                closeOverlay({ focusTrigger: true });
-            }
-        });
-
-        const captureNow = () => {
-            if (!state.isAgentOffline) {
-                saveSnapshot({ force: true });
-            }
-        };
-
-        const setAgentOffline = (offline) => {
-            const normalized = Boolean(offline);
-            const previous = state.isAgentOffline;
-            state.isAgentOffline = normalized;
-            updateOpenButtonState();
-            if (!normalized) {
-                saveSnapshot({ force: true });
-                if (previous && state.overlayActive) {
-                    closeOverlay({ focusTrigger: true });
-                }
-            }
-        };
-
-        attachOpenButtonListeners();
-        updateOpenButtonState();
-
-        if (!state.isAgentOffline) {
-            saveSnapshot({ force: true });
-        }
-
-        if (state.saveTimer) {
-            window.clearInterval(state.saveTimer);
-        }
-        state.saveTimer = window.setInterval(() => {
-            if (!document.hidden) {
-                saveSnapshot();
-            }
-        }, OFFLINE_SNAPSHOT_INTERVAL);
-
-        window.addEventListener('beforeunload', () => {
-            if (!state.isAgentOffline) {
-                saveSnapshot({ force: true });
-            }
-        });
-
-        return { setAgentOffline, captureNow };
     };
 
     const requestAgentRefresh = async (kind) => {
@@ -3611,9 +3334,6 @@
             const changed = normalized !== previous;
             mediaStreamControls.setOffline(normalized === 'offline', { silent: !changed });
         }
-        if (offlineController && typeof offlineController.setAgentOffline === 'function') {
-            offlineController.setAgentOffline(normalized === 'offline');
-        }
         if (normalized === previous) {
             updateRefreshLocks();
             return;
@@ -3638,16 +3358,6 @@
         if (!body) {
             return;
         }
-
-        const offlineRefreshButton = document.querySelector('[data-offline-refresh]');
-        if (offlineRefreshButton) {
-            offlineRefreshButton.addEventListener('click', (event) => {
-                event.preventDefault();
-                window.location.reload();
-            });
-        }
-
-        offlineController = createOfflineController();
 
         updateAgentVersionCard();
 
