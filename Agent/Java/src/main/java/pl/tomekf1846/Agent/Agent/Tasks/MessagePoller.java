@@ -16,7 +16,6 @@ import pl.tomekf1846.Agent.Agent.Runtime.AgentRuntimeInfo;
 import pl.tomekf1846.Agent.Agent.Runtime.AutostartManager;
 import pl.tomekf1846.Agent.Agent.Shell.CmdRunner;
 import pl.tomekf1846.Agent.Agent.Shell.PowershellRunner;
-import pl.tomekf1846.Agent.System.*;
 import pl.tomekf1846.Agent.Agent.Proxy.WebFilteringModule;
 import pl.tomekf1846.Agent.Agent.Update.UpdateNotificationManager;
 
@@ -43,7 +42,6 @@ import java.util.zip.ZipInputStream;
 
 public final class MessagePoller implements Runnable, AutoCloseable {
     private static final ObjectMapper MAPPER = new ObjectMapper();
-    private final Path config;
     private final String baseUrl;
     private final PersistentNotificationStore notificationStore;
     private ResilientTaskScheduler scheduler;
@@ -57,10 +55,9 @@ public final class MessagePoller implements Runnable, AutoCloseable {
     private WebFilteringModule webFilteringModule;
     private final UpdateNotificationManager updateNotificationManager = new UpdateNotificationManager();
 
-    public MessagePoller(Path config, String baseUrl) {
-        this.config = config;
+    public MessagePoller(Path stateDir, String baseUrl) {
         this.baseUrl = baseUrl;
-        Path parent = config != null ? config.getParent() : null;
+        Path parent = stateDir != null ? stateDir : AgentDirectories.resolveConfigDir();
         this.notificationStore = new PersistentNotificationStore(parent);
     }
 
@@ -120,17 +117,12 @@ public final class MessagePoller implements Runnable, AutoCloseable {
     }
 
     private boolean loadConfiguration() {
-        try {
-            String json = Files.readString(config);
-            Map<String, String> cfg = MAPPER.readValue(json, new TypeReference<>() {});
-            applicationId = cfg.get("id");
-            token = cfg.get("token");
-            if (hasCredentials()) {
-                AgentLogger.updateCredentials(applicationId, token);
-                return true;
-            }
-        } catch (Exception e) {
-            AgentLogger.log(LogCategory.ERROR, "Failed to load configuration: " + e.getMessage(), e);
+        AgentRegistryStore.AgentCredentials credentials = AgentRegistryStore.loadCredentials();
+        applicationId = credentials.applicationId();
+        token = credentials.token();
+        if (hasCredentials()) {
+            AgentLogger.updateCredentials(applicationId, token);
+            return true;
         }
         return false;
     }
