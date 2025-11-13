@@ -2,7 +2,7 @@ package pl.tomekf1846.Agent.Panel.Startup;
 
 import pl.tomekf1846.Agent.Panel.APP.AdminPanelLauncher;
 import pl.tomekf1846.Agent.Panel.WEB.Cache.PanelWebCache;
-import pl.tomekf1846.Agent.Runtime.LibraryBootstrapper;
+import pl.tomekf1846.Agent.Agent.Runtime.LibraryBootstrapper;
 
 /**
  * Bootstraps the admin panel runtime. The previous implementation downloaded

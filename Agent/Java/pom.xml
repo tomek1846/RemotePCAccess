@@ -289,7 +289,7 @@
                             </descriptorRefs>
                             <archive>
                                 <manifest>
-                                    <mainClass>pl.tomekf1846.Agent.Launcher.RemoteAccesorAllLauncher</mainClass>
+                                    <mainClass>pl.tomekf1846.Agent.Agent.Launcher.RemoteAccesorAllLauncher</mainClass>
                                 </manifest>
                             </archive>
                         </configuration>

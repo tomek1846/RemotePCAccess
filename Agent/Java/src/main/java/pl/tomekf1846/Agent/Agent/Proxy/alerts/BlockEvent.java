@@ -1,0 +1,18 @@
+package pl.tomekf1846.Agent.Agent.Proxy.alerts;
+
+import java.time.Instant;
+import java.util.Objects;
+
+public record BlockEvent(String applicationId, String mode, String originalUrl, String host, Instant timestamp,
+                         String clientIp, String reason) {
+    public BlockEvent(String applicationId, String mode, String originalUrl, String host, Instant timestamp,
+                      String clientIp, String reason) {
+        this.applicationId = Objects.requireNonNull(applicationId, "applicationId");
+        this.mode = Objects.requireNonNull(mode, "mode");
+        this.originalUrl = Objects.requireNonNull(originalUrl, "originalUrl");
+        this.host = Objects.requireNonNull(host, "host");
+        this.timestamp = Objects.requireNonNull(timestamp, "timestamp");
+        this.clientIp = Objects.requireNonNull(clientIp, "clientIp");
+        this.reason = reason;
+    }
+}

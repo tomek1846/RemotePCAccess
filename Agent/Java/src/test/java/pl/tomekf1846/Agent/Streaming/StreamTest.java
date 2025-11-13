@@ -1,6 +1,9 @@
 package pl.tomekf1846.Agent.Streaming;
 
 import org.junit.jupiter.api.Test;
+import pl.tomekf1846.Agent.Agent.Streaming.GraphicsAdapterDetector;
+import pl.tomekf1846.Agent.Agent.Streaming.StreamConfiguration;
+import pl.tomekf1846.Agent.Agent.Streaming.StreamingBackend;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;

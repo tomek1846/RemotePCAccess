@@ -2,6 +2,7 @@ package pl.tomekf1846.Agent.Proxy.rules;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import pl.tomekf1846.Agent.Agent.Proxy.rules.*;
 
 import java.util.List;
 import java.util.Optional;

@@ -15,54 +15,88 @@
     </configurations>
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="9dc4b1b3-f541-43d4-b0d2-aa4df547dd17" name="Changes" comment="Poprawki z C++ (Mogą psuć)">
+    <list default="true" id="9dc4b1b3-f541-43d4-b0d2-aa4df547dd17" name="Changes" comment="BIG Poprawki kodu">
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/API/HttpUtil.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/API/HttpUtil.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/AgentDirectories.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/AgentDirectories.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Launcher/ConsoleOutputStream.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Launcher/ConsoleOutputStream.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Logging/RemoteLogClient.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Logging/RemoteLogClient.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/pom.xml" beforeDir="false" afterPath="$PROJECT_DIR$/pom.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/API/EventReporter.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/API/EventReporter.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/API/HttpUtil.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/API/HttpUtil.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Launcher/AgentConsoleLauncher.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Launcher/AgentConsoleLauncher.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Launcher/ConsoleOutputStream.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Launcher/ConsoleOutputStream.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Launcher/ConsoleWindow.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Launcher/ConsoleWindow.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Launcher/LauncherUi.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Launcher/LauncherUi.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Launcher/RemoteAccesorAllLauncher.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Launcher/RemoteAccesorAllLauncher.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Logging/AgentLogger.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Logging/AgentLogger.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Logging/CrashReportHandler.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Logging/CrashReportHandler.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Logging/LogCategory.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Logging/LogCategory.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Logging/RemoteLogClient.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Logging/RemoteLogClient.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Logging/RemoteLogEntry.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Logging/RemoteLogEntry.java" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Main.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Main.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Media/Streaming/MonitorDescriptor.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Media/Streaming/MonitorDescriptor.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Media/Streaming/MonitorStatus.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Media/Streaming/MonitorStatus.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Media/Streaming/ScreenManager.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Media/Streaming/ScreenManager.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Media/Streaming/StreamProcess.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Media/Streaming/StreamProcess.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Media/Streaming/StreamSegmentUploader.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Media/Streaming/StreamSegmentUploader.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Proxy/FilterMode.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Proxy/FilterMode.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Proxy/WebFilteringModule.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Proxy/WebFilteringModule.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Proxy/alerts/BlockEvent.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Proxy/alerts/BlockEvent.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Proxy/events/NavigationEvent.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Proxy/events/NavigationEvent.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Proxy/network/SystemProxyManager.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Proxy/network/SystemProxyManager.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Proxy/rules/DomainTrie.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Proxy/rules/DomainTrie.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Proxy/rules/RuleDefinition.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Proxy/rules/RuleDefinition.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Proxy/rules/RuleEngine.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Proxy/rules/RuleEngine.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Proxy/rules/RuleMatch.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Proxy/rules/RuleMatch.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Proxy/rules/RuleService.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Proxy/rules/RuleService.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Proxy/rules/RuleSet.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Proxy/rules/RuleSet.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Proxy/server/FilteringProxyServer.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Proxy/server/FilteringProxyServer.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Proxy/tls/HostCertificateGenerator.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Proxy/tls/HostCertificateGenerator.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Proxy/tls/RemoteAccesorMitmManager.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Proxy/tls/RemoteAccesorMitmManager.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Runtime/AgentRuntimeInfo.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Runtime/AgentRuntimeInfo.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Runtime/AgentTimestamps.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Runtime/AgentTimestamps.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Runtime/AutostartManager.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Runtime/AutostartManager.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Shell/CmdRunner.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Shell/CmdRunner.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Streaming/DesktopStreamCoordinator.java" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Streaming/FfmpegExecutableResolver.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Streaming/FfmpegExecutableResolver.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Streaming/FfmpegProcessLauncher.java" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Streaming/StreamConfiguration.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Streaming/StreamConfiguration.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Streaming/StreamingBackend.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Streaming/StreamingBackend.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/System/FileManager.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/System/FileManager.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/System/InputLockManager.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/System/InputLockManager.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/System/LocationReporter.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/System/LocationReporter.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/System/LockScreenConfiguration.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/System/LockScreenConfiguration.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/System/LockScreenController.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/System/LockScreenController.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/System/ProcessKillCommand.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/System/ProcessKillCommand.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/System/RemoteAccesorInfo.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/System/RemoteAccesorInfo.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/System/SystemController.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/System/SystemController.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/System/WinAPI.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/System/WinAPI.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Tasks/MessagePoller.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Tasks/MessagePoller.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Tasks/ResilientTaskScheduler.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Tasks/ResilientTaskScheduler.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Update/UpdateNotificationManager.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Update/UpdateNotificationManager.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Update/UpdateNotificationWindow.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Update/UpdateNotificationWindow.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Media/Streaming/MonitorDescriptor.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Streaming/MonitorDescriptor.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Media/Streaming/MonitorStatus.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Streaming/MonitorStatus.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Media/Streaming/ScreenManager.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Streaming/ScreenManager.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Media/Streaming/ScreenStreamer.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Streaming/ScreenStreamer.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Media/Streaming/StreamProcess.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Streaming/StreamProcess.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Media/Streaming/StreamSegmentUploader.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Streaming/StreamSegmentUploader.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Notifications/NotificationButton.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Notifications/NotificationButton.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Notifications/NotificationManager.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Notifications/NotificationManager.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Notifications/NotificationPayload.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Notifications/NotificationPayload.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Notifications/NotificationWindow.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Notifications/NotificationWindow.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Notifications/PersistentNotificationStore.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Notifications/PersistentNotificationStore.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Panel/Startup/PanelBootstrap.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Panel/Startup/PanelBootstrap.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Proxy/FilterMode.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Proxy/FilterMode.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Proxy/WebFilteringModule.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Proxy/WebFilteringModule.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Proxy/alerts/BlockAlertDispatcher.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Proxy/alerts/BlockAlertDispatcher.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Proxy/alerts/BlockEvent.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Proxy/alerts/BlockEvent.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Proxy/events/NavigationEvent.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Proxy/events/NavigationEvent.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Proxy/events/NavigationEventDispatcher.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Proxy/events/NavigationEventDispatcher.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Proxy/logging/FilteringAuditLog.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Proxy/logging/FilteringAuditLog.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Proxy/mode/ModeChangeListener.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Proxy/mode/ModeChangeListener.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Proxy/mode/ModeManager.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Proxy/mode/ModeManager.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Proxy/network/ClientIpResolver.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Proxy/network/ClientIpResolver.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Proxy/network/SystemProxyManager.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Proxy/network/SystemProxyManager.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Proxy/rules/BloomFilter.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Proxy/rules/BloomFilter.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Proxy/rules/DomainTrie.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Proxy/rules/DomainTrie.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Proxy/rules/RuleDefinition.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Proxy/rules/RuleDefinition.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Proxy/rules/RuleEngine.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Proxy/rules/RuleEngine.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Proxy/rules/RuleMatch.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Proxy/rules/RuleMatch.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Proxy/rules/RuleService.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Proxy/rules/RuleService.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Proxy/rules/RuleSet.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Proxy/rules/RuleSet.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Proxy/rules/RuleSynchronizer.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Proxy/rules/RuleSynchronizer.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Proxy/rules/RuleType.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Proxy/rules/RuleType.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Proxy/server/FilteringProxyServer.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Proxy/server/FilteringProxyServer.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Proxy/tls/HostCertificateGenerator.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Proxy/tls/HostCertificateGenerator.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Proxy/tls/RemoteAccesorMitmManager.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Proxy/tls/RemoteAccesorMitmManager.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Proxy/tls/RootCertificateAuthority.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Proxy/tls/RootCertificateAuthority.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Proxy/web/BlockTemplateEngine.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Proxy/web/BlockTemplateEngine.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Runtime/AgentRuntimeInfo.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Runtime/AgentRuntimeInfo.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Runtime/AgentTimestamps.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Runtime/AgentTimestamps.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Runtime/AutostartManager.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Runtime/AutostartManager.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Runtime/LibraryBootstrapper.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Runtime/LibraryBootstrapper.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Shell/CmdRunner.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Shell/CmdRunner.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Shell/PowershellRunner.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Shell/PowershellRunner.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Shell/ShellContext.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Shell/ShellContext.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Streaming/FfmpegExecutableResolver.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Streaming/FfmpegExecutableResolver.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Streaming/GraphicsAdapterDetector.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Streaming/GraphicsAdapterDetector.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Streaming/StreamConfiguration.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Streaming/StreamConfiguration.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Streaming/StreamingBackend.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Streaming/StreamingBackend.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/System/FileManager.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/System/FileManager.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/System/HardwareReporter.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/System/HardwareReporter.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/System/InputLockManager.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/System/InputLockManager.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/System/LocationReporter.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/System/LocationReporter.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/System/LockScreenConfiguration.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/System/LockScreenConfiguration.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/System/LockScreenController.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/System/LockScreenController.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/System/ProcessKillCommand.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/System/ProcessKillCommand.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/System/RemoteAccesorInfo.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/System/RemoteAccesorInfo.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/System/SystemController.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/System/SystemController.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/System/WinAPI.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/System/WinAPI.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Tasks/MessagePoller.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Tasks/MessagePoller.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Tasks/ResilientTaskScheduler.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Tasks/ResilientTaskScheduler.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Tasks/StatusReporter.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Tasks/StatusReporter.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Update/AgentUpdateInfo.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Update/AgentUpdateInfo.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Update/UpdateNotificationManager.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Update/UpdateNotificationManager.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Update/UpdateNotificationWindow.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/Update/UpdateNotificationWindow.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/test/java/pl/tomekf1846/Agent/Proxy/rules/RuleEngineTest.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/test/java/pl/tomekf1846/Agent/Proxy/rules/RuleEngineTest.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/test/java/pl/tomekf1846/Agent/Streaming/StreamTest.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/test/java/pl/tomekf1846/Agent/Streaming/StreamTest.java" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -168,7 +202,7 @@
       <workItem from="1763046576888" duration="494000" />
       <workItem from="1763047431510" duration="2066000" />
       <workItem from="1763050655919" duration="1498000" />
-      <workItem from="1763052176826" duration="5362000" />
+      <workItem from="1763052176826" duration="6063000" />
     </task>
     <task id="LOCAL-00001" summary="Zaktualizowano działalność panelu aby był najlepiej zopytymalizowany">
       <option name="closed" value="true" />
@@ -218,7 +252,23 @@
       <option name="project" value="LOCAL" />
       <updated>1763052666210</updated>
     </task>
-    <option name="localTasksCounter" value="7" />
+    <task id="LOCAL-00007" summary="BIG Poprawki kodu">
+      <option name="closed" value="true" />
+      <created>1763061103716</created>
+      <option name="number" value="00007" />
+      <option name="presentableId" value="LOCAL-00007" />
+      <option name="project" value="LOCAL" />
+      <updated>1763061103716</updated>
+    </task>
+    <task id="LOCAL-00008" summary="BIG Poprawki kodu">
+      <option name="closed" value="true" />
+      <created>1763061366152</created>
+      <option name="number" value="00008" />
+      <option name="presentableId" value="LOCAL-00008" />
+      <option name="project" value="LOCAL" />
+      <updated>1763061366154</updated>
+    </task>
+    <option name="localTasksCounter" value="9" />
     <servers />
   </component>
   <component name="TypeScriptGeneratedFilesManager">
@@ -243,6 +293,7 @@
     <MESSAGE value="Zmieniono instalator na C++" />
     <MESSAGE value="Poprawki z C++" />
     <MESSAGE value="Poprawki z C++ (Mogą psuć)" />
-    <option name="LAST_COMMIT_MESSAGE" value="Poprawki z C++ (Mogą psuć)" />
+    <MESSAGE value="BIG Poprawki kodu" />
+    <option name="LAST_COMMIT_MESSAGE" value="BIG Poprawki kodu" />
   </component>
 </project>
