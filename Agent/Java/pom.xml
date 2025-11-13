@@ -37,6 +37,17 @@
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
         <file.encoding>UTF-8</file.encoding>
 
+        <signing.certificate.dir>${project.build.directory}/signing</signing.certificate.dir>
+        <signing.certificate.pfx>${signing.certificate.dir}/RemoteAccesorCodeSigning.p12</signing.certificate.pfx>
+        <signing.certificate.cer>${signing.certificate.dir}/RemoteAccesorCodeSigning.cer</signing.certificate.cer>
+        <signing.certificate.alias>remoteaccesor</signing.certificate.alias>
+        <signing.certificate.dname>CN=RemoteAccesor Code Signing, O=RemoteAccesor, C=PL</signing.certificate.dname>
+        <signing.certificate.password>RemoteAccesor!2025</signing.certificate.password>
+        <signing.timestamp.url>http://timestamp.digicert.com</signing.timestamp.url>
+        <powershell.executable>powershell.exe</powershell.executable>
+        <signtool.executable>signtool</signtool.executable>
+        <jarsigner.executable>jarsigner</jarsigner.executable>
+
         <commons-codec.version>1.19.0</commons-codec.version>
         <commons-io.version>2.20.0</commons-io.version>
         <commons-lang3.version>3.19.0</commons-lang3.version>
@@ -337,6 +348,87 @@
             </plugin>
 
             <plugin>
+                <artifactId>maven-antrun-plugin</artifactId>
+                <version>3.1.0</version>
+                <executions>
+                    <execution>
+                        <id>ensure-signing-certificate</id>
+                        <phase>initialize</phase>
+                        <configuration>
+                            <target>
+                                <exec executable="${powershell.executable}" osfamily="windows">
+                                    <arg value="-NoProfile" />
+                                    <arg value="-ExecutionPolicy" />
+                                    <arg value="Bypass" />
+                                    <arg value="-File" />
+                                    <arg value="&quot;${project.basedir}\scripts\ensure-signing-certificate.ps1&quot;" />
+                                    <arg value="-CertificateDirectory" />
+                                    <arg value="&quot;${signing.certificate.dir}&quot;" />
+                                    <arg value="-PfxPath" />
+                                    <arg value="&quot;${signing.certificate.pfx}&quot;" />
+                                    <arg value="-CerPath" />
+                                    <arg value="&quot;${signing.certificate.cer}&quot;" />
+                                    <arg value="-Alias" />
+                                    <arg value="${signing.certificate.alias}" />
+                                    <arg value="-StorePassword" />
+                                    <arg value="${signing.certificate.password}" />
+                                    <arg value="-DistinguishedName" />
+                                    <arg value="&quot;${signing.certificate.dname}&quot;" />
+                                </exec>
+                            </target>
+                        </configuration>
+                        <goals>
+                            <goal>run</goal>
+                        </goals>
+                    </execution>
+
+                    <execution>
+                        <id>sign-distribution-artifacts</id>
+                        <phase>package</phase>
+                        <configuration>
+                            <target>
+                                <macrodef name="sign-artifact">
+                                    <attribute name="path" />
+                                    <sequential>
+                                        <exec executable="${powershell.executable}" osfamily="windows">
+                                            <arg value="-NoProfile" />
+                                            <arg value="-ExecutionPolicy" />
+                                            <arg value="Bypass" />
+                                            <arg value="-File" />
+                                            <arg value="&quot;${project.basedir}\scripts\sign-artifact.ps1&quot;" />
+                                            <arg value="-FilePath" />
+                                            <arg value="&quot;@{path}&quot;" />
+                                            <arg value="-PfxPath" />
+                                            <arg value="&quot;${signing.certificate.pfx}&quot;" />
+                                            <arg value="-Password" />
+                                            <arg value="${signing.certificate.password}" />
+                                            <arg value="-TimestampUrl" />
+                                            <arg value="${signing.timestamp.url}" />
+                                            <arg value="-Alias" />
+                                            <arg value="${signing.certificate.alias}" />
+                                            <arg value="-SignToolExecutable" />
+                                            <arg value="${signtool.executable}" />
+                                            <arg value="-JarSignerExecutable" />
+                                            <arg value="${jarsigner.executable}" />
+                                        </exec>
+                                    </sequential>
+                                </macrodef>
+
+                                <sign-artifact path="${project.build.directory}\RemoteAccesor-Agent-${agent.version}.jar" />
+                                <sign-artifact path="${project.build.directory}\RemoteAccesor-Panel-${agent.version}.jar" />
+                                <sign-artifact path="${project.build.directory}\RemoteAccesor-ALL-${agent.version}.jar" />
+                                <sign-artifact path="${project.build.directory}\RemoteAccesor-Agent-${agent.version}.exe" />
+                                <sign-artifact path="${project.build.directory}\RemoteAccesor-Panel-${agent.version}.exe" />
+                            </target>
+                        </configuration>
+                        <goals>
+                            <goal>run</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+
+            <plugin>
                 <artifactId>maven-resources-plugin</artifactId>
                 <version>3.3.1</version>
                 <executions>
@@ -593,6 +685,8 @@
                                         <argument>-d</argument>
                                         <argument>LicenseEnRtf=${project.basedir}/src/main/wix/license-en.rtf</argument>
                                         <argument>-d</argument>
+                                        <argument>SigningCertificate=${signing.certificate.cer}</argument>
+                                        <argument>-d</argument>
                                         <argument>CustomActionsDll=${custom.actions.dll}</argument>
                                         <argument>-intermediatefolder</argument>
                                         <argument>${wix.intermediate.dir}</argument>
@@ -602,6 +696,80 @@
                                         <argument>${distribution.msi.output.dir}/RemoteAccesor-ALL-${agent.version}.wixpdb</argument>
                                     </arguments>
                                 </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+
+                    <plugin>
+                        <artifactId>maven-antrun-plugin</artifactId>
+                        <version>3.1.0</version>
+                        <executions>
+                            <execution>
+                                <id>sign-custom-actions</id>
+                                <phase>generate-resources</phase>
+                                <configuration>
+                                    <target>
+                                        <exec executable="${powershell.executable}" osfamily="windows">
+                                            <arg value="-NoProfile" />
+                                            <arg value="-ExecutionPolicy" />
+                                            <arg value="Bypass" />
+                                            <arg value="-File" />
+                                            <arg value="&quot;${project.basedir}\scripts\sign-artifact.ps1&quot;" />
+                                            <arg value="-FilePath" />
+                                            <arg value="&quot;${custom.actions.dll}&quot;" />
+                                            <arg value="-PfxPath" />
+                                            <arg value="&quot;${signing.certificate.pfx}&quot;" />
+                                            <arg value="-Password" />
+                                            <arg value="${signing.certificate.password}" />
+                                            <arg value="-TimestampUrl" />
+                                            <arg value="${signing.timestamp.url}" />
+                                            <arg value="-Alias" />
+                                            <arg value="${signing.certificate.alias}" />
+                                            <arg value="-SignToolExecutable" />
+                                            <arg value="${signtool.executable}" />
+                                            <arg value="-JarSignerExecutable" />
+                                            <arg value="${jarsigner.executable}" />
+                                            <arg value="-Optional" />
+                                        </exec>
+                                    </target>
+                                </configuration>
+                                <goals>
+                                    <goal>run</goal>
+                                </goals>
+                            </execution>
+
+                            <execution>
+                                <id>sign-msi</id>
+                                <phase>package</phase>
+                                <configuration>
+                                    <target>
+                                        <exec executable="${powershell.executable}" osfamily="windows">
+                                            <arg value="-NoProfile" />
+                                            <arg value="-ExecutionPolicy" />
+                                            <arg value="Bypass" />
+                                            <arg value="-File" />
+                                            <arg value="&quot;${project.basedir}\scripts\sign-artifact.ps1&quot;" />
+                                            <arg value="-FilePath" />
+                                            <arg value="&quot;${distribution.msi.output.dir}\RemoteAccesor-ALL.msi&quot;" />
+                                            <arg value="-PfxPath" />
+                                            <arg value="&quot;${signing.certificate.pfx}&quot;" />
+                                            <arg value="-Password" />
+                                            <arg value="${signing.certificate.password}" />
+                                            <arg value="-TimestampUrl" />
+                                            <arg value="${signing.timestamp.url}" />
+                                            <arg value="-Alias" />
+                                            <arg value="${signing.certificate.alias}" />
+                                            <arg value="-SignToolExecutable" />
+                                            <arg value="${signtool.executable}" />
+                                            <arg value="-JarSignerExecutable" />
+                                            <arg value="${jarsigner.executable}" />
+                                            <arg value="-Optional" />
+                                        </exec>
+                                    </target>
+                                </configuration>
+                                <goals>
+                                    <goal>run</goal>
+                                </goals>
                             </execution>
                         </executions>
                     </plugin>
