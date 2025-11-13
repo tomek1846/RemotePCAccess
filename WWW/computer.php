@@ -1138,6 +1138,15 @@ $pageCsrf = auth_generate_csrf();
     </nav>
 </header>
 <main class="details">
+    <div class="offline-banner" data-offline-banner hidden aria-hidden="true" role="status">
+        <span class="offline-banner__label">
+            <strong>Tryb offline.</strong>
+            <span data-offline-banner-text>Wyświetlana jest ostatnia zapisana wersja strony.</span>
+        </span>
+        <button type="button" class="offline-banner__close" data-offline-banner-close>Powróć do trybu online</button>
+    </div>
+
+    <div class="details__content" data-offline-source>
     <?php if ($flash): ?>
         <div
             class="alert alert--<?= htmlspecialchars($flash['type']) ?>"
@@ -1487,6 +1496,10 @@ $pageCsrf = auth_generate_csrf();
                                             <h3 class="media-stream__offline-title">Agent jest offline</h3>
                                             <p class="media-stream__offline-description"><?= htmlspecialchars('Powód: ' . $offlineReasonLabel . '.', ENT_QUOTES) ?></p>
                                             <p class="media-stream__offline-hint"><?= htmlspecialchars($offlineHeartbeatMessage, ENT_QUOTES) ?></p>
+                                            <div class="media-stream__offline-actions">
+                                                <button type="button" class="btn btn--primary btn--small" data-offline-refresh>Odśwież połączenie</button>
+                                                <button type="button" class="btn btn--ghost btn--small" data-offline-open aria-disabled="true" disabled>Strona offline</button>
+                                            </div>
                                         </div>
                                     </div>
                                 </div>
@@ -1799,7 +1812,38 @@ $pageCsrf = auth_generate_csrf();
         <?php endif; ?>
     </aside>
     <?php endif; ?>
+    </div>
 </main>
+<div
+    class="offline-overlay"
+    data-offline-overlay
+    hidden
+    aria-hidden="true"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="offline-overlay-title"
+    aria-describedby="offline-overlay-info"
+>
+    <div class="offline-overlay__dialog" data-offline-dialog tabindex="-1">
+        <header class="offline-overlay__header">
+            <h2 class="offline-overlay__title" id="offline-overlay-title">Strona offline</h2>
+            <button type="button" class="offline-overlay__close" data-offline-overlay-close aria-label="Zamknij widok offline">
+                <span aria-hidden="true">&times;</span>
+            </button>
+        </header>
+        <div class="offline-overlay__notice" id="offline-overlay-info">
+            <p>Wyświetlana jest ostatnia zapisana wersja strony. Wszystkie akcje są zablokowane do czasu powrotu agenta online.</p>
+        </div>
+        <div class="offline-overlay__body">
+            <div class="offline-overlay__content" data-offline-content>
+                <p class="offline-overlay__empty" data-offline-empty>Brak zapisanej wersji offline.</p>
+            </div>
+        </div>
+        <footer class="offline-overlay__footer">
+            <p class="offline-overlay__timestamp" data-offline-timestamp>Brak zapisanej wersji offline.</p>
+        </footer>
+    </div>
+</div>
     <div class="modal" data-update-modal hidden data-update-required="<?= $agentUpdateRequiresAttention ? 'true' : 'false' ?>">
         <div class="modal__overlay" data-update-modal-close></div>
         <div class="modal__dialog modal__dialog--wide" role="dialog" aria-modal="true" aria-labelledby="update-modal-title">
