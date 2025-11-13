@@ -31,6 +31,11 @@
         <custom.actions.dll>${custom.actions.output.dir}/RemoteAccesor.CustomActions.dll</custom.actions.dll>
         <custom.actions.cmake.build.dir>${project.build.directory}/custom-actions-cmake</custom.actions.cmake.build.dir>
         <custom.actions.cmake.generator>Visual Studio 17 2022</custom.actions.cmake.generator>
+        <custom.actions.msvc.path>C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/VC/Tools/MSVC/14.44.35207</custom.actions.msvc.path>
+        <custom.actions.cxx.compiler>${custom.actions.msvc.path}/bin/Hostx64/x64/cl.exe</custom.actions.cxx.compiler>
+        <custom.actions.vcvars.path>C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/VC/Auxiliary/Build/vcvars64.bat</custom.actions.vcvars.path>
+        <custom.actions.configure.cmd><![CDATA[/c "call \"${custom.actions.vcvars.path}\" && cmake -S \"${project.basedir}/src/main/cpp\" -B \"${custom.actions.cmake.build.dir}\" -G \"${custom.actions.cmake.generator}\" -A ${custom.actions.platform} -DCMAKE_CXX_COMPILER=\"${custom.actions.cxx.compiler}\" -DREMOTEACCESOR_MSVC_PATH=\"${custom.actions.msvc.path}\" -DREMOTEACCESOR_OUTPUT_DIR=\"${custom.actions.output.dir}\""]]></custom.actions.configure.cmd>
+        <custom.actions.build.cmd><![CDATA[/c "call \"${custom.actions.vcvars.path}\" && cmake --build \"${custom.actions.cmake.build.dir}\" --config ${custom.actions.configuration}"]]></custom.actions.build.cmd>
         <maven.compiler.source>17</maven.compiler.source>
         <maven.compiler.target>17</maven.compiler.target>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -509,20 +514,8 @@
                                     <goal>exec</goal>
                                 </goals>
                                 <configuration>
-                                    <executable>cmake</executable>
-                                    <workingDirectory>${project.basedir}/src/main/cpp</workingDirectory>
-                                    <arguments>
-                                        <argument>-S</argument>
-                                        <argument>${project.basedir}/src/main/cpp</argument>
-                                        <argument>-B</argument>
-                                        <argument>${custom.actions.cmake.build.dir}</argument>
-                                        <argument>-G</argument>
-                                        <argument>${custom.actions.cmake.generator}</argument>
-                                        <argument>-A</argument>
-                                        <argument>${custom.actions.platform}</argument>
-                                        <argument>-DCMAKE_CXX_COMPILER=C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x64/cl.exe</argument>
-                                        <argument>-DREMOTEACCESOR_OUTPUT_DIR=${custom.actions.output.dir}</argument>
-                                    </arguments>
+                                    <executable>cmd</executable>
+                                    <commandlineArgs>${custom.actions.configure.cmd}</commandlineArgs>
                                 </configuration>
                             </execution>
                             <execution>
@@ -532,14 +525,8 @@
                                     <goal>exec</goal>
                                 </goals>
                                 <configuration>
-                                    <executable>cmake</executable>
-                                    <workingDirectory>${project.basedir}/src/main/cpp</workingDirectory>
-                                    <arguments>
-                                        <argument>--build</argument>
-                                        <argument>${custom.actions.cmake.build.dir}</argument>
-                                        <argument>--config</argument>
-                                        <argument>${custom.actions.configuration}</argument>
-                                    </arguments>
+                                    <executable>cmd</executable>
+                                    <commandlineArgs>${custom.actions.build.cmd}</commandlineArgs>
                                 </configuration>
                             </execution>
                             <execution>
