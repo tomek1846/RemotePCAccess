@@ -46,6 +46,7 @@
         <signing.timestamp.url>http://timestamp.digicert.com</signing.timestamp.url>
         <signtool.executable>signtool</signtool.executable>
         <jarsigner.executable>jarsigner</jarsigner.executable>
+        <signing.skip>false</signing.skip>
 
         <commons-codec.version>1.19.0</commons-codec.version>
         <commons-io.version>2.20.0</commons-io.version>
@@ -421,6 +422,7 @@
                         <id>sign-distribution-artifacts</id>
                         <phase>package</phase>
                         <configuration>
+                            <skip>${signing.skip}</skip>
                             <target>
                                 <apply executable="${jarsigner.executable}" osfamily="windows" failonerror="true">
                                     <fileset dir="${project.build.directory}">
@@ -549,6 +551,13 @@
     </build>
 
     <profiles>
+        <profile>
+            <id>skip-signing</id>
+            <properties>
+                <signing.skip>true</signing.skip>
+            </properties>
+        </profile>
+
         <profile>
             <id>windows-msi</id>
             <activation>
@@ -749,6 +758,7 @@
                                 <id>sign-custom-actions</id>
                                 <phase>generate-resources</phase>
                                 <configuration>
+                                    <skip>${signing.skip}</skip>
                                     <target>
                                         <apply executable="${signtool.executable}" osfamily="windows" failonerror="true">
                                             <fileset dir="${custom.actions.output.dir}" includes="RemoteAccesor.CustomActions.dll" erroronmissingdir="false" />
@@ -776,6 +786,7 @@
                                 <id>sign-msi</id>
                                 <phase>package</phase>
                                 <configuration>
+                                    <skip>${signing.skip}</skip>
                                     <target>
                                         <apply executable="${signtool.executable}" osfamily="windows" failonerror="true">
                                             <fileset dir="${distribution.msi.output.dir}" includes="RemoteAccesor-ALL.msi" erroronmissingdir="false" />
