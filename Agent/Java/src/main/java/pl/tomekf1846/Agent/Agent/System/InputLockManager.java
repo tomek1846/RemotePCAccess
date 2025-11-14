@@ -44,6 +44,8 @@ public final class InputLockManager {
     private volatile boolean cursorClipped;
     private volatile boolean cursorHidden;
     private volatile int cursorVisibilityAdjustments;
+    private volatile boolean restoreMouseAfterComputerUnlock;
+    private volatile boolean restoreKeyboardAfterComputerUnlock;
 
     private HookThread hookThread;
     private volatile boolean hookInitializationFailed;
@@ -131,6 +133,7 @@ public final class InputLockManager {
                 ? configuration
                 : LockScreenConfiguration.defaultConfiguration();
 
+        boolean shouldLockMouse = false;
         synchronized (stateLock) {
             activeConfiguration = applied;
             if (computerLocked) {
@@ -138,6 +141,19 @@ public final class InputLockManager {
                 return ActionOutcome.success("Zmieniono konfigurację blokady komputera.");
             }
             computerLocked = true;
+            restoreMouseAfterComputerUnlock = !mouseLocked;
+            if (!mouseLocked) {
+                mouseLocked = true;
+                shouldLockMouse = true;
+            }
+            restoreKeyboardAfterComputerUnlock = !keyboardLocked;
+            if (!keyboardLocked) {
+                keyboardLocked = true;
+            }
+        }
+
+        if (shouldLockMouse) {
+            refreshMouseConstraints();
         }
 
         lockScreenController.show(applied);
@@ -149,14 +165,29 @@ public final class InputLockManager {
             return ActionOutcome.failure("Blokada komputera jest obsługiwana wyłącznie w systemie Windows.");
         }
         boolean wasLocked;
+        boolean shouldUnlockMouse = false;
+        boolean shouldUnlockKeyboard = false;
         synchronized (stateLock) {
             wasLocked = computerLocked;
             if (!computerLocked) {
                 activeConfiguration = null;
+                restoreMouseAfterComputerUnlock = false;
+                restoreKeyboardAfterComputerUnlock = false;
                 return ActionOutcome.success("Komputer był już odblokowany.");
             }
             computerLocked = false;
             activeConfiguration = null;
+            shouldUnlockMouse = restoreMouseAfterComputerUnlock && mouseLocked;
+            shouldUnlockKeyboard = restoreKeyboardAfterComputerUnlock && keyboardLocked;
+            restoreMouseAfterComputerUnlock = false;
+            restoreKeyboardAfterComputerUnlock = false;
+        }
+
+        if (shouldUnlockMouse) {
+            unlockMouse();
+        }
+        if (shouldUnlockKeyboard) {
+            unlockKeyboard();
         }
 
         if (wasLocked) {
