@@ -22,6 +22,7 @@ $accountStylesVersion = @filemtime(__DIR__ . '/account.css') ?: time();
 
 if ($view === 'landing') {
     ?>
+        
     <!DOCTYPE html>
     <html lang="pl">
     <head>
