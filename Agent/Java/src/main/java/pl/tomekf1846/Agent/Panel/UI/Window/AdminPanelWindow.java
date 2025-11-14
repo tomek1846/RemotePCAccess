@@ -10,6 +10,9 @@ import org.cef.CefClient;
 import org.cef.CefSettings;
 import org.cef.browser.CefBrowser;
 import org.cef.browser.CefFrame;
+import org.cef.callback.CefJSDialogCallback;
+import org.cef.handler.CefJSDialogHandler;
+import org.cef.handler.CefJSDialogHandlerAdapter;
 import org.cef.handler.CefLifeSpanHandlerAdapter;
 import org.cef.handler.CefLoadHandlerAdapter;
 import org.cef.handler.CefRequestHandlerAdapter;
@@ -36,6 +39,9 @@ import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.imageio.ImageIO;
 import javax.swing.JButton;
+import javax.swing.AbstractAction;
+import javax.swing.JComponent;
+import javax.swing.JDialog;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
@@ -46,6 +52,10 @@ import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import javax.swing.UIManager;
 import javax.swing.WindowConstants;
+import javax.swing.JTextArea;
+import javax.swing.JTextField;
+import javax.swing.KeyStroke;
+import javax.swing.border.EmptyBorder;
 import java.awt.AlphaComposite;
 import java.awt.BasicStroke;
 import java.awt.BorderLayout;
@@ -70,6 +80,8 @@ import java.awt.Toolkit;
 import java.awt.TrayIcon;
 import java.awt.Window;
 import java.awt.event.ComponentAdapter;
+import java.awt.event.KeyEvent;
+import java.awt.event.ActionEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.event.WindowAdapter;
@@ -413,6 +425,7 @@ public final class AdminPanelWindow {
                 cefClient.addRequestHandler(new PanelRequestHandler());
                 cefClient.addLifeSpanHandler(new PanelLifeSpanHandler());
                 cefClient.addLoadHandler(new PanelLoadHandler());
+                cefClient.addJSDialogHandler(new PanelJSDialogHandler());
 
                 cefBrowser = cefClient.createBrowser(panelUrl, false, false);
                 browserComponent = cefBrowser.getUIComponent();
@@ -678,9 +691,9 @@ public final class AdminPanelWindow {
                 "        height: 100vh;",
                 "      }",
                 "      .card {",
-                "        background: rgba(18, 26, 44, 0.86);",
-                "        border-radius: 18px;",
-                "        box-shadow: 0 20px 60px rgba(4, 8, 20, 0.55);",
+                "        background: rgba(18, 26, 44, 0.9);",
+                "        border-radius: 20px;",
+                "        box-shadow: 0 28px 72px rgba(4, 8, 20, 0.6);",
                 "        padding: 48px 56px;",
                 "        text-align: center;",
                 "        max-width: 520px;",
@@ -696,6 +709,32 @@ public final class AdminPanelWindow {
                 "        color: #b7c3e8;",
                 "        margin-bottom: 0;",
                 "      }",
+                "      .card-actions {",
+                "        margin-top: 32px;",
+                "        display: flex;",
+                "        justify-content: center;",
+                "      }",
+                "      button {",
+                "        font-family: 'Segoe UI Semibold', sans-serif;",
+                "        font-size: 15px;",
+                "        padding: 12px 32px;",
+                "        border-radius: 999px;",
+                "        border: 1px solid rgba(96, 165, 250, 0.45);",
+                "        background: linear-gradient(135deg, #4b7cf0, #5a8af6);",
+                "        color: #f4f7ff;",
+                "        cursor: pointer;",
+                "        box-shadow: 0 12px 30px rgba(40, 70, 160, 0.45);",
+                "        transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;",
+                "      }",
+                "      button:hover {",
+                "        transform: translateY(-1px);",
+                "        box-shadow: 0 16px 36px rgba(40, 70, 160, 0.55);",
+                "      }",
+                "      button:active {",
+                "        transform: translateY(0);",
+                "        box-shadow: 0 8px 20px rgba(40, 70, 160, 0.45);",
+                "        background: linear-gradient(135deg, #426ee0, #4f7ce8);",
+                "      }",
                 "    </style>",
                 "  </head>",
                 "  <body>",
@@ -704,7 +743,20 @@ public final class AdminPanelWindow {
                 "      <p>Wygląda na to, że połączenie zostało przerwane. " +
                         "RemoteAccesor spróbuje wznowić sesję automatycznie, gdy tylko sieć będzie dostępna." +
                         "</p>",
+                "      <div class=\"card-actions\">",
+                "        <button type=\"button\" id=\"retry\">Spróbuj ponownie</button>",
+                "      </div>",
                 "    </div>",
+                "    <script>",
+                "      const reload = () => window.location.reload();",
+                "      document.getElementById('retry')?.addEventListener('click', reload);",
+                "      window.addEventListener('keydown', (event) => {",
+                "        if (event.key === 'Enter') {",
+                "          event.preventDefault();",
+                "          reload();",
+                "        }",
+                "      });",
+                "    </script>",
                 "  </body>",
                 "</html>");
     }
@@ -1441,6 +1493,386 @@ public final class AdminPanelWindow {
         }
     }
 
+    private final class PanelJSDialogHandler extends CefJSDialogHandlerAdapter {
+        @Override
+        public boolean onJSDialog(CefBrowser browser, String originUrl, CefJSDialogHandler.JSDialogType dialogType,
+                                  String messageText, String defaultPromptText, CefJSDialogCallback callback,
+                                  BoolRef suppressMessage) {
+            if (suppressMessage != null) {
+                suppressMessage.set(false);
+            }
+            DialogResult result = showDialog(dialogType, messageText, defaultPromptText, originUrl);
+            switch (dialogType) {
+                case JSDIALOGTYPE_PROMPT -> {
+                    if (result.confirmed) {
+                        callback.Continue(true, result.userInput);
+                    } else {
+                        callback.Continue(false, "");
+                    }
+                }
+                case JSDIALOGTYPE_CONFIRM -> callback.Continue(result.confirmed, "");
+                case JSDIALOGTYPE_ALERT -> {
+                    if (result.confirmed) {
+                        callback.Continue(true, "");
+                    } else {
+                        callback.Continue(false, "");
+                    }
+                }
+                default -> callback.Continue(false, "");
+            }
+            return true;
+        }
+
+        @Override
+        public boolean onBeforeUnloadDialog(CefBrowser browser, String messageText, boolean isReload,
+                                            CefJSDialogCallback callback) {
+            String message = messageText;
+            if (message == null || message.isBlank()) {
+                message = isReload
+                        ? "Czy na pewno chcesz odświeżyć tę stronę? Niezapisane zmiany mogą zostać utracone."
+                        : "Czy na pewno chcesz opuścić tę stronę?";
+            }
+            DialogResult result = showDialog(CefJSDialogHandler.JSDialogType.JSDIALOGTYPE_CONFIRM, message, "", null);
+            if (result.confirmed) {
+                callback.Continue(true, "");
+            } else {
+                callback.Continue(false, "");
+            }
+            return true;
+        }
+
+        private DialogResult showDialog(CefJSDialogHandler.JSDialogType type, String messageText,
+                                         String defaultPromptText, String originUrl) {
+            if (frame == null) {
+                return DialogResult.cancel();
+            }
+            CountDownLatch latch = new CountDownLatch(1);
+            AtomicReference<DialogResult> resultRef = new AtomicReference<>(DialogResult.cancel());
+            Runnable task = () -> {
+                try {
+                    ThemePalette palette = themePalette != null
+                            ? themePalette
+                            : ThemePalette.forTheme(currentTheme != null ? currentTheme : SystemTheme.DARK);
+                    JSDialogWindow dialog = new JSDialogWindow(frame, palette, type,
+                            messageText, defaultPromptText, originUrl);
+                    dialog.setVisible(true);
+                    resultRef.set(dialog.getResult());
+                } finally {
+                    latch.countDown();
+                }
+            };
+            if (SwingUtilities.isEventDispatchThread()) {
+                task.run();
+            } else {
+                SwingUtilities.invokeLater(task);
+            }
+            try {
+                latch.await();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            return resultRef.get();
+        }
+    }
+
+    private final class JSDialogWindow extends JDialog {
+        private DialogResult result = DialogResult.cancel();
+        private final JTextField promptField;
+
+        JSDialogWindow(JFrame owner, ThemePalette palette, CefJSDialogHandler.JSDialogType dialogType,
+                       String messageText, String defaultPrompt, String originUrl) {
+            super(owner, true);
+            setUndecorated(true);
+            setBackground(new Color(0, 0, 0, 0));
+            setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+
+            DialogBackdrop backdrop = new DialogBackdrop();
+            setContentPane(backdrop);
+
+            DialogCardPanel card = new DialogCardPanel(palette);
+            card.setLayout(new BoxLayout(card, BoxLayout.Y_AXIS));
+            card.setBorder(new EmptyBorder(32, 40, 32, 40));
+
+            String titleText = switch (dialogType) {
+                case JSDIALOGTYPE_CONFIRM -> "Potwierdź działanie";
+                case JSDIALOGTYPE_PROMPT -> "Wymagane dane";
+                default -> "Komunikat";
+            };
+
+            JLabel title = new JLabel(titleText, SwingConstants.CENTER);
+            title.setFont(new Font("Segoe UI Semibold", Font.PLAIN, 20));
+            title.setForeground(palette.dialogTitleColor);
+            title.setAlignmentX(java.awt.Component.CENTER_ALIGNMENT);
+            card.add(title);
+
+            String formattedOrigin = formatOrigin(originUrl);
+            if (formattedOrigin != null) {
+                JLabel origin = new JLabel(formattedOrigin, SwingConstants.CENTER);
+                origin.setFont(new Font("Segoe UI", Font.PLAIN, 12));
+                origin.setForeground(palette.dialogOriginColor);
+                origin.setAlignmentX(java.awt.Component.CENTER_ALIGNMENT);
+                origin.setBorder(new EmptyBorder(8, 0, 0, 0));
+                card.add(origin);
+            }
+
+            String safeMessage = (messageText != null && !messageText.isBlank())
+                    ? messageText.trim()
+                    : "Brak dodatkowego komunikatu.";
+            JTextArea message = new JTextArea(safeMessage);
+            message.setLineWrap(true);
+            message.setWrapStyleWord(true);
+            message.setEditable(false);
+            message.setFocusable(false);
+            message.setOpaque(false);
+            message.setFont(new Font("Segoe UI", Font.PLAIN, 14));
+            message.setForeground(palette.dialogMessageColor);
+            message.setAlignmentX(java.awt.Component.CENTER_ALIGNMENT);
+            message.setBorder(new EmptyBorder(18, 0, 0, 0));
+            message.setMaximumSize(new Dimension(460, Short.MAX_VALUE));
+            card.add(message);
+
+            if (dialogType == CefJSDialogHandler.JSDialogType.JSDIALOGTYPE_PROMPT) {
+                promptField = new JTextField(defaultPrompt != null ? defaultPrompt : "");
+                promptField.setFont(new Font("Segoe UI", Font.PLAIN, 14));
+                promptField.setForeground(palette.dialogInputText);
+                promptField.setCaretColor(palette.dialogInputText);
+                promptField.setSelectionColor(new Color(
+                        palette.dialogButtonPrimary.getRed(),
+                        palette.dialogButtonPrimary.getGreen(),
+                        palette.dialogButtonPrimary.getBlue(),
+                        140
+                ));
+                promptField.setBackground(palette.dialogInputBackground);
+                promptField.setBorder(BorderFactory.createCompoundBorder(
+                        BorderFactory.createLineBorder(palette.dialogInputBorder, 1, true),
+                        new EmptyBorder(10, 14, 10, 14)
+                ));
+                promptField.setMaximumSize(new Dimension(420, 48));
+                promptField.setAlignmentX(java.awt.Component.CENTER_ALIGNMENT);
+                card.add(Box.createVerticalStrut(20));
+                card.add(promptField);
+            } else {
+                promptField = null;
+            }
+
+            card.add(Box.createVerticalStrut(24));
+
+            JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 12, 0));
+            actions.setOpaque(false);
+
+            if (dialogType != CefJSDialogHandler.JSDialogType.JSDIALOGTYPE_ALERT) {
+                DialogButton cancelButton = new DialogButton("Anuluj", false, palette);
+                cancelButton.addActionListener(e -> {
+                    result = DialogResult.cancel();
+                    dispose();
+                });
+                actions.add(cancelButton);
+            }
+
+            String confirmLabel = switch (dialogType) {
+                case JSDIALOGTYPE_PROMPT -> "Zapisz";
+                case JSDIALOGTYPE_CONFIRM -> "Potwierdź";
+                default -> "OK";
+            };
+
+            DialogButton confirmButton = new DialogButton(confirmLabel, true, palette);
+            confirmButton.addActionListener(e -> {
+                String value = promptField != null ? promptField.getText() : "";
+                result = DialogResult.confirm(value);
+                dispose();
+            });
+            actions.add(confirmButton);
+
+            actions.setAlignmentX(java.awt.Component.CENTER_ALIGNMENT);
+            card.add(actions);
+
+            java.awt.GridBagConstraints gbc = new java.awt.GridBagConstraints();
+            gbc.gridx = 0;
+            gbc.gridy = 0;
+            gbc.weightx = 1.0;
+            gbc.weighty = 1.0;
+            gbc.anchor = java.awt.GridBagConstraints.CENTER;
+            backdrop.add(card, gbc);
+
+            getRootPane().setDefaultButton(confirmButton);
+            getRootPane().registerKeyboardAction(new AbstractAction() {
+                        @Override
+                        public void actionPerformed(ActionEvent e) {
+                            result = DialogResult.cancel();
+                            dispose();
+                        }
+                    },
+                    KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0),
+                    JComponent.WHEN_IN_FOCUSED_WINDOW);
+
+            addWindowListener(new WindowAdapter() {
+                @Override
+                public void windowClosing(WindowEvent e) {
+                    result = DialogResult.cancel();
+                }
+            });
+
+            pack();
+            setLocationRelativeTo(owner);
+
+            if (promptField != null) {
+                SwingUtilities.invokeLater(() -> {
+                    promptField.requestFocusInWindow();
+                    promptField.selectAll();
+                });
+            } else {
+                SwingUtilities.invokeLater(confirmButton::requestFocusInWindow);
+            }
+        }
+
+        DialogResult getResult() {
+            return result != null ? result : DialogResult.cancel();
+        }
+
+        private String formatOrigin(String originUrl) {
+            if (originUrl == null || originUrl.isBlank()) {
+                return null;
+            }
+            try {
+                URI uri = new URI(originUrl);
+                String host = uri.getHost();
+                if (host != null && !host.isBlank()) {
+                    return host;
+                }
+            } catch (URISyntaxException ignored) {
+            }
+            return originUrl.trim();
+        }
+    }
+
+    private final class DialogBackdrop extends JPanel {
+        DialogBackdrop() {
+            super(new java.awt.GridBagLayout());
+            setOpaque(false);
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g2.setComposite(AlphaComposite.SrcOver.derive(0.75f));
+            g2.setColor(new Color(8, 12, 24, 180));
+            int width = Math.max(0, getWidth() - 16);
+            int height = Math.max(0, getHeight() - 16);
+            if (width > 0 && height > 0) {
+                g2.fillRoundRect(8, 8, width, height, 28, 28);
+            }
+            g2.dispose();
+            super.paintComponent(g);
+        }
+    }
+
+    private final class DialogCardPanel extends JPanel {
+        private final ThemePalette palette;
+
+        DialogCardPanel(ThemePalette palette) {
+            this.palette = palette;
+            setOpaque(false);
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            int width = getWidth();
+            int height = getHeight();
+            GradientPaint paint = new GradientPaint(
+                    0, 0, palette.dialogBackgroundTop,
+                    0, height, palette.dialogBackgroundBottom
+            );
+            g2.setPaint(paint);
+            g2.fillRoundRect(0, 0, width, height, 26, 26);
+            g2.dispose();
+            super.paintComponent(g);
+        }
+
+        @Override
+        protected void paintBorder(Graphics g) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g2.setColor(palette.dialogBorder);
+            g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 26, 26);
+            g2.dispose();
+        }
+    }
+
+    private final class DialogButton extends JButton {
+        private final boolean primary;
+        private final ThemePalette palette;
+
+        DialogButton(String text, boolean primary, ThemePalette palette) {
+            super(text);
+            this.primary = primary;
+            this.palette = palette;
+            setFocusPainted(false);
+            setBorderPainted(false);
+            setContentAreaFilled(false);
+            setOpaque(false);
+            setRolloverEnabled(true);
+            setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            setBorder(new EmptyBorder(10, 28, 10, 28));
+            setFont(new Font("Segoe UI Semibold", Font.PLAIN, 14));
+            setForeground(primary ? palette.dialogButtonPrimaryText : palette.dialogButtonSecondaryText);
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            int arc = 24;
+            int width = getWidth();
+            int height = getHeight();
+            if (primary) {
+                Color fill = palette.dialogButtonPrimary;
+                if (!isEnabled()) {
+                    fill = new Color(fill.getRed(), fill.getGreen(), fill.getBlue(), 160);
+                } else if (getModel().isPressed()) {
+                    fill = palette.dialogButtonPrimaryActive;
+                } else if (getModel().isRollover()) {
+                    fill = palette.dialogButtonPrimaryHover;
+                }
+                g2.setColor(fill);
+                g2.fillRoundRect(0, 0, width, height, arc, arc);
+            } else {
+                Color fill = palette.dialogButtonSecondary;
+                if (getModel().isPressed()) {
+                    fill = palette.dialogButtonSecondaryActive;
+                } else if (getModel().isRollover()) {
+                    fill = palette.dialogButtonSecondaryHover;
+                }
+                g2.setColor(fill);
+                g2.fillRoundRect(0, 0, width, height, arc, arc);
+                g2.setColor(palette.dialogButtonSecondaryBorder);
+                g2.drawRoundRect(0, 0, width - 1, height - 1, arc, arc);
+            }
+            g2.dispose();
+            super.paintComponent(g);
+        }
+    }
+
+    private static final class DialogResult {
+        final boolean confirmed;
+        final String userInput;
+
+        private DialogResult(boolean confirmed, String userInput) {
+            this.confirmed = confirmed;
+            this.userInput = userInput != null ? userInput : "";
+        }
+
+        static DialogResult confirm(String value) {
+            return new DialogResult(true, value);
+        }
+
+        static DialogResult cancel() {
+            return new DialogResult(false, "");
+        }
+    }
+
     private final class PanelRequestHandler extends CefRequestHandlerAdapter {
         private final CefResourceRequestHandler resourceRequestHandler = new CefResourceRequestHandlerAdapter() {
             @Override
@@ -1597,6 +2029,24 @@ public final class AdminPanelWindow {
         Color offlineButtonHover;
         Color offlineButtonActive;
         Color offlineButtonText;
+        Color dialogBackgroundTop;
+        Color dialogBackgroundBottom;
+        Color dialogBorder;
+        Color dialogTitleColor;
+        Color dialogMessageColor;
+        Color dialogOriginColor;
+        Color dialogButtonPrimary;
+        Color dialogButtonPrimaryHover;
+        Color dialogButtonPrimaryActive;
+        Color dialogButtonPrimaryText;
+        Color dialogButtonSecondary;
+        Color dialogButtonSecondaryHover;
+        Color dialogButtonSecondaryActive;
+        Color dialogButtonSecondaryText;
+        Color dialogButtonSecondaryBorder;
+        Color dialogInputBackground;
+        Color dialogInputBorder;
+        Color dialogInputText;
 
         static ThemePalette forTheme(SystemTheme theme) {
             ThemePalette palette = new ThemePalette();
@@ -1620,6 +2070,24 @@ public final class AdminPanelWindow {
                 palette.offlineButtonHover = new Color(88, 126, 244);
                 palette.offlineButtonActive = new Color(60, 96, 220);
                 palette.offlineButtonText = new Color(244, 247, 255);
+                palette.dialogBackgroundTop = new Color(244, 248, 255);
+                palette.dialogBackgroundBottom = new Color(228, 236, 255);
+                palette.dialogBorder = new Color(176, 192, 230);
+                palette.dialogTitleColor = new Color(40, 58, 108);
+                palette.dialogMessageColor = new Color(68, 86, 126);
+                palette.dialogOriginColor = new Color(112, 132, 170);
+                palette.dialogButtonPrimary = new Color(70, 104, 232);
+                palette.dialogButtonPrimaryHover = new Color(86, 124, 244);
+                palette.dialogButtonPrimaryActive = new Color(58, 92, 210);
+                palette.dialogButtonPrimaryText = new Color(244, 247, 255);
+                palette.dialogButtonSecondary = new Color(238, 242, 255);
+                palette.dialogButtonSecondaryHover = new Color(224, 232, 250);
+                palette.dialogButtonSecondaryActive = new Color(210, 222, 246);
+                palette.dialogButtonSecondaryText = new Color(46, 60, 104);
+                palette.dialogButtonSecondaryBorder = new Color(182, 198, 234);
+                palette.dialogInputBackground = new Color(248, 251, 255);
+                palette.dialogInputBorder = new Color(188, 206, 242);
+                palette.dialogInputText = new Color(32, 46, 92);
                 return palette;
             }
             palette.windowBackgroundBottom = new Color(18, 26, 44);
@@ -1641,6 +2109,24 @@ public final class AdminPanelWindow {
             palette.offlineButtonHover = new Color(86, 128, 244);
             palette.offlineButtonActive = new Color(56, 92, 210);
             palette.offlineButtonText = new Color(244, 247, 255);
+            palette.dialogBackgroundTop = new Color(28, 36, 58);
+            palette.dialogBackgroundBottom = new Color(18, 24, 40);
+            palette.dialogBorder = new Color(70, 88, 128);
+            palette.dialogTitleColor = new Color(234, 240, 255);
+            palette.dialogMessageColor = new Color(188, 198, 228);
+            palette.dialogOriginColor = new Color(136, 152, 196);
+            palette.dialogButtonPrimary = new Color(68, 108, 236);
+            palette.dialogButtonPrimaryHover = new Color(86, 128, 244);
+            palette.dialogButtonPrimaryActive = new Color(58, 92, 210);
+            palette.dialogButtonPrimaryText = new Color(244, 247, 255);
+            palette.dialogButtonSecondary = new Color(32, 40, 62);
+            palette.dialogButtonSecondaryHover = new Color(40, 50, 74);
+            palette.dialogButtonSecondaryActive = new Color(34, 46, 70);
+            palette.dialogButtonSecondaryText = new Color(216, 224, 248);
+            palette.dialogButtonSecondaryBorder = new Color(76, 96, 140);
+            palette.dialogInputBackground = new Color(26, 34, 54);
+            palette.dialogInputBorder = new Color(76, 100, 150);
+            palette.dialogInputText = new Color(228, 236, 255);
             return palette;
         }
     }
