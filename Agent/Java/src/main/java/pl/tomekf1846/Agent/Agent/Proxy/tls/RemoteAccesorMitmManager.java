@@ -1,33 +1,39 @@
 package pl.tomekf1846.Agent.Agent.Proxy.tls;
 
+import com.google.common.net.InetAddresses;
 import io.netty.handler.codec.http.HttpHeaders;
 import io.netty.handler.codec.http.HttpRequest;
 import org.littleshoot.proxy.MitmManager;
 
+import javax.net.ssl.ExtendedSSLSession;
 import javax.net.ssl.KeyManagerFactory;
+import javax.net.ssl.SNIHostName;
+import javax.net.ssl.SNIServerName;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLEngine;
+import javax.net.ssl.SSLParameters;
 import javax.net.ssl.SSLSession;
 import javax.net.ssl.TrustManager;
 import javax.net.ssl.TrustManagerFactory;
 import javax.net.ssl.X509ExtendedTrustManager;
 import javax.net.ssl.X509TrustManager;
-import javax.net.ssl.ExtendedSSLSession;
-import javax.net.ssl.SNIHostName;
-import javax.net.ssl.SNIServerName;
+import java.net.IDN;
+import java.net.Socket;
 import java.security.GeneralSecurityException;
 import java.security.KeyStore;
 import java.security.cert.CertificateException;
 import java.security.cert.X509Certificate;
-import java.net.Socket;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
-import java.util.Optional;
 
 public final class RemoteAccesorMitmManager implements MitmManager {
+    private static final String[] PREFERRED_PROTOCOLS = new String[] { "TLSv1.3", "TLSv1.2" };
     private final SSLContext serverContext;
     private final HostCertificateGenerator certificateGenerator;
     private final char[] password;
@@ -49,14 +55,14 @@ public final class RemoteAccesorMitmManager implements MitmManager {
     @Override
     public SSLEngine serverSslEngine(String peerHost, int peerPort) {
         SSLEngine engine = serverContext.createSSLEngine(peerHost, peerPort);
-        engine.setUseClientMode(true);
+        configureClientEngine(engine, peerHost);
         return engine;
     }
 
     @Override
     public SSLEngine serverSslEngine() {
         SSLEngine engine = serverContext.createSSLEngine();
-        engine.setUseClientMode(true);
+        configureClientEngine(engine, null);
         return engine;
     }
 
@@ -72,9 +78,9 @@ public final class RemoteAccesorMitmManager implements MitmManager {
             kmf.init(hostStore, password);
             SSLContext context = SSLContext.getInstance("TLS");
             context.init(kmf.getKeyManagers(), wrapTrustManagersForHost(host), null);
-            SSLEngine engine = context.createSSLEngine(host, serverSslSession != null ? serverSslSession.getPeerPort() : 0);
-            engine.setUseClientMode(false);
-            engine.setNeedClientAuth(false);
+            SSLEngine engine = context.createSSLEngine(host,
+                    serverSslSession != null ? serverSslSession.getPeerPort() : 0);
+            configureServerEngine(engine);
             return engine;
         } catch (Exception e) {
             throw new IllegalStateException("Nie udało się wygenerować certyfikatu MITM", e);
@@ -161,6 +167,71 @@ public final class RemoteAccesorMitmManager implements MitmManager {
             return true;
         }
         return false;
+    }
+
+    private void configureClientEngine(SSLEngine engine, String peerHost) {
+        engine.setUseClientMode(true);
+        applyPreferredProtocols(engine);
+        applySni(engine, peerHost);
+    }
+
+    private void configureServerEngine(SSLEngine engine) {
+        engine.setUseClientMode(false);
+        engine.setNeedClientAuth(false);
+        applyPreferredProtocols(engine);
+        SSLParameters parameters = engine.getSSLParameters();
+        parameters.setUseCipherSuitesOrder(true);
+        engine.setSSLParameters(parameters);
+    }
+
+    private void applyPreferredProtocols(SSLEngine engine) {
+        String[] supported = engine.getSupportedProtocols();
+        if (supported == null || supported.length == 0) {
+            return;
+        }
+        List<String> enabled = new ArrayList<>();
+        List<String> supportedList = Arrays.asList(supported);
+        for (String preferred : PREFERRED_PROTOCOLS) {
+            if (supportedList.contains(preferred)) {
+                enabled.add(preferred);
+            }
+        }
+        if (!enabled.isEmpty()) {
+            engine.setEnabledProtocols(enabled.toArray(new String[0]));
+        } else {
+            engine.setEnabledProtocols(supported);
+        }
+    }
+
+    private void applySni(SSLEngine engine, String host) {
+        if (host == null || host.isBlank()) {
+            return;
+        }
+        String normalized = normalizeHost(host);
+        if (isIpAddress(normalized)) {
+            return;
+        }
+        try {
+            String asciiHost = IDN.toASCII(normalized, IDN.ALLOW_UNASSIGNED);
+            SSLParameters parameters = engine.getSSLParameters();
+            parameters.setServerNames(List.of(new SNIHostName(asciiHost)));
+            parameters.setEndpointIdentificationAlgorithm("HTTPS");
+            engine.setSSLParameters(parameters);
+        } catch (IllegalArgumentException ex) {
+            pl.tomekf1846.Agent.Agent.Logging.AgentLogger.log(
+                    pl.tomekf1846.Agent.Agent.Logging.LogCategory.WARNING,
+                    "[MITM] Nie udało się ustawić SNI dla hosta " + host + ": " + ex.getMessage(),
+                    ex);
+        }
+    }
+
+    private boolean isIpAddress(String value) {
+        try {
+            InetAddresses.forString(value);
+            return true;
+        } catch (IllegalArgumentException ex) {
+            return false;
+        }
     }
 
     private static X509ExtendedTrustManager[] loadDefaultTrustManagers() {
