@@ -98,6 +98,7 @@ $profileStylesVersion = @filemtime(__DIR__ . '/../assets/user-profile.css') ?: t
 $scriptsVersion = @filemtime(__DIR__ . '/../assets/app.js') ?: time();
 $basePath = remoteaccesor_base_path();
 $csrfToken = auth_generate_csrf();
+$isPanelApp = panel_client_is_app();
 
 $displayName = trim((string) ($account['nickname'] ?? ''));
 if ($displayName === '') {
@@ -333,10 +334,10 @@ $profileUrl = remoteaccesor_url('Profile/profile.php');
                 <a href="<?= htmlspecialchars(remoteaccesor_url('Profile/profile.php#security'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Zabezpieczenia</a>
                 <?php if ($isAdmin): ?>
                     <a href="<?= htmlspecialchars(remoteaccesor_url('Profile/profile.php#computers'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Dodawanie Komputera</a>
-                <?php else: ?>
-                    <button type="button" class="topbar__dropdown-item" data-token-modal-open>Dodawanie Komputera</button>
                 <?php endif; ?>
-                <a href="<?= htmlspecialchars(remoteaccesor_url('logout.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Wyloguj się</a>
+                <?php if (!$isPanelApp): ?>
+                    <a href="<?= htmlspecialchars(remoteaccesor_url('logout.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Wyloguj się</a>
+                <?php endif; ?>
             </div>
         </div>
     </div>

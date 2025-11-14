@@ -204,8 +204,6 @@ $basePath = remoteaccesor_base_path();
                 <a href="<?= htmlspecialchars(remoteaccesor_url('Profile/profile.php#security'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Zabezpieczenia</a>
                 <?php if ($isAdmin): ?>
                     <a href="<?= htmlspecialchars(remoteaccesor_url('Profile/profile.php#computers'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Dodawanie Komputera</a>
-                <?php else: ?>
-                    <button type="button" class="topbar__dropdown-item" data-token-modal-open>Dodawanie Komputera</button>
                 <?php endif; ?>
                 <?php if (!$isPanelApp): ?>
                     <a href="<?= htmlspecialchars(remoteaccesor_url('logout.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Wyloguj się</a>
@@ -253,9 +251,6 @@ $basePath = remoteaccesor_base_path();
                 <button type="button" data-filter="unknown">Brak danych</button>
             </div>
             <div class="board__actions">
-                <?php if (!$isAdmin): ?>
-                    <button type="button" class="btn btn--primary board__add-computer" data-token-modal-open>Dodaj komputer</button>
-                <?php endif; ?>
                 <button type="button" class="btn btn--ghost board__manage-categories" data-category-modal-open>Zarządzaj kategoriami</button>
             </div>
         </div>
@@ -271,9 +266,6 @@ $basePath = remoteaccesor_base_path();
                         <?php endif; ?>
                     </p>
                     <div class="empty-state__actions">
-                        <?php if (!$isAdmin): ?>
-                            <button type="button" class="btn btn--primary" data-token-modal-open>Dodaj pierwszy komputer</button>
-                        <?php endif; ?>
                         <a class="btn btn--ghost" href="https://remoteaccesor.tomekf1846.pl/Download" target="_blank" rel="noopener">Pobierz agenta</a>
                     </div>
                 </div>
@@ -430,29 +422,6 @@ $basePath = remoteaccesor_base_path();
         </section>
     </div>
 </div>
-<?php if (!$isAdmin): ?>
-    <div class="modal" data-token-modal hidden>
-        <div class="modal__overlay" data-token-modal-close></div>
-        <div class="modal__dialog" role="dialog" aria-modal="true" aria-labelledby="token-modal-title">
-            <button type="button" class="modal__close" aria-label="Zamknij" data-token-modal-close></button>
-            <header class="modal__header">
-                <h2 id="token-modal-title">Rejestracja komputera</h2>
-                <p>Wprowadź token wygenerowany przez aplikację agenta, aby przypisać komputer do swojego konta.</p>
-            </header>
-            <section class="modal__body" data-token-manager>
-                <form class="token-form" data-token-form>
-                    <label for="token-input" class="sr-only">Token komputera</label>
-                    <div class="token-form__group">
-                        <input type="text" id="token-input" name="token" placeholder="Wprowadź token" autocomplete="off" data-token-input maxlength="128" />
-                        <button type="submit" class="btn btn--primary" data-token-submit>Dodaj</button>
-                    </div>
-                    <p class="token-form__hint">Token otrzymasz z aplikacji agenta zdalnego.</p>
-                </form>
-                <div class="token-form__status is-hidden" data-token-status></div>
-            </section>
-        </div>
-    </div>
-<?php endif; ?>
 <footer class="footer">
     <small>&copy; <?= date('Y') ?> RemoteAccesor. Wszelkie prawa zastrzeżone.</small>
 </footer>

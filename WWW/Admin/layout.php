@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../lib/utils.php';
 require_once __DIR__ . '/../lib/admin.php';
+require_once __DIR__ . '/../lib/panel_client.php';
 
 function admin_asset_url(string $asset): string
 {
@@ -85,6 +86,7 @@ function admin_page_start(string $title, array $currentUser, string $activeNav =
         ? remoteaccesor_url('Profile/user.php') . '?userid=' . rawurlencode($profileUserIdentifier)
         : null;
     $hasAdminAccess = !empty($currentUser['is_admin']);
+    $isPanelApp = panel_client_is_app();
     ?>
     <!DOCTYPE html>
     <html lang="pl">
@@ -137,7 +139,9 @@ function admin_page_start(string $title, array $currentUser, string $activeNav =
                         <a href="<?= htmlspecialchars(remoteaccesor_url('Profile/profile.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Zarządzanie Profilem</a>
                         <a href="<?= htmlspecialchars(remoteaccesor_url('Profile/profile.php#security'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Zabezpieczenia</a>
                         <a href="<?= htmlspecialchars(remoteaccesor_url('Profile/profile.php#computers'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Dodawanie Komputera</a>
-                        <a href="<?= htmlspecialchars(remoteaccesor_url('logout.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Wyloguj się</a>
+                        <?php if (!$isPanelApp): ?>
+                            <a href="<?= htmlspecialchars(remoteaccesor_url('logout.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Wyloguj się</a>
+                        <?php endif; ?>
                     </div>
                 </div>
             </div>

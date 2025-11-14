@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 const PANEL_CLIENT_CONTEXT_KEY = 'remoteaccesor_panel_context';
+const PANEL_CLIENT_SESSION_KEY = 'remoteaccesor_panel_session';
 
 function panel_client_context(): array
 {
@@ -12,6 +13,9 @@ function panel_client_context(): array
 
     $token = isset($_SERVER['HTTP_X_REMOTEACCESOR_APP_LOGIN'])
         ? trim((string) $_SERVER['HTTP_X_REMOTEACCESOR_APP_LOGIN'])
+        : '';
+    $clientLabelHeader = isset($_SERVER['HTTP_X_REMOTEACCESOR_PANEL_CLIENT'])
+        ? trim((string) $_SERVER['HTTP_X_REMOTEACCESOR_PANEL_CLIENT'])
         : '';
 
     $context = [
@@ -40,7 +44,7 @@ function panel_client_context(): array
         $context['nonce'] = trim((string) ($_SERVER['HTTP_X_REMOTEACCESOR_PANEL_NONCE'] ?? '')) ?: null;
         $context['signature'] = trim((string) ($_SERVER['HTTP_X_REMOTEACCESOR_PANEL_SIGNATURE'] ?? '')) ?: null;
         $context['version'] = trim((string) ($_SERVER['HTTP_X_REMOTEACCESOR_PANEL_VERSION'] ?? '')) ?: null;
-        $context['client_label'] = trim((string) ($_SERVER['HTTP_X_REMOTEACCESOR_PANEL_CLIENT'] ?? '')) ?: 'desktop';
+        $context['client_label'] = $clientLabelHeader !== '' ? $clientLabelHeader : 'desktop';
         $context['local_ip'] = trim((string) ($_SERVER['HTTP_X_REMOTEACCESOR_PANEL_LOCAL_IP'] ?? '')) ?: null;
         $encodedEnv = trim((string) ($_SERVER['HTTP_X_REMOTEACCESOR_PANEL_ENV'] ?? ''));
         if ($encodedEnv !== '') {
@@ -59,6 +63,50 @@ function panel_client_context(): array
                 }
             }
         }
+    } elseif ($clientLabelHeader !== '') {
+        $context['type'] = 'panel_app';
+        $context['client_label'] = $clientLabelHeader;
+        $context['version'] = trim((string) ($_SERVER['HTTP_X_REMOTEACCESOR_PANEL_VERSION'] ?? '')) ?: null;
+        $encodedEnv = trim((string) ($_SERVER['HTTP_X_REMOTEACCESOR_PANEL_ENV'] ?? ''));
+        if ($encodedEnv !== '') {
+            $decoded = base64_decode($encodedEnv, true);
+            if ($decoded !== false) {
+                try {
+                    $environment = json_decode($decoded, true, 512, JSON_THROW_ON_ERROR);
+                    if (is_array($environment)) {
+                        $context['environment'] = $environment;
+                    }
+                } catch (Throwable) {
+                    // Ignore invalid payloads.
+                }
+            }
+        }
+    }
+
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        $stored = $_SESSION[PANEL_CLIENT_SESSION_KEY] ?? null;
+        if (is_array($stored)) {
+            if (!empty($stored['token'])) {
+                if ($context['token'] === null) {
+                    $context['token'] = (string) $stored['token'];
+                    $context['token_prefix'] = substr((string) $stored['token'], 0, 8);
+                }
+                if ($context['type'] !== 'panel_app') {
+                    $context['type'] = 'panel_app';
+                }
+            }
+            if (!empty($stored['signature_valid'])) {
+                $context['signature_valid'] = true;
+            }
+            foreach (['account_id', 'client_label', 'version', 'local_ip', 'public_ip'] as $key) {
+                if (empty($context[$key]) && isset($stored[$key])) {
+                    $context[$key] = $stored[$key];
+                }
+            }
+            if (empty($context['environment']) && isset($stored['environment']) && is_array($stored['environment'])) {
+                $context['environment'] = $stored['environment'];
+            }
+        }
     }
 
     $GLOBALS[PANEL_CLIENT_CONTEXT_KEY] = $context;
@@ -69,6 +117,24 @@ function panel_client_context(): array
 function panel_client_set_context(array $context): void
 {
     $GLOBALS[PANEL_CLIENT_CONTEXT_KEY] = $context;
+
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        if (($context['type'] ?? '') === 'panel_app' && !empty($context['signature_valid']) && !empty($context['token'])) {
+            $_SESSION[PANEL_CLIENT_SESSION_KEY] = [
+                'token' => $context['token'],
+                'token_prefix' => $context['token_prefix'] ?? substr((string) $context['token'], 0, 8),
+                'account_id' => isset($context['account_id']) ? (int) $context['account_id'] : null,
+                'signature_valid' => true,
+                'client_label' => $context['client_label'] ?? null,
+                'version' => $context['version'] ?? null,
+                'local_ip' => $context['local_ip'] ?? null,
+                'public_ip' => $context['public_ip'] ?? null,
+                'environment' => $context['environment'] ?? null,
+            ];
+        } else {
+            unset($_SESSION[PANEL_CLIENT_SESSION_KEY]);
+        }
+    }
 }
 
 function panel_client_is_app(): bool

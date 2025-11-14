@@ -1175,6 +1175,7 @@ $identityVerificationTimer = gmdate('i:s', $isVerified ? $identityVerificationRe
                                 <div class="panel-info__actions">
                                     <button type="button" class="profile-button profile-button--ghost" data-panel-token-preview-button<?= $panelTokenPreview ? '' : ' disabled' ?>>Pokaż pierwsze 8 znaków</button>
                                     <button type="button" class="profile-button profile-button--danger" data-panel-token-revoke>Wyloguj się z panelu</button>
+                                    <a class="profile-button profile-button--ghost" href="<?= htmlspecialchars(remoteaccesor_url('logout.php'), ENT_QUOTES) ?>">Wyloguj się z konta</a>
                                 </div>
                             </article>
                         </div>
