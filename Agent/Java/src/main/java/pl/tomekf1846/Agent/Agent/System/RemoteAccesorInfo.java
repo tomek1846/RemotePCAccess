@@ -103,6 +103,10 @@ public class RemoteAccesorInfo {
             map.put("local_ip", localIps.get(0));
             map.put("local_ip_addresses", localIps);
         }
+        List<String> localMacs = collectLocalMacAddresses();
+        if (!localMacs.isEmpty()) {
+            map.put("local_mac_addresses", localMacs);
+        }
         String publicIp = resolvePublicIp();
         if (publicIp != null) {
             map.put("public_ip", publicIp);
@@ -184,6 +188,49 @@ public class RemoteAccesorInfo {
         combined.addAll(ipv4);
         combined.addAll(ipv6);
         return combined;
+    }
+
+    private static List<String> collectLocalMacAddresses() {
+        List<String> macs = new ArrayList<>();
+        try {
+            var interfaces = NetworkInterface.getNetworkInterfaces();
+            if (interfaces == null) {
+                return macs;
+            }
+            while (interfaces.hasMoreElements()) {
+                NetworkInterface networkInterface = interfaces.nextElement();
+                if (networkInterface == null || !networkInterface.isUp()
+                        || networkInterface.isLoopback() || networkInterface.isVirtual()) {
+                    continue;
+                }
+                byte[] hardware = networkInterface.getHardwareAddress();
+                String formatted = formatMacAddress(hardware);
+                if (formatted != null && !macs.contains(formatted)) {
+                    macs.add(formatted);
+                }
+            }
+        } catch (SocketException ignored) {
+        }
+
+        macs.sort(Comparator.naturalOrder());
+        return macs;
+    }
+
+    private static String formatMacAddress(byte[] hardwareAddress) {
+        if (hardwareAddress == null || hardwareAddress.length == 0) {
+            return null;
+        }
+
+        StringBuilder builder = new StringBuilder(hardwareAddress.length * 3 - 1);
+        for (int i = 0; i < hardwareAddress.length; i++) {
+            builder.append(String.format(Locale.ROOT, "%02X", hardwareAddress[i] & 0xFF));
+            if (i < hardwareAddress.length - 1) {
+                builder.append(':');
+            }
+        }
+
+        String value = builder.toString();
+        return value.isEmpty() ? null : value;
     }
 
     private static String sanitizeIpAddress(InetAddress address) {

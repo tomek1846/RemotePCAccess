@@ -25,6 +25,10 @@
         }
     };
 
+    const DEFAULT_WOL_NO_SOURCES_MESSAGE = 'W sieci agentów brak komputera, który mógłby wysłać sygnał Wake-on-LAN.';
+    const DEFAULT_WOL_ONLINE_MESSAGE = 'Wake-on-LAN jest dostępne tylko, gdy komputer jest offline.';
+    const DEFAULT_WOL_GENERIC_MESSAGE = 'Sygnał Wake-on-LAN jest obecnie niedostępny.';
+
     const pad = (value) => value.toString().padStart(2, '0');
 
     const formatDateTime = (isoString) => {
@@ -1895,6 +1899,21 @@
             setText(valueEl, mergedStatus.last_status || 'nieznany');
         }
 
+        const userWrapper = card.querySelector('[data-status-user]');
+        if (userWrapper) {
+            const valueEl = ensureDataElement(userWrapper, 'data-status-user-value');
+            const emptyEl = ensureDataElement(userWrapper, 'data-status-user-empty', { className: 'muted' });
+            const userName = (mergedStatus.current_user || '').toString().trim();
+            if (userName) {
+                setText(valueEl, userName);
+                setVisible(valueEl, true);
+                setVisible(emptyEl, false);
+            } else {
+                setVisible(valueEl, false);
+                setVisible(emptyEl, true);
+            }
+        }
+
         const heartbeatWrapper = card.querySelector('[data-status-heartbeat]');
         if (heartbeatWrapper) {
             const heartbeatLocal = mergedStatus.last_heartbeat_local || formatDateTime(mergedStatus.last_heartbeat);
@@ -1934,6 +1953,95 @@
         lastKnownStatus = { ...mergedStatus, state };
         lastKnownStatus.offline_reason = mergedStatus.offline_reason ?? null;
         setStatusState(state);
+    };
+
+    const formatWakeSummary = (count) => {
+        const context = lastKnownWakeContext || {};
+        const sources = Array.isArray(context.sources) ? context.sources : [];
+        const agentCount = Number.isFinite(count) ? count : sources.length;
+        const hasPanelSource = Boolean(context.panel_source);
+        const hasAgentSources = Boolean((context.agent_sources_available ?? (agentCount > 0 && sources.length > 0)) && agentCount > 0);
+
+        if (hasPanelSource && hasAgentSources) {
+            return wakeSummaryPanelAndAgentsMessage
+                .replace('%d', String(agentCount))
+                .replace('{count}', String(agentCount));
+        }
+
+        if (hasPanelSource) {
+            return wakeSummaryPanelMessage;
+        }
+
+        if (!hasAgentSources || agentCount <= 0) {
+            return wakeSummaryEmptyMessage;
+        }
+
+        if (agentCount === 1) {
+            return wakeSummarySingleMessage;
+        }
+
+        return wakeSummaryMultiMessage
+            .replace('%d', String(agentCount))
+            .replace('{count}', String(agentCount));
+    };
+
+    const getWakeDisabledReason = () => {
+        if (currentStatusState !== 'offline') {
+            return wakeDisabledOnlineMessage || DEFAULT_WOL_ONLINE_MESSAGE;
+        }
+        const context = lastKnownWakeContext || {};
+        const sources = Array.isArray(context.sources) ? context.sources : [];
+        const sourceCount = Number.isFinite(context.source_count) ? Number(context.source_count) : sources.length;
+        const hasPanelSource = Boolean(context.panel_source);
+        const hasAgentSources = Boolean((context.agent_sources_available ?? (sourceCount > 0 && sources.length > 0)) && sourceCount > 0);
+        if (!hasAgentSources && !hasPanelSource) {
+            return wakeDisabledOfflineMessage || DEFAULT_WOL_NO_SOURCES_MESSAGE;
+        }
+        return wakeDisabledGenericMessage || DEFAULT_WOL_GENERIC_MESSAGE;
+    };
+
+    const showWakeDisabledNotice = (event) => {
+        if (event) {
+            event.preventDefault();
+            event.stopPropagation();
+        }
+        showInlineAlert('error', getWakeDisabledReason(), { dedupeKey: 'wake-disabled' });
+    };
+
+    const updateWakeControls = (computer) => {
+        if (!wakeForm || !wakeButton) {
+            if (computer && computer.wake_on_lan) {
+                lastKnownWakeContext = computer.wake_on_lan;
+            }
+            return;
+        }
+
+        if (computer && computer.wake_on_lan) {
+            lastKnownWakeContext = computer.wake_on_lan;
+        }
+
+        const context = lastKnownWakeContext || {};
+        const sources = Array.isArray(context.sources) ? context.sources : [];
+        const sourceCount = Number.isFinite(context.source_count) ? Number(context.source_count) : sources.length;
+        const hasAgentSources = Boolean((context.agent_sources_available ?? (sourceCount > 0 && sources.length > 0)) && sourceCount > 0 && sources.length > 0);
+        const hasPanelSource = Boolean(context.panel_source);
+        const canWake = currentStatusState === 'offline' && (hasAgentSources || hasPanelSource);
+
+        wakeButton.classList.toggle('is-disabled', !canWake);
+        if (canWake) {
+            wakeButton.removeAttribute('aria-disabled');
+        } else {
+            wakeButton.setAttribute('aria-disabled', 'true');
+        }
+
+        const available = hasAgentSources || hasPanelSource;
+        wakeForm.setAttribute('data-wol-available', available ? 'true' : 'false');
+        wakeForm.setAttribute('data-wol-source-count', String(sourceCount));
+        wakeForm.setAttribute('data-wol-panel-source', hasPanelSource ? 'true' : 'false');
+
+        if (wakeSummaryEl) {
+            wakeSummaryEl.textContent = formatWakeSummary(sourceCount);
+        }
     };
 
     const updateLocation = (computer) => {
@@ -2911,6 +3019,7 @@
 
             const computer = payload.computer || {};
             lastKnownComputer = computer;
+            lastKnownWakeContext = computer.wake_on_lan || null;
             updateLockControls(computer.locks || null);
             const status = payload.status || computer.status || {};
 
@@ -2920,6 +3029,7 @@
             updateMap(computer, { allowFrameUpdate: allowMapUpdate });
             updateAgentInfo(computer);
             updateHardware(computer);
+            updateWakeControls(computer);
             updateTimestamp(payload.generated_at);
             updateRelativeElements();
             return true;
@@ -3100,6 +3210,18 @@
     const remoteActionOverlays = [];
     const adminRestrictedButtons = new Map();
     let remoteActionsDisabled = false;
+    let wakeForm = null;
+    let wakeButton = null;
+    let wakeSummaryEl = null;
+    let wakeDisabledOfflineMessage = DEFAULT_WOL_NO_SOURCES_MESSAGE;
+    let wakeDisabledOnlineMessage = DEFAULT_WOL_ONLINE_MESSAGE;
+    let wakeDisabledGenericMessage = DEFAULT_WOL_GENERIC_MESSAGE;
+    let wakeSummaryEmptyMessage = DEFAULT_WOL_NO_SOURCES_MESSAGE;
+    let wakeSummarySingleMessage = 'Dostępny 1 komputer w tej sieci może wysłać sygnał Wake-on-LAN.';
+    let wakeSummaryMultiMessage = 'Dostępne komputery w tej sieci: {count}.';
+    let wakeSummaryPanelMessage = 'Panel może wysłać sygnał Wake-on-LAN do tego komputera.';
+    let wakeSummaryPanelAndAgentsMessage = 'Panel oraz dostępne komputery w tej sieci: {count}.';
+    let lastKnownWakeContext = null;
 
     const getUpdateTargetEntry = () => {
         const recommended = currentUpdateInfo?.recommended;
@@ -3322,6 +3444,7 @@
 
         updateLockControls(lastKnownLocks);
         updateAgentVersionCard();
+        updateWakeControls(lastKnownComputer);
     };
 
     const setStatusState = (state) => {
@@ -3351,6 +3474,7 @@
             last_status: fallback.last_status || 'OFFLINE',
             offline_reason: 'no_response',
         });
+        updateWakeControls(lastKnownComputer);
     };
 
     ready(() => {
@@ -3358,6 +3482,62 @@
         if (!body) {
             return;
         }
+
+        wakeForm = document.querySelector('[data-wol-form]');
+        if (wakeForm) {
+            wakeButton = wakeForm.querySelector('[data-wol-trigger]');
+            wakeSummaryEl = wakeForm.querySelector('[data-wol-summary]');
+            const attrOffline = (wakeForm.getAttribute('data-wol-disabled-message-offline') || '').trim();
+            const attrOnline = (wakeForm.getAttribute('data-wol-disabled-message-online') || '').trim();
+            const attrGeneric = (wakeForm.getAttribute('data-wol-disabled-message-generic') || '').trim();
+            const attrSummaryEmpty = (wakeForm.getAttribute('data-wol-summary-empty') || '').trim();
+            const attrSummarySingle = (wakeForm.getAttribute('data-wol-summary-single') || '').trim();
+            const attrSummaryMulti = (wakeForm.getAttribute('data-wol-summary-multi') || '').trim();
+            const attrSummaryPanel = (wakeForm.getAttribute('data-wol-summary-panel') || '').trim();
+            const attrSummaryPanelAgents = (wakeForm.getAttribute('data-wol-summary-panel-agents') || '').trim();
+            if (attrOffline) { wakeDisabledOfflineMessage = attrOffline; }
+            if (attrOnline) { wakeDisabledOnlineMessage = attrOnline; }
+            if (attrGeneric) { wakeDisabledGenericMessage = attrGeneric; }
+            if (attrSummaryEmpty) { wakeSummaryEmptyMessage = attrSummaryEmpty; }
+            if (attrSummarySingle) { wakeSummarySingleMessage = attrSummarySingle; }
+            if (attrSummaryMulti) { wakeSummaryMultiMessage = attrSummaryMulti; }
+            if (attrSummaryPanel) { wakeSummaryPanelMessage = attrSummaryPanel; }
+            if (attrSummaryPanelAgents) { wakeSummaryPanelAndAgentsMessage = attrSummaryPanelAgents; }
+
+            if (wakeButton) {
+                wakeButton.addEventListener('click', (event) => {
+                    if (wakeButton.classList.contains('is-disabled')) {
+                        showWakeDisabledNotice(event);
+                    }
+                });
+            }
+
+            wakeForm.addEventListener('submit', (event) => {
+                if (wakeButton && wakeButton.classList.contains('is-disabled')) {
+                    showWakeDisabledNotice(event);
+                }
+            });
+        }
+
+        const initialWakeAttr = body.getAttribute('data-wol');
+        if (initialWakeAttr) {
+            try {
+                const parsedWake = JSON.parse(initialWakeAttr);
+                if (parsedWake && typeof parsedWake === 'object') {
+                    lastKnownWakeContext = parsedWake;
+                }
+            } catch (error) {
+                lastKnownWakeContext = null;
+            }
+        }
+
+        if (!lastKnownComputer) {
+            lastKnownComputer = {};
+        }
+        if (lastKnownWakeContext) {
+            lastKnownComputer.wake_on_lan = lastKnownWakeContext;
+        }
+        updateWakeControls(lastKnownComputer);
 
         updateAgentVersionCard();
 
@@ -3713,6 +3893,90 @@
 
         updateRefreshLocks();
         updateAdminRestrictedButtons({ force: true });
+
+        const setupLoginModal = () => {
+            const modal = document.querySelector('[data-login-modal]');
+            if (!modal) {
+                return;
+            }
+
+            const form = modal.querySelector('[data-login-modal-form]');
+            const submitButton = modal.querySelector('[data-login-modal-submit]');
+            const usernameInput = form?.querySelector('input[name="login_username"]') ?? null;
+            const openers = document.querySelectorAll('[data-login-modal-open]');
+            const closers = modal.querySelectorAll('[data-login-modal-close]');
+            const overlay = modal.querySelector('.modal__overlay');
+            let pending = false;
+
+            const setPending = (value) => {
+                pending = value;
+                if (submitButton) {
+                    submitButton.disabled = value;
+                    submitButton.textContent = value ? 'Wysyłanie...' : 'Zaloguj użytkownika';
+                }
+            };
+
+            const closeModal = () => {
+                if (pending) {
+                    return;
+                }
+                modal.hidden = true;
+                modal.classList.remove('is-active');
+                if (form) {
+                    form.reset();
+                }
+                setPending(false);
+            };
+
+            const openModal = () => {
+                if (remoteActionsDisabled) {
+                    showInlineAlert('error', DEFAULT_REMOTE_DISABLED_MESSAGE, { dedupeKey: 'remote-offline' });
+                    return;
+                }
+                modal.hidden = false;
+                modal.classList.add('is-active');
+                if (usernameInput) {
+                    usernameInput.focus();
+                }
+            };
+
+            openers.forEach((opener) => {
+                opener.addEventListener('click', (event) => {
+                    event.preventDefault();
+                    openModal();
+                });
+            });
+
+            closers.forEach((closer) => {
+                closer.addEventListener('click', (event) => {
+                    event.preventDefault();
+                    closeModal();
+                });
+            });
+
+            if (overlay) {
+                overlay.addEventListener('click', (event) => {
+                    event.preventDefault();
+                    closeModal();
+                });
+            }
+
+            modal.addEventListener('keydown', (event) => {
+                if (event.key === 'Escape') {
+                    event.preventDefault();
+                    closeModal();
+                }
+            });
+
+            if (form) {
+                form.addEventListener('submit', () => {
+                    if (pending) {
+                        return;
+                    }
+                    setPending(true);
+                });
+            }
+        };
 
         const setupLockModal = () => {
             const modal = document.querySelector('[data-lock-modal]');
@@ -4302,6 +4566,7 @@
             }
         };
 
+        setupLoginModal();
         setupLockModal();
         document.querySelectorAll('[data-copy-text]').forEach((button) => {
             button.addEventListener('click', async () => {

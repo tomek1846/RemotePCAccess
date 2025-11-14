@@ -5,6 +5,7 @@ require_once __DIR__ . '/../bootstrap.php';
 require_once __DIR__ . '/utils.php';
 require_once __DIR__ . '/locks.php';
 require_once __DIR__ . '/agent_updates.php';
+require_once __DIR__ . '/network.php';
 
 class ComputerPermissionException extends RuntimeException
 {
@@ -529,6 +530,16 @@ function apply_hardware_data(array &$computer, array $hardware): void
     if ($localUsers) {
         $computer['local_users'] = $localUsers;
     }
+
+    $localMacs = [];
+    if (!empty($hardware['local_mac_addresses_json'])) {
+        $localMacs = network_normalize_mac_list($hardware['local_mac_addresses_json']);
+    } elseif (!empty($hardware['local_mac_addresses'])) {
+        $localMacs = network_normalize_mac_list($hardware['local_mac_addresses']);
+    }
+    if ($localMacs) {
+        $computer['local_mac_addresses'] = $localMacs;
+    }
 }
 
 function normalize_monitor_payload($monitors): array
@@ -634,6 +645,7 @@ function fetch_computers(PDO $pdo): array
             hw.public_ip,
             hw.current_user,
             hw.local_users_json,
+            hw.local_mac_addresses_json,
             hw.collected_at,
             perm.permissions_json AS permissions_json,
             perm.changed_by_ip AS permissions_changed_by_ip,
@@ -686,6 +698,7 @@ function fetch_computers(PDO $pdo): array
                     hw.public_ip,
                     hw.current_user,
                     hw.local_users_json,
+                    hw.local_mac_addresses_json,
                     hw.collected_at,
                     NULL AS permissions_json,
                     NULL AS permissions_changed_by_ip,
@@ -762,7 +775,7 @@ function fetch_computer(PDO $pdo, string $applicationId): ?array
     }
 
     try {
-        $hardwareStmt = $pdo->prepare('SELECT cpu_model, gpu_model, ram_mb, os_name, os_version, agent_version, agent_is_admin, agent_autostart_enabled, monitor_count, monitors, local_ip, local_ips_json, public_ip, current_user, local_users_json, collected_at FROM agent_hardware WHERE agent_id = :id LIMIT 1');
+        $hardwareStmt = $pdo->prepare('SELECT cpu_model, gpu_model, ram_mb, os_name, os_version, agent_version, agent_is_admin, agent_autostart_enabled, monitor_count, monitors, local_ip, local_ips_json, public_ip, current_user, local_users_json, local_mac_addresses_json, collected_at FROM agent_hardware WHERE agent_id = :id LIMIT 1');
         $hardwareStmt->execute([':id' => $agent['id'] ?? 0]);
         if ($hardware = $hardwareStmt->fetch(PDO::FETCH_ASSOC)) {
             apply_hardware_data($agent, normalize_array_keys_lower($hardware));
@@ -827,6 +840,12 @@ function fetch_computer(PDO $pdo, string $applicationId): ?array
 
     $agent['search_index'] = build_search_index($agent);
     $agent['status_summary'] = determine_status($agent, max((int) ($agent['status']['heartbeat_interval_seconds'] ?? 0), 7));
+
+    try {
+        $agent['wake_on_lan'] = compute_wake_on_lan_context($pdo, $agent);
+    } catch (Throwable) {
+        $agent['wake_on_lan'] = normalize_wake_on_lan_context(null);
+    }
 
     return $agent;
 }
@@ -1180,6 +1199,7 @@ function serialize_computer_payload(array $computer, ?string $preferredTimezone 
         'display_name' => $displayName,
         'base_name' => $baseName,
         'custom_display_name' => $customName,
+        'current_user' => $computer['current_user'] ?? null,
         'category_id' => isset($computer['category_id']) ? (int) $computer['category_id'] : null,
         'category_key' => $computer['category_key'] ?? null,
         'category_name' => $computer['category_name'] ?? null,
@@ -1197,6 +1217,7 @@ function serialize_computer_payload(array $computer, ?string $preferredTimezone 
                 ? $summary['status_changed_at']->format(DATE_ATOM)
                 : null,
             'offline_reason' => $summary['offline_reason'] ?? null,
+            'current_user' => $computer['current_user'] ?? null,
         ],
         'timezone' => $timezone,
         'location' => [
@@ -1263,5 +1284,354 @@ function serialize_computer_payload(array $computer, ?string $preferredTimezone 
             'reported_at' => $computer['locks']['reported_at'] ?? null,
         ],
         'permissions' => $computer['permissions'] ?? default_computer_permissions(),
+        'wake_on_lan' => normalize_wake_on_lan_context($computer['wake_on_lan'] ?? null),
     ];
+}
+
+function normalize_wake_on_lan_context($context): array
+{
+    if (!is_array($context)) {
+        $context = [];
+    }
+
+    $target = [];
+    if (isset($context['target']) && is_array($context['target'])) {
+        $target = $context['target'];
+    }
+
+    $normalizeList = static function ($value): array {
+        if (is_array($value)) {
+            $list = $value;
+        } elseif (is_string($value)) {
+            $trimmed = trim($value);
+            if ($trimmed === '') {
+                $list = [];
+            } else {
+                try {
+                    $decoded = json_decode($trimmed, true, 512, JSON_THROW_ON_ERROR);
+                    $list = is_array($decoded) ? $decoded : [];
+                } catch (Throwable) {
+                    $list = [];
+                }
+            }
+        } else {
+            $list = [];
+        }
+
+        $result = [];
+        foreach ($list as $entry) {
+            if (is_string($entry) || is_numeric($entry)) {
+                $candidate = trim((string) $entry);
+                if ($candidate !== '') {
+                    $result[] = $candidate;
+                }
+            }
+        }
+
+        return array_values(array_unique($result));
+    };
+
+    $sources = [];
+    if (!empty($context['sources']) && is_array($context['sources'])) {
+        foreach ($context['sources'] as $source) {
+            if (!is_array($source)) {
+                continue;
+            }
+            $sources[] = [
+                'application_id' => $source['application_id'] ?? null,
+                'display_name' => $source['display_name'] ?? null,
+                'local_ip' => $source['local_ip'] ?? null,
+                'local_ips' => $normalizeList($source['local_ips'] ?? []),
+                'status' => [
+                    'state' => $source['status']['state'] ?? ($source['state'] ?? 'unknown'),
+                ],
+            ];
+        }
+    }
+
+    $sourceCount = isset($context['source_count']) ? (int) $context['source_count'] : count($sources);
+
+    $targetLocalIps = $normalizeList($target['local_ips'] ?? ($context['target_local_ips'] ?? []));
+    if (!empty($target['local_ip'])) {
+        $targetLocalIps[] = (string) $target['local_ip'];
+    } elseif (!empty($context['target_local_ip'])) {
+        $targetLocalIps[] = (string) $context['target_local_ip'];
+    }
+    $targetLocalIps = array_values(array_unique(array_filter($targetLocalIps, static function ($ip) {
+        return is_string($ip) && $ip !== '';
+    })));
+
+    $macCandidates = [];
+    if (isset($target['mac_addresses'])) {
+        $macCandidates = $target['mac_addresses'];
+    } elseif (isset($context['target_mac_addresses'])) {
+        $macCandidates = $context['target_mac_addresses'];
+    } elseif (isset($context['mac_addresses'])) {
+        $macCandidates = $context['mac_addresses'];
+    }
+    $targetMacs = network_normalize_mac_list($macCandidates);
+
+    $panelRequested = array_key_exists('panel_source', $context) ? (bool) $context['panel_source'] : null;
+    $panelSource = $targetMacs ? ($panelRequested ?? true) : false;
+
+    $agentSourcesAvailable = $sourceCount > 0 && !empty($sources);
+    $available = $agentSourcesAvailable || $panelSource;
+
+    return [
+        'available' => $available,
+        'agent_sources_available' => $agentSourcesAvailable,
+        'source_count' => $sourceCount,
+        'sources' => $sources,
+        'panel_source' => $panelSource,
+        'target' => [
+            'application_id' => $target['application_id'] ?? null,
+            'display_name' => $target['display_name'] ?? null,
+            'public_ip' => $target['public_ip'] ?? null,
+            'local_ip' => $target['local_ip'] ?? ($context['target_local_ip'] ?? null),
+            'local_ips' => $targetLocalIps,
+            'mac_addresses' => $targetMacs,
+        ],
+    ];
+}
+
+function compute_wake_on_lan_context(PDO $pdo, array $computer): array
+{
+    $applicationId = trim((string) ($computer['application_id'] ?? ''));
+    $publicIp = trim((string) ($computer['public_ip'] ?? ''));
+
+    $displayName = $computer['custom_display_name'] ?? null;
+    $baseName = $computer['computer_name'] ?? $computer['hostname'] ?? ($applicationId ?: 'Komputer');
+    $resolvedName = $displayName ? $displayName . ' (' . $baseName . ')' : $baseName;
+
+    $localIps = [];
+    if (!empty($computer['local_ip_addresses']) && is_array($computer['local_ip_addresses'])) {
+        $localIps = array_map('strval', $computer['local_ip_addresses']);
+    } elseif (!empty($computer['local_ips'])) {
+        $localIps = array_map('strval', (array) $computer['local_ips']);
+    }
+    if (!empty($computer['local_ip'])) {
+        $localIps[] = (string) $computer['local_ip'];
+    }
+    $localIps = array_values(array_unique(array_filter($localIps, static function ($ip) {
+        return is_string($ip) && $ip !== '';
+    })));
+
+    $localMacs = [];
+    if (!empty($computer['local_mac_addresses']) && is_array($computer['local_mac_addresses'])) {
+        $localMacs = network_normalize_mac_list($computer['local_mac_addresses']);
+    } elseif (!empty($computer['mac_addresses'])) {
+        $localMacs = network_normalize_mac_list($computer['mac_addresses']);
+    }
+
+    $target = [
+        'application_id' => $applicationId ?: null,
+        'display_name' => $resolvedName,
+        'public_ip' => $publicIp ?: null,
+        'local_ip' => $computer['local_ip'] ?? null,
+        'local_ips' => $localIps,
+        'mac_addresses' => $localMacs,
+    ];
+
+    if ($applicationId === '' || $publicIp === '') {
+        return normalize_wake_on_lan_context([
+            'available' => false,
+            'source_count' => 0,
+            'sources' => [],
+            'panel_source' => !empty($localMacs),
+            'target' => $target,
+        ]);
+    }
+
+    try {
+        $stmt = $pdo->prepare('SELECT a.application_id, a.computer_name, a.hostname, lbl.display_name AS custom_display_name,
+                hw.local_ip, hw.local_ips_json, st.last_status, st.last_heartbeat_at, st.status_changed_at,
+                st.heartbeat_interval_seconds
+            FROM agents a
+            LEFT JOIN agent_labels lbl ON lbl.agent_id = a.id
+            LEFT JOIN agent_hardware hw ON hw.agent_id = a.id
+            LEFT JOIN agent_status st ON st.agent_id = a.id
+            WHERE hw.public_ip = :ip AND a.application_id <> :app');
+        $stmt->execute([
+            ':ip' => $publicIp,
+            ':app' => $applicationId,
+        ]);
+    } catch (Throwable) {
+        return normalize_wake_on_lan_context([
+            'available' => false,
+            'source_count' => 0,
+            'sources' => [],
+            'panel_source' => true,
+            'target' => $target,
+        ]);
+    }
+
+    $sources = [];
+
+    while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+        if (!is_array($row)) {
+            continue;
+        }
+        $row = normalize_array_keys_lower($row);
+        $sourceAppId = trim((string) ($row['application_id'] ?? ''));
+        if ($sourceAppId === '') {
+            continue;
+        }
+
+        $candidate = [
+            'application_id' => $row['application_id'] ?? null,
+            'status' => [
+                'last_status' => $row['last_status'] ?? null,
+                'last_heartbeat_at' => $row['last_heartbeat_at'] ?? null,
+                'status_changed_at' => $row['status_changed_at'] ?? null,
+            ],
+        ];
+
+        $threshold = max((int) ($row['heartbeat_interval_seconds'] ?? 0), 7);
+        $statusSummary = determine_status($candidate, $threshold);
+        if (($statusSummary['state'] ?? null) !== 'online') {
+            continue;
+        }
+
+        $sourceDisplay = $row['custom_display_name'] ?? null;
+        $sourceBase = $row['computer_name'] ?? $row['hostname'] ?? $row['application_id'] ?? 'Komputer';
+        $sourceName = $sourceDisplay ? $sourceDisplay . ' (' . $sourceBase . ')' : $sourceBase;
+
+        $rawLocalIps = [];
+        if (!empty($row['local_ips_json'])) {
+            $rawLocalIps = $row['local_ips_json'];
+        } elseif (!empty($row['local_ip'])) {
+            $rawLocalIps = [$row['local_ip']];
+        }
+
+        $sources[] = [
+            'application_id' => $sourceAppId,
+            'display_name' => $sourceName,
+            'local_ip' => $row['local_ip'] ?? null,
+            'local_ips' => $rawLocalIps,
+            'status' => [
+                'state' => $statusSummary['state'] ?? 'unknown',
+            ],
+        ];
+    }
+
+    $sourceCount = count($sources);
+
+    return normalize_wake_on_lan_context([
+        'available' => $sourceCount > 0 || !empty($localMacs),
+        'source_count' => $sourceCount,
+        'sources' => $sources,
+        'panel_source' => !empty($localMacs),
+        'target' => $target,
+    ]);
+}
+
+function wake_on_lan_calculate_broadcast_addresses(array $ips): array
+{
+    $broadcasts = ['255.255.255.255'];
+
+    foreach ($ips as $ip) {
+        if (!is_string($ip) || $ip === '') {
+            continue;
+        }
+        $trimmed = trim($ip);
+        if (!filter_var($trimmed, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
+            continue;
+        }
+
+        $parts = explode('.', $trimmed);
+        if (count($parts) !== 4) {
+            continue;
+        }
+        $parts[3] = '255';
+        $broadcasts[] = implode('.', $parts);
+    }
+
+    return array_values(array_unique(array_filter($broadcasts, static function ($value) {
+        return is_string($value) && $value !== '';
+    })));
+}
+
+function wake_on_lan_send_magic_packet(string $mac, string $address = '255.255.255.255', int $port = 9): bool
+{
+    $normalized = network_normalize_mac_address($mac);
+    if ($normalized === null) {
+        return false;
+    }
+
+    if (!function_exists('socket_create')) {
+        return false;
+    }
+
+    $hex = str_replace(':', '', $normalized);
+    $binary = @hex2bin($hex);
+    if ($binary === false) {
+        return false;
+    }
+
+    $packet = str_repeat(chr(0xFF), 6) . str_repeat($binary, 16);
+
+    $socket = @socket_create(AF_INET, SOCK_DGRAM, SOL_UDP);
+    if ($socket === false) {
+        return false;
+    }
+
+    try {
+        @socket_set_option($socket, SOL_SOCKET, SO_BROADCAST, 1);
+        @socket_set_option($socket, SOL_SOCKET, SO_REUSEADDR, 1);
+        $result = @socket_sendto($socket, $packet, strlen($packet), 0, $address, $port);
+        return $result !== false;
+    } finally {
+        @socket_close($socket);
+    }
+}
+
+function wake_on_lan_dispatch_from_panel(array $context): bool
+{
+    $target = $context['target'] ?? [];
+    $macs = network_normalize_mac_list($target['mac_addresses'] ?? null);
+    if (!$macs) {
+        return false;
+    }
+
+    $localIps = [];
+    if (isset($target['local_ips']) && is_array($target['local_ips'])) {
+        $localIps = array_map('strval', $target['local_ips']);
+    }
+    if (!empty($target['local_ip'])) {
+        $localIps[] = (string) $target['local_ip'];
+    }
+    $localIps = array_values(array_unique(array_filter($localIps, static function ($ip) {
+        return is_string($ip) && $ip !== '';
+    })));
+
+    $broadcasts = wake_on_lan_calculate_broadcast_addresses($localIps);
+
+    if (!empty($target['public_ip']) && is_string($target['public_ip'])) {
+        $publicIp = trim($target['public_ip']);
+        if (filter_var($publicIp, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
+            $broadcasts[] = $publicIp;
+        }
+    }
+
+    $broadcasts = array_values(array_unique($broadcasts));
+
+    $sent = false;
+    foreach ($macs as $mac) {
+        $macSent = false;
+        foreach ($broadcasts as $address) {
+            if (wake_on_lan_send_magic_packet($mac, $address)) {
+                $macSent = true;
+                $sent = true;
+            }
+        }
+
+        if (!$macSent) {
+            // Try default broadcast if specific ones failed.
+            if (wake_on_lan_send_magic_packet($mac)) {
+                $sent = true;
+            }
+        }
+    }
+
+    return $sent;
 }

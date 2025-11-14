@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../bootstrap.php';
 require_once __DIR__ . '/../lib/utils.php';
+require_once __DIR__ . '/../lib/network.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -241,6 +242,16 @@ if ($localUsers) {
     }
 }
 
+$localMacs = network_normalize_mac_list($local['local_mac_addresses'] ?? $local['mac_addresses'] ?? null);
+$localMacsJson = null;
+if ($localMacs) {
+    try {
+        $localMacsJson = json_encode($localMacs, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+    } catch (Throwable) {
+        $localMacsJson = null;
+    }
+}
+
 $storedPublicIp = $publicIp ?? $ipAddress;
 
 $gpsLocationPayload = $local['gps_location']
@@ -348,11 +359,11 @@ try {
 
     $agentId = (int) $pdo->lastInsertId();
 
-    $hardwareParams = [
-        ':agent_id' => $agentId,
-        ':cpu' => $cpu !== null ? (string) $cpu : null,
-        ':gpu' => $gpu !== null ? (string) $gpu : null,
-        ':ram' => $ramValue,
+$hardwareParams = [
+    ':agent_id' => $agentId,
+    ':cpu' => $cpu !== null ? (string) $cpu : null,
+    ':gpu' => $gpu !== null ? (string) $gpu : null,
+    ':ram' => $ramValue,
         ':os_name' => $osName !== null ? (string) $osName : null,
         ':os_version' => $osVersion !== null ? (string) $osVersion : null,
         ':agent_version' => $agentVersion !== null ? (string) $agentVersion : null,
@@ -368,19 +379,20 @@ try {
         ':gps_captured_at' => $gpsCapturedAtValue,
         ':gps_updated_at' => $gpsCapturedAtValue ?? $collectedAt,
         ':collected_at' => $collectedAt ? (string) $collectedAt : null,
-        ':local_ip' => $localIp,
-        ':local_ips_json' => $localIpsJson,
-        ':public_ip' => $publicIp,
-        ':current_user' => $currentUser,
-        ':local_users_json' => $localUsersJson,
-    ];
+    ':local_ip' => $localIp,
+    ':local_ips_json' => $localIpsJson,
+    ':public_ip' => $publicIp,
+    ':current_user' => $currentUser,
+    ':local_users_json' => $localUsersJson,
+    ':local_mac_addresses_json' => $localMacsJson,
+];
 
     $hardwareParamsWithGps = $hardwareParams;
     $hardwareParamsWithGps[':gps_supported'] = $gpsSupportedFlag === null ? null : ($gpsSupportedFlag ? 1 : 0);
 
     $insertHardwareSqlWithGps = <<<SQL
-INSERT INTO agent_hardware (agent_id, cpu_model, gpu_model, ram_mb, os_name, os_version, agent_version, agent_is_admin, agent_autostart_enabled, monitor_count, monitors, gps_module_name, gps_location_json, gps_latitude, gps_longitude, gps_accuracy_m, gps_captured_at, gps_updated_at, collected_at, local_ip, local_ips_json, public_ip, current_user, local_users_json, updated_at, gps_supported)
-    VALUES (:agent_id, :cpu, :gpu, :ram, :os_name, :os_version, :agent_version, :agent_is_admin, :agent_autostart_enabled, :monitor_count, :monitors, :gps_module_name, :gps_location_json, :gps_latitude, :gps_longitude, :gps_accuracy_m, :gps_captured_at, :gps_updated_at, :collected_at, :local_ip, :local_ips_json, :public_ip, :current_user, :local_users_json, NOW(), :gps_supported)
+INSERT INTO agent_hardware (agent_id, cpu_model, gpu_model, ram_mb, os_name, os_version, agent_version, agent_is_admin, agent_autostart_enabled, monitor_count, monitors, gps_module_name, gps_location_json, gps_latitude, gps_longitude, gps_accuracy_m, gps_captured_at, gps_updated_at, collected_at, local_ip, local_ips_json, public_ip, current_user, local_users_json, local_mac_addresses_json, updated_at, gps_supported)
+    VALUES (:agent_id, :cpu, :gpu, :ram, :os_name, :os_version, :agent_version, :agent_is_admin, :agent_autostart_enabled, :monitor_count, :monitors, :gps_module_name, :gps_location_json, :gps_latitude, :gps_longitude, :gps_accuracy_m, :gps_captured_at, :gps_updated_at, :collected_at, :local_ip, :local_ips_json, :public_ip, :current_user, :local_users_json, :local_mac_addresses_json, NOW(), :gps_supported)
     ON DUPLICATE KEY UPDATE
         cpu_model = VALUES(cpu_model),
         gpu_model = VALUES(gpu_model),
@@ -406,6 +418,7 @@ INSERT INTO agent_hardware (agent_id, cpu_model, gpu_model, ram_mb, os_name, os_
         public_ip = COALESCE(VALUES(public_ip), public_ip),
         current_user = COALESCE(VALUES(current_user), current_user),
         local_users_json = COALESCE(VALUES(local_users_json), local_users_json),
+        local_mac_addresses_json = COALESCE(VALUES(local_mac_addresses_json), local_mac_addresses_json),
         updated_at = NOW()
 SQL;
 
@@ -418,8 +431,8 @@ SQL;
         }
 
         $fallbackSql = <<<SQL
-INSERT INTO agent_hardware (agent_id, cpu_model, gpu_model, ram_mb, os_name, os_version, agent_version, agent_is_admin, agent_autostart_enabled, monitor_count, monitors, gps_module_name, gps_location_json, gps_latitude, gps_longitude, gps_accuracy_m, gps_captured_at, gps_updated_at, collected_at, local_ip, local_ips_json, public_ip, current_user, local_users_json, updated_at)
-    VALUES (:agent_id, :cpu, :gpu, :ram, :os_name, :os_version, :agent_version, :agent_is_admin, :agent_autostart_enabled, :monitor_count, :monitors, :gps_module_name, :gps_location_json, :gps_latitude, :gps_longitude, :gps_accuracy_m, :gps_captured_at, :gps_updated_at, :collected_at, :local_ip, :local_ips_json, :public_ip, :current_user, :local_users_json, NOW())
+INSERT INTO agent_hardware (agent_id, cpu_model, gpu_model, ram_mb, os_name, os_version, agent_version, agent_is_admin, agent_autostart_enabled, monitor_count, monitors, gps_module_name, gps_location_json, gps_latitude, gps_longitude, gps_accuracy_m, gps_captured_at, gps_updated_at, collected_at, local_ip, local_ips_json, public_ip, current_user, local_users_json, local_mac_addresses_json, updated_at)
+    VALUES (:agent_id, :cpu, :gpu, :ram, :os_name, :os_version, :agent_version, :agent_is_admin, :agent_autostart_enabled, :monitor_count, :monitors, :gps_module_name, :gps_location_json, :gps_latitude, :gps_longitude, :gps_accuracy_m, :gps_captured_at, :gps_updated_at, :collected_at, :local_ip, :local_ips_json, :public_ip, :current_user, :local_users_json, :local_mac_addresses_json, NOW())
     ON DUPLICATE KEY UPDATE
         cpu_model = VALUES(cpu_model),
         gpu_model = VALUES(gpu_model),
@@ -444,6 +457,7 @@ INSERT INTO agent_hardware (agent_id, cpu_model, gpu_model, ram_mb, os_name, os_
         public_ip = COALESCE(VALUES(public_ip), public_ip),
         current_user = COALESCE(VALUES(current_user), current_user),
         local_users_json = COALESCE(VALUES(local_users_json), local_users_json),
+        local_mac_addresses_json = COALESCE(VALUES(local_mac_addresses_json), local_mac_addresses_json),
         updated_at = NOW()
 SQL;
 

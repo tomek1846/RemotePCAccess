@@ -114,6 +114,19 @@ final class RemoteCommand
                 'Polecenie wyłączenia komputera zostało wysłane. Agent wykona je po odebraniu.'
             ),
             new self(
+                'logout-user',
+                'LOGOUT_USER',
+                'Wyloguj użytkownika',
+                'btn btn--secondary',
+                '&#x23cf;',
+                null,
+                [
+                    'panel_source' => true,
+                ],
+                true,
+                'Polecenie natychmiastowego wylogowania zostało wysłane. Agent wykona je po odebraniu.'
+            ),
+            new self(
                 'kill-system',
                 'KILL_PROCESS',
                 'Zabij system',
