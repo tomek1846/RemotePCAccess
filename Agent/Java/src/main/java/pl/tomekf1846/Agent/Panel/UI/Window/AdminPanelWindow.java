@@ -13,7 +13,7 @@ import org.cef.browser.CefFrame;
 import org.cef.handler.CefLifeSpanHandlerAdapter;
 import org.cef.handler.CefLoadHandlerAdapter;
 import org.cef.handler.CefRequestHandlerAdapter;
-import org.cef.handler.CefReturnValue;
+import org.cef.callback.CefReturnValue;
 import org.cef.network.CefRequest;
 import org.jetbrains.annotations.NotNull;
 import pl.tomekf1846.Agent.Agent.System.AgentRegistryStore;
