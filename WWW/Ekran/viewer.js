@@ -657,35 +657,7 @@
 
         let latencyTimer = null;
 
-        const heartbeatThresholdMs = () => {
-            const value = Number(state.agentHeartbeatThresholdMs);
-            if (Number.isFinite(value) && value > 0) {
-                return value;
-            }
-            return 60000;
-        };
-
-        const hasRecentHeartbeat = () => {
-            const timestamp = Number(state.agentLastHeartbeatAt);
-            if (!Number.isFinite(timestamp)) {
-                return false;
-            }
-            const diff = Date.now() - timestamp;
-            if (!Number.isFinite(diff) || diff < 0) {
-                return false;
-            }
-            return diff <= heartbeatThresholdMs();
-        };
-
-        const isAgentOffline = () => {
-            if (state.agentState !== 'offline') {
-                return false;
-            }
-            if (hasRecentHeartbeat()) {
-                return false;
-            }
-            return true;
-        };
+        const isAgentOffline = () => state.agentState === 'offline';
 
         const isAgentStateOffline = () => state.agentState === 'offline';
 

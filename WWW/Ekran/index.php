@@ -179,9 +179,12 @@ $assetBase = remoteaccesor_asset('styles.css') . '?v=' . urlencode((string) $bas
                     <div class="screen-player__offline screen-player__offline--embed" data-screen-offline-banner<?= $offlineBannerAttributes ?>>
                         <div class="screen-player__offline-card">
                             <div class="screen-player__offline-illustration" aria-hidden="true">
-                                <span class="screen-player__offline-orb screen-player__offline-orb--primary"></span>
-                                <span class="screen-player__offline-orb screen-player__offline-orb--secondary"></span>
-                                <span class="screen-player__offline-icon" aria-hidden="true"></span>
+                                <div class="screen-player__offline-monitor">
+                                    <span class="screen-player__offline-monitor-frame"></span>
+                                    <span class="screen-player__offline-monitor-stand"></span>
+                                    <span class="screen-player__offline-monitor-cross"></span>
+                                    <span class="screen-player__offline-monitor-glow"></span>
+                                </div>
                             </div>
                             <div class="screen-player__offline-content">
                                 <h3 class="screen-player__offline-title" data-screen-offline-title>Agent jest offline</h3>
@@ -285,9 +288,12 @@ $assetBase = remoteaccesor_asset('styles.css') . '?v=' . urlencode((string) $bas
                         <div class="screen-player__offline" data-screen-offline-banner<?= $offlineBannerAttributes ?>>
                             <div class="screen-player__offline-card">
                                 <div class="screen-player__offline-illustration" aria-hidden="true">
-                                    <span class="screen-player__offline-orb screen-player__offline-orb--primary"></span>
-                                    <span class="screen-player__offline-orb screen-player__offline-orb--secondary"></span>
-                                    <span class="screen-player__offline-icon" aria-hidden="true"></span>
+                                    <div class="screen-player__offline-monitor">
+                                        <span class="screen-player__offline-monitor-frame"></span>
+                                        <span class="screen-player__offline-monitor-stand"></span>
+                                        <span class="screen-player__offline-monitor-cross"></span>
+                                        <span class="screen-player__offline-monitor-glow"></span>
+                                    </div>
                                 </div>
                                 <div class="screen-player__offline-content">
                                     <h3 class="screen-player__offline-title" data-screen-offline-title>Agent jest offline</h3>

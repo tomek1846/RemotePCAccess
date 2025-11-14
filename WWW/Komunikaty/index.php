@@ -1636,23 +1636,15 @@ $activeMonitorLabel = $monitorLabelsById[$formState['screen_target']] ?? $defaul
                     </div>
                 <?php else: ?>
                     <?php if ($embedViewUrl !== ''): ?>
-                        <div class="screen-panel<?= $agentOffline ? ' screen-panel--offline' : '' ?>">
-                            <?php if ($agentOffline): ?>
-                                <div class="screen-panel__offline" role="status">
-                                    <h3 class="screen-panel__offline-title">Agent jest offline</h3>
-                                    <p class="screen-panel__offline-description"><?= htmlspecialchars('Powód: ' . $agentOfflineReasonLabel . '.', ENT_QUOTES) ?></p>
-                                    <p class="screen-panel__offline-hint"><?= htmlspecialchars($agentOfflineHeartbeatMessage, ENT_QUOTES) ?></p>
-                                </div>
-                            <?php else: ?>
-                                <iframe
-                                    class="screen-panel__iframe"
-                                    src="<?= htmlspecialchars($embedViewUrl, ENT_QUOTES) ?>"
-                                    title="Podgląd monitora"
-                                    loading="lazy"
-                                    allow="autoplay; fullscreen"
-                                    allowfullscreen
-                                ></iframe>
-                            <?php endif; ?>
+                        <div class="screen-panel">
+                            <iframe
+                                class="screen-panel__iframe"
+                                src="<?= htmlspecialchars($embedViewUrl, ENT_QUOTES) ?>"
+                                title="Podgląd monitora"
+                                loading="lazy"
+                                allow="autoplay; fullscreen"
+                                allowfullscreen
+                            ></iframe>
                         </div>
                     <?php else: ?>
                         <div class="screen-panel screen-panel--placeholder">
