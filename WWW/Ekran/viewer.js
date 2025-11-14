@@ -657,7 +657,13 @@
 
         let latencyTimer = null;
 
-        const isAgentOffline = () => state.agentState === 'offline';
+        const isAgentOffline = () => {
+            if (state.agentState === 'offline') {
+                return true;
+            }
+            const reason = (state.agentOfflineReason || '').toLowerCase();
+            return reason === 'heartbeat' || reason === 'no_response';
+        };
 
         const isAgentStateOffline = () => state.agentState === 'offline';
 
@@ -858,7 +864,9 @@
                 showOfflineOverlay();
                 return;
             }
-            showBufferingOverlay(message);
+            const normalizedMessage =
+                typeof message === 'string' && message.trim() !== '' ? message.trim() : 'Buforowanie strumienia…';
+            showBufferingOverlay(normalizedMessage);
         };
 
         const showOfflineOverlay = () => {
@@ -870,6 +878,8 @@
             const subtitle =
                 reason === 'heartbeat'
                     ? 'Agent przestał odpowiadać (brak heartbeat). Czekamy na ponowne połączenie.'
+                    : reason === 'no_response'
+                    ? 'Agent przestał odpowiadać. Czekamy na ponowne połączenie.'
                     : reason === 'reported'
                     ? 'Agent zgłosił wyłączenie strumienia. Oczekiwanie na ponowne uruchomienie.'
                     : 'Agent zgłosił rozłączenie. Czekamy na wznowienie strumienia.';
@@ -1426,7 +1436,7 @@
                 if (isAgentOffline()) {
                     showOfflineOverlay();
                 } else {
-                    showWaitingOverlay('Brak danych o monitorach.');
+                    showWaitingOverlay();
                 }
                 updateControls(null);
                 updateLatencyIndicator();
@@ -1452,7 +1462,7 @@
                 showOfflineOverlay();
             } else if (monitor.status === 'online') {
                 setVideoSource(monitor.playlist);
-                showWaitingOverlay('Buforowanie strumienia…');
+                showWaitingOverlay();
             } else {
                 destroyPlayer();
                 showWaitingOverlay(`Brak aktywnego strumienia dla „${monitor.label}”.`);
@@ -1635,7 +1645,7 @@
                     if (isAgentOffline()) {
                         showOfflineOverlay();
                     } else {
-                        showWaitingOverlay('Brak danych o monitorach.');
+                        showWaitingOverlay();
                     }
                     updateControls(null);
                     updateLatencyIndicator();
@@ -1813,15 +1823,15 @@
                 if (isAgentOffline()) {
                     showOfflineOverlay();
                 } else {
-                    showWaitingOverlay(label || 'Buforowanie strumienia…');
+                    showWaitingOverlay(label);
                 }
             };
             video.addEventListener('playing', hideIfOnline);
             video.addEventListener('loadeddata', hideIfOnline);
             video.addEventListener('loadedmetadata', hideIfOnline);
-            video.addEventListener('waiting', () => showBuffering('Buforowanie strumienia…'));
-            video.addEventListener('stalled', () => showBuffering('Buforowanie strumienia…'));
-            video.addEventListener('emptied', () => showBuffering('Buforowanie strumienia…'));
+            video.addEventListener('waiting', () => showBuffering());
+            video.addEventListener('stalled', () => showBuffering());
+            video.addEventListener('emptied', () => showBuffering());
             video.addEventListener('error', () => showBuffering('Ponowne łączenie ze strumieniem…'));
         }
 
@@ -1830,7 +1840,7 @@
         if (isAgentOffline()) {
             showOfflineOverlay();
         } else {
-            showWaitingOverlay('Oczekiwanie na dane o monitorach…');
+            showWaitingOverlay();
         }
         updateFullscreenButton();
         updateFullscreenState();

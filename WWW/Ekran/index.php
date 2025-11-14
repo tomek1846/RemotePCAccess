@@ -87,6 +87,12 @@ $initialAgentOfflineReason = $statusSummary['offline_reason'] ?? null;
 if (!is_string($initialAgentOfflineReason) || $initialAgentOfflineReason === '') {
     $initialAgentOfflineReason = null;
 }
+if (
+    in_array($initialAgentOfflineReason, ['heartbeat', 'no_response'], true)
+    && $initialAgentState !== 'online'
+) {
+    $initialAgentState = 'offline';
+}
 
 $lastHeartbeat = $statusSummary['last_heartbeat'] ?? null;
 $initialAgentLastHeartbeatLabel = null;
@@ -99,8 +105,17 @@ if ($lastHeartbeat instanceof DateTimeImmutable) {
 }
 
 $initialOfflineSubtitle = 'Agent zgłosił rozłączenie. Czekamy na wznowienie strumienia.';
-if ($initialAgentState === 'offline' && $initialAgentLastHeartbeatLabel) {
-    $initialOfflineSubtitle .= ' Ostatni heartbeat: ' . $initialAgentLastHeartbeatLabel . '.';
+if ($initialAgentState === 'offline') {
+    if ($initialAgentOfflineReason === 'heartbeat') {
+        $initialOfflineSubtitle = 'Agent przestał odpowiadać (brak heartbeat). Czekamy na ponowne połączenie.';
+    } elseif ($initialAgentOfflineReason === 'no_response') {
+        $initialOfflineSubtitle = 'Agent przestał odpowiadać. Czekamy na ponowne połączenie.';
+    } elseif ($initialAgentOfflineReason === 'reported') {
+        $initialOfflineSubtitle = 'Agent zgłosił wyłączenie strumienia. Oczekiwanie na ponowne uruchomienie.';
+    }
+    if ($initialAgentLastHeartbeatLabel) {
+        $initialOfflineSubtitle .= ' Ostatni heartbeat: ' . $initialAgentLastHeartbeatLabel . '.';
+    }
 }
 
 $initialOfflineReasonLabel = remoteaccesor_format_offline_reason($initialAgentOfflineReason);
@@ -175,7 +190,7 @@ $assetBase = remoteaccesor_asset('styles.css') . '?v=' . urlencode((string) $bas
                 <div class="screen-embed__overlay" data-screen-overlay>
                     <div class="screen-player__overlay-status screen-player__overlay-status--embed" data-screen-status<?= $overlayStatusAttributes ?>>
                         <div class="screen-player__spinner" data-screen-spinner<?= $spinnerAttributes ?>></div>
-                        <p data-screen-message>Oczekiwanie na dane o monitorach…</p>
+                        <p data-screen-message>Buforowanie strumienia…</p>
                     </div>
                     <div class="screen-player__offline screen-player__offline--embed" data-screen-offline-banner<?= $offlineBannerAttributes ?>>
                         <div class="screen-player__offline-card">
