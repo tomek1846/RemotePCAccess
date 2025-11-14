@@ -1207,7 +1207,7 @@ $identityVerificationTimer = gmdate('i:s', $isVerified ? $identityVerificationRe
     </div>
     <div class="profile-modal" data-panel-token-modal hidden role="dialog" aria-modal="true" aria-labelledby="panel-token-modal-title">
         <div class="profile-modal__backdrop" data-panel-token-dismiss></div>
-        <div class="profile-modal__dialog profile-modal__dialog--compact">
+        <div class="profile-modal__dialog profile-modal__dialog--compact profile-modal__dialog--token">
             <button type="button" class="profile-modal__close" data-panel-token-dismiss aria-label="Zamknij okno">&times;</button>
             <h3 class="profile-modal__title" id="panel-token-modal-title">Token logowania</h3>
             <p class="profile-secondary">Pierwsze 8 znaków tokenu aplikacji panelu:</p>
