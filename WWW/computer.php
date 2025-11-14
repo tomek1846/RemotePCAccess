@@ -1474,35 +1474,18 @@ $pageCsrf = auth_generate_csrf();
                         $streamPageUrl = remoteaccesor_url('Ekran/index.php') . '?application_id=' . rawurlencode($computer['application_id']);
                         $streamEmbedUrl = $streamPageUrl . '&view=embed';
                         ?>
-                        <div class="media-stream media-stream--embed<?= $isOffline ? ' media-stream--offline' : '' ?>">
-                            <?php if ($isOffline): ?>
-                                <div class="media-stream__offline" aria-hidden="false" role="status">
-                                    <div class="media-stream__offline-card">
-                                        <div class="media-stream__offline-illustration" aria-hidden="true">
-                                            <span class="media-stream__offline-orb media-stream__offline-orb--primary"></span>
-                                            <span class="media-stream__offline-orb media-stream__offline-orb--secondary"></span>
-                                            <span class="media-stream__offline-icon" aria-hidden="true"></span>
-                                        </div>
-                                        <div class="media-stream__offline-body">
-                                            <h3 class="media-stream__offline-title">Agent jest offline</h3>
-                                            <p class="media-stream__offline-description"><?= htmlspecialchars('Powód: ' . $offlineReasonLabel . '.', ENT_QUOTES) ?></p>
-                                            <p class="media-stream__offline-hint"><?= htmlspecialchars($offlineHeartbeatMessage, ENT_QUOTES) ?></p>
-                                        </div>
-                                    </div>
-                                </div>
-                            <?php else: ?>
-                                <div class="media-stream__viewer media-stream__viewer--iframe">
-                                    <iframe
-                                        class="media-stream__iframe"
-                                        src="<?= htmlspecialchars($streamEmbedUrl, ENT_QUOTES) ?>"
-                                        title="Podgląd ekranu"
-                                        loading="lazy"
-                                        allow="autoplay; fullscreen"
-                                        allowfullscreen
-                                        style="width: 100%; aspect-ratio: 16 / 9; border: 0;"
-                                    ></iframe>
-                                </div>
-                            <?php endif; ?>
+                        <div class="media-stream media-stream--embed">
+                            <div class="media-stream__viewer media-stream__viewer--iframe">
+                                <iframe
+                                    class="media-stream__iframe"
+                                    src="<?= htmlspecialchars($streamEmbedUrl, ENT_QUOTES) ?>"
+                                    title="Podgląd ekranu"
+                                    loading="lazy"
+                                    allow="autoplay; fullscreen"
+                                    allowfullscreen
+                                    style="width: 100%; aspect-ratio: 16 / 9; border: 0;"
+                                ></iframe>
+                            </div>
                             <div class="media-stream__actions">
                                 <a class="btn btn--ghost btn--small" href="<?= htmlspecialchars($streamPageUrl, ENT_QUOTES) ?>">
                                     Przejdź na stronę podglądu
@@ -1514,9 +1497,12 @@ $pageCsrf = auth_generate_csrf();
                             <div class="media-stream__offline" aria-hidden="false" role="status">
                                 <div class="media-stream__offline-card">
                                     <div class="media-stream__offline-illustration" aria-hidden="true">
-                                        <span class="media-stream__offline-orb media-stream__offline-orb--primary"></span>
-                                        <span class="media-stream__offline-orb media-stream__offline-orb--secondary"></span>
-                                        <span class="media-stream__offline-icon" aria-hidden="true"></span>
+                                        <div class="media-stream__offline-monitor">
+                                            <span class="media-stream__offline-monitor-frame"></span>
+                                            <span class="media-stream__offline-monitor-stand"></span>
+                                            <span class="media-stream__offline-monitor-cross"></span>
+                                            <span class="media-stream__offline-monitor-glow"></span>
+                                        </div>
                                     </div>
                                     <div class="media-stream__offline-body">
                                         <h3 class="media-stream__offline-title">Brak dostępu</h3>
