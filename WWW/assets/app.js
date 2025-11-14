@@ -733,66 +733,6 @@
             }
         }
 
-        const tokenModal = document.querySelector('[data-token-modal]');
-        let tokenModalOpen = false;
-        const setTokenModalState = (open) => {
-            if (!tokenModal) {
-                return;
-            }
-            tokenModalOpen = open;
-            if (open) {
-                tokenModal.hidden = false;
-                requestAnimationFrame(() => {
-                    tokenModal.classList.add('is-open');
-                });
-            } else {
-                tokenModal.classList.remove('is-open');
-                window.setTimeout(() => {
-                    if (!tokenModalOpen) {
-                        tokenModal.hidden = true;
-                    }
-                }, 200);
-            }
-        };
-        const openTokenModal = () => {
-            setTokenModalState(true);
-            closeAccountMenu?.();
-            const input = tokenModal?.querySelector('[data-token-input]');
-            if (input) {
-                window.setTimeout(() => {
-                    input.focus();
-                }, 150);
-            }
-        };
-        const closeTokenModal = () => {
-            setTokenModalState(false);
-        };
-
-        if (tokenModal) {
-            tokenModal.querySelectorAll('[data-token-modal-close]').forEach((element) => {
-                element.addEventListener('click', (event) => {
-                    event.preventDefault();
-                    closeTokenModal();
-                });
-            });
-            tokenModal.addEventListener('click', (event) => {
-                if (event.target === tokenModal) {
-                    closeTokenModal();
-                }
-            });
-            document.addEventListener('keydown', (event) => {
-                if (event.key === 'Escape' && tokenModalOpen) {
-                    closeTokenModal();
-                }
-            });
-        }
-
-        document.querySelectorAll('[data-token-modal-open]').forEach((element) => {
-            element.addEventListener('click', (event) => {
-                event.preventDefault();
-                openTokenModal();
-            });
-        });
         const categoriesEndpoint = toAbsoluteUrl('API/categories.php');
 
         const postCategoryAction = async (action, payload = {}) => {
