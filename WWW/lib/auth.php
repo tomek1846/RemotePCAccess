@@ -259,6 +259,64 @@ function auth_panel_handle_header_login(): void
     }
 }
 
+function auth_panel_prepare_login_token(PDO $pdo, array $account): ?string
+{
+    $context = panel_client_context();
+    if (($context['type'] ?? 'browser') !== 'panel_app') {
+        return null;
+    }
+
+    try {
+        return auth_panel_issue_login_token($pdo, $account, $context);
+    } catch (Throwable) {
+        return null;
+    }
+}
+
+function auth_panel_issue_login_token(PDO $pdo, array $account, array $context): ?string
+{
+    $accountId = (int) ($account['id'] ?? 0);
+    if ($accountId <= 0) {
+        return null;
+    }
+
+    require_once __DIR__ . '/installer_auth.php';
+
+    try {
+        $stmt = $pdo->prepare('UPDATE installer_login_tokens SET status = 0 WHERE account_id = :account AND method = :method');
+        $stmt->execute([
+            ':account' => $accountId,
+            ':method' => 'panel',
+        ]);
+    } catch (Throwable) {
+        // Ignore cleanup failures – issuing a new token takes precedence.
+    }
+
+    try {
+        $token = installer_issue_login_token($pdo, $account, 'panel');
+    } catch (Throwable) {
+        return null;
+    }
+
+    $context['token'] = $token;
+    $context['token_prefix'] = substr($token, 0, 8);
+    $context['account_id'] = $accountId;
+    $context['signature_valid'] = true;
+
+    panel_client_set_context($context);
+    panel_client_mark_authenticated($accountId);
+
+    try {
+        panel_info_store($pdo, $accountId, $token, $context);
+    } catch (Throwable) {
+        // Telemetry failures should not break authentication.
+    }
+
+    header('X-RemoteAccesor-Panel-Token: ' . $token);
+
+    return $token;
+}
+
 function auth_panel_current_session_account_id(): ?int
 {
     if (!isset($_SESSION[AUTH_SESSION_STORAGE])) {
@@ -996,6 +1054,8 @@ function auth_finalize_login_without_two_factor(PDO $pdo, array $account): array
         auth_clear_profile_completion();
     }
 
+    $panelToken = auth_panel_prepare_login_token($pdo, $sessionAccount);
+
     return [
         'account' => [
             'id' => (int) $sessionAccount['id'],
@@ -1005,6 +1065,7 @@ function auth_finalize_login_without_two_factor(PDO $pdo, array $account): array
         'pendingProfile' => $needsNickname,
         'profileToken' => $profileToken,
         'twoFactorRequired' => false,
+        'panelToken' => $panelToken,
     ];
 }
 

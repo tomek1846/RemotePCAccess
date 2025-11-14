@@ -50,6 +50,7 @@ try {
         'account' => $result['account'] ?? null,
         'pendingProfile' => (bool) ($result['pendingProfile'] ?? false),
         'profileToken' => $result['profileToken'] ?? null,
+        'panelToken' => $result['panelToken'] ?? null,
         'twoFactorRequired' => !empty($result['twoFactorRequired']),
         'twoFactorToken' => $result['twoFactorToken'] ?? null,
         'twoFactorMethods' => $result['twoFactorMethods'] ?? null,

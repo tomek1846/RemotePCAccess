@@ -36,6 +36,10 @@ public final class PanelDirectories {
         return ensureDirectory(resolveBaseDir().resolve(PANEL_WEB_DATA));
     }
 
+    public static Path resolveConfigDir() {
+        return resolveBaseDir();
+    }
+
     private static Path ensureDirectory(Path path) {
         try {
             Files.createDirectories(path);
