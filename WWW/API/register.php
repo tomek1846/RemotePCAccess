@@ -42,7 +42,7 @@ if (!$local) {
 
 $computerName = isset($local['computer_name']) ? trim((string) $local['computer_name']) : 'Nieznany komputer';
 $hostname = isset($local['hostname']) ? trim((string) $local['hostname']) : null;
-$ipAddress = isset($ipinfo['ip']) ? trim((string) $ipinfo['ip']) : null;
+$ipAddressRaw = isset($ipinfo['ip']) ? trim((string) $ipinfo['ip']) : null;
 $city = isset($ipinfo['city']) ? trim((string) $ipinfo['city']) : null;
 $region = isset($ipinfo['region']) ? trim((string) $ipinfo['region']) : null;
 $countryCode = isset($ipinfo['country']) ? strtoupper(trim((string) $ipinfo['country'])) : null;
@@ -154,6 +154,95 @@ $gpsModuleName = $local['gps_module_name']
     ?? $local['gps_device_name']
     ?? null;
 
+$sanitizeString = static function ($value): ?string {
+    if ($value === null) {
+        return null;
+    }
+    if (is_string($value)) {
+        $value = trim($value);
+    }
+    if ($value === '' || $value === null) {
+        return null;
+    }
+    if (is_scalar($value)) {
+        $string = trim((string) $value);
+        if ($string === '') {
+            return null;
+        }
+        $lower = function_exists('mb_strtolower') ? mb_strtolower($string) : strtolower($string);
+        if (in_array($lower, ['unknown', 'nieznany', 'nieokreślono', 'n/a', 'none'], true)) {
+            return null;
+        }
+        return $string;
+    }
+    return null;
+};
+
+$ipAddress = $sanitizeString($ipAddressRaw);
+
+$extractStringList = static function ($value) use ($sanitizeString): array {
+    if ($value === null) {
+        return [];
+    }
+
+    if (is_string($value)) {
+        $decoded = null;
+        try {
+            $decoded = json_decode($value, true, 512, JSON_THROW_ON_ERROR);
+        } catch (Throwable) {
+            $decoded = null;
+        }
+        if (is_array($decoded)) {
+            $value = $decoded;
+        } else {
+            $value = preg_split('/[\r\n,;]+/', $value) ?: [];
+        }
+    }
+
+    if (!is_array($value)) {
+        return [];
+    }
+
+    $result = [];
+    foreach ($value as $entry) {
+        $sanitized = $sanitizeString($entry);
+        if ($sanitized !== null && !in_array($sanitized, $result, true)) {
+            $result[] = $sanitized;
+        }
+    }
+
+    return $result;
+};
+
+$localIp = $sanitizeString($local['local_ip'] ?? $local['primary_local_ip'] ?? null);
+$localIpList = $extractStringList($local['local_ip_addresses'] ?? $local['local_ips'] ?? null);
+if ($localIp === null && $localIpList) {
+    $localIp = $localIpList[0];
+}
+$localIpsJson = null;
+if ($localIpList) {
+    try {
+        $localIpsJson = json_encode($localIpList, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+    } catch (Throwable) {
+        $localIpsJson = null;
+    }
+}
+
+$publicIp = $sanitizeString($local['public_ip'] ?? $ipAddress ?? $ipAddressRaw ?? null);
+
+$currentUser = $sanitizeString($local['current_user'] ?? null);
+$localUsers = $extractStringList($local['local_users'] ?? $local['users'] ?? null);
+$localUsersJson = null;
+if ($localUsers) {
+    try {
+        $localUsersJson = json_encode($localUsers, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+    } catch (Throwable) {
+        $localUsersJson = null;
+    }
+}
+
+$storedPublicIp = $publicIp ?? $ipAddress;
+
 $gpsLocationPayload = $local['gps_location']
     ?? $local['gps']
     ?? $local['gps_location_json']
@@ -223,6 +312,21 @@ if (is_numeric($ramMb)) {
     $ramValue = (float) $ramMb;
 }
 
+/** @var callable(Throwable): bool $shouldFallbackWithoutGps */
+$shouldFallbackWithoutGps = static function (Throwable $exception): bool {
+    if (!$exception instanceof PDOException) {
+        return false;
+    }
+
+    $code = $exception->getCode();
+    if ($code === '42S22') {
+        return true;
+    }
+
+    $message = $exception->getMessage();
+    return is_string($message) && stripos($message, 'gps_supported') !== false;
+};
+
 $pdo->beginTransaction();
 try {
     $insertAgent = $pdo->prepare('INSERT INTO agents (application_id, token, computer_name, hostname, ip_address, city, region, country_code, country_name, latitude, longitude, display_timezone, created_at, updated_at)
@@ -232,7 +336,7 @@ try {
         ':token' => $token,
         ':computer_name' => $computerName,
         ':hostname' => $hostname,
-        ':ip' => $ipAddress,
+        ':ip' => $storedPublicIp,
         ':city' => $city,
         ':region' => $region,
         ':country_code' => $countryCode ?: null,
@@ -264,36 +368,86 @@ try {
         ':gps_captured_at' => $gpsCapturedAtValue,
         ':gps_updated_at' => $gpsCapturedAtValue ?? $collectedAt,
         ':collected_at' => $collectedAt ? (string) $collectedAt : null,
+        ':local_ip' => $localIp,
+        ':local_ips_json' => $localIpsJson,
+        ':public_ip' => $publicIp,
+        ':current_user' => $currentUser,
+        ':local_users_json' => $localUsersJson,
     ];
 
     $hardwareParamsWithGps = $hardwareParams;
     $hardwareParamsWithGps[':gps_supported'] = $gpsSupportedFlag === null ? null : ($gpsSupportedFlag ? 1 : 0);
 
-    $insertHardwareSqlWithGps = 'INSERT INTO agent_hardware (agent_id, cpu_model, gpu_model, ram_mb, os_name, os_version, agent_version, agent_is_admin, agent_autostart_enabled, monitor_count, monitors, gps_module_name, gps_location_json, gps_latitude, gps_longitude, gps_accuracy_m, gps_captured_at, gps_updated_at, collected_at, updated_at, gps_supported)
-        VALUES (:agent_id, :cpu, :gpu, :ram, :os_name, :os_version, :agent_version, :agent_is_admin, :agent_autostart_enabled, :monitor_count, :monitors, :gps_module_name, :gps_location_json, :gps_latitude, :gps_longitude, :gps_accuracy_m, :gps_captured_at, :gps_updated_at, :collected_at, NOW(), :gps_supported)';
+    $insertHardwareSqlWithGps = <<<SQL
+INSERT INTO agent_hardware (agent_id, cpu_model, gpu_model, ram_mb, os_name, os_version, agent_version, agent_is_admin, agent_autostart_enabled, monitor_count, monitors, gps_module_name, gps_location_json, gps_latitude, gps_longitude, gps_accuracy_m, gps_captured_at, gps_updated_at, collected_at, local_ip, local_ips_json, public_ip, current_user, local_users_json, updated_at, gps_supported)
+    VALUES (:agent_id, :cpu, :gpu, :ram, :os_name, :os_version, :agent_version, :agent_is_admin, :agent_autostart_enabled, :monitor_count, :monitors, :gps_module_name, :gps_location_json, :gps_latitude, :gps_longitude, :gps_accuracy_m, :gps_captured_at, :gps_updated_at, :collected_at, :local_ip, :local_ips_json, :public_ip, :current_user, :local_users_json, NOW(), :gps_supported)
+    ON DUPLICATE KEY UPDATE
+        cpu_model = VALUES(cpu_model),
+        gpu_model = VALUES(gpu_model),
+        ram_mb = VALUES(ram_mb),
+        os_name = VALUES(os_name),
+        os_version = VALUES(os_version),
+        agent_version = VALUES(agent_version),
+        agent_is_admin = VALUES(agent_is_admin),
+        agent_autostart_enabled = VALUES(agent_autostart_enabled),
+        monitor_count = VALUES(monitor_count),
+        monitors = VALUES(monitors),
+        gps_module_name = COALESCE(VALUES(gps_module_name), gps_module_name),
+        gps_location_json = COALESCE(VALUES(gps_location_json), gps_location_json),
+        gps_latitude = COALESCE(VALUES(gps_latitude), gps_latitude),
+        gps_longitude = COALESCE(VALUES(gps_longitude), gps_longitude),
+        gps_accuracy_m = COALESCE(VALUES(gps_accuracy_m), gps_accuracy_m),
+        gps_captured_at = COALESCE(VALUES(gps_captured_at), gps_captured_at),
+        gps_updated_at = COALESCE(VALUES(gps_updated_at), gps_updated_at),
+        gps_supported = VALUES(gps_supported),
+        collected_at = VALUES(collected_at),
+        local_ip = VALUES(local_ip),
+        local_ips_json = COALESCE(VALUES(local_ips_json), local_ips_json),
+        public_ip = COALESCE(VALUES(public_ip), public_ip),
+        current_user = COALESCE(VALUES(current_user), current_user),
+        local_users_json = COALESCE(VALUES(local_users_json), local_users_json),
+        updated_at = NOW()
+SQL;
 
     try {
         $insertHardware = $pdo->prepare($insertHardwareSqlWithGps);
         $insertHardware->execute($hardwareParamsWithGps);
     } catch (Throwable $exception) {
-        $shouldFallback = false;
-        if ($exception instanceof PDOException) {
-            $code = $exception->getCode();
-            $shouldFallback = $code === '42S22' || (is_string($exception->getMessage()) && stripos($exception->getMessage(), 'gps_supported') !== false);
-        }
-
-        if (!$shouldFallback) {
+        if (!$shouldFallbackWithoutGps($exception)) {
             throw $exception;
         }
 
-        $insertHardware = $pdo->prepare(
-            'INSERT INTO agent_hardware (agent_id, cpu_model, gpu_model, ram_mb, os_name, os_version, agent_version, '
-            . 'agent_is_admin, agent_autostart_enabled, monitor_count, monitors, gps_module_name, gps_location_json, '
-            . 'gps_latitude, gps_longitude, gps_accuracy_m, gps_captured_at, gps_updated_at, collected_at, updated_at) '
-            . 'VALUES (:agent_id, :cpu, :gpu, :ram, :os_name, :os_version, :agent_version, :agent_is_admin, '
-            . ':agent_autostart_enabled, :monitor_count, :monitors, :gps_module_name, :gps_location_json, :gps_latitude, '
-            . ':gps_longitude, :gps_accuracy_m, :gps_captured_at, :gps_updated_at, :collected_at, NOW())'
-        );
+        $fallbackSql = <<<SQL
+INSERT INTO agent_hardware (agent_id, cpu_model, gpu_model, ram_mb, os_name, os_version, agent_version, agent_is_admin, agent_autostart_enabled, monitor_count, monitors, gps_module_name, gps_location_json, gps_latitude, gps_longitude, gps_accuracy_m, gps_captured_at, gps_updated_at, collected_at, local_ip, local_ips_json, public_ip, current_user, local_users_json, updated_at)
+    VALUES (:agent_id, :cpu, :gpu, :ram, :os_name, :os_version, :agent_version, :agent_is_admin, :agent_autostart_enabled, :monitor_count, :monitors, :gps_module_name, :gps_location_json, :gps_latitude, :gps_longitude, :gps_accuracy_m, :gps_captured_at, :gps_updated_at, :collected_at, :local_ip, :local_ips_json, :public_ip, :current_user, :local_users_json, NOW())
+    ON DUPLICATE KEY UPDATE
+        cpu_model = VALUES(cpu_model),
+        gpu_model = VALUES(gpu_model),
+        ram_mb = VALUES(ram_mb),
+        os_name = VALUES(os_name),
+        os_version = VALUES(os_version),
+        agent_version = VALUES(agent_version),
+        agent_is_admin = VALUES(agent_is_admin),
+        agent_autostart_enabled = VALUES(agent_autostart_enabled),
+        monitor_count = VALUES(monitor_count),
+        monitors = VALUES(monitors),
+        gps_module_name = COALESCE(VALUES(gps_module_name), gps_module_name),
+        gps_location_json = COALESCE(VALUES(gps_location_json), gps_location_json),
+        gps_latitude = COALESCE(VALUES(gps_latitude), gps_latitude),
+        gps_longitude = COALESCE(VALUES(gps_longitude), gps_longitude),
+        gps_accuracy_m = COALESCE(VALUES(gps_accuracy_m), gps_accuracy_m),
+        gps_captured_at = COALESCE(VALUES(gps_captured_at), gps_captured_at),
+        gps_updated_at = COALESCE(VALUES(gps_updated_at), gps_updated_at),
+        collected_at = VALUES(collected_at),
+        local_ip = VALUES(local_ip),
+        local_ips_json = COALESCE(VALUES(local_ips_json), local_ips_json),
+        public_ip = COALESCE(VALUES(public_ip), public_ip),
+        current_user = COALESCE(VALUES(current_user), current_user),
+        local_users_json = COALESCE(VALUES(local_users_json), local_users_json),
+        updated_at = NOW()
+SQL;
+
+        $insertHardware = $pdo->prepare($fallbackSql);
         $insertHardware->execute($hardwareParams);
     }
 

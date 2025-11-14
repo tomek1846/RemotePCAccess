@@ -723,8 +723,8 @@ $metaRows = [];
 $skipMetaKeys = [
     'token','id','custom_display_name','computer_name','application_id','status','status_summary',
     'loc','location','latitude','longitude','city','region','country',
-    'ip','ip_address','public_ip','timezone','display_timezone',
-    'cpu','cpu_name','gpu','gpu_name','ram_mb','os','os_name','os_version','agent_version','agent_is_admin','agent_autostart','agent_autostart_enabled','map_url',
+    'ip','ip_address','public_ip','local_ip','local_ip_addresses','local_ips_json','timezone','display_timezone',
+    'cpu','cpu_name','gpu','gpu_name','ram_mb','os','os_name','os_version','agent_version','agent_is_admin','agent_autostart','agent_autostart_enabled','map_url','current_user','local_users','local_users_json',
     'gps','gps_location','gps_latitude','gps_longitude','gps_accuracy','gps_accuracy_m','gps_captured_at','gps_updated_at','gps_module','gps_module_name','gps_city','gps_region','gps_country','gps_location_json','gps_supported',
 ];
 $skipMetaLabels = array_map('mb_strtolower', [
@@ -749,6 +749,32 @@ $addMetaRow = static function (string $label, string $value) use (&$metaRows, $s
     }
     $metaRows[] = ['label' => $label, 'value' => $value];
 };
+
+$publicIpMeta = $computer['public_ip'] ?? $computer['ip_address'] ?? null;
+if ($publicIpMeta) {
+    $addMetaRow('Adres IP (publiczny)', (string) $publicIpMeta);
+}
+
+$localIpMeta = $computer['local_ip'] ?? null;
+if ($localIpMeta) {
+    $addMetaRow('Adres IP (lokalny)', (string) $localIpMeta);
+}
+
+if (!empty($computer['local_ip_addresses']) && is_array($computer['local_ip_addresses'])) {
+    $localIps = [];
+    foreach ($computer['local_ip_addresses'] as $candidate) {
+        $trimmed = trim((string) $candidate);
+        if ($trimmed !== '' && !in_array($trimmed, $localIps, true)) {
+            $localIps[] = $trimmed;
+        }
+    }
+    if ($localIps) {
+        $label = count($localIps) > 1 ? 'Adresy IP (lokalne)' : 'Adres IP (lokalny)';
+        if (count($localIps) > 1 || empty($localIpMeta) || $localIps[0] !== $localIpMeta) {
+            $addMetaRow($label, implode(', ', $localIps));
+        }
+    }
+}
 
 foreach ($exposedMeta as $key => $value) {
     if (in_array($key, $skipMetaKeys, true)) {
@@ -811,6 +837,9 @@ $agentInfo = [
     'is_admin' => $agentIsAdmin,
     'autostart_enabled' => $agentAutostart,
 ];
+
+$currentUserName = isset($computer['current_user']) ? trim((string) $computer['current_user']) : '';
+$currentUserLabel = $currentUserName !== '' ? $currentUserName : null;
 
 $agentAutostartMode = null;
 $agentAutostartState = 'unknown';
@@ -1213,6 +1242,13 @@ $pageCsrf = auth_generate_csrf();
                     <span class="panel__label">Stan bazowy</span>
                     <p class="panel__value" data-status-last>
                         <span data-status-last-value><?= htmlspecialchars($status['last_status'] ?? 'nieznany') ?></span>
+                    </p>
+                </div>
+                <div>
+                    <span class="panel__label">Zalogowany użytkownik</span>
+                    <p class="panel__value" data-status-user>
+                        <span data-status-user-value class="<?= $currentUserLabel ? '' : 'is-hidden' ?>"><?= $currentUserLabel ? htmlspecialchars($currentUserLabel) : '' ?></span>
+                        <span class="muted <?= $currentUserLabel ? 'is-hidden' : '' ?>" data-status-user-empty>brak danych</span>
                     </p>
                 </div>
                 </div>
