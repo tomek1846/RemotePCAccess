@@ -54,6 +54,7 @@ try {
         'account' => $result['account'] ?? null,
         'pendingProfile' => (bool) ($result['pendingProfile'] ?? false),
         'profileToken' => $result['profileToken'] ?? null,
+        'panelToken' => $result['panelToken'] ?? null,
         'twoFactorRequired' => false,
         'csrf' => auth_generate_csrf(),
     ], JSON_THROW_ON_ERROR);

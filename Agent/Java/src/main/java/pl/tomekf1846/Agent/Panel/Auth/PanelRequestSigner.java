@@ -29,6 +29,20 @@ public final class PanelRequestSigner {
 
     public Map<String, String> buildHeaders(String method, String url) {
         Map<String, String> headers = new HashMap<>();
+        headers.put("X-RemoteAccesor-Panel-Client", "desktop");
+        if (panelVersion != null && !panelVersion.isEmpty()) {
+            headers.put("X-RemoteAccesor-Panel-Version", panelVersion);
+        }
+        if (environment != null) {
+            String encoded = environment.encode();
+            if (encoded != null && !encoded.isBlank()) {
+                headers.put("X-RemoteAccesor-Panel-Env", encoded);
+            }
+            String localIp = environment.localIp();
+            if (localIp != null && !localIp.isBlank()) {
+                headers.put("X-RemoteAccesor-Panel-Local-Ip", localIp);
+            }
+        }
         if (token == null || token.isEmpty()) {
             return headers;
         }
@@ -44,20 +58,6 @@ public final class PanelRequestSigner {
         headers.put("X-RemoteAccesor-Panel-Signature", signature);
         headers.put("X-RemoteAccesor-Panel-Timestamp", Long.toString(timestamp));
         headers.put("X-RemoteAccesor-Panel-Nonce", nonce);
-        headers.put("X-RemoteAccesor-Panel-Client", "desktop");
-        if (panelVersion != null && !panelVersion.isEmpty()) {
-            headers.put("X-RemoteAccesor-Panel-Version", panelVersion);
-        }
-        if (environment != null) {
-            String encoded = environment.encode();
-            if (encoded != null && !encoded.isBlank()) {
-                headers.put("X-RemoteAccesor-Panel-Env", encoded);
-            }
-            String localIp = environment.localIp();
-            if (localIp != null && !localIp.isBlank()) {
-                headers.put("X-RemoteAccesor-Panel-Local-Ip", localIp);
-            }
-        }
 
         return headers;
     }
