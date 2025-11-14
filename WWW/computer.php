@@ -315,6 +315,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ]);
         }
 
+        if ($command === 'logout-user') {
+            try {
+                $commandTarget = fetch_computer($pdo, $applicationId);
+            } catch (Throwable $e) {
+                redirect_to_computer($applicationId, ['error' => 'logout-failed']);
+            }
+
+            $threshold = max((int) ($commandTarget['status']['heartbeat_interval_seconds'] ?? 0), 7);
+            $statusSummary = $commandTarget['status_summary'] ?? determine_status($commandTarget, $threshold);
+            if (($statusSummary['state'] ?? null) !== 'online') {
+                redirect_to_computer($applicationId, ['error' => 'logout-offline']);
+            }
+        }
+
         try {
             queue_remote_action(
                 $pdo,
@@ -335,6 +349,145 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } catch (Throwable $e) {
             redirect_to_computer($applicationId, ['error' => 'command-failed', 'command' => $command]);
         }
+    } elseif ($formAction === 'login_user') {
+        $loginUsername = isset($_POST['login_username']) ? trim((string) $_POST['login_username']) : '';
+        $loginSecret = isset($_POST['login_secret']) ? (string) $_POST['login_secret'] : '';
+        $loginSecretTypeRaw = isset($_POST['login_secret_type']) ? trim((string) $_POST['login_secret_type']) : '';
+        $loginSecretType = in_array(strtolower($loginSecretTypeRaw), ['pin', 'password'], true)
+            ? strtolower($loginSecretTypeRaw)
+            : 'password';
+
+        if ($loginUsername === '' || $loginSecret === '') {
+            redirect_to_computer($applicationId, ['error' => 'login-missing-fields']);
+        }
+
+        try {
+            $loginTarget = fetch_computer($pdo, $applicationId);
+        } catch (Throwable $e) {
+            redirect_to_computer($applicationId, ['error' => 'login-failed']);
+        }
+
+        $threshold = max((int) ($loginTarget['status']['heartbeat_interval_seconds'] ?? 0), 7);
+        $statusSummary = $loginTarget['status_summary'] ?? determine_status($loginTarget, $threshold);
+        if (($statusSummary['state'] ?? null) !== 'online') {
+            redirect_to_computer($applicationId, ['error' => 'login-offline']);
+        }
+
+        try {
+            queue_remote_action(
+                $pdo,
+                $applicationId,
+                'LOGIN_USER',
+                [
+                    'source' => 'dashboard',
+                    'queued_at' => gmdate('c'),
+                    'panel_source' => true,
+                    'username' => $loginUsername,
+                    'credential' => $loginSecret,
+                    'credential_type' => $loginSecretType,
+                ],
+                'panel'
+            );
+            redirect_to_computer($applicationId, ['notice' => 'login-queued']);
+        } catch (ComputerPermissionException $e) {
+            redirect_to_computer($applicationId, ['error' => 'manage-locked']);
+        } catch (Throwable $e) {
+            redirect_to_computer($applicationId, ['error' => 'login-failed']);
+        }
+    } elseif ($formAction === 'wake_computer') {
+        try {
+            $wakeTarget = fetch_computer($pdo, $applicationId);
+        } catch (Throwable $e) {
+            redirect_to_computer($applicationId, ['error' => 'wol-failed']);
+        }
+
+        $threshold = max((int) ($wakeTarget['status']['heartbeat_interval_seconds'] ?? 0), 7);
+        $statusSummary = $wakeTarget['status_summary'] ?? determine_status($wakeTarget, $threshold);
+        if (($statusSummary['state'] ?? null) !== 'offline') {
+            redirect_to_computer($applicationId, ['error' => 'wol-online']);
+        }
+
+        try {
+            $wakeContext = $wakeTarget['wake_on_lan'] ?? compute_wake_on_lan_context($pdo, $wakeTarget);
+        } catch (Throwable $e) {
+            $wakeContext = normalize_wake_on_lan_context(null);
+        }
+
+        $sources = is_array($wakeContext['sources'] ?? null) ? $wakeContext['sources'] : [];
+        $panelAvailable = !empty($wakeContext['panel_source']);
+
+        if (!$panelAvailable && empty($sources)) {
+            redirect_to_computer($applicationId, ['error' => 'wol-no-sources']);
+        }
+
+        $queuedCount = 0;
+        foreach ($sources as $source) {
+            if (!is_array($source)) {
+                continue;
+            }
+            $sourceAppId = isset($source['application_id']) ? trim((string) $source['application_id']) : '';
+            if ($sourceAppId === '') {
+                continue;
+            }
+
+            try {
+                queue_remote_action(
+                    $pdo,
+                    $sourceAppId,
+                    'WAKE_REMOTE_COMPUTER',
+                    [
+                        'source' => 'dashboard',
+                        'queued_at' => gmdate('c'),
+                        'panel_source' => true,
+                        'source_kind' => 'panel',
+                        'target_application_id' => $applicationId,
+                        'target_display_name' => $wakeContext['target']['display_name'] ?? null,
+                        'target_public_ip' => $wakeContext['target']['public_ip'] ?? null,
+                        'target_local_ip' => $wakeContext['target']['local_ip'] ?? null,
+                        'target_local_ips' => $wakeContext['target']['local_ips'] ?? [],
+                        'target_mac_addresses' => $wakeContext['target']['mac_addresses'] ?? [],
+                    ],
+                    'panel'
+                );
+                $queuedCount++;
+            } catch (ComputerPermissionException $e) {
+                continue;
+            } catch (Throwable $e) {
+                continue;
+            }
+        }
+
+        $panelAttempted = false;
+        $panelSucceeded = false;
+        if ($panelAvailable) {
+            $panelAttempted = true;
+            try {
+                $panelSucceeded = wake_on_lan_dispatch_from_panel($wakeContext);
+            } catch (Throwable) {
+                $panelSucceeded = false;
+            }
+        }
+
+        if ($queuedCount === 0 && !$panelSucceeded) {
+            if ($panelAttempted) {
+                redirect_to_computer($applicationId, ['error' => 'wol-panel-failed']);
+            }
+            redirect_to_computer($applicationId, ['error' => 'wol-no-sources']);
+        }
+
+        if ($panelSucceeded && $queuedCount > 0) {
+            redirect_to_computer($applicationId, ['notice' => 'wol-panel-agents']);
+        }
+
+        if ($panelSucceeded) {
+            redirect_to_computer($applicationId, ['notice' => 'wol-panel']);
+        }
+
+        if ($panelAttempted && !$panelSucceeded && $queuedCount > 0) {
+            redirect_to_computer($applicationId, ['notice' => 'wol-panel-partial']);
+        }
+
+        redirect_to_computer($applicationId, ['notice' => 'wol-queued']);
     } elseif ($formAction === 'toggle_mouse_lock') {
         $targetState = strtolower(trim((string) ($_POST['target_state'] ?? 'lock')));
         $desired = $targetState === 'unlock' ? 'unlock' : 'lock';
@@ -841,6 +994,41 @@ $agentInfo = [
 $currentUserName = isset($computer['current_user']) ? trim((string) $computer['current_user']) : '';
 $currentUserLabel = $currentUserName !== '' ? $currentUserName : null;
 
+$wakeContext = normalize_wake_on_lan_context($computer['wake_on_lan'] ?? null);
+$wakeSourceCount = isset($wakeContext['source_count']) ? (int) $wakeContext['source_count'] : count($wakeContext['sources'] ?? []);
+$wakeAgentSourcesAvailable = !empty($wakeContext['agent_sources_available']) && $wakeSourceCount > 0;
+$wakePanelAvailable = !empty($wakeContext['panel_source']);
+$wakeButtonEnabled = $canManage && $isOffline && ($wakeAgentSourcesAvailable || $wakePanelAvailable);
+$wakeSummaryEmpty = 'Brak aktywnych komputerów w tej sieci, które mogłyby wysłać sygnał Wake-on-LAN.';
+$wakeSummarySingle = 'Dostępny 1 komputer w tej sieci może wysłać sygnał Wake-on-LAN.';
+$wakeSummaryMultiTemplate = 'Dostępne komputery w tej sieci: %d.';
+$wakeSummaryPanelOnly = 'Panel może wysłać sygnał Wake-on-LAN do tego komputera.';
+$wakeSummaryPanelAndPeers = 'Panel oraz dostępne komputery w tej sieci: %d.';
+if ($wakePanelAvailable && $wakeAgentSourcesAvailable) {
+    $wakeSummaryText = sprintf($wakeSummaryPanelAndPeers, $wakeSourceCount);
+} elseif ($wakePanelAvailable) {
+    $wakeSummaryText = $wakeSummaryPanelOnly;
+} elseif ($wakeAgentSourcesAvailable) {
+    if ($wakeSourceCount === 1) {
+        $wakeSummaryText = $wakeSummarySingle;
+    } elseif ($wakeSourceCount > 1) {
+        $wakeSummaryText = sprintf($wakeSummaryMultiTemplate, $wakeSourceCount);
+    } else {
+        $wakeSummaryText = $wakeSummaryEmpty;
+    }
+} else {
+    $wakeSummaryText = $wakeSummaryEmpty;
+}
+$wakeDisabledOfflineMessage = 'W sieci agentów brak komputera, który mógłby wysłać sygnał Wake-on-LAN.';
+$wakeDisabledOnlineMessage = 'Wake-on-LAN jest dostępne tylko, gdy komputer jest offline.';
+$wakeDisabledGenericMessage = 'Sygnał Wake-on-LAN jest obecnie niedostępny.';
+
+try {
+    $wakeClientData = json_encode($wakeContext, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+} catch (Throwable) {
+    $wakeClientData = json_encode(normalize_wake_on_lan_context(null));
+}
+
 $agentAutostartMode = null;
 $agentAutostartState = 'unknown';
 $agentAutostartLabel = 'Brak danych o autostarcie.';
@@ -989,6 +1177,24 @@ if ($noticeKey) {
                 ?? 'Polecenie zostało wysłane. Agent wykona je po odebraniu.';
             $flash = ['type' => 'success', 'message' => $message];
             break;
+        case 'login-queued':
+            $flash = ['type' => 'success', 'message' => 'Polecenie zalogowania użytkownika zostało wysłane do agenta.'];
+            break;
+        case 'logout-queued':
+            $flash = ['type' => 'success', 'message' => 'Polecenie natychmiastowego wylogowania zostało wysłane do agenta.'];
+            break;
+        case 'wol-queued':
+            $flash = ['type' => 'success', 'message' => 'Sygnał Wake-on-LAN został przekazany do dostępnych komputerów w tej sieci.'];
+            break;
+        case 'wol-panel':
+            $flash = ['type' => 'success', 'message' => 'Sygnał Wake-on-LAN został wysłany z panelu.'];
+            break;
+        case 'wol-panel-agents':
+            $flash = ['type' => 'success', 'message' => 'Sygnał Wake-on-LAN został wysłany z panelu i przekazany do dostępnych komputerów w tej sieci.'];
+            break;
+        case 'wol-panel-partial':
+            $flash = ['type' => 'info', 'message' => 'Sygnał Wake-on-LAN przekazano do dostępnych komputerów w sieci. Panel nie mógł wysłać własnego sygnału.'];
+            break;
         case 'command-preview':
             $command = isset($_GET['command']) ? strtolower((string) $_GET['command']) : '';
             $commandDefinition = $remoteCommandIndex[$command] ?? null;
@@ -1042,6 +1248,33 @@ if ($errorKey) {
                 ? 'Nie udało się dodać polecenia „' . $label . '” do kolejki.'
                 : 'Nie udało się dodać polecenia do kolejki.';
             $flash = ['type' => 'error', 'message' => $message];
+            break;
+        case 'login-missing-fields':
+            $flash = ['type' => 'error', 'message' => 'Podaj nazwę użytkownika oraz hasło lub PIN.'];
+            break;
+        case 'login-offline':
+            $flash = ['type' => 'error', 'message' => 'Agent jest offline. Logowanie użytkownika wymaga aktywnego połączenia.'];
+            break;
+        case 'login-failed':
+            $flash = ['type' => 'error', 'message' => 'Nie udało się wysłać polecenia logowania użytkownika. Spróbuj ponownie.'];
+            break;
+        case 'logout-offline':
+            $flash = ['type' => 'error', 'message' => 'Agent jest offline. Wylogowanie użytkownika wymaga aktywnego połączenia.'];
+            break;
+        case 'logout-failed':
+            $flash = ['type' => 'error', 'message' => 'Nie udało się wysłać polecenia wylogowania użytkownika. Spróbuj ponownie.'];
+            break;
+        case 'wol-online':
+            $flash = ['type' => 'info', 'message' => 'Komputer jest już online. Wake-on-LAN dostępne jest tylko dla komputerów offline.'];
+            break;
+        case 'wol-no-sources':
+            $flash = ['type' => 'error', 'message' => 'W sieci agentów brak komputera, który mógłby wysłać sygnał Wake-on-LAN.'];
+            break;
+        case 'wol-failed':
+            $flash = ['type' => 'error', 'message' => 'Nie udało się wysłać sygnału Wake-on-LAN. Spróbuj ponownie później.'];
+            break;
+        case 'wol-panel-failed':
+            $flash = ['type' => 'error', 'message' => 'Panel nie mógł wysłać sygnału Wake-on-LAN. Spróbuj ponownie później.'];
             break;
         case 'admin-command-failed':
             $flash = ['type' => 'error', 'message' => 'Nie udało się wysłać polecenia podniesienia uprawnień.'];
@@ -1121,6 +1354,7 @@ $pageCsrf = auth_generate_csrf();
       data-agent-autostart-admin="<?= $agentIsAdmin === null ? '' : ($agentIsAdmin ? 'true' : 'false') ?>"
       data-update-info='<?= htmlspecialchars((string) $updateClientData, ENT_QUOTES) ?>'
       data-agent-update-required="<?= $agentUpdateRequiresAttention ? 'true' : 'false' ?>"
+      data-wol='<?= htmlspecialchars((string) $wakeClientData, ENT_QUOTES) ?>'
       data-panel-client="<?= $isPanelApp ? 'app' : 'browser' ?>">
 <?php remoteaccesor_render_block_notice(); ?>
 <header class="topbar">
@@ -1416,7 +1650,40 @@ $pageCsrf = auth_generate_csrf();
                                         <?= htmlspecialchars($label ?? $remoteCommand->getLabel()) ?>
                                     </button>
                                 <?php endforeach; ?>
+                                <button
+                                    type="button"
+                                    class="btn btn--secondary<?= $canManage ? '' : ' is-disabled' ?>"
+                                    data-login-modal-open
+                                    <?= $canManage ? '' : 'disabled aria-disabled="true"' ?>
+                                >
+                                    Zaloguj użytkownika
+                                </button>
                             </div>
+                        </form>
+                        <form
+                            method="post"
+                            class="form form--inline"
+                            data-wol-form
+                            data-wol-disabled-message-offline="<?= htmlspecialchars($wakeDisabledOfflineMessage, ENT_QUOTES) ?>"
+                            data-wol-disabled-message-online="<?= htmlspecialchars($wakeDisabledOnlineMessage, ENT_QUOTES) ?>"
+                            data-wol-disabled-message-generic="<?= htmlspecialchars($wakeDisabledGenericMessage, ENT_QUOTES) ?>"
+                            data-wol-summary-empty="<?= htmlspecialchars($wakeSummaryEmpty, ENT_QUOTES) ?>"
+                            data-wol-summary-single="<?= htmlspecialchars($wakeSummarySingle, ENT_QUOTES) ?>"
+                            data-wol-summary-multi="<?= htmlspecialchars($wakeSummaryMultiTemplate, ENT_QUOTES) ?>"
+                            data-wol-summary-panel="<?= htmlspecialchars($wakeSummaryPanelOnly, ENT_QUOTES) ?>"
+                            data-wol-summary-panel-agents="<?= htmlspecialchars($wakeSummaryPanelAndPeers, ENT_QUOTES) ?>"
+                        >
+                            <input type="hidden" name="form_action" value="wake_computer">
+                            <p class="form__label">Uruchamianie Wake-on-LAN</p>
+                            <div class="form__actions form__actions--grid">
+                                <button
+                                    type="submit"
+                                    class="btn btn--primary<?= $wakeButtonEnabled ? '' : ' is-disabled' ?>"
+                                    data-wol-trigger
+                                    <?= $wakeButtonEnabled ? '' : 'aria-disabled="true"' ?>
+                                >Uruchom komputer</button>
+                            </div>
+                            <p class="form__hint" data-wol-summary><?= htmlspecialchars($wakeSummaryText) ?></p>
                         </form>
                         <div class="form__actions form__actions--grid form__actions--secondary" data-lock-controls>
                             <form method="post" class="lock-control" data-lock-mouse-form>
@@ -1824,6 +2091,40 @@ $pageCsrf = auth_generate_csrf();
     </aside>
     <?php endif; ?>
 </main>
+    <div class="modal" data-login-modal hidden>
+        <div class="modal__overlay" data-login-modal-close></div>
+        <div class="modal__dialog" role="dialog" aria-modal="true" aria-labelledby="login-modal-title">
+            <button type="button" class="modal__close" aria-label="Zamknij" data-login-modal-close></button>
+            <header class="modal__header">
+                <h2 id="login-modal-title">Zaloguj użytkownika</h2>
+                <p>Wprowadź dane logowania, aby zdalnie zalogować użytkownika.</p>
+            </header>
+            <section class="modal__body">
+                <form class="modal__form" method="post" data-login-modal-form>
+                    <input type="hidden" name="form_action" value="login_user">
+                    <div class="modal__section">
+                        <label class="modal__label" for="login_modal_username">Nazwa użytkownika</label>
+                        <input type="text" id="login_modal_username" name="login_username" maxlength="190" required>
+                    </div>
+                    <div class="modal__section">
+                        <label class="modal__label" for="login_modal_secret">Hasło lub PIN</label>
+                        <input type="password" id="login_modal_secret" name="login_secret" autocomplete="new-password" required>
+                    </div>
+                    <div class="modal__section">
+                        <span class="modal__label">Rodzaj danych logowania</span>
+                        <div class="modal__options">
+                            <label class="modal__option"><input type="radio" name="login_secret_type" value="password" checked> Hasło</label>
+                            <label class="modal__option"><input type="radio" name="login_secret_type" value="pin"> PIN</label>
+                        </div>
+                    </div>
+                    <div class="modal__actions">
+                        <button type="button" class="btn btn--ghost" data-login-modal-close>Anuluj</button>
+                        <button type="submit" class="btn btn--primary" data-login-modal-submit>Zaloguj użytkownika</button>
+                    </div>
+                </form>
+            </section>
+        </div>
+    </div>
     <div class="modal" data-update-modal hidden data-update-required="<?= $agentUpdateRequiresAttention ? 'true' : 'false' ?>">
         <div class="modal__overlay" data-update-modal-close></div>
         <div class="modal__dialog modal__dialog--wide" role="dialog" aria-modal="true" aria-labelledby="update-modal-title">
