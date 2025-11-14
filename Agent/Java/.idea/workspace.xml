@@ -15,11 +15,10 @@
     </configurations>
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="9dc4b1b3-f541-43d4-b0d2-aa4df547dd17" name="Changes" comment="Naprawiono logowanie">
+    <list default="true" id="9dc4b1b3-f541-43d4-b0d2-aa4df547dd17" name="Changes" comment="Naprawiono kompilację">
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/pom.xml" beforeDir="false" afterPath="$PROJECT_DIR$/pom.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Panel/Auth/PanelEnvironmentSnapshot.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Panel/Auth/PanelEnvironmentSnapshot.java" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Panel/UI/Window/AdminPanelWindow.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Panel/UI/Window/AdminPanelWindow.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/../../WWW/Account/account_entry.php" beforeDir="false" afterPath="$PROJECT_DIR$/../../WWW/Account/account_entry.php" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -130,7 +129,7 @@
       <workItem from="1763065826359" duration="1210000" />
       <workItem from="1763067628524" duration="2231000" />
       <workItem from="1763134278604" duration="4230000" />
-      <workItem from="1763142553547" duration="1999000" />
+      <workItem from="1763142553547" duration="3869000" />
     </task>
     <task id="LOCAL-00001" summary="Zaktualizowano działalność panelu aby był najlepiej zopytymalizowany">
       <option name="closed" value="true" />
@@ -220,7 +219,15 @@
       <option name="project" value="LOCAL" />
       <updated>1763135876741</updated>
     </task>
-    <option name="localTasksCounter" value="12" />
+    <task id="LOCAL-00012" summary="Naprawiono kompilację">
+      <option name="closed" value="true" />
+      <created>1763149769144</created>
+      <option name="number" value="00012" />
+      <option name="presentableId" value="LOCAL-00012" />
+      <option name="project" value="LOCAL" />
+      <updated>1763149769144</updated>
+    </task>
+    <option name="localTasksCounter" value="13" />
     <servers />
   </component>
   <component name="TypeScriptGeneratedFilesManager">
@@ -248,7 +255,8 @@
     <MESSAGE value="BIG Poprawki kodu" />
     <MESSAGE value="Podział pakietowy panelu i agenta" />
     <MESSAGE value="Naprawiono logowanie" />
-    <option name="LAST_COMMIT_MESSAGE" value="Naprawiono logowanie" />
+    <MESSAGE value="Naprawiono kompilację" />
+    <option name="LAST_COMMIT_MESSAGE" value="Naprawiono kompilację" />
   </component>
   <component name="XSLT-Support.FileAssociations.UIState">
     <expand />

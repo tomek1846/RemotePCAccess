@@ -207,7 +207,12 @@ public final class PanelEnvironmentSnapshot {
 
     private static CefVersionInfo readCefVersion() {
         try {
-            Object versionObj = CefApp.getVersion();
+            CefApp cefApp = CefApp.getInstance();
+            if (cefApp == null) {
+                return CefVersionInfo.empty();
+            }
+
+            Object versionObj = cefApp.getVersion();
             if (versionObj == null) {
                 return CefVersionInfo.empty();
             }

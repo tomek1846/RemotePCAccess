@@ -13,8 +13,10 @@ import org.cef.browser.CefFrame;
 import org.cef.handler.CefLifeSpanHandlerAdapter;
 import org.cef.handler.CefLoadHandlerAdapter;
 import org.cef.handler.CefRequestHandlerAdapter;
-import org.cef.callback.CefReturnValue;
+import org.cef.handler.CefResourceRequestHandler;
+import org.cef.handler.CefResourceRequestHandlerAdapter;
 import org.cef.network.CefRequest;
+import org.cef.misc.BoolRef;
 import org.jetbrains.annotations.NotNull;
 import pl.tomekf1846.Agent.Agent.System.AgentRegistryStore;
 import pl.tomekf1846.Agent.Agent.System.AgentRegistryStore.PanelToken;
@@ -1459,6 +1461,27 @@ public final class AdminPanelWindow {
     }
 
     private final class PanelRequestHandler extends CefRequestHandlerAdapter {
+        private final CefResourceRequestHandler resourceRequestHandler = new CefResourceRequestHandlerAdapter() {
+            @Override
+            public boolean onBeforeResourceLoad(CefBrowser browser, CefFrame frame, CefRequest request) {
+                if (requestSigner == null || request == null) {
+                    return false;
+                }
+                String targetUrl = request.getURL();
+                if (!shouldAttachPanelHeaders(targetUrl)) {
+                    return false;
+                }
+                Map<String, String> headers = requestSigner.buildHeaders(request.getMethod(), targetUrl);
+                if (!headers.isEmpty()) {
+                    Map<String, String> map = new HashMap<>();
+                    request.getHeaderMap(map);
+                    map.putAll(headers);
+                    request.setHeaderMap(map);
+                }
+                return false;
+            }
+        };
+
         @Override
         public boolean onBeforeBrowse(CefBrowser browser, CefFrame frame, CefRequest request, boolean userGesture, boolean isRedirect) {
             String url = request != null ? request.getURL() : null;
@@ -1473,22 +1496,13 @@ public final class AdminPanelWindow {
         }
 
         @Override
-        public CefReturnValue onBeforeResourceLoad(CefBrowser browser, CefFrame frame, CefRequest request) {
-            if (requestSigner == null || request == null) {
-                return CefReturnValue.CONTINUE;
+        public CefResourceRequestHandler getResourceRequestHandler(CefBrowser browser, CefFrame frame, CefRequest request,
+                                                                   boolean isNavigation, boolean isDownload,
+                                                                   String requestInitiator, BoolRef disableDefaultHandling) {
+            if (requestSigner == null) {
+                return null;
             }
-            String targetUrl = request.getURL();
-            if (!shouldAttachPanelHeaders(targetUrl)) {
-                return CefReturnValue.CONTINUE;
-            }
-            Map<String, String> headers = requestSigner.buildHeaders(request.getMethod(), targetUrl);
-            if (!headers.isEmpty()) {
-                Map<String, String> map = new HashMap<>();
-                request.getHeaderMap(map);
-                map.putAll(headers);
-                request.setHeaderMap(map);
-            }
-            return CefReturnValue.CONTINUE;
+            return resourceRequestHandler;
         }
     }
 
