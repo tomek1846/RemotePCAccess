@@ -297,7 +297,7 @@ $profileUrl = remoteaccesor_url('Profile/profile.php');
     <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_asset('user-profile.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $profileStylesVersion) ?>">
     <script defer src="<?= htmlspecialchars(remoteaccesor_asset('app.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $scriptsVersion) ?>"></script>
 </head>
-<body class="layout layout--user-profile" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>" data-csrf="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>">
+<body class="layout layout--user-profile<?= $isPanelApp ? ' layout--panel-app' : '' ?>" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>" data-csrf="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>" data-panel-client="<?= $isPanelApp ? 'app' : 'browser' ?>">
 <?php remoteaccesor_render_block_notice(); ?>
 <header class="topbar">
     <div class="topbar__brand">

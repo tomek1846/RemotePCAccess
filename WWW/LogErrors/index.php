@@ -28,6 +28,8 @@ if ($applicationId === '') {
     );
 }
 
+$isPanelApp = panel_client_is_app();
+
 $actionId = null;
 if (isset($_GET['action_id'])) {
     $actionIdValue = is_array($_GET['action_id']) ? reset($_GET['action_id']) : $_GET['action_id'];
@@ -342,7 +344,7 @@ $initialStateJson = json_encode(
     <script defer src="<?= htmlspecialchars(remoteaccesor_asset('app.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $appScriptsVersion) ?>"></script>
     <script defer src="<?= htmlspecialchars(remoteaccesor_url('LogErrors/logerrors.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $pageScriptsVersion) ?>" data-auto-refresh="<?= (int) $autoRefreshInterval ?>"></script>
 </head>
-<body class="layout layout--logs" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>" data-api-endpoint="<?= htmlspecialchars($logsEndpoint, ENT_QUOTES) ?>" data-application-id="<?= h($applicationId) ?>" data-action-id="<?= h($actionId !== null ? (string) $actionId : '') ?>">
+<body class="layout layout--logs<?= $isPanelApp ? ' layout--panel-app' : '' ?>" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>" data-api-endpoint="<?= htmlspecialchars($logsEndpoint, ENT_QUOTES) ?>" data-application-id="<?= h($applicationId) ?>" data-action-id="<?= h($actionId !== null ? (string) $actionId : '') ?>" data-panel-client="<?= $isPanelApp ? 'app' : 'browser' ?>">
 <?php remoteaccesor_render_block_notice(); ?>
 <header class="topbar">
     <div class="topbar__brand">

@@ -20,6 +20,7 @@ if ($applicationId === '') {
 }
 
 $isAdmin = !empty($currentUser['is_admin']);
+$isPanelApp = panel_client_is_app();
 $accessibleAgents = $currentUser['agents'] ?? [];
 if (!$isAdmin) {
     $allowedSet = array_flip(array_map('strval', $accessibleAgents));
@@ -188,7 +189,7 @@ $permissionsJson = htmlspecialchars(json_encode($permissionPayload, JSON_THROW_O
     <script defer src="<?= htmlspecialchars(remoteaccesor_url('FileManager/file-manager.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $scriptsVersion) ?>"
         data-poll-interval="<?= (int) $pollInterval ?>"></script>
 </head>
-<body class="layout layout--file-manager"
+<body class="layout layout--file-manager<?= $isPanelApp ? ' layout--panel-app' : '' ?>"
       data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>"
       data-app-id="<?= htmlspecialchars($applicationId, ENT_QUOTES) ?>"
       data-fetch-url="<?= htmlspecialchars($apiUrl, ENT_QUOTES) ?>"
@@ -199,7 +200,8 @@ $permissionsJson = htmlspecialchars(json_encode($permissionPayload, JSON_THROW_O
       data-initial-admin="<?= htmlspecialchars($initialAdminState, ENT_QUOTES) ?>"
       data-admin-request-url="<?= htmlspecialchars($adminRequestUrl, ENT_QUOTES) ?>"
       data-permissions="<?= $permissionsJson ?>"
-      data-can-request-admin="<?= ($canRequestAdmin && !$isLockdown) ? 'true' : 'false' ?>">
+      data-can-request-admin="<?= ($canRequestAdmin && !$isLockdown) ? 'true' : 'false' ?>"
+      data-panel-client="<?= $isPanelApp ? 'app' : 'browser' ?>">
 <?php remoteaccesor_render_block_notice(); ?>
 <header class="topbar">
     <div class="topbar__brand">

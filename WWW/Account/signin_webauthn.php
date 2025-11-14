@@ -15,6 +15,7 @@ $csrfToken = auth_generate_csrf();
 $basePath = remoteaccesor_base_path();
 $accountStylesVersion = @filemtime(__DIR__ . '/account.css') ?: time();
 $scriptVersion = @filemtime(__DIR__ . '/auth-flow.js') ?: time();
+$isPanelApp = panel_client_is_app();
 ?>
 <!DOCTYPE html>
 <html lang="pl">
@@ -27,7 +28,7 @@ $scriptVersion = @filemtime(__DIR__ . '/auth-flow.js') ?: time();
     <title>RemoteAccesor – logowanie PassKey Login</title>
     <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_url('Account/account.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $accountStylesVersion) ?>">
 </head>
-<body class="account account--signin" data-page="signin-webauthn" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>">
+<body class="account account--signin<?= $isPanelApp ? ' layout--panel-app' : '' ?>" data-page="signin-webauthn" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>" data-panel-client="<?= $isPanelApp ? 'app' : 'browser' ?>">
     <main class="account-shell">
         <section class="account-card account-card--progress">
             <header class="account-card__header">

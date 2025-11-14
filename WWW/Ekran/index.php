@@ -20,6 +20,7 @@ if ($applicationId === '') {
 }
 
 $isAdmin = !empty($currentUser['is_admin']);
+$isPanelApp = panel_client_is_app();
 $accessibleAgents = $currentUser['agents'] ?? [];
 if (!$isAdmin) {
     $allowedSet = array_flip(array_map('strval', $accessibleAgents));
@@ -156,7 +157,7 @@ $assetBase = remoteaccesor_asset('styles.css') . '?v=' . urlencode((string) $bas
     ></script>
 </head>
 <?php if ($isEmbed): ?>
-<body class="screen-embed">
+<body class="screen-embed<?= $isPanelApp ? ' layout--panel-app' : '' ?>" data-panel-client="<?= $isPanelApp ? 'app' : 'browser' ?>">
 <div class="screen-embed__root">
     <?php if (!$streamAvailable): ?>
         <div class="screen-embed__overlay is-visible">
@@ -221,7 +222,7 @@ $assetBase = remoteaccesor_asset('styles.css') . '?v=' . urlencode((string) $bas
 </div>
 </body>
 <?php else: ?>
-<body class="layout layout--screen">
+<body class="layout layout--screen<?= $isPanelApp ? ' layout--panel-app' : '' ?>" data-panel-client="<?= $isPanelApp ? 'app' : 'browser' ?>">
 <header class="topbar topbar--screen">
     <div class="topbar__brand">
         <div class="topbar__logo topbar__logo--image">

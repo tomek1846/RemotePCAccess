@@ -66,6 +66,7 @@ $mediaZoneAllowed = (bool) ($permissions['home_media_zone'] ?? true);
 $canAccessHome = (bool) ($permissions['home_access'] ?? true);
 $isLockdown = !empty($permissions['global_lockdown']);
 $streamAvailable = $mediaZoneAllowed && $canAccessHome && !$isLockdown;
+$isPanelApp = panel_client_is_app();
 $viewerQuery = $applicationId !== ''
     ? http_build_query(['application_id' => $applicationId], '', '&', PHP_QUERY_RFC3986)
     : '';
@@ -942,10 +943,11 @@ $activeMonitorLabel = $monitorLabelsById[$formState['screen_target']] ?? $defaul
     <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_url('Ekran/styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $screenStylesVersion) ?>">
 </head>
 <body
-    class="layout layout--notifications"
+    class="layout layout--notifications<?= $isPanelApp ? ' layout--panel-app' : '' ?>"
     data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>"
     data-stream-available="<?= $isStreamEmbeddable ? 'true' : 'false' ?>"
     data-agent-offline="<?= $statusState === 'offline' ? 'true' : 'false' ?>"
+    data-panel-client="<?= $isPanelApp ? 'app' : 'browser' ?>"
 >
 <?php remoteaccesor_render_block_notice(); ?>
 <header class="topbar">

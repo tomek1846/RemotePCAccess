@@ -66,6 +66,11 @@ function admin_page_start(string $title, array $currentUser, string $activeNav =
     $bodyData = $options['body_data'] ?? [];
     $pageId = $options['page_id'] ?? null;
 
+    if ($isPanelApp) {
+        $bodyClass = trim($bodyClass . ' admin-layout--panel-app');
+    }
+    $bodyData['panel-client'] = $isPanelApp ? 'app' : 'browser';
+
     $dataAttributes = '';
     foreach ($bodyData as $key => $value) {
         if (!is_scalar($value)) {

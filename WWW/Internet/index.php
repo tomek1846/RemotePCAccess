@@ -57,6 +57,7 @@ if ($applicationId === '') {
 }
 
 $isAdmin = !empty($currentUser['is_admin']);
+$isPanelApp = panel_client_is_app();
 $accessibleAgents = $currentUser['agents'] ?? [];
 if (!$isAdmin) {
     $allowedSet = array_flip(array_map('strval', $accessibleAgents));
@@ -390,8 +391,9 @@ $mandatoryWhitelistText = implode(', ', $mandatoryWhitelist);
     <script defer src="<?= htmlspecialchars(remoteaccesor_asset('app.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $appScriptsVersion) ?>"></script>
     <script defer src="<?= htmlspecialchars(remoteaccesor_url('Internet/internet.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $pageScriptsVersion) ?>"></script>
 </head>
-<body class="layout layout--internet"
-      data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>">
+<body class="layout layout--internet<?= $isPanelApp ? ' layout--panel-app' : '' ?>"
+      data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>"
+      data-panel-client="<?= $isPanelApp ? 'app' : 'browser' ?>">
 <?php remoteaccesor_render_block_notice(); ?>
 <header class="topbar">
     <div class="topbar__brand">
