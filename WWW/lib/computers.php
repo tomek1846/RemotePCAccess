@@ -376,6 +376,50 @@ function apply_hardware_data(array &$computer, array $hardware): void
         return null;
     };
 
+    $decodeStringList = static function ($value): array {
+        if ($value === null) {
+            return [];
+        }
+
+        if (is_string($value)) {
+            $trimmed = trim($value);
+            if ($trimmed === '') {
+                return [];
+            }
+            $decoded = null;
+            try {
+                $decoded = json_decode($trimmed, true, 512, JSON_THROW_ON_ERROR);
+            } catch (Throwable) {
+                $decoded = null;
+            }
+            if (is_array($decoded)) {
+                $value = $decoded;
+            } else {
+                $value = preg_split('/[\r\n,;]+/', $trimmed) ?: [];
+            }
+        }
+
+        if (!is_array($value)) {
+            return [];
+        }
+
+        $result = [];
+        foreach ($value as $entry) {
+            if ($entry === null) {
+                continue;
+            }
+            $normalized = trim((string) $entry);
+            if ($normalized === '') {
+                continue;
+            }
+            if (!in_array($normalized, $result, true)) {
+                $result[] = $normalized;
+            }
+        }
+
+        return $result;
+    };
+
     $cpu = $normalize($hardware['cpu_model']
         ?? $hardware['cpu_name']
         ?? $hardware['cpu']
@@ -441,6 +485,49 @@ function apply_hardware_data(array &$computer, array $hardware): void
 
     if (!empty($hardware['collected_at'])) {
         $computer['hardware_collected_at'] = $hardware['collected_at'];
+    }
+
+    $publicIp = $normalize($hardware['public_ip'] ?? null);
+    if ($publicIp !== null && $publicIp !== 'Nieokreślono') {
+        $computer['public_ip'] = $publicIp;
+    } elseif (!empty($computer['ip_address'])) {
+        $fallbackIp = trim((string) $computer['ip_address']);
+        if ($fallbackIp !== '') {
+            $computer['public_ip'] = $fallbackIp;
+        }
+    }
+
+    $localIp = $normalize($hardware['local_ip'] ?? null);
+    if ($localIp !== null && $localIp !== 'Nieokreślono') {
+        $computer['local_ip'] = $localIp;
+    }
+
+    $localIps = [];
+    if (!empty($hardware['local_ips_json'])) {
+        $localIps = $decodeStringList($hardware['local_ips_json']);
+    } elseif (!empty($hardware['local_ip_addresses'])) {
+        $localIps = $decodeStringList($hardware['local_ip_addresses']);
+    }
+    if ($localIps) {
+        $computer['local_ip_addresses'] = $localIps;
+        if (empty($computer['local_ip'])) {
+            $computer['local_ip'] = $localIps[0];
+        }
+    }
+
+    $currentUser = $normalize($hardware['current_user'] ?? null);
+    if ($currentUser !== null && $currentUser !== 'Nieokreślono') {
+        $computer['current_user'] = $currentUser;
+    }
+
+    $localUsers = [];
+    if (!empty($hardware['local_users_json'])) {
+        $localUsers = $decodeStringList($hardware['local_users_json']);
+    } elseif (!empty($hardware['local_users'])) {
+        $localUsers = $decodeStringList($hardware['local_users']);
+    }
+    if ($localUsers) {
+        $computer['local_users'] = $localUsers;
     }
 }
 
@@ -542,6 +629,11 @@ function fetch_computers(PDO $pdo): array
             hw.agent_autostart_enabled,
             hw.monitor_count,
             hw.monitors,
+            hw.local_ip,
+            hw.local_ips_json,
+            hw.public_ip,
+            hw.current_user,
+            hw.local_users_json,
             hw.collected_at,
             perm.permissions_json AS permissions_json,
             perm.changed_by_ip AS permissions_changed_by_ip,
@@ -589,6 +681,11 @@ function fetch_computers(PDO $pdo): array
                     hw.agent_autostart_enabled,
                     hw.monitor_count,
                     hw.monitors,
+                    hw.local_ip,
+                    hw.local_ips_json,
+                    hw.public_ip,
+                    hw.current_user,
+                    hw.local_users_json,
                     hw.collected_at,
                     NULL AS permissions_json,
                     NULL AS permissions_changed_by_ip,
@@ -665,7 +762,7 @@ function fetch_computer(PDO $pdo, string $applicationId): ?array
     }
 
     try {
-        $hardwareStmt = $pdo->prepare('SELECT cpu_model, gpu_model, ram_mb, os_name, os_version, agent_version, agent_is_admin, agent_autostart_enabled, monitor_count, monitors, collected_at FROM agent_hardware WHERE agent_id = :id LIMIT 1');
+        $hardwareStmt = $pdo->prepare('SELECT cpu_model, gpu_model, ram_mb, os_name, os_version, agent_version, agent_is_admin, agent_autostart_enabled, monitor_count, monitors, local_ip, local_ips_json, public_ip, current_user, local_users_json, collected_at FROM agent_hardware WHERE agent_id = :id LIMIT 1');
         $hardwareStmt->execute([':id' => $agent['id'] ?? 0]);
         if ($hardware = $hardwareStmt->fetch(PDO::FETCH_ASSOC)) {
             apply_hardware_data($agent, normalize_array_keys_lower($hardware));

@@ -403,9 +403,17 @@ function remoteaccesor_format_offline_reason(?string $reason): string
 function build_search_index(array $computer): string
 {
     $fields = [];
-    foreach (['application_id', 'computer_name', 'hostname', 'custom_display_name', 'city', 'region', 'country', 'country_code'] as $key) {
+    foreach (['application_id', 'computer_name', 'hostname', 'custom_display_name', 'city', 'region', 'country', 'country_code', 'ip_address', 'public_ip', 'local_ip'] as $key) {
         if (!empty($computer[$key])) {
             $fields[] = (string) $computer[$key];
+        }
+    }
+
+    if (!empty($computer['local_ip_addresses']) && is_array($computer['local_ip_addresses'])) {
+        foreach ($computer['local_ip_addresses'] as $localIp) {
+            if (!empty($localIp)) {
+                $fields[] = (string) $localIp;
+            }
         }
     }
 

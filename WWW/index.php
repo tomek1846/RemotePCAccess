@@ -309,6 +309,13 @@ $basePath = remoteaccesor_base_path();
                                 $baseName = $computer['computer_name'] ?? $computer['hostname'] ?? 'Nieznany komputer';
                                 $customName = $computer['custom_display_name'] ?? null;
                                 $displayName = $customName ? $customName . ' (' . $baseName . ')' : $baseName;
+                                $publicIp = isset($computer['public_ip']) ? trim((string) $computer['public_ip']) : null;
+                                if ($publicIp === '' && isset($computer['ip_address'])) {
+                                    $publicIp = trim((string) $computer['ip_address']);
+                                }
+                                if ($publicIp === '') {
+                                    $publicIp = null;
+                                }
                                 $canAccessHome = (bool) ($computer['permissions']['home_access'] ?? true);
                                 $categoryKey = $computer['category_key'] ?? $uncategorizedKey;
                                 $categoryIdAttr = isset($computer['category_id']) && $computer['category_id'] !== null
@@ -363,6 +370,12 @@ $basePath = remoteaccesor_base_path();
                                                 <span class="muted<?= ($lat && $lng) ? '' : ' is-hidden' ?>" data-location-coords><?= ($lat && $lng) ? htmlspecialchars($lat) . ', ' . htmlspecialchars($lng) : '' ?></span>
                                             </dd>
                                         </div>
+                                        <?php if ($publicIp): ?>
+                                            <div>
+                                                <dt>Publiczny IP</dt>
+                                                <dd><?= htmlspecialchars($publicIp) ?></dd>
+                                            </div>
+                                        <?php endif; ?>
                                         <?php if (!empty($computer['cpu_name'] ?? $computer['cpu'])): ?>
                                             <div>
                                                 <dt>CPU</dt>
