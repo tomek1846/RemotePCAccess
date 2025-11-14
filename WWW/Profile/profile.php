@@ -6,6 +6,7 @@ require_once __DIR__ . '/../bootstrap.php';
 require_once __DIR__ . '/../auth_guard.php';
 require_once __DIR__ . '/../lib/account_profile.php';
 require_once __DIR__ . '/../lib/auth.php';
+require_once __DIR__ . '/../lib/panel_info.php';
 require_once __DIR__ . '/../lib/totp.php';
 require_once __DIR__ . '/../lib/utils.php';
 
@@ -95,9 +96,81 @@ if (!$account) {
     echo 'Nie udało się pobrać danych konta.';
     exit;
 }
+$isPanelApp = panel_client_is_app();
+$panelContext = panel_client_context();
+$panelInfo = $isPanelApp ? panel_info_fetch($pdo, $accountId) : null;
+$panelInfo = is_array($panelInfo) ? $panelInfo : [];
+$panelEnvironment = is_array($panelInfo['environment'] ?? null) ? $panelInfo['environment'] : [];
+$panelTokenPreview = $panelInfo['token_preview'] ?? panel_client_token_preview();
+$panelTokenPreview = is_string($panelTokenPreview) ? trim($panelTokenPreview) : '';
+if ($panelTokenPreview !== '') {
+    $panelTokenPreview = substr($panelTokenPreview, 0, 8);
+}
+$panelVersion = trim((string) ($panelInfo['panel_version'] ?? ($panelContext['version'] ?? '')));
+if ($panelVersion === '') {
+    $panelVersion = 'n/d';
+}
+$panelPublicIpRaw = $panelInfo['public_ip'] ?? ($panelContext['public_ip'] ?? ($_SERVER['REMOTE_ADDR'] ?? null));
+$panelPublicIpRaw = is_string($panelPublicIpRaw) ? trim($panelPublicIpRaw) : '';
+$panelPublicIp = $panelPublicIpRaw !== '' ? $panelPublicIpRaw : 'nieokreślono';
+$panelLocalIpRaw = $panelInfo['local_ip'] ?? ($panelContext['local_ip'] ?? null);
+$panelLocalIpRaw = is_string($panelLocalIpRaw) ? trim($panelLocalIpRaw) : '';
+$panelLocalIp = $panelLocalIpRaw !== '' ? $panelLocalIpRaw : 'niedostępne';
+$panelLibrariesRaw = isset($panelInfo['libraries']) && is_array($panelInfo['libraries']) && $panelInfo['libraries']
+    ? $panelInfo['libraries']
+    : [];
+$panelLibraries = [];
+foreach ($panelLibrariesRaw as $libraryName => $libraryVersion) {
+    $name = trim((string) $libraryName);
+    if ($name === '') {
+        continue;
+    }
+    $version = is_scalar($libraryVersion) ? trim((string) $libraryVersion) : '';
+    $panelLibraries[$name] = $version !== '' ? $version : 'n/d';
+}
+if (!$panelLibraries) {
+    $panelLibraries = [
+        'PHP' => PHP_VERSION,
+    ];
+    if (defined('OPENSSL_VERSION_TEXT')) {
+        $panelLibraries['OpenSSL'] = OPENSSL_VERSION_TEXT;
+    }
+}
+$panelComputerName = $panelInfo['computer_name'] ?? ($panelEnvironment['computer_name'] ?? null);
+$panelComputerName = $panelComputerName ? trim((string) $panelComputerName) : 'Nieznany komputer';
+$panelSystem = $panelEnvironment['system'] ?? [];
+$panelOsName = isset($panelInfo['os_name']) && $panelInfo['os_name']
+    ? (string) $panelInfo['os_name']
+    : (is_array($panelSystem) ? (string) ($panelSystem['os_name'] ?? '') : '');
+$panelOsVersion = isset($panelInfo['os_version']) && $panelInfo['os_version']
+    ? (string) $panelInfo['os_version']
+    : (is_array($panelSystem) ? (string) ($panelSystem['os_version'] ?? '') : '');
+$panelOsArch = isset($panelInfo['os_arch']) && $panelInfo['os_arch']
+    ? (string) $panelInfo['os_arch']
+    : (is_array($panelSystem) ? (string) ($panelSystem['os_arch'] ?? '') : '');
+$panelOsDisplayParts = array_filter([
+    $panelOsName ? trim($panelOsName) : null,
+    $panelOsVersion ? trim($panelOsVersion) : null,
+]);
+$panelOsDisplay = $panelOsDisplayParts ? implode(' ', $panelOsDisplayParts) : 'Nieokreślono';
+$panelOsArchDisplay = $panelOsArch ? trim($panelOsArch) : 'n/d';
+$panelUpdatedAtLabel = null;
+if (!empty($panelInfo['updated_at'])) {
+    try {
+        $panelUpdatedAt = new DateTimeImmutable((string) $panelInfo['updated_at']);
+        $panelUpdatedAtLabel = $panelUpdatedAt
+            ->setTimezone(new DateTimeZone(date_default_timezone_get()))
+            ->format('d.m.Y H:i:s');
+    } catch (Throwable) {
+        $panelUpdatedAtLabel = null;
+    }
+}
 
 $section = isset($_GET['section']) ? strtolower(trim((string) $_GET['section'])) : 'profile';
 $validSections = ['profile', 'security', 'computers'];
+if ($isPanelApp) {
+    $validSections[] = 'panel-info';
+}
 if (!in_array($section, $validSections, true)) {
     $section = 'profile';
 }
@@ -531,7 +604,7 @@ $identityVerificationTimer = gmdate('i:s', $isVerified ? $identityVerificationRe
     <script defer src="<?= htmlspecialchars(remoteaccesor_asset('qrcode.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $qrScriptVersion) ?>"></script>
     <script defer src="<?= htmlspecialchars(remoteaccesor_asset('profile.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $profileScriptVersion) ?>"></script>
 </head>
-<body class="layout layout--profile"
+<body class="layout layout--profile<?= $isPanelApp ? ' layout--panel-app' : ' layout--browser' ?>"
     data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>"
     data-csrf="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>"
     data-require-password="<?= $hasPassword ? '1' : '0' ?>"
@@ -542,6 +615,8 @@ $identityVerificationTimer = gmdate('i:s', $isVerified ? $identityVerificationRe
     <?= $totpFeedback !== null ? 'data-totp-feedback-tone="' . htmlspecialchars($totpFeedbackTone, ENT_QUOTES) . '"' : '' ?>
     <?= $totpAutoOpen ? 'data-totp-auto-open="1"' : '' ?>
     <?= $recoveryCodes ? 'data-recovery-open="1"' : '' ?>
+    data-panel-client="<?= $isPanelApp ? 'app' : 'browser' ?>"
+    <?= $panelTokenPreview ? 'data-panel-token-prefix="' . htmlspecialchars($panelTokenPreview, ENT_QUOTES) . '"' : '' ?>
 >
 <?php remoteaccesor_render_block_notice(); ?>
 <header class="topbar">
@@ -578,7 +653,9 @@ $identityVerificationTimer = gmdate('i:s', $isVerified ? $identityVerificationRe
                 <a href="<?= htmlspecialchars(remoteaccesor_url('Profile/profile.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Zarządzanie Profilem</a>
                 <a href="<?= htmlspecialchars(remoteaccesor_url('Profile/profile.php#security'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Zabezpieczenia</a>
                 <a href="<?= htmlspecialchars(remoteaccesor_url('Profile/profile.php#computers'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Dodawanie Komputera</a>
-                <a href="<?= htmlspecialchars(remoteaccesor_url('logout.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Wyloguj się</a>
+                <?php if (!$isPanelApp): ?>
+                    <a href="<?= htmlspecialchars(remoteaccesor_url('logout.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Wyloguj się</a>
+                <?php endif; ?>
             </div>
         </div>
     </div>
@@ -612,6 +689,9 @@ $identityVerificationTimer = gmdate('i:s', $isVerified ? $identityVerificationRe
             <button type="button" data-profile-nav="profile" class="<?= $section === 'profile' ? 'is-active' : '' ?>">Zarządzanie profilem</button>
             <button type="button" data-profile-nav="security" class="<?= $section === 'security' ? 'is-active' : '' ?>">Zabezpieczenia</button>
             <button type="button" data-profile-nav="computers" class="<?= $section === 'computers' ? 'is-active' : '' ?>">Dodawanie Komputera</button>
+            <?php if ($isPanelApp): ?>
+                <button type="button" data-profile-nav="panel-info" class="<?= $section === 'panel-info' ? 'is-active' : '' ?>">Informacje o panelu</button>
+            <?php endif; ?>
         </nav>
         <div class="profile-summary">
             <div class="profile-chip">
@@ -1048,6 +1128,59 @@ $identityVerificationTimer = gmdate('i:s', $isVerified ? $identityVerificationRe
                     <p class="profile-inline-hint">Token znajdziesz w aplikacji agenta RemoteAccesor.</p>
                 </form>
             </section>
+            <?php if ($isPanelApp): ?>
+                <section id="panel-info" data-profile-section="panel-info" class="profile-section<?= $section === 'panel-info' ? ' is-active' : '' ?>">
+                    <header>
+                        <div>
+                            <h2>Informacje o panelu</h2>
+                            <p class="section-description">Status połączenia aplikacji panelu z serwerem RemoteAccesor.</p>
+                        </div>
+                    </header>
+                    <div class="panel-info">
+                        <div class="panel-info__grid">
+                            <article class="panel-info__card">
+                                <h3>Wersja panelu</h3>
+                                <p><?= htmlspecialchars($panelVersion) ?></p>
+                            </article>
+                            <article class="panel-info__card">
+                                <h3>Adres publiczny</h3>
+                                <p><?= htmlspecialchars($panelPublicIp) ?></p>
+                            </article>
+                            <article class="panel-info__card">
+                                <h3>Adres lokalny</h3>
+                                <p><?= htmlspecialchars($panelLocalIp) ?></p>
+                            </article>
+                            <article class="panel-info__card panel-info__card--stack">
+                                <h3>Komputer panelu</h3>
+                                <ul>
+                                    <li><strong>Nazwa:</strong> <?= htmlspecialchars($panelComputerName) ?></li>
+                                    <li><strong>System:</strong> <?= htmlspecialchars($panelOsDisplay) ?></li>
+                                    <li><strong>Architektura:</strong> <?= htmlspecialchars($panelOsArchDisplay) ?></li>
+                                    <?php if ($panelUpdatedAtLabel): ?>
+                                        <li><strong>Ostatnia aktualizacja:</strong> <?= htmlspecialchars($panelUpdatedAtLabel) ?></li>
+                                    <?php endif; ?>
+                                </ul>
+                            </article>
+                            <article class="panel-info__card panel-info__card--stack">
+                                <h3>Biblioteki</h3>
+                                <ul>
+                                    <?php foreach ($panelLibraries as $libraryName => $libraryVersion): ?>
+                                        <li><strong><?= htmlspecialchars($libraryName) ?>:</strong> <?= htmlspecialchars($libraryVersion) ?></li>
+                                    <?php endforeach; ?>
+                                </ul>
+                            </article>
+                            <article class="panel-info__card panel-info__card--actions">
+                                <h3>Token logowania</h3>
+                                <p data-panel-token-display><?= $panelTokenPreview ? str_repeat('*', 32) : 'Niedostępne' ?></p>
+                                <div class="panel-info__actions">
+                                    <button type="button" class="profile-button profile-button--ghost" data-panel-token-preview-button<?= $panelTokenPreview ? '' : ' disabled' ?>>Pokaż pierwsze 8 znaków</button>
+                                    <button type="button" class="profile-button profile-button--danger" data-panel-token-revoke>Wyloguj się z panelu</button>
+                                </div>
+                            </article>
+                        </div>
+                    </div>
+                </section>
+            <?php endif; ?>
         </div>
     </div>
 
@@ -1069,6 +1202,18 @@ $identityVerificationTimer = gmdate('i:s', $isVerified ? $identityVerificationRe
                     <button type="submit" class="profile-button profile-button--primary">Potwierdź</button>
                 </div>
             </form>
+        </div>
+    </div>
+    <div class="profile-modal" data-panel-token-modal hidden role="dialog" aria-modal="true" aria-labelledby="panel-token-modal-title">
+        <div class="profile-modal__backdrop" data-panel-token-dismiss></div>
+        <div class="profile-modal__dialog profile-modal__dialog--compact">
+            <button type="button" class="profile-modal__close" data-panel-token-dismiss aria-label="Zamknij okno">&times;</button>
+            <h3 class="profile-modal__title" id="panel-token-modal-title">Token logowania</h3>
+            <p class="profile-secondary">Pierwsze 8 znaków tokenu aplikacji panelu:</p>
+            <p class="profile-token-preview"><code data-panel-token-value></code><span class="profile-token-mask"><?= str_repeat('*', 24) ?></span></p>
+            <div class="profile-modal__actions">
+                <button type="button" class="profile-button profile-button--primary" data-panel-token-dismiss>Zamknij</button>
+            </div>
         </div>
     </div>
 

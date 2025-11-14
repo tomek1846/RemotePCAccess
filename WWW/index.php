@@ -13,6 +13,7 @@ require_once __DIR__ . '/lib/utils.php';
 
 $errorBackUrl = remoteaccesor_url();
 $isAdmin = !empty($currentUser['is_admin']);
+$isPanelApp = panel_client_is_app();
 $accessibleAgents = $currentUser['agents'] ?? [];
 $csrfToken = auth_generate_csrf();
 $profileUserIdentifier = trim((string) ($currentUser['user_id'] ?? ''));
@@ -168,7 +169,7 @@ $basePath = remoteaccesor_base_path();
     <script defer src="<?= htmlspecialchars(remoteaccesor_asset('hls.min.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $hlsVersion) ?>"></script>
     <script defer src="<?= htmlspecialchars(remoteaccesor_asset('app.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $scriptsVersion) ?>"></script>
 </head>
-<body class="layout<?= $viewMode === 'preview' ? ' layout--preview' : '' ?>" data-view-mode="<?= htmlspecialchars($viewMode, ENT_QUOTES) ?>" data-view-preference-url="API/dashboard_view.php" data-refresh-url="API/inventory.php" data-csrf="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>" data-add-token-url="API/auth/add_token.php" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>">
+<body class="layout<?= $viewMode === 'preview' ? ' layout--preview' : '' ?><?= $isPanelApp ? ' layout--panel-app' : ' layout--browser' ?>" data-view-mode="<?= htmlspecialchars($viewMode, ENT_QUOTES) ?>" data-view-preference-url="API/dashboard_view.php" data-refresh-url="API/inventory.php" data-csrf="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>" data-add-token-url="API/auth/add_token.php" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>" data-panel-client="<?= $isPanelApp ? 'app' : 'browser' ?>">
 <?php remoteaccesor_render_block_notice(); ?>
 <header class="topbar">
     <div class="topbar__brand">
@@ -206,7 +207,9 @@ $basePath = remoteaccesor_base_path();
                 <?php else: ?>
                     <button type="button" class="topbar__dropdown-item" data-token-modal-open>Dodawanie Komputera</button>
                 <?php endif; ?>
-                <a href="<?= htmlspecialchars(remoteaccesor_url('logout.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Wyloguj się</a>
+                <?php if (!$isPanelApp): ?>
+                    <a href="<?= htmlspecialchars(remoteaccesor_url('logout.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Wyloguj się</a>
+                <?php endif; ?>
             </div>
         </div>
     </div>

@@ -26,6 +26,7 @@ public final class AgentRegistryStore {
     private static final String AGENT_REGISTRY_KEY = BASE_REGISTRY_KEY + "\\Agent";
     private static final String VALUE_APPLICATION_ID = "ApplicationId";
     private static final String VALUE_TOKEN = "Token";
+    private static final String VALUE_PANEL_TOKEN = "PanelToken";
 
     private static final String LEGACY_FILE_NAME = "AgentDetails.json";
 
@@ -84,6 +85,52 @@ public final class AgentRegistryStore {
             }
         }
         return deleteFallbackFile();
+    }
+
+    public static PanelToken loadPanelToken() {
+        if (Platform.isWindows()) {
+            try {
+                if (!Advapi32Util.registryKeyExists(WinReg.HKEY_CURRENT_USER, AGENT_REGISTRY_KEY)) {
+                    return PanelToken.empty();
+                }
+                String token = readRegistryString(VALUE_PANEL_TOKEN);
+                return new PanelToken(token);
+            } catch (RuntimeException e) {
+                System.err.println("[AgentRegistryStore] Failed to read panel token from registry: " + e.getMessage());
+                return PanelToken.empty();
+            }
+        }
+        return readPanelTokenFromFallback();
+    }
+
+    public static boolean savePanelToken(String token) {
+        if (Platform.isWindows()) {
+            try {
+                ensureRegistryKey();
+                writeRegistryValue(VALUE_PANEL_TOKEN, token);
+                return true;
+            } catch (RuntimeException e) {
+                System.err.println("[AgentRegistryStore] Failed to persist panel token to registry: " + e.getMessage());
+                return false;
+            }
+        }
+        return writeFallbackPanelToken(token);
+    }
+
+    public static boolean clearPanelToken() {
+        if (Platform.isWindows()) {
+            try {
+                if (!Advapi32Util.registryKeyExists(WinReg.HKEY_CURRENT_USER, AGENT_REGISTRY_KEY)) {
+                    return true;
+                }
+                deleteRegistryValue(VALUE_PANEL_TOKEN);
+                return true;
+            } catch (RuntimeException e) {
+                System.err.println("[AgentRegistryStore] Failed to clear panel token from registry: " + e.getMessage());
+                return false;
+            }
+        }
+        return writeFallbackPanelToken(null);
     }
 
     public static boolean migrateConfigFile(Path configFile) {
@@ -149,33 +196,67 @@ public final class AgentRegistryStore {
     }
 
     private static AgentCredentials readFromFallback() {
-        Path file = fallbackFile();
-        if (!Files.isRegularFile(file)) {
+        Map<String, String> raw = readFallbackValues();
+        if (raw.isEmpty()) {
             return AgentCredentials.empty();
         }
+        return new AgentCredentials(raw.get("id"), raw.get("token"));
+    }
+
+    private static PanelToken readPanelTokenFromFallback() {
+        Map<String, String> raw = readFallbackValues();
+        if (raw.isEmpty()) {
+            return PanelToken.empty();
+        }
+        return new PanelToken(raw.get("panelToken"));
+    }
+
+    private static Map<String, String> readFallbackValues() {
+        Path file = fallbackFile();
+        if (!Files.isRegularFile(file)) {
+            return new HashMap<>();
+        }
         try {
-            Map<String, String> raw = MAPPER.readValue(file.toFile(), TYPE);
-            return new AgentCredentials(raw.get("id"), raw.get("token"));
+            return MAPPER.readValue(file.toFile(), TYPE);
         } catch (IOException e) {
             System.err.println("[AgentRegistryStore] Failed to read fallback credentials: " + e.getMessage());
-            return AgentCredentials.empty();
+            return new HashMap<>();
         }
     }
 
     private static boolean writeFallback(String applicationId, String token) {
+        Map<String, String> raw = readFallbackValues();
+        if (applicationId == null || applicationId.isBlank() || token == null || token.isBlank()) {
+            raw.remove("id");
+            raw.remove("token");
+        } else {
+            raw.put("id", applicationId);
+            raw.put("token", token);
+        }
+        return writeFallbackValues(raw);
+    }
+
+    private static boolean writeFallbackPanelToken(String token) {
+        Map<String, String> raw = readFallbackValues();
+        if (token == null || token.isBlank()) {
+            raw.remove("panelToken");
+        } else {
+            raw.put("panelToken", token.trim());
+        }
+        return writeFallbackValues(raw);
+    }
+
+    private static boolean writeFallbackValues(Map<String, String> raw) {
         Path file = fallbackFile();
         try {
+            if (raw.isEmpty()) {
+                Files.deleteIfExists(file);
+                return true;
+            }
             Path parent = file.getParent();
             if (parent != null) {
                 Files.createDirectories(parent);
             }
-            if (applicationId == null || applicationId.isBlank() || token == null || token.isBlank()) {
-                Files.deleteIfExists(file);
-                return true;
-            }
-            Map<String, String> raw = new HashMap<>();
-            raw.put("id", applicationId);
-            raw.put("token", token);
             MAPPER.writerWithDefaultPrettyPrinter().writeValue(file.toFile(), raw);
             return true;
         } catch (IOException e) {
@@ -207,6 +288,27 @@ public final class AgentRegistryStore {
         public boolean isValid() {
             return applicationId != null && !applicationId.isBlank()
                     && token != null && !token.isBlank();
+        }
+    }
+
+    public record PanelToken(String token) {
+        public static PanelToken empty() {
+            return new PanelToken(null);
+        }
+
+        public boolean isPresent() {
+            return token != null && !token.isBlank();
+        }
+
+        public String preview() {
+            if (!isPresent()) {
+                return null;
+            }
+            String trimmed = token.trim();
+            if (trimmed.length() <= 8) {
+                return trimmed;
+            }
+            return trimmed.substring(0, 8);
         }
     }
 }

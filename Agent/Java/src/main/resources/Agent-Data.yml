@@ -1,1 +1,2 @@
 agentVersion: ${agent.version}
+panelVersion: ${panel.version}

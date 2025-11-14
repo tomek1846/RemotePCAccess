@@ -1158,6 +1158,37 @@
     gap: 1.75rem;
 }
 
+.profile-modal__dialog--compact {
+    width: min(360px, 100%);
+    padding: 2rem;
+}
+
+.profile-modal__actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.75rem;
+    width: 100%;
+}
+
+.profile-token-preview {
+    font-family: 'Fira Mono', 'Consolas', 'Courier New', monospace;
+    font-size: 1.25rem;
+    letter-spacing: 0.14em;
+    margin: 0.75rem 0 0.5rem;
+}
+
+.profile-token-preview code {
+    background: transparent;
+    padding: 0;
+    color: inherit;
+    font: inherit;
+}
+
+.profile-token-mask {
+    margin-left: 0.35rem;
+    opacity: 0.6;
+}
+
 .profile-modal [data-password-form] label {
     display: grid;
     gap: 1rem;
@@ -1321,6 +1352,46 @@
     height: 100% !important;
     display: block;
     margin: 0 auto;
+}
+
+.panel-info {
+    margin-top: 2rem;
+}
+
+.panel-info__grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 1rem;
+}
+
+.panel-info__card {
+    background: var(--surface-elevated, #101522);
+    border-radius: 12px;
+    padding: 1.5rem;
+    box-shadow: 0 12px 30px rgba(10, 16, 31, 0.35);
+}
+
+.panel-info__card h3 {
+    margin: 0 0 0.75rem;
+    font-size: 1rem;
+    font-weight: 600;
+}
+
+.panel-info__card ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.panel-info__card ul li {
+    margin-bottom: 0.5rem;
+}
+
+.panel-info__card--actions .panel-info__actions {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    margin-top: 1rem;
 }
 
 @media (max-width: 600px) {

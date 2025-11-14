@@ -6,6 +6,8 @@ require_once __DIR__ . '/../bootstrap.php';
 require_once __DIR__ . '/utils.php';
 require_once __DIR__ . '/totp.php';
 require_once __DIR__ . '/roles.php';
+require_once __DIR__ . '/panel_client.php';
+require_once __DIR__ . '/panel_info.php';
 
 const AUTH_SESSION_COOKIE = 'remoteaccesor_auth';
 const AUTH_SESSION_STORAGE = 'secure_session';
@@ -133,6 +135,8 @@ function auth_start_session(): void
     ]);
     session_name(AUTH_SESSION_COOKIE);
     session_start();
+
+    auth_panel_handle_header_login();
 }
 
 function auth_encrypt_payload(array $payload): string
@@ -198,6 +202,140 @@ function auth_decrypt_payload($payload): ?array
     }
 
     return is_array($data) ? $data : null;
+}
+
+function auth_panel_handle_header_login(): void
+{
+    static $handled = false;
+    if ($handled) {
+        return;
+    }
+    $handled = true;
+
+    $context = panel_client_context();
+    if (($context['type'] ?? 'browser') !== 'panel_app') {
+        return;
+    }
+
+    $token = $context['token'] ?? null;
+    if (!is_string($token) || $token === '') {
+        return;
+    }
+
+    $existingAccountId = auth_panel_current_session_account_id();
+    if ($existingAccountId !== null) {
+        panel_client_mark_authenticated($existingAccountId);
+        try {
+            $pdo = remoteaccesor_pdo();
+            panel_info_store($pdo, $existingAccountId, $token, $context);
+        } catch (Throwable) {
+            // Silent – telemetry storage failures must not break the session.
+        }
+        return;
+    }
+
+    if (!auth_panel_validate_signature($token, $context)) {
+        panel_client_set_context($context);
+        return;
+    }
+
+    try {
+        $pdo = remoteaccesor_pdo();
+    } catch (Throwable $exception) {
+        return;
+    }
+
+    $account = auth_panel_fetch_account_by_token($pdo, $token);
+    if (!$account) {
+        return;
+    }
+
+    panel_client_mark_authenticated((int) $account['id']);
+    auth_create_session($pdo, (int) $account['id']);
+    try {
+        panel_info_store($pdo, (int) $account['id'], $token, $context);
+    } catch (Throwable) {
+        // ignore – telemetry is auxiliary and should not block login.
+    }
+}
+
+function auth_panel_current_session_account_id(): ?int
+{
+    if (!isset($_SESSION[AUTH_SESSION_STORAGE])) {
+        return null;
+    }
+
+    $payload = auth_decrypt_payload($_SESSION[AUTH_SESSION_STORAGE]);
+    if (!is_array($payload) || empty($payload['account_id'])) {
+        return null;
+    }
+
+    return (int) $payload['account_id'];
+}
+
+function auth_panel_validate_signature(string $token, array &$context): bool
+{
+    $signatureRaw = strtolower((string) ($context['signature'] ?? ''));
+    if ($signatureRaw === '') {
+        return false;
+    }
+
+    $timestamp = (int) ($context['timestamp'] ?? 0);
+    if ($timestamp <= 0) {
+        return false;
+    }
+
+    if (abs(time() - $timestamp) > 300) {
+        return false;
+    }
+
+    $nonce = (string) ($context['nonce'] ?? '');
+    $method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
+    $uri = (string) ($_SERVER['REQUEST_URI'] ?? '/');
+    if ($uri === '') {
+        $uri = '/';
+    }
+
+    $payload = $timestamp . "\n" . $nonce . "\n" . $method . "\n" . $uri;
+    $expected = hash_hmac('sha256', $payload, $token);
+    $valid = hash_equals($expected, $signatureRaw);
+
+    if ($valid) {
+        $context['signature_valid'] = true;
+        panel_client_set_context($context);
+    }
+
+    return $valid;
+}
+
+function auth_panel_fetch_account_by_token(PDO $pdo, string $token): ?array
+{
+    $stmt = $pdo->prepare('SELECT account_id, status FROM installer_login_tokens WHERE token = :token LIMIT 1');
+    $stmt->execute([':token' => $token]);
+    $row = $stmt->fetch(PDO::FETCH_ASSOC);
+    if (!$row) {
+        return null;
+    }
+
+    if ((int) ($row['status'] ?? 0) !== 1) {
+        return null;
+    }
+
+    $accountId = (int) ($row['account_id'] ?? 0);
+    if ($accountId <= 0) {
+        return null;
+    }
+
+    $account = auth_fetch_account_by_id($pdo, $accountId);
+    if (!$account) {
+        return null;
+    }
+
+    if (auth_account_is_blocked($account)) {
+        return null;
+    }
+
+    return $account;
 }
 
 function auth_store_session(array $data): void

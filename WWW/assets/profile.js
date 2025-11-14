@@ -218,6 +218,80 @@
     let activeFlash = null;
     let flashTransitionUntil = 0;
 
+    const panelTokenPrefix = body?.dataset?.panelTokenPrefix || '';
+    const panelTokenButton = document.querySelector('[data-panel-token-preview-button]');
+    const panelTokenModal = document.querySelector('[data-panel-token-modal]');
+    const panelTokenValueNode = panelTokenModal ? panelTokenModal.querySelector('[data-panel-token-value]') : null;
+    const panelTokenDismissNodes = panelTokenModal ? Array.from(panelTokenModal.querySelectorAll('[data-panel-token-dismiss]')) : [];
+    const handlePanelTokenKeydown = (event) => {
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            closePanelTokenModal();
+        }
+    };
+    const closePanelTokenModal = () => {
+        if (!panelTokenModal) {
+            return;
+        }
+        if (!panelTokenModal.hasAttribute('hidden')) {
+            panelTokenModal.setAttribute('hidden', '');
+            document.removeEventListener('keydown', handlePanelTokenKeydown);
+        }
+    };
+    const openPanelTokenModal = () => {
+        if (!panelTokenModal || !panelTokenValueNode || !panelTokenPrefix) {
+            if (panelTokenPrefix) {
+                window.alert(`Pierwsze 8 znaków tokenu: ${panelTokenPrefix}`);
+            }
+            return;
+        }
+        panelTokenValueNode.textContent = panelTokenPrefix;
+        panelTokenModal.removeAttribute('hidden');
+        document.addEventListener('keydown', handlePanelTokenKeydown);
+        window.setTimeout(() => {
+            const focusTarget = panelTokenDismissNodes.find((node) => typeof node.focus === 'function');
+            if (focusTarget) {
+                focusTarget.focus();
+            }
+        }, 30);
+    };
+    if (panelTokenButton && panelTokenPrefix) {
+        panelTokenButton.addEventListener('click', openPanelTokenModal);
+    }
+    panelTokenDismissNodes.forEach((node) => {
+        node.addEventListener('click', closePanelTokenModal);
+    });
+
+    const panelTokenRevokeButton = document.querySelector('[data-panel-token-revoke]');
+    if (panelTokenRevokeButton) {
+        panelTokenRevokeButton.addEventListener('click', async () => {
+            if (!window.confirm('Czy na pewno chcesz wylogować panel i unieważnić token?')) {
+                return;
+            }
+            try {
+                panelTokenRevokeButton.disabled = true;
+                const response = await fetchJson('API/panel/logout.php', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ csrf: currentCsrf }),
+                    skipRedirectOn401: true,
+                });
+                if (response?.success && typeof response.command === 'string') {
+                    window.location.href = response.command;
+                } else {
+                    const message = response?.message || 'Nie udało się unieważnić tokenu panelu.';
+                    window.alert(message);
+                }
+            } catch (error) {
+                console.error(error);
+                const message = error?.payload?.message || error.message || 'Nie udało się unieważnić tokenu panelu.';
+                window.alert(message);
+            } finally {
+                panelTokenRevokeButton.disabled = false;
+            }
+        });
+    }
+
     const scrollFlashIntoView = () => {
         if (typeof window.scrollTo === 'function') {
             try {

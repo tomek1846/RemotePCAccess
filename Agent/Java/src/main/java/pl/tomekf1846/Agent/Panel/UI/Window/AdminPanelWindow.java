@@ -13,8 +13,14 @@ import org.cef.browser.CefFrame;
 import org.cef.handler.CefLifeSpanHandlerAdapter;
 import org.cef.handler.CefLoadHandlerAdapter;
 import org.cef.handler.CefRequestHandlerAdapter;
+import org.cef.handler.CefReturnValue;
 import org.cef.network.CefRequest;
 import org.jetbrains.annotations.NotNull;
+import pl.tomekf1846.Agent.Agent.System.AgentRegistryStore;
+import pl.tomekf1846.Agent.Agent.System.AgentRegistryStore.PanelToken;
+import pl.tomekf1846.Agent.Main;
+import pl.tomekf1846.Agent.Panel.Auth.PanelEnvironmentSnapshot;
+import pl.tomekf1846.Agent.Panel.Auth.PanelRequestSigner;
 import pl.tomekf1846.Agent.Panel.Config.PanelDirectories;
 import pl.tomekf1846.Agent.Panel.Theme.SystemTheme;
 import pl.tomekf1846.Agent.Panel.Theme.SystemThemeDetector;
@@ -30,6 +36,7 @@ import javax.swing.JButton;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
+import javax.swing.JPasswordField;
 import javax.swing.JPanel;
 import javax.swing.OverlayLayout;
 import javax.swing.SwingConstants;
@@ -77,6 +84,7 @@ import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -162,13 +170,24 @@ public final class AdminPanelWindow {
 
     private String lastSuccessfulUrl;
 
+    private String panelToken;
+    private PanelRequestSigner requestSigner;
+    private String panelHost;
+    private PanelEnvironmentSnapshot environmentSnapshot;
+
     public AdminPanelWindow(String panelUrl) {
         this.panelUrl = Objects.requireNonNull(panelUrl, "panelUrl");
+        this.panelHost = resolvePanelHost(panelUrl);
     }
     public void showAndWait() {
         PanelSplashScreen splash = new PanelSplashScreen(createAppIcon(180, false));
         CountDownLatch splashLatch = new CountDownLatch(2);
         SwingUtilities.invokeLater(() -> splash.show(splashLatch::countDown));
+        if (!prepareAuthentication()) {
+            splashLatch.countDown();
+            closedLatch.countDown();
+            return;
+        }
         if (!checkConnectivity(1)) {
             SwingUtilities.invokeLater(splash::showOfflineMessage);
             new Thread(() -> {
@@ -184,6 +203,60 @@ public final class AdminPanelWindow {
         }
         SwingUtilities.invokeLater(() -> createAndShow(splash, splashLatch));
         await(closedLatch);
+    }
+
+    private boolean prepareAuthentication() {
+        PanelToken stored = AgentRegistryStore.loadPanelToken();
+        if (stored != null && stored.isPresent()) {
+            panelToken = stored.token().trim();
+        }
+
+        while (panelToken == null || panelToken.isBlank()) {
+            String entered = promptForPanelToken();
+            if (entered == null) {
+                return false;
+            }
+            if (!entered.isBlank()) {
+                panelToken = entered.trim();
+                AgentRegistryStore.savePanelToken(panelToken);
+            }
+        }
+
+        try {
+            environmentSnapshot = PanelEnvironmentSnapshot.collect();
+        } catch (RuntimeException e) {
+            environmentSnapshot = null;
+        }
+        requestSigner = new PanelRequestSigner(panelToken, Main.PANEL_VERSION, environmentSnapshot);
+        return true;
+    }
+
+    private String promptForPanelToken() {
+        AtomicReference<String> valueRef = new AtomicReference<>();
+        CountDownLatch latch = new CountDownLatch(1);
+        SwingUtilities.invokeLater(() -> {
+            JPanel panel = new JPanel(new BorderLayout(0, 12));
+            panel.add(new JLabel("<html>Wprowadź token logowania panelu.<br/>Token jest udostępniany w instalatorze lub panelu administratora.</html>"), BorderLayout.NORTH);
+            JPasswordField field = new JPasswordField();
+            field.setColumns(40);
+            panel.add(field, BorderLayout.CENTER);
+            int result = JOptionPane.showConfirmDialog(null, panel, "Token logowania panelu", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+            if (result == JOptionPane.OK_OPTION) {
+                valueRef.set(new String(field.getPassword()));
+            }
+            latch.countDown();
+        });
+        try {
+            latch.await();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        String value = valueRef.get();
+        if (value == null) {
+            return null;
+        }
+        value = value.trim();
+        return value.isEmpty() ? null : value;
     }
 
     private void createAndShow(PanelSplashScreen splash, CountDownLatch splashLatch) {
@@ -530,7 +603,7 @@ public final class AdminPanelWindow {
         offlineSubtitle.setFont(new Font("Segoe UI", Font.PLAIN, 15));
         offlineSubtitle.setAlignmentX(java.awt.Component.CENTER_ALIGNMENT);
 
-        offlineRetryButton = new JButton("Połącz ponownie");
+        offlineRetryButton = new JButton("Odśwież panel");
         offlineRetryButton.setFont(new Font("Segoe UI Semibold", Font.PLAIN, 15));
         offlineRetryButton.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         offlineRetryButton.setAlignmentX(java.awt.Component.CENTER_ALIGNMENT);
@@ -756,6 +829,18 @@ public final class AdminPanelWindow {
         }
     }
 
+    private String resolvePanelHost(String url) {
+        if (url == null || url.isBlank()) {
+            return null;
+        }
+        try {
+            URL parsed = new URL(url);
+            return parsed.getHost();
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
     private boolean checkConnectivity() {
         return checkConnectivity(4);
     }
@@ -805,7 +890,35 @@ public final class AdminPanelWindow {
         connection.setUseCaches(false);
         connection.setRequestMethod(method);
         connection.setRequestProperty("User-Agent", "RemoteAccesor-Agent/1.0");
+        applyPanelHeaders(connection, method);
         return connection;
+    }
+
+    private void applyPanelHeaders(HttpURLConnection connection, String method) {
+        PanelRequestSigner signer = requestSigner;
+        if (signer == null) {
+            return;
+        }
+        Map<String, String> headers = signer.buildHeaders(method, connection.getURL().toString());
+        for (Map.Entry<String, String> entry : headers.entrySet()) {
+            connection.setRequestProperty(entry.getKey(), entry.getValue());
+        }
+    }
+
+    private boolean shouldAttachPanelHeaders(String url) {
+        if (url == null || url.isBlank()) {
+            return false;
+        }
+        if (panelHost == null || panelHost.isBlank()) {
+            return true;
+        }
+        try {
+            URL parsed = new URL(url);
+            String host = parsed.getHost();
+            return host != null && host.equalsIgnoreCase(panelHost);
+        } catch (Exception e) {
+            return false;
+        }
     }
     private void applyTheme(SystemTheme theme) {
         themePalette = ThemePalette.forTheme(theme);
@@ -982,6 +1095,10 @@ public final class AdminPanelWindow {
             return false;
         }
         String normalized = location.trim();
+        if (normalized.regionMatches(true, 0, "remoteaccesor:", 0, "remoteaccesor:".length())) {
+            handleInternalCommand(normalized);
+            return true;
+        }
         if (!normalized.regionMatches(true, 0, "http", 0, 4)) {
             return false;
         }
@@ -998,6 +1115,37 @@ public final class AdminPanelWindow {
             return !isEmbeddedGoogleMaps(uri, normalizedHost);
         } catch (URISyntaxException ignored) {
             return false;
+        }
+    }
+
+    private void handleInternalCommand(String command) {
+        if (command == null) {
+            return;
+        }
+        String lowered = command.toLowerCase(Locale.ROOT);
+        if (lowered.startsWith("remoteaccesor://logout")) {
+            AgentRegistryStore.clearPanelToken();
+            panelToken = null;
+            requestSigner = null;
+            SwingUtilities.invokeLater(() -> JOptionPane.showMessageDialog(frame,
+                    "Token panelu został unieważniony. Wprowadź nowy token, aby kontynuować.",
+                    "RemoteAccesor",
+                    JOptionPane.INFORMATION_MESSAGE));
+            new Thread(() -> {
+                if (!prepareAuthentication()) {
+                    SwingUtilities.invokeLater(() -> {
+                        if (frame != null) {
+                            frame.dispose();
+                        }
+                    });
+                    return;
+                }
+                SwingUtilities.invokeLater(() -> {
+                    if (cefBrowser != null) {
+                        cefBrowser.loadURL(panelUrl);
+                    }
+                });
+            }, "PanelAuthReset").start();
         }
     }
 
@@ -1322,6 +1470,25 @@ public final class AdminPanelWindow {
                 return true;
             }
             return false;
+        }
+
+        @Override
+        public CefReturnValue onBeforeResourceLoad(CefBrowser browser, CefFrame frame, CefRequest request) {
+            if (requestSigner == null || request == null) {
+                return CefReturnValue.CONTINUE;
+            }
+            String targetUrl = request.getURL();
+            if (!shouldAttachPanelHeaders(targetUrl)) {
+                return CefReturnValue.CONTINUE;
+            }
+            Map<String, String> headers = requestSigner.buildHeaders(request.getMethod(), targetUrl);
+            if (!headers.isEmpty()) {
+                Map<String, String> map = new HashMap<>();
+                request.getHeaderMap(map);
+                map.putAll(headers);
+                request.setHeaderMap(map);
+            }
+            return CefReturnValue.CONTINUE;
         }
     }
 
