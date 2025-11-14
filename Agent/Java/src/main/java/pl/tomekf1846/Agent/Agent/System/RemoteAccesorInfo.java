@@ -48,6 +48,7 @@ public class RemoteAccesorInfo {
         String osVersion = System.getProperty("os.version", "");
         String osArch = System.getProperty("os.arch", "");
         String agentVersion = normalizeVersion(determineAgentVersion());
+        String panelVersion = normalizeVersion(Main.PANEL_VERSION);
 
         map.put("computer_name", computerName);
         map.put("cpu", cpu);
@@ -58,6 +59,7 @@ public class RemoteAccesorInfo {
         map.put("os_version", composedVersion.isBlank() ? UNKNOWN_LABEL : composedVersion);
         map.put("os", buildOsDisplay(osName, osVersion, osArch));
         map.put("agent_version", agentVersion);
+        map.put("panel_version", panelVersion);
         map.putAll(AgentRuntimeInfo.collect());
         map.put("collected_at", AgentTimestamps.now());
         ZoneId systemZone = ZoneId.systemDefault();

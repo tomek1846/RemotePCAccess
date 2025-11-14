@@ -43,8 +43,11 @@ public final class Main {
     public static final String API_BASE_URL = "https://remoteaccesor.tomekf1846.pl/API";
     private static final String DEFAULT_AGENT_VERSION = "1.0.0";
     private static final String VERSION_RESOURCE = "/Agent-Data.yml";
-    private static final Pattern VERSION_PATTERN = Pattern.compile("agentVersion\\s*:\\s*(.+)");
-    public static final String AGENT_VERSION = loadAgentVersion();
+    private static final Pattern AGENT_VERSION_PATTERN = Pattern.compile("agentVersion\\s*:\\s*(.+)");
+    private static final Pattern PANEL_VERSION_PATTERN = Pattern.compile("panelVersion\\s*:\\s*(.+)");
+    private static final VersionInfo VERSION_INFO = loadVersionInfo();
+    public static final String AGENT_VERSION = VERSION_INFO.agentVersion();
+    public static final String PANEL_VERSION = VERSION_INFO.panelVersion();
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final String CONFIG_FILE_NAME = "AgentDetails.json";
 
@@ -76,7 +79,7 @@ public final class Main {
         copyAgentBinary(AgentDirectories.resolveAgentsDir());
 
         System.setProperty("remoteaccesor.agent.version", AGENT_VERSION);
-        System.setProperty("remoteaccesor.agent.version", AGENT_VERSION);
+        System.setProperty("remoteaccesor.panel.version", PANEL_VERSION);
 
         AgentCredentials stored = AgentRegistryStore.loadCredentials();
         if (stored.isValid()) {
@@ -220,38 +223,48 @@ public final class Main {
         }
     }
 
-    private static String loadAgentVersion() {
-        String resourceVersion = readAgentVersionFromResource();
-        if (resourceVersion != null) {
-            return resourceVersion;
-        }
+    private static VersionInfo loadVersionInfo() {
+        String agentVersion = null;
+        String panelVersion = null;
 
-        Package pkg = Main.class.getPackage();
-        if (pkg != null) {
-            String implementationVersion = pkg.getImplementationVersion();
-            if (implementationVersion != null && !implementationVersion.isBlank()) {
-                return implementationVersion.trim();
-            }
-        }
-
-        return DEFAULT_AGENT_VERSION;
-    }
-
-    private static String readAgentVersionFromResource() {
         try (InputStream stream = Main.class.getResourceAsStream(VERSION_RESOURCE)) {
-            if (stream == null) {
-                return null;
-            }
-            String content = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
-            Matcher matcher = VERSION_PATTERN.matcher(content);
-            if (matcher.find()) {
-                String value = matcher.group(1).trim();
-                if (!value.isEmpty() && !value.startsWith("${")) {
-                    return value;
-                }
+            if (stream != null) {
+                String content = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+                agentVersion = extractVersion(content, AGENT_VERSION_PATTERN);
+                panelVersion = extractVersion(content, PANEL_VERSION_PATTERN);
             }
         } catch (IOException e) {
-            System.err.println("Failed to read agent version from " + VERSION_RESOURCE + ": " + e.getMessage());
+            System.err.println("Failed to read version metadata from " + VERSION_RESOURCE + ": " + e.getMessage());
+        }
+
+        if (agentVersion == null || agentVersion.isBlank()) {
+            Package pkg = Main.class.getPackage();
+            if (pkg != null) {
+                String implementationVersion = pkg.getImplementationVersion();
+                if (implementationVersion != null && !implementationVersion.isBlank()) {
+                    agentVersion = implementationVersion.trim();
+                }
+            }
+        }
+
+        if (agentVersion == null || agentVersion.isBlank()) {
+            agentVersion = DEFAULT_AGENT_VERSION;
+        }
+
+        if (panelVersion == null || panelVersion.isBlank() || panelVersion.startsWith("${")) {
+            panelVersion = agentVersion;
+        }
+
+        return new VersionInfo(agentVersion, panelVersion);
+    }
+
+    private static String extractVersion(String content, Pattern pattern) {
+        Matcher matcher = pattern.matcher(content);
+        if (matcher.find()) {
+            String value = matcher.group(1).trim();
+            if (!value.isEmpty() && !value.startsWith("${")) {
+                return value;
+            }
         }
         return null;
     }
@@ -294,6 +307,9 @@ public final class Main {
                 Path.of(System.getenv().getOrDefault("APPDATA", "."), "SysInfo"),
                 Path.of(System.getProperty("user.home", "."), ".sysinfo")
         };
+    }
+
+    private record VersionInfo(String agentVersion, String panelVersion) {
     }
 
     private static void copyAgentBinary(Path agentsDir) {

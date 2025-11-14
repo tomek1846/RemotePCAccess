@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/panel_client.php';
+
 function remoteaccesor_set_block_notice(?array $notice): void
 {
     $GLOBALS['remoteaccesor_block_notice'] = $notice;
@@ -114,9 +116,11 @@ function remoteaccesor_render_block_notice(?array $notice = null): void
                     </div>
                 <?php endif; ?>
             </dl>
-            <div class="ban-overlay__actions">
-                <a class="ban-overlay__logout" data-ban-logout href="<?= htmlspecialchars($logoutUrl, ENT_QUOTES) ?>">Wyloguj się</a>
-            </div>
+            <?php if (!panel_client_is_app()): ?>
+                <div class="ban-overlay__actions">
+                    <a class="ban-overlay__logout" data-ban-logout href="<?= htmlspecialchars($logoutUrl, ENT_QUOTES) ?>">Wyloguj się</a>
+                </div>
+            <?php endif; ?>
             <p class="ban-overlay__note">Panel został zabezpieczony. Skontaktuj się z administratorem w celu odblokowania konta.</p>
         </div>
     </div>

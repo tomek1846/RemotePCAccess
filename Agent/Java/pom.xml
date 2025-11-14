@@ -16,6 +16,7 @@
 
     <properties>
         <agent.version>${project.version}</agent.version>
+        <panel.version>${project.version}</panel.version>
         <distribution.root>${project.basedir}/../Agents</distribution.root>
         <distribution.output.dir>${distribution.root}</distribution.output.dir>
         <distribution.msi.root>${project.build.directory}/msi</distribution.msi.root>
@@ -262,7 +263,7 @@
                         </goals>
                         <configuration>
                             <attach>false</attach>
-                            <finalName>RemoteAccesor-Panel-${agent.version}</finalName>
+                            <finalName>RemoteAccesor-Panel-${panel.version}</finalName>
                             <appendAssemblyId>false</appendAssemblyId>
                             <descriptorRefs>
                                 <descriptorRef>jar-with-dependencies</descriptorRef>
@@ -330,8 +331,8 @@
                             <goal>launch4j</goal>
                         </goals>
                         <configuration>
-                            <outfile>${project.build.directory}/RemoteAccesor-Panel-${agent.version}.exe</outfile>
-                            <jar>RemoteAccesor-Panel-${agent.version}.jar</jar>
+                            <outfile>${project.build.directory}/RemoteAccesor-Panel-${panel.version}.exe</outfile>
+                            <jar>RemoteAccesor-Panel-${panel.version}.jar</jar>
                             <dontWrapJar>true</dontWrapJar>
                             <headerType>gui</headerType>
                             <classPath>
@@ -438,7 +439,7 @@
                                 <apply executable="${jarsigner.executable}" osfamily="windows" failonerror="true">
                                     <fileset dir="${project.build.directory}">
                                         <include name="RemoteAccesor-Agent-${agent.version}.jar" />
-                                        <include name="RemoteAccesor-Panel-${agent.version}.jar" />
+                                        <include name="RemoteAccesor-Panel-${panel.version}.jar" />
                                         <include name="RemoteAccesor-ALL-${agent.version}.jar" />
                                     </fileset>
                                     <arg value="-keystore" />
@@ -458,7 +459,7 @@
                                 <apply executable="${signtool.executable}" osfamily="windows" failonerror="true">
                                     <fileset dir="${project.build.directory}">
                                         <include name="RemoteAccesor-Agent-${agent.version}.exe" />
-                                        <include name="RemoteAccesor-Panel-${agent.version}.exe" />
+                                        <include name="RemoteAccesor-Panel-${panel.version}.exe" />
                                     </fileset>
                                     <arg value="sign" />
                                     <arg value="/f" />
@@ -499,7 +500,7 @@
                                     <directory>${project.build.directory}</directory>
                                     <includes>
                                         <include>RemoteAccesor-Agent-${agent.version}.exe</include>
-                                        <include>RemoteAccesor-Panel-${agent.version}.exe</include>
+                                        <include>RemoteAccesor-Panel-${panel.version}.exe</include>
                                         <include>RemoteAccesor-ALL-${agent.version}.jar</include>
                                     </includes>
                                 </resource>
@@ -608,10 +609,10 @@
                                         <delete dir="${distribution.msi.output.dir}" quiet="true" />
                                         <mkdir dir="${distribution.msi.output.dir}" />
 
-                                        <copy file="${project.build.directory}/RemoteAccesor-Panel-${agent.version}.exe"
+                                        <copy file="${project.build.directory}/RemoteAccesor-Panel-${panel.version}.exe"
                                               todir="${distribution.msi.payload.dir}/Panel"
                                               overwrite="true" />
-                                        <copy file="${project.build.directory}/RemoteAccesor-Panel-${agent.version}.jar"
+                                        <copy file="${project.build.directory}/RemoteAccesor-Panel-${panel.version}.jar"
                                               todir="${distribution.msi.payload.dir}/Panel"
                                               overwrite="true" />
 
@@ -728,9 +729,9 @@
                                         <argument>-d</argument>
                                         <argument>ProductVersion=${project.version}</argument>
                                         <argument>-d</argument>
-                                        <argument>PanelExecutable=${distribution.msi.payload.dir}/Panel/RemoteAccesor-Panel-${agent.version}.exe</argument>
+                                        <argument>PanelExecutable=${distribution.msi.payload.dir}/Panel/RemoteAccesor-Panel-${panel.version}.exe</argument>
                                         <argument>-d</argument>
-                                        <argument>PanelJar=${distribution.msi.payload.dir}/Panel/RemoteAccesor-Panel-${agent.version}.jar</argument>
+                                        <argument>PanelJar=${distribution.msi.payload.dir}/Panel/RemoteAccesor-Panel-${panel.version}.jar</argument>
                                         <argument>-d</argument>
                                         <argument>AgentExecutable=${distribution.msi.payload.dir}/Agent/RemoteAccesor-Agent-${agent.version}.exe</argument>
                                         <argument>-d</argument>
