@@ -358,7 +358,16 @@
                             <target>
                                 <mkdir dir="${signing.certificate.dir}" />
 
-                                <exec executable="keytool" failifexecutionfails="false" resultproperty="signing.certificate.pfx.result">
+                                <condition property="signing.certificate.keystore.exists">
+                                    <available file="${signing.certificate.pfx}" />
+                                </condition>
+                                <condition property="signing.certificate.cer.exists">
+                                    <available file="${signing.certificate.cer}" />
+                                </condition>
+
+                                <echo message="Signing keystore already present at ${signing.certificate.pfx}, skipping generation." if="signing.certificate.keystore.exists" />
+
+                                <exec executable="keytool" failifexecutionfails="false" resultproperty="signing.certificate.pfx.result" unless="signing.certificate.keystore.exists">
                                     <arg value="-genkeypair" />
                                     <arg value="-keystore" />
                                     <arg value="${signing.certificate.pfx}" />
@@ -389,7 +398,9 @@
                                     </condition>
                                 </fail>
 
-                                <exec executable="keytool" failifexecutionfails="false" resultproperty="signing.certificate.cer.result">
+                                <echo message="Signing certificate already exported to ${signing.certificate.cer}, skipping export." if="signing.certificate.cer.exists" />
+
+                                <exec executable="keytool" failifexecutionfails="false" resultproperty="signing.certificate.cer.result" unless="signing.certificate.cer.exists">
                                     <arg value="-exportcert" />
                                     <arg value="-alias" />
                                     <arg value="${signing.certificate.alias}" />
@@ -747,13 +758,7 @@
                                     </arguments>
                                 </configuration>
                             </execution>
-                        </executions>
-                    </plugin>
 
-                    <plugin>
-                        <artifactId>maven-antrun-plugin</artifactId>
-                        <version>3.1.0</version>
-                        <executions>
                             <execution>
                                 <id>sign-custom-actions</id>
                                 <phase>generate-resources</phase>
