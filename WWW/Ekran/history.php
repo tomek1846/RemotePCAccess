@@ -21,6 +21,7 @@ if ($applicationId === '') {
 }
 
 $isAdmin = !empty($currentUser['is_admin']);
+$isPanelApp = panel_client_is_app();
 $accessibleAgents = $currentUser['agents'] ?? [];
 if (!$isAdmin) {
     $allowedSet = array_flip(array_map('strval', $accessibleAgents));
@@ -144,7 +145,7 @@ $pageTitle = $displayName . ' – Historia nagrań ekranu';
         data-sessions='<?= htmlspecialchars($sessionJson, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>'
     ></script>
 </head>
-<body class="layout layout--screen-history">
+<body class="layout layout--screen-history<?= $isPanelApp ? ' layout--panel-app' : '' ?>" data-panel-client="<?= $isPanelApp ? 'app' : 'browser' ?>">
 <header class="topbar topbar--screen">
     <div class="topbar__brand">
         <div class="topbar__logo topbar__logo--image">

@@ -18,6 +18,7 @@ if (!in_array($view, $validViews, true)) {
 }
 
 $basePath = remoteaccesor_base_path();
+$isPanelApp = panel_client_is_app();
 $accountStylesVersion = @filemtime(__DIR__ . '/account.css') ?: time();
 
 if ($view === 'landing') {
@@ -34,7 +35,7 @@ if ($view === 'landing') {
         <title>RemoteAccesor – dostęp do konta</title>
         <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_url('Account/account.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $accountStylesVersion) ?>">
     </head>
-    <body class="account account--landing" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>">
+    <body class="account account--landing<?= $isPanelApp ? ' layout--panel-app' : '' ?>" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>" data-panel-client="<?= $isPanelApp ? 'app' : 'browser' ?>">
         <main class="account-shell">
             <section class="account-panel account-panel--intro">
                 <div class="account-branding">
@@ -132,7 +133,7 @@ if ($view === 'signin') {
         <title>RemoteAccesor – logowanie</title>
         <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_url('Account/account.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $accountStylesVersion) ?>">
     </head>
-    <body class="account account--signin" data-page="signin" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>" data-default-signin-method="<?= htmlspecialchars($errors ? 'code' : '', ENT_QUOTES) ?>">
+    <body class="account account--signin<?= $isPanelApp ? ' layout--panel-app' : '' ?>" data-page="signin" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>" data-default-signin-method="<?= htmlspecialchars($errors ? 'code' : '', ENT_QUOTES) ?>" data-panel-client="<?= $isPanelApp ? 'app' : 'browser' ?>">
         <main class="account-shell">
             <section class="account-card account-card--luminous account-card--choice account-card--state-<?= htmlspecialchars($signinCardState, ENT_QUOTES) ?>" data-signin-shell data-account-card data-card-state="<?= htmlspecialchars($signinCardState, ENT_QUOTES) ?>">
                 <header class="account-card__header">
@@ -246,7 +247,7 @@ if ($view === 'signin') {
         <title>RemoteAccesor – rejestracja</title>
     <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_url('Account/account.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $accountStylesVersion) ?>">
 </head>
-    <body class="account account--register" data-page="register" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>">
+    <body class="account account--register<?= $isPanelApp ? ' layout--panel-app' : '' ?>" data-page="register" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>" data-panel-client="<?= $isPanelApp ? 'app' : 'browser' ?>">
         <main class="account-shell">
             <section class="account-card account-card--progress account-card--choice account-card--luminous account-card--state-neutral" data-register-shell data-account-card data-card-state="neutral">
                 <header class="account-card__header">

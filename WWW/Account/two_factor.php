@@ -36,6 +36,7 @@ $basePath = remoteaccesor_base_path();
 $accountStylesVersion = @filemtime(__DIR__ . '/account.css') ?: time();
 $scriptVersion = @filemtime(__DIR__ . '/auth-flow.js') ?: time();
 $csrfToken = auth_generate_csrf();
+$isPanelApp = panel_client_is_app();
 ?>
 <!DOCTYPE html>
 <html lang="pl">
@@ -48,7 +49,7 @@ $csrfToken = auth_generate_csrf();
     <title>RemoteAccesor – weryfikacja dwuetapowa</title>
     <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_url('Account/account.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $accountStylesVersion) ?>">
 </head>
-<body class="account account--two-factor" data-page="two-factor" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>" data-two-factor-token="<?= htmlspecialchars($token, ENT_QUOTES) ?>" data-two-factor-method="<?= htmlspecialchars($method, ENT_QUOTES) ?>">
+<body class="account account--two-factor<?= $isPanelApp ? ' layout--panel-app' : '' ?>" data-page="two-factor" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>" data-two-factor-token="<?= htmlspecialchars($token, ENT_QUOTES) ?>" data-two-factor-method="<?= htmlspecialchars($method, ENT_QUOTES) ?>" data-panel-client="<?= $isPanelApp ? 'app' : 'browser' ?>">
     <main class="account-shell">
         <section class="account-card account-card--luminous account-card--progress account-card--two-factor" data-two-factor-card data-card-state="neutral">
             <header class="account-card__header">

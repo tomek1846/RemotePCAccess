@@ -20,6 +20,7 @@ if ($applicationId === '') {
 }
 
 $isAdmin = !empty($currentUser['is_admin']);
+$isPanelApp = panel_client_is_app();
 $accessibleAgents = $currentUser['agents'] ?? [];
 if (!$isAdmin) {
     $allowedSet = array_flip(array_map('strval', $accessibleAgents));
@@ -158,7 +159,7 @@ if ($terminalBlockedReason === 'lockdown') {
     <script defer src="<?= htmlspecialchars(remoteaccesor_url('Terminal/terminal.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $scriptsVersion) ?>" data-poll-interval="<?= (int) $pollInterval ?>"></script>
 </head>
 <body
-    class="layout layout--terminal"
+    class="layout layout--terminal<?= $isPanelApp ? ' layout--panel-app' : '' ?>"
     data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>"
     data-app-id="<?= htmlspecialchars($applicationId, ENT_QUOTES) ?>"
     data-application-id="<?= htmlspecialchars($applicationId, ENT_QUOTES) ?>"
@@ -178,6 +179,7 @@ if ($terminalBlockedReason === 'lockdown') {
     data-terminal-placeholder-powershell="Wpisz polecenie PowerShell i naciśnij Enter"
     data-terminal-placeholder-cmd="Wpisz polecenie CMD i naciśnij Enter"
     data-poll-interval="<?= (int) $pollInterval ?>"
+    data-panel-client="<?= $isPanelApp ? 'app' : 'browser' ?>"
 >
 <?php remoteaccesor_render_block_notice(); ?>
 <header class="topbar">

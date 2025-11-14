@@ -238,6 +238,7 @@ if ($applicationId === '') {
 }
 
 $isAdmin = !empty($currentUser['is_admin']);
+$isPanelApp = panel_client_is_app();
 $accessibleAgents = $currentUser['agents'] ?? [];
 if (!$isAdmin) {
     $allowedSet = array_flip(array_map('strval', $accessibleAgents));
@@ -1076,7 +1077,7 @@ $pageCsrf = auth_generate_csrf();
     <script defer src="<?= htmlspecialchars(remoteaccesor_asset('app.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $appScriptsVersion) ?>"></script>
     <script defer src="<?= htmlspecialchars(remoteaccesor_asset('details.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $detailsVersion) ?>"></script>
 </head>
-<body class="layout layout--details"
+<body class="layout layout--details<?= $isPanelApp ? ' layout--panel-app' : '' ?>"
       data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>"
       data-csrf="<?= htmlspecialchars($pageCsrf, ENT_QUOTES) ?>"
       data-application-id="<?= htmlspecialchars($computer['application_id']) ?>"
@@ -1090,7 +1091,8 @@ $pageCsrf = auth_generate_csrf();
       data-agent-autostart-enabled="<?= $agentAutostart === null ? '' : ($agentAutostart ? 'true' : 'false') ?>"
       data-agent-autostart-admin="<?= $agentIsAdmin === null ? '' : ($agentIsAdmin ? 'true' : 'false') ?>"
       data-update-info='<?= htmlspecialchars((string) $updateClientData, ENT_QUOTES) ?>'
-      data-agent-update-required="<?= $agentUpdateRequiresAttention ? 'true' : 'false' ?>">
+      data-agent-update-required="<?= $agentUpdateRequiresAttention ? 'true' : 'false' ?>"
+      data-panel-client="<?= $isPanelApp ? 'app' : 'browser' ?>">
 <?php remoteaccesor_render_block_notice(); ?>
 <header class="topbar">
     <div class="topbar__brand">

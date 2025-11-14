@@ -20,6 +20,7 @@ if ($applicationId === '') {
 }
 
 $isAdmin = !empty($currentUser['is_admin']);
+$isPanelApp = panel_client_is_app();
 $accessibleAgents = $currentUser['agents'] ?? [];
 if (!$isAdmin) {
     $allowedSet = array_flip(array_map('strval', $accessibleAgents));
@@ -111,7 +112,7 @@ $initialName = $initialNameParam !== ''
     <script defer src="<?= htmlspecialchars(remoteaccesor_url('FileManager/media-viewer.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $scriptsVersion) ?>"
         data-poll-interval="<?= (int) $pollInterval ?>"></script>
 </head>
-<body class="layout layout--file-viewer layout--media-viewer"
+<body class="layout layout--file-viewer layout--media-viewer<?= $isPanelApp ? ' layout--panel-app' : '' ?>"
       data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>"
       data-app-id="<?= htmlspecialchars($applicationId, ENT_QUOTES) ?>"
       data-fetch-url="<?= htmlspecialchars($apiUrl, ENT_QUOTES) ?>"
@@ -123,7 +124,8 @@ $initialName = $initialNameParam !== ''
       data-media-kind="<?= htmlspecialchars($kind, ENT_QUOTES) ?>"
       data-initial-path="<?= htmlspecialchars($initialPath, ENT_QUOTES) ?>"
       data-initial-name="<?= htmlspecialchars($initialName, ENT_QUOTES) ?>"
-      data-pending-action-id="<?= htmlspecialchars($initialActionId, ENT_QUOTES) ?>">
+      data-pending-action-id="<?= htmlspecialchars($initialActionId, ENT_QUOTES) ?>"
+      data-panel-client="<?= $isPanelApp ? 'app' : 'browser' ?>">
 <?php remoteaccesor_render_block_notice(); ?>
 <header class="topbar">
     <div class="topbar__brand">

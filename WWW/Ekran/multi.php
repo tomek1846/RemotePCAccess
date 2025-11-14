@@ -48,6 +48,7 @@ try {
 }
 
 $isAdmin = !empty($currentUser['is_admin']);
+$isPanelApp = panel_client_is_app();
 $accessibleAgents = $currentUser['agents'] ?? [];
 $allowedSet = $isAdmin ? [] : array_flip(array_map('strval', is_array($accessibleAgents) ? $accessibleAgents : []));
 
@@ -136,7 +137,7 @@ $panelUrl = remoteaccesor_url('index.php');
         data-view-mode="multi"
     ></script>
 </head>
-<body class="layout layout--screen">
+<body class="layout layout--screen<?= $isPanelApp ? ' layout--panel-app' : '' ?>" data-panel-client="<?= $isPanelApp ? 'app' : 'browser' ?>">
 <header class="topbar topbar--screen">
     <div class="topbar__brand">
         <div class="topbar__logo topbar__logo--image">

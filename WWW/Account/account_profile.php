@@ -22,6 +22,7 @@ if (!in_array($viewParam, $validViews, true)) {
 $basePath = remoteaccesor_base_path();
 $accountStylesVersion = @filemtime(__DIR__ . '/account.css') ?: time();
 $scriptVersion = @filemtime(__DIR__ . '/auth-flow.js') ?: time();
+$isPanelApp = panel_client_is_app();
 
 if ($view === 'nickname') {
     if (!$pendingAccount) {
@@ -59,7 +60,7 @@ if ($view === 'nickname') {
         <title>RemoteAccesor – ustaw swój nick</title>
         <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_url('Account/account.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $accountStylesVersion) ?>">
     </head>
-    <body class="account account--nickname" data-page="nickname" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>" data-profile-token="<?= htmlspecialchars($profileToken, ENT_QUOTES) ?>">
+    <body class="account account--nickname<?= $isPanelApp ? ' layout--panel-app' : '' ?>" data-page="nickname" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>" data-profile-token="<?= htmlspecialchars($profileToken, ENT_QUOTES) ?>" data-panel-client="<?= $isPanelApp ? 'app' : 'browser' ?>">
         <?php remoteaccesor_render_block_notice(); ?>
         <main class="account-shell">
             <section class="account-card">
@@ -121,7 +122,7 @@ $profileToken = auth_ensure_profile_completion_token((int) $currentAccount['id']
     <title>RemoteAccesor – konfiguracja konta</title>
     <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_url('Account/account.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $accountStylesVersion) ?>">
 </head>
-<body class="account account--complete" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>" data-page="complete" data-profile-token="<?= htmlspecialchars($profileToken, ENT_QUOTES) ?>">
+<body class="account account--complete<?= $isPanelApp ? ' layout--panel-app' : '' ?>" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>" data-page="complete" data-profile-token="<?= htmlspecialchars($profileToken, ENT_QUOTES) ?>" data-panel-client="<?= $isPanelApp ? 'app' : 'browser' ?>">
     <?php remoteaccesor_render_block_notice(); ?>
     <main class="account-shell">
         <section class="account-card">
