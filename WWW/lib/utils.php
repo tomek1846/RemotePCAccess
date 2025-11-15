@@ -424,18 +424,84 @@ function build_search_index(array $computer): string
     return strtolower(implode(' ', $fields));
 }
 
-function explode_loc(?string $loc): array
+function explode_loc($loc): array
 {
-    if (!$loc) {
+    if ($loc === null || $loc === '') {
         return [null, null];
     }
 
-    $parts = array_map('trim', explode(',', $loc));
-    if (count($parts) !== 2) {
+    if (is_array($loc)) {
+        $latitudeCandidates = [];
+        $longitudeCandidates = [];
+
+        foreach (['latitude', 'lat', 0] as $key) {
+            if (array_key_exists($key, $loc)) {
+                $latitudeCandidates[] = $loc[$key];
+            }
+        }
+
+        foreach (['longitude', 'lng', 'lon', 1] as $key) {
+            if (array_key_exists($key, $loc)) {
+                $longitudeCandidates[] = $loc[$key];
+            }
+        }
+
+        $normalize = static function ($value): ?string {
+            if ($value === null) {
+                return null;
+            }
+
+            if (is_string($value)) {
+                $string = trim($value);
+                return $string === '' ? null : $string;
+            }
+
+            if (is_int($value) || is_float($value)) {
+                return (string) $value;
+            }
+
+            return null;
+        };
+
+        $latitude = null;
+        foreach ($latitudeCandidates as $candidate) {
+            $latitude = $normalize($candidate);
+            if ($latitude !== null) {
+                break;
+            }
+        }
+
+        $longitude = null;
+        foreach ($longitudeCandidates as $candidate) {
+            $longitude = $normalize($candidate);
+            if ($longitude !== null) {
+                break;
+            }
+        }
+
+        return [$latitude, $longitude];
+    }
+
+    if (!is_string($loc)) {
+        $loc = trim((string) $loc);
+    } else {
+        $loc = trim($loc);
+    }
+
+    if ($loc === '') {
         return [null, null];
     }
 
-    return [$parts[0] !== '' ? $parts[0] : null, $parts[1] !== '' ? $parts[1] : null];
+    $parts = array_map(static function ($part) {
+        $part = trim((string) $part);
+        return $part === '' ? null : $part;
+    }, explode(',', $loc));
+
+    if (count($parts) < 2) {
+        return [null, null];
+    }
+
+    return [$parts[0], $parts[1]];
 }
 
 function approximate_location_from_ip(?string $ip): ?array
