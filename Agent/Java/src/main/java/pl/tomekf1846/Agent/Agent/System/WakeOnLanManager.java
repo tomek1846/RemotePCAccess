@@ -96,7 +96,11 @@ public final class WakeOnLanManager {
 
         Set<String> broadcastTargets = new LinkedHashSet<>();
         broadcastTargets.add("255.255.255.255");
-        for (String ip : request.localIps() != null ? request.localIps() : List.of()) {
+        List<String> localIps = request.localIps();
+        if (localIps == null) {
+            localIps = List.of();
+        }
+        for (String ip : localIps) {
             String broadcast = toBroadcastAddress(ip);
             if (broadcast != null) {
                 broadcastTargets.add(broadcast);
@@ -219,7 +223,8 @@ public final class WakeOnLanManager {
             if (i > 0) {
                 builder.append(':');
             }
-            builder.append(cleaned, i, i + 2).toUpperCase(Locale.ROOT);
+            String part = cleaned.substring(i, i + 2).toUpperCase(Locale.ROOT);
+            builder.append(part);
         }
         return builder.toString();
     }
