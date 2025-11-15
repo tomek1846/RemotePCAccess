@@ -285,7 +285,8 @@
 
     const rootBody = document.body;
     let currentUpdateInfo = normalizeUpdatePayload(safeParseJson(rootBody?.getAttribute('data-update-info'), null));
-    const updateIndicator = document.querySelector('[data-version-indicator]');
+    const updateStatusButton = document.querySelector('[data-version-status]');
+    const updateStatusLabel = updateStatusButton?.querySelector('[data-version-status-label]');
     const updateLatestLabel = document.querySelector('[data-agent-version-latest]');
     const updateModal = document.querySelector('[data-update-modal]');
     const updateModalStatusMessage = updateModal?.querySelector('[data-update-modal-status-message]');
@@ -386,18 +387,25 @@
         const statusLabel = currentUpdateInfo.requires_attention
             ? 'Dostępna jest nowsza wersja agenta.'
             : 'Agent posiada najnowszą wersję.';
+        const statusShortLabel = currentUpdateInfo.requires_attention
+            ? 'Wymaga aktualizacji'
+            : 'Wersja aktualna';
+        const hasVersion = Boolean(document.querySelector('[data-agent-version-value]')?.textContent?.trim());
 
-        if (updateIndicator) {
-            updateIndicator.classList.remove('agent-version-indicator--ok', 'agent-version-indicator--outdated');
-            updateIndicator.classList.add(
+        if (updateStatusButton) {
+            updateStatusButton.classList.remove('agent-version-status-button--ok', 'agent-version-status-button--outdated');
+            updateStatusButton.classList.add(
                 currentUpdateInfo.requires_attention
-                    ? 'agent-version-indicator--outdated'
-                    : 'agent-version-indicator--ok'
+                    ? 'agent-version-status-button--outdated'
+                    : 'agent-version-status-button--ok'
             );
-            updateIndicator.setAttribute('title', statusLabel);
-            updateIndicator.setAttribute('aria-label', statusLabel);
-            const hasVersion = Boolean(document.querySelector('[data-agent-version-value]')?.textContent?.trim());
-            updateIndicator.disabled = !hasVersion;
+            updateStatusButton.setAttribute('title', statusLabel);
+            updateStatusButton.setAttribute('aria-label', statusLabel);
+            updateStatusButton.disabled = !hasVersion;
+            updateStatusButton.classList.toggle('is-disabled', !hasVersion);
+        }
+        if (updateStatusLabel) {
+            updateStatusLabel.textContent = statusShortLabel;
         }
 
         if (updateLatestLabel) {
@@ -1902,16 +1910,8 @@
         const userWrapper = card.querySelector('[data-status-user]');
         if (userWrapper) {
             const valueEl = ensureDataElement(userWrapper, 'data-status-user-value');
-            const emptyEl = ensureDataElement(userWrapper, 'data-status-user-empty', { className: 'muted' });
             const userName = (mergedStatus.current_user || '').toString().trim();
-            if (userName) {
-                setText(valueEl, userName);
-                setVisible(valueEl, true);
-                setVisible(emptyEl, false);
-            } else {
-                setVisible(valueEl, false);
-                setVisible(emptyEl, true);
-            }
+            setText(valueEl, userName || 'Nieokreślono');
         }
 
         const heartbeatWrapper = card.querySelector('[data-status-heartbeat]');
@@ -3548,7 +3548,7 @@
             if (event) {
                 event.preventDefault();
             }
-            if (updateIndicator && updateIndicator.disabled) {
+            if (updateStatusButton && updateStatusButton.disabled) {
                 return;
             }
             openUpdateModal();
@@ -3903,6 +3903,10 @@
             const form = modal.querySelector('[data-login-modal-form]');
             const submitButton = modal.querySelector('[data-login-modal-submit]');
             const usernameInput = form?.querySelector('input[name="login_username"]') ?? null;
+            const userSelect = form?.querySelector('[data-login-user-select]') ?? null;
+            const manualSection = form?.querySelector('[data-login-user-manual]') ?? null;
+            const secretInput = form?.querySelector('input[name="login_secret"]') ?? null;
+            const secretRadios = form ? Array.from(form.querySelectorAll('input[name="login_secret_type"]')) : [];
             const openers = document.querySelectorAll('[data-login-modal-open]');
             const closers = modal.querySelectorAll('[data-login-modal-close]');
             const overlay = modal.querySelector('.modal__overlay');
@@ -3912,7 +3916,60 @@
                 pending = value;
                 if (submitButton) {
                     submitButton.disabled = value;
-                    submitButton.textContent = value ? 'Wysyłanie...' : 'Zaloguj użytkownika';
+                    submitButton.textContent = value ? 'Logowanie...' : 'Zaloguj użytkownika';
+                }
+            };
+
+            const updateManualState = (focusManual = false) => {
+                if (!usernameInput) {
+                    return;
+                }
+                if (!userSelect) {
+                    usernameInput.readOnly = false;
+                    usernameInput.required = true;
+                    if (manualSection) {
+                        manualSection.classList.remove('is-hidden');
+                    }
+                    return;
+                }
+
+                const selection = userSelect.value;
+                if (selection && selection !== '__manual__') {
+                    usernameInput.value = selection;
+                    usernameInput.readOnly = true;
+                    usernameInput.required = false;
+                    if (manualSection) {
+                        manualSection.classList.add('is-hidden');
+                    }
+                } else if (selection === '__manual__') {
+                    if (manualSection) {
+                        manualSection.classList.remove('is-hidden');
+                    }
+                    usernameInput.readOnly = false;
+                    usernameInput.required = true;
+                    if (focusManual) {
+                        requestAnimationFrame(() => usernameInput.focus());
+                    }
+                } else {
+                    usernameInput.value = '';
+                    usernameInput.readOnly = true;
+                    usernameInput.required = false;
+                    if (manualSection) {
+                        manualSection.classList.add('is-hidden');
+                    }
+                }
+            };
+
+            const updateSecretState = () => {
+                if (!secretInput) {
+                    return;
+                }
+                const selected = secretRadios.find((radio) => radio.checked)?.value || 'password';
+                const requiresSecret = selected !== 'none';
+                secretInput.required = requiresSecret;
+                secretInput.disabled = !requiresSecret;
+                if (!requiresSecret) {
+                    secretInput.value = '';
                 }
             };
 
@@ -3925,6 +3982,8 @@
                 if (form) {
                     form.reset();
                 }
+                updateManualState();
+                updateSecretState();
                 setPending(false);
             };
 
@@ -3933,9 +3992,16 @@
                     showInlineAlert('error', DEFAULT_REMOTE_DISABLED_MESSAGE, { dedupeKey: 'remote-offline' });
                     return;
                 }
+                if (form) {
+                    form.reset();
+                }
+                updateManualState();
+                updateSecretState();
                 modal.hidden = false;
                 modal.classList.add('is-active');
-                if (usernameInput) {
+                if (userSelect) {
+                    userSelect.focus();
+                } else if (usernameInput) {
                     usernameInput.focus();
                 }
             };
@@ -3968,14 +4034,36 @@
                 }
             });
 
+            if (userSelect) {
+                userSelect.addEventListener('change', () => {
+                    updateManualState(userSelect.value === '__manual__');
+                });
+            } else if (usernameInput) {
+                usernameInput.required = true;
+            }
+
+            if (secretRadios.length > 0) {
+                secretRadios.forEach((radio) => {
+                    radio.addEventListener('change', () => updateSecretState());
+                });
+            }
+
             if (form) {
                 form.addEventListener('submit', () => {
                     if (pending) {
                         return;
                     }
+                    if (userSelect && userSelect.value && userSelect.value !== '__manual__' && usernameInput) {
+                        usernameInput.value = userSelect.value;
+                    } else if (usernameInput && !usernameInput.readOnly) {
+                        usernameInput.value = usernameInput.value.trim();
+                    }
                     setPending(true);
                 });
             }
+
+            updateManualState();
+            updateSecretState();
         };
 
         const setupLockModal = () => {

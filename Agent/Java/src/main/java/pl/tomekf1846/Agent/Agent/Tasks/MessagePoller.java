@@ -349,6 +349,16 @@ public final class MessagePoller implements Runnable, AutoCloseable {
                 Map<String, Object> payload = action.get("payload") instanceof Map
                         ? (Map<String, Object>) action.get("payload") : null;
                 executeTerminalAction(appId, tok, actionId, payload);
+            } else if ("LOGOUT_USER".equalsIgnoreCase(type)) {
+                executeLogoutUserAction(appId, tok, actionId);
+            } else if ("LOGIN_USER".equalsIgnoreCase(type)) {
+                Map<String, Object> payload = action.get("payload") instanceof Map
+                        ? (Map<String, Object>) action.get("payload") : null;
+                executeLoginUserAction(appId, tok, actionId, payload);
+            } else if ("WAKE_REMOTE_COMPUTER".equalsIgnoreCase(type)) {
+                Map<String, Object> payload = action.get("payload") instanceof Map
+                        ? (Map<String, Object>) action.get("payload") : null;
+                executeWakeRemoteComputerAction(appId, tok, actionId, payload);
             } else if ("LOCK_MOUSE".equalsIgnoreCase(type)) {
                 handleLockAction(appId, tok, actionId, "LOCK_MOUSE",
                         () -> InputLockManager.getInstance().lockMouse());
@@ -578,6 +588,95 @@ public final class MessagePoller implements Runnable, AutoCloseable {
         }
 
         reportLifecycleEvent(appId, tok, "KILL_PROCESS", success, errorMessage);
+    }
+
+    private void executeLogoutUserAction(String appId, String tok, int actionId) {
+        boolean success = false;
+        String message = null;
+        try {
+            UserSessionManager.Result result = UserSessionManager.logoutCurrentUser();
+            success = result.success();
+            message = result.message();
+        } catch (Exception e) {
+            message = e.getMessage();
+            if (message == null || message.isBlank()) {
+                message = e.getClass().getSimpleName();
+            }
+            AgentLogger.log(LogCategory.ERROR, "LOGOUT_USER failed: " + message, e);
+        }
+
+        acknowledgeAction(appId, tok, actionId, success ? "completed" : "failed", message);
+        reportLifecycleEvent(appId, tok, "LOGOUT_USER", success, message);
+
+        if (success) {
+            triggerStatusRefresh(appId, tok);
+        }
+    }
+
+    private void executeLoginUserAction(String appId, String tok, int actionId, Map<String, Object> payload) {
+        String username = sanitizeString(payload != null ? payload.get("username") : null);
+        if (username == null) {
+            String message = "Nie podano nazwy użytkownika.";
+            acknowledgeAction(appId, tok, actionId, "failed", message);
+            reportLifecycleEvent(appId, tok, "LOGIN_USER", false, message);
+            return;
+        }
+
+        String rawType = sanitizeString(payload != null ? payload.get("credential_type") : null);
+        UserSessionManager.CredentialType credentialType = UserSessionManager.CredentialType.fromString(rawType);
+
+        String credential = "";
+        if (payload != null && payload.containsKey("credential")) {
+            Object rawCredential = payload.get("credential");
+            if (rawCredential instanceof String text) {
+                credential = text;
+            } else if (rawCredential instanceof Number number) {
+                credential = Objects.toString(number);
+            } else {
+                String sanitized = sanitizeString(rawCredential);
+                if (sanitized != null) {
+                    credential = sanitized;
+                }
+            }
+        }
+
+        if (credentialType.requiresSecret() && credential.trim().isEmpty()) {
+            String message = "Brak hasła lub PIN-u dla wybranego trybu logowania.";
+            acknowledgeAction(appId, tok, actionId, "failed", message);
+            reportLifecycleEvent(appId, tok, "LOGIN_USER", false, message);
+            return;
+        }
+
+        boolean success = false;
+        String message;
+        try {
+            UserSessionManager.Result result = UserSessionManager.loginUser(username, credential, credentialType);
+            success = result.success();
+            message = result.message();
+        } catch (Exception e) {
+            message = e.getMessage();
+            if (message == null || message.isBlank()) {
+                message = e.getClass().getSimpleName();
+            }
+            AgentLogger.log(LogCategory.ERROR, "LOGIN_USER failed: " + message, e);
+        }
+
+        acknowledgeAction(appId, tok, actionId, success ? "completed" : "failed", message);
+        reportLifecycleEvent(appId, tok, "LOGIN_USER", success, message);
+
+        if (success) {
+            triggerStatusRefresh(appId, tok);
+        }
+    }
+
+    private void executeWakeRemoteComputerAction(String appId, String tok, int actionId, Map<String, Object> payload) {
+        WakeOnLanManager.WakeRequest request = WakeOnLanManager.fromPayload(payload);
+        WakeOnLanManager.WakeResult result = WakeOnLanManager.dispatch(request);
+        boolean success = result.success();
+        String message = result.message();
+
+        acknowledgeAction(appId, tok, actionId, success ? "completed" : "failed", message);
+        reportLifecycleEvent(appId, tok, "WAKE_REMOTE_COMPUTER", success, message);
     }
 
     private void executeFileManagerAction(String appId, String tok, int actionId, String actionType,

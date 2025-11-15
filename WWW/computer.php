@@ -351,13 +351,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     } elseif ($formAction === 'login_user') {
         $loginUsername = isset($_POST['login_username']) ? trim((string) $_POST['login_username']) : '';
+        if ($loginUsername === '') {
+            $selectedUser = isset($_POST['login_user_select']) ? trim((string) $_POST['login_user_select']) : '';
+            if ($selectedUser !== '' && $selectedUser !== '__manual__') {
+                $loginUsername = $selectedUser;
+            }
+        }
+
         $loginSecret = isset($_POST['login_secret']) ? (string) $_POST['login_secret'] : '';
         $loginSecretTypeRaw = isset($_POST['login_secret_type']) ? trim((string) $_POST['login_secret_type']) : '';
-        $loginSecretType = in_array(strtolower($loginSecretTypeRaw), ['pin', 'password'], true)
-            ? strtolower($loginSecretTypeRaw)
-            : 'password';
+        $loginSecretTypeNormalized = strtolower($loginSecretTypeRaw);
+        if (!in_array($loginSecretTypeNormalized, ['pin', 'password', 'none'], true)) {
+            $loginSecretTypeNormalized = 'password';
+        }
+        if ($loginSecretTypeNormalized === 'none') {
+            $loginSecret = '';
+        }
 
-        if ($loginUsername === '' || $loginSecret === '') {
+        if ($loginUsername === '' || ($loginSecretTypeNormalized !== 'none' && trim($loginSecret) === '')) {
             redirect_to_computer($applicationId, ['error' => 'login-missing-fields']);
         }
 
@@ -384,7 +395,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'panel_source' => true,
                     'username' => $loginUsername,
                     'credential' => $loginSecret,
-                    'credential_type' => $loginSecretType,
+                    'credential_type' => $loginSecretTypeNormalized,
                 ],
                 'panel'
             );
@@ -992,7 +1003,30 @@ $agentInfo = [
 ];
 
 $currentUserName = isset($computer['current_user']) ? trim((string) $computer['current_user']) : '';
-$currentUserLabel = $currentUserName !== '' ? $currentUserName : null;
+$currentUserNormalized = $currentUserName !== ''
+    ? ((function_exists('mb_strtolower') ? mb_strtolower($currentUserName) : strtolower($currentUserName)))
+    : '';
+$currentUserKnown = $currentUserName !== '' && !in_array($currentUserNormalized, ['nieokreślono', 'unknown'], true);
+$currentUserLabel = $currentUserKnown ? $currentUserName : 'Nieokreślono';
+
+$localUsersList = [];
+if (!empty($computer['local_users']) && is_array($computer['local_users'])) {
+    $localUserMap = [];
+    foreach ($computer['local_users'] as $candidate) {
+        $normalized = trim((string) $candidate);
+        if ($normalized === '') {
+            continue;
+        }
+        $key = function_exists('mb_strtolower') ? mb_strtolower($normalized) : strtolower($normalized);
+        if (!array_key_exists($key, $localUserMap)) {
+            $localUserMap[$key] = $normalized;
+        }
+    }
+    if ($localUserMap) {
+        ksort($localUserMap, SORT_NATURAL | SORT_FLAG_CASE);
+        $localUsersList = array_values($localUserMap);
+    }
+}
 
 $wakeContext = normalize_wake_on_lan_context($computer['wake_on_lan'] ?? null);
 $wakeSourceCount = isset($wakeContext['source_count']) ? (int) $wakeContext['source_count'] : count($wakeContext['sources'] ?? []);
@@ -1053,10 +1087,15 @@ foreach ($pendingAgentUpdatesRaw as $update) {
 }
 $agentHasLatestVersion = !empty($updateStatus['is_latest']);
 $agentUpdateRequiresAttention = !empty($updateStatus['requires_attention']);
-$agentUpdateIndicatorClass = $agentHasLatestVersion ? 'agent-version-indicator--ok' : 'agent-version-indicator--outdated';
-$agentUpdateIndicatorLabel = $agentHasLatestVersion
+$agentUpdateIndicatorClass = $agentHasLatestVersion
+    ? 'agent-version-status-button--ok'
+    : 'agent-version-status-button--outdated';
+$agentUpdateIndicatorTitle = $agentHasLatestVersion
     ? 'Agent posiada najnowszą dostępną wersję.'
     : 'Dostępna jest nowsza wersja agenta.';
+$agentUpdateIndicatorText = $agentHasLatestVersion
+    ? 'Wersja aktualna'
+    : 'Wymaga aktualizacji';
 
 $modalUpdates = $pendingAgentUpdates;
 
@@ -1481,8 +1520,7 @@ $pageCsrf = auth_generate_csrf();
                 <div>
                     <span class="panel__label">Zalogowany użytkownik</span>
                     <p class="panel__value" data-status-user>
-                        <span data-status-user-value class="<?= $currentUserLabel ? '' : 'is-hidden' ?>"><?= $currentUserLabel ? htmlspecialchars($currentUserLabel) : '' ?></span>
-                        <span class="muted <?= $currentUserLabel ? 'is-hidden' : '' ?>" data-status-user-empty>brak danych</span>
+                        <span data-status-user-value><?= htmlspecialchars($currentUserLabel) ?></span>
                     </p>
                 </div>
                 </div>
@@ -1593,71 +1631,75 @@ $pageCsrf = auth_generate_csrf();
                         >
                             <input type="hidden" name="form_action" value="send_command">
                             <p class="form__label">Polecenia zdalne</p>
-                            <div class="form__actions form__actions--grid">
-                                <?php foreach ($remoteCommands as $remoteCommand): ?>
-                                    <?php
-                                    $label = null;
-                                    $normalizedLabel = null;
-                                    if (is_object($remoteCommand) && method_exists($remoteCommand, 'getLabel')) {
-                                        $label = (string) $remoteCommand->getLabel();
-                                        if ($label !== '') {
-                                            $normalizedLabel = function_exists('mb_strtolower')
-                                                ? mb_strtolower($label)
-                                                : strtolower($label);
-                                        }
-                                    }
-
-                                    if ($normalizedLabel !== null && strpos($normalizedLabel, 'powershell') !== false) {
-                                        continue;
-                                    }
-                                    $requiresAdmin = false;
-                                    $adminRequirementMessage = 'Aby wykonać tę akcję, agent musi działać z uprawnieniami administratora.';
-                                    if (is_object($remoteCommand)) {
-                                        if (method_exists($remoteCommand, 'requiresAdmin') && $remoteCommand->requiresAdmin()) {
-                                            $requiresAdmin = true;
-                                            if (method_exists($remoteCommand, 'getAdminRequirementMessage')) {
-                                                $customMessage = (string) $remoteCommand->getAdminRequirementMessage();
-                                                if ($customMessage !== '') {
-                                                    $adminRequirementMessage = $customMessage;
-                                                }
-                                            }
-                                        } else {
-                                            if ($normalizedLabel === null) {
-                                                $label = (string) $remoteCommand->getLabel();
+                            <div class="device-actions">
+                                <div class="device-actions__primary">
+                                    <?php foreach ($remoteCommands as $remoteCommand): ?>
+                                        <?php
+                                        $label = null;
+                                        $normalizedLabel = null;
+                                        if (is_object($remoteCommand) && method_exists($remoteCommand, 'getLabel')) {
+                                            $label = (string) $remoteCommand->getLabel();
+                                            if ($label !== '') {
                                                 $normalizedLabel = function_exists('mb_strtolower')
                                                     ? mb_strtolower($label)
                                                     : strtolower($label);
                                             }
-                                            if ($normalizedLabel !== null) {
-                                                if (strpos($normalizedLabel, 'blokad') !== false || strpos($normalizedLabel, 'lock') !== false
-                                                    || strpos($normalizedLabel, 'zabij system') !== false) {
-                                                    $requiresAdmin = true;
+                                        }
+
+                                        if ($normalizedLabel !== null && strpos($normalizedLabel, 'powershell') !== false) {
+                                            continue;
+                                        }
+                                        $requiresAdmin = false;
+                                        $adminRequirementMessage = 'Aby wykonać tę akcję, agent musi działać z uprawnieniami administratora.';
+                                        if (is_object($remoteCommand)) {
+                                            if (method_exists($remoteCommand, 'requiresAdmin') && $remoteCommand->requiresAdmin()) {
+                                                $requiresAdmin = true;
+                                                if (method_exists($remoteCommand, 'getAdminRequirementMessage')) {
+                                                    $customMessage = (string) $remoteCommand->getAdminRequirementMessage();
+                                                    if ($customMessage !== '') {
+                                                        $adminRequirementMessage = $customMessage;
+                                                    }
+                                                }
+                                            } else {
+                                                if ($normalizedLabel === null) {
+                                                    $label = (string) $remoteCommand->getLabel();
+                                                    $normalizedLabel = function_exists('mb_strtolower')
+                                                        ? mb_strtolower($label)
+                                                        : strtolower($label);
+                                                }
+                                                if ($normalizedLabel !== null) {
+                                                    if (strpos($normalizedLabel, 'blokad') !== false || strpos($normalizedLabel, 'lock') !== false
+                                                        || strpos($normalizedLabel, 'zabij system') !== false) {
+                                                        $requiresAdmin = true;
+                                                    }
                                                 }
                                             }
                                         }
-                                    }
-                                    ?>
+                                        ?>
+                                        <button
+                                            type="submit"
+                                            name="command"
+                                            value="<?= htmlspecialchars($remoteCommand->getFormValue()) ?>"
+                                            class="<?= htmlspecialchars($remoteCommand->getButtonClasses()) ?>"
+                                            <?= $requiresAdmin ? 'data-requires-admin data-admin-message="' . htmlspecialchars($adminRequirementMessage) . '"' : '' ?>
+                                            <?php if ($remoteCommand->getConfirmMessage()): ?>data-confirm="<?= htmlspecialchars($remoteCommand->getConfirmMessage()) ?>"<?php endif; ?>
+                                            <?= $canManage ? '' : 'disabled' ?>
+                                        >
+                                            <span class="form__icon" aria-hidden="true"><?= $remoteCommand->getIconHtml() ?></span>
+                                            <?= htmlspecialchars($label ?? $remoteCommand->getLabel()) ?>
+                                        </button>
+                                    <?php endforeach; ?>
+                                </div>
+                                <div class="device-actions__footer">
                                     <button
-                                        type="submit"
-                                        name="command"
-                                        value="<?= htmlspecialchars($remoteCommand->getFormValue()) ?>"
-                                        class="<?= htmlspecialchars($remoteCommand->getButtonClasses()) ?>"
-                                        <?= $requiresAdmin ? 'data-requires-admin data-admin-message="' . htmlspecialchars($adminRequirementMessage) . '"' : '' ?>
-                                        <?php if ($remoteCommand->getConfirmMessage()): ?>data-confirm="<?= htmlspecialchars($remoteCommand->getConfirmMessage()) ?>"<?php endif; ?>
-                                        <?= $canManage ? '' : 'disabled' ?>
+                                        type="button"
+                                        class="btn btn--secondary<?= $canManage ? '' : ' is-disabled' ?>"
+                                        data-login-modal-open
+                                        <?= $canManage ? '' : 'disabled aria-disabled="true"' ?>
                                     >
-                                        <span class="form__icon" aria-hidden="true"><?= $remoteCommand->getIconHtml() ?></span>
-                                        <?= htmlspecialchars($label ?? $remoteCommand->getLabel()) ?>
+                                        Zaloguj użytkownika
                                     </button>
-                                <?php endforeach; ?>
-                                <button
-                                    type="button"
-                                    class="btn btn--secondary<?= $canManage ? '' : ' is-disabled' ?>"
-                                    data-login-modal-open
-                                    <?= $canManage ? '' : 'disabled aria-disabled="true"' ?>
-                                >
-                                    Zaloguj użytkownika
-                                </button>
+                                </div>
                             </div>
                         </form>
                         <form
@@ -1950,13 +1992,14 @@ $pageCsrf = auth_generate_csrf();
                                                         <header class="agent-version-card__header">
                                                             <div class="agent-version-card__status" data-agent-version>
                                                                 <button type="button"
-                                                                        class="agent-version-indicator <?= htmlspecialchars($agentUpdateIndicatorClass) ?>"
-                                                                        data-version-indicator
+                                                                        class="agent-version-status-button <?= htmlspecialchars($agentUpdateIndicatorClass) ?>"
+                                                                        data-version-status
                                                                         data-update-modal-trigger
-                                                                        title="<?= htmlspecialchars($agentUpdateIndicatorLabel) ?>"
-                                                                        aria-label="<?= htmlspecialchars($agentUpdateIndicatorLabel) ?>"
+                                                                        title="<?= htmlspecialchars($agentUpdateIndicatorTitle) ?>"
+                                                                        aria-label="<?= htmlspecialchars($agentUpdateIndicatorTitle) ?>"
                                                                         <?= $agentInfo['version'] ? '' : 'disabled' ?>>
-                                                                    <span class="visually-hidden">Status wersji agenta</span>
+                                                                    <span class="agent-version-status-button__icon" aria-hidden="true"></span>
+                                                                    <span class="agent-version-status-button__label" data-version-status-label><?= htmlspecialchars($agentUpdateIndicatorText) ?></span>
                                                                 </button>
                                                                 <div class="agent-version-card__status-info">
                                                                     <span class="agent-version-card__title">Wersja agenta</span>
@@ -2103,18 +2146,40 @@ $pageCsrf = auth_generate_csrf();
                 <form class="modal__form" method="post" data-login-modal-form>
                     <input type="hidden" name="form_action" value="login_user">
                     <div class="modal__section">
+                        <label class="modal__label" for="login_modal_user_select">Wybierz użytkownika</label>
+                        <?php if ($localUsersList): ?>
+                            <select id="login_modal_user_select" name="login_user_select" data-login-user-select required>
+                                <option value="" disabled selected>Wybierz użytkownika...</option>
+                                <?php foreach ($localUsersList as $localUser): ?>
+                                    <option value="<?= htmlspecialchars($localUser) ?>"><?= htmlspecialchars($localUser) ?></option>
+                                <?php endforeach; ?>
+                                <option value="__manual__">Inny użytkownik...</option>
+                            </select>
+                        <?php else: ?>
+                            <p class="modal__hint">Brak listy lokalnych kont. Wpisz nazwę użytkownika ręcznie.</p>
+                        <?php endif; ?>
+                    </div>
+                    <div class="modal__section<?= $localUsersList ? ' is-hidden' : '' ?>" data-login-user-manual>
                         <label class="modal__label" for="login_modal_username">Nazwa użytkownika</label>
-                        <input type="text" id="login_modal_username" name="login_username" maxlength="190" required>
+                        <input
+                            type="text"
+                            id="login_modal_username"
+                            name="login_username"
+                            maxlength="190"
+                            autocomplete="username"
+                            <?= $localUsersList ? '' : 'required' ?>
+                        >
                     </div>
                     <div class="modal__section">
                         <label class="modal__label" for="login_modal_secret">Hasło lub PIN</label>
-                        <input type="password" id="login_modal_secret" name="login_secret" autocomplete="new-password" required>
+                        <input type="password" id="login_modal_secret" name="login_secret" autocomplete="current-password">
                     </div>
                     <div class="modal__section">
                         <span class="modal__label">Rodzaj danych logowania</span>
                         <div class="modal__options">
                             <label class="modal__option"><input type="radio" name="login_secret_type" value="password" checked> Hasło</label>
                             <label class="modal__option"><input type="radio" name="login_secret_type" value="pin"> PIN</label>
+                            <label class="modal__option"><input type="radio" name="login_secret_type" value="none"> Brak hasła</label>
                         </div>
                     </div>
                     <div class="modal__actions">
