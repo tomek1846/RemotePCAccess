@@ -1911,7 +1911,7 @@
         if (userWrapper) {
             const valueEl = ensureDataElement(userWrapper, 'data-status-user-value');
             const userName = (mergedStatus.current_user || '').toString().trim();
-            setText(valueEl, userName || 'Nieokreślono');
+            setText(valueEl, userName || 'Nieokreślone');
         }
 
         const heartbeatWrapper = card.querySelector('[data-status-heartbeat]');

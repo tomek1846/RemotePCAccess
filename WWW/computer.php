@@ -1007,7 +1007,7 @@ $currentUserNormalized = $currentUserName !== ''
     ? ((function_exists('mb_strtolower') ? mb_strtolower($currentUserName) : strtolower($currentUserName)))
     : '';
 $currentUserKnown = $currentUserName !== '' && !in_array($currentUserNormalized, ['nieokreślono', 'unknown'], true);
-$currentUserLabel = $currentUserKnown ? $currentUserName : 'Nieokreślono';
+$currentUserLabel = $currentUserKnown ? $currentUserName : 'Nieokreślone';
 
 $localUsersList = [];
 if (!empty($computer['local_users']) && is_array($computer['local_users'])) {
