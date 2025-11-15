@@ -60,6 +60,9 @@ public final class StatusReporter {
                 payload.put("locks", runtime.get("locks"));
             }
 
+            String currentUser = AgentRuntimeInfo.detectActiveUser();
+            payload.put("current_user", currentUser != null ? currentUser : "Nieokreślone");
+
             String json = MAPPER.writeValueAsString(payload);
             String response = HttpUtil.postJson(baseUrl + "/status.php", json);
             AgentLogger.log(LogCategory.INFO, "Status update " + status + " acknowledged: " + response);

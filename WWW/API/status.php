@@ -33,6 +33,37 @@ if (!function_exists('locks_normalize_flag')) {
     }
 }
 
+if (!function_exists('status_sanitize_user')) {
+    function status_sanitize_user($value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+        if (is_string($value)) {
+            $candidate = trim($value);
+        } elseif (is_scalar($value)) {
+            $candidate = trim((string) $value);
+        } else {
+            return null;
+        }
+
+        if ($candidate === '') {
+            return null;
+        }
+
+        $lower = function_exists('mb_strtolower') ? mb_strtolower($candidate) : strtolower($candidate);
+        if (in_array($lower, ['unknown', 'nieznany', 'nieokreślono', 'n/a', 'none'], true)) {
+            return null;
+        }
+
+        if (function_exists('mb_substr')) {
+            return mb_substr($candidate, 0, 190);
+        }
+
+        return substr($candidate, 0, 190);
+    }
+}
+
 header('Content-Type: application/json; charset=utf-8');
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -195,6 +226,12 @@ try {
         $autostartValue = filter_var($payload[$autostartKey], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
         $updates[] = 'agent_autostart_enabled = :agent_autostart_enabled';
         $params[':agent_autostart_enabled'] = $autostartValue === null ? null : ($autostartValue ? 1 : 0);
+    }
+
+    if (array_key_exists('current_user', $payload)) {
+        $currentUserValue = status_sanitize_user($payload['current_user']);
+        $updates[] = 'current_user = :current_user';
+        $params[':current_user'] = $currentUserValue;
     }
 
     if ($updates) {

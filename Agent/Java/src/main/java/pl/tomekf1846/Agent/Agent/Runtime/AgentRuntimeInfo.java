@@ -9,6 +9,7 @@ import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
@@ -28,6 +29,25 @@ public final class AgentRuntimeInfo {
         data.put("screen_streaming_enabled", isScreenStreamingEnabled());
         data.put("locks", InputLockManager.getInstance().toPayload());
         return data;
+    }
+
+    public static String detectActiveUser() {
+        String envUser = sanitizeUserName(System.getenv("USERNAME"));
+        if (envUser != null) {
+            return envUser;
+        }
+
+        String propertyUser = sanitizeUserName(System.getProperty("user.name"));
+        if (propertyUser != null) {
+            return propertyUser;
+        }
+
+        String whoami = sanitizeUserName(runCommandFirstLine("whoami"));
+        if (whoami != null) {
+            return whoami;
+        }
+
+        return null;
     }
 
     public static Path findAgentBinary() {
@@ -156,6 +176,58 @@ public final class AgentRuntimeInfo {
 
     public static Path findJavaExecutable() {
         return locateJavaExecutable();
+    }
+
+    private static String runCommandFirstLine(String... command) {
+        if (command == null || command.length == 0) {
+            return null;
+        }
+
+        Process process = null;
+        try {
+            process = new ProcessBuilder(command)
+                    .redirectErrorStream(true)
+                    .start();
+
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    String trimmed = line.trim();
+                    if (!trimmed.isEmpty()) {
+                        return trimmed;
+                    }
+                }
+            }
+
+            process.waitFor(5, TimeUnit.SECONDS);
+        } catch (IOException | InterruptedException e) {
+            if (e instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
+        } finally {
+            if (process != null) {
+                process.destroy();
+            }
+        }
+
+        return null;
+    }
+
+    private static String sanitizeUserName(String value) {
+        if (value == null) {
+            return null;
+        }
+
+        String trimmed = value.trim();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+
+        if (trimmed.equalsIgnoreCase("unknown") || trimmed.equalsIgnoreCase("nieokreślono")) {
+            return null;
+        }
+
+        return trimmed;
     }
 
     private static Path locateJavaExecutable() {

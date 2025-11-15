@@ -114,7 +114,7 @@ public class RemoteAccesorInfo {
     }
 
     private static void collectUserInfo(Map<String, Object> map) {
-        String currentUser = sanitizeUserName(determineCurrentUser());
+        String currentUser = sanitizeUserName(AgentRuntimeInfo.detectActiveUser());
         if (currentUser != null) {
             map.put("current_user", currentUser);
         }
@@ -250,22 +250,6 @@ public class RemoteAccesorInfo {
             trimmed = trimmed.substring(0, scopeIndex);
         }
         return trimmed.isEmpty() ? null : trimmed;
-    }
-
-    private static String determineCurrentUser() {
-        String envUser = System.getenv("USERNAME");
-        if (envUser != null && !envUser.isBlank()) {
-            return envUser.trim();
-        }
-        String propertyUser = System.getProperty("user.name");
-        if (propertyUser != null && !propertyUser.isBlank()) {
-            return propertyUser.trim();
-        }
-        List<String> whoami = executeCommand("whoami");
-        if (!whoami.isEmpty()) {
-            return whoami.get(0);
-        }
-        return null;
     }
 
     private static List<String> collectLocalUsers() {
