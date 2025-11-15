@@ -15,8 +15,8 @@
     </configurations>
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="9dc4b1b3-f541-43d4-b0d2-aa4df547dd17" name="Changes" comment="Naprawiono kompilację">
-      <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
+    <list default="true" id="9dc4b1b3-f541-43d4-b0d2-aa4df547dd17" name="Changes" comment="Usunięto db plki sql">
+      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/System/WakeOnLanManager.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/System/WakeOnLanManager.java" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -129,6 +129,7 @@
       <workItem from="1763134278604" duration="4230000" />
       <workItem from="1763142553547" duration="8448000" />
       <workItem from="1763211496312" duration="2544000" />
+      <workItem from="1763217934268" duration="393000" />
     </task>
     <task id="LOCAL-00001" summary="Zaktualizowano działalność panelu aby był najlepiej zopytymalizowany">
       <option name="closed" value="true" />
@@ -234,7 +235,15 @@
       <option name="project" value="LOCAL" />
       <updated>1763151591143</updated>
     </task>
-    <option name="localTasksCounter" value="14" />
+    <task id="LOCAL-00014" summary="Usunięto db plki sql">
+      <option name="closed" value="true" />
+      <created>1763217973328</created>
+      <option name="number" value="00014" />
+      <option name="presentableId" value="LOCAL-00014" />
+      <option name="project" value="LOCAL" />
+      <updated>1763217973328</updated>
+    </task>
+    <option name="localTasksCounter" value="15" />
     <servers />
   </component>
   <component name="TypeScriptGeneratedFilesManager">
@@ -263,7 +272,8 @@
     <MESSAGE value="Podział pakietowy panelu i agenta" />
     <MESSAGE value="Naprawiono logowanie" />
     <MESSAGE value="Naprawiono kompilację" />
-    <option name="LAST_COMMIT_MESSAGE" value="Naprawiono kompilację" />
+    <MESSAGE value="Usunięto db plki sql" />
+    <option name="LAST_COMMIT_MESSAGE" value="Usunięto db plki sql" />
   </component>
   <component name="XSLT-Support.FileAssociations.UIState">
     <expand />
