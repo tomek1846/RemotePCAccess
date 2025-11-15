@@ -391,35 +391,35 @@ $hardwareParams = [
     $hardwareParamsWithGps[':gps_supported'] = $gpsSupportedFlag === null ? null : ($gpsSupportedFlag ? 1 : 0);
 
     $insertHardwareSqlWithGps = <<<SQL
-INSERT INTO agent_hardware (agent_id, cpu_model, gpu_model, ram_mb, os_name, os_version, agent_version, agent_is_admin, agent_autostart_enabled, monitor_count, monitors, gps_module_name, gps_location_json, gps_latitude, gps_longitude, gps_accuracy_m, gps_captured_at, gps_updated_at, collected_at, local_ip, local_ips_json, public_ip, current_user, local_users_json, local_mac_addresses_json, updated_at, gps_supported)
+INSERT INTO agent_hardware (`agent_id`, `cpu_model`, `gpu_model`, `ram_mb`, `os_name`, `os_version`, `agent_version`, `agent_is_admin`, `agent_autostart_enabled`, `monitor_count`, `monitors`, `gps_module_name`, `gps_location_json`, `gps_latitude`, `gps_longitude`, `gps_accuracy_m`, `gps_captured_at`, `gps_updated_at`, `collected_at`, `local_ip`, `local_ips_json`, `public_ip`, `current_user`, `local_users_json`, `local_mac_addresses_json`, `updated_at`, `gps_supported`)
     VALUES (:agent_id, :cpu, :gpu, :ram, :os_name, :os_version, :agent_version, :agent_is_admin, :agent_autostart_enabled, :monitor_count, :monitors, :gps_module_name, :gps_location_json, :gps_latitude, :gps_longitude, :gps_accuracy_m, :gps_captured_at, :gps_updated_at, :collected_at, :local_ip, :local_ips_json, :public_ip, :current_user, :local_users_json, :local_mac_addresses_json, NOW(), :gps_supported)
     ON DUPLICATE KEY UPDATE
-        cpu_model = VALUES(cpu_model),
-        gpu_model = VALUES(gpu_model),
-        ram_mb = VALUES(ram_mb),
-        os_name = VALUES(os_name),
-        os_version = VALUES(os_version),
-        agent_version = VALUES(agent_version),
-        agent_is_admin = VALUES(agent_is_admin),
-        agent_autostart_enabled = VALUES(agent_autostart_enabled),
-        monitor_count = VALUES(monitor_count),
-        monitors = VALUES(monitors),
-        gps_module_name = COALESCE(VALUES(gps_module_name), gps_module_name),
-        gps_location_json = COALESCE(VALUES(gps_location_json), gps_location_json),
-        gps_latitude = COALESCE(VALUES(gps_latitude), gps_latitude),
-        gps_longitude = COALESCE(VALUES(gps_longitude), gps_longitude),
-        gps_accuracy_m = COALESCE(VALUES(gps_accuracy_m), gps_accuracy_m),
-        gps_captured_at = COALESCE(VALUES(gps_captured_at), gps_captured_at),
-        gps_updated_at = COALESCE(VALUES(gps_updated_at), gps_updated_at),
-        gps_supported = VALUES(gps_supported),
-        collected_at = VALUES(collected_at),
-        local_ip = VALUES(local_ip),
-        local_ips_json = COALESCE(VALUES(local_ips_json), local_ips_json),
-        public_ip = COALESCE(VALUES(public_ip), public_ip),
-        current_user = COALESCE(VALUES(current_user), current_user),
-        local_users_json = COALESCE(VALUES(local_users_json), local_users_json),
-        local_mac_addresses_json = COALESCE(VALUES(local_mac_addresses_json), local_mac_addresses_json),
-        updated_at = NOW()
+        `cpu_model` = VALUES(`cpu_model`),
+        `gpu_model` = VALUES(`gpu_model`),
+        `ram_mb` = VALUES(`ram_mb`),
+        `os_name` = VALUES(`os_name`),
+        `os_version` = VALUES(`os_version`),
+        `agent_version` = VALUES(`agent_version`),
+        `agent_is_admin` = VALUES(`agent_is_admin`),
+        `agent_autostart_enabled` = VALUES(`agent_autostart_enabled`),
+        `monitor_count` = VALUES(`monitor_count`),
+        `monitors` = VALUES(`monitors`),
+        `gps_module_name` = COALESCE(VALUES(`gps_module_name`), `gps_module_name`),
+        `gps_location_json` = COALESCE(VALUES(`gps_location_json`), `gps_location_json`),
+        `gps_latitude` = COALESCE(VALUES(`gps_latitude`), `gps_latitude`),
+        `gps_longitude` = COALESCE(VALUES(`gps_longitude`), `gps_longitude`),
+        `gps_accuracy_m` = COALESCE(VALUES(`gps_accuracy_m`), `gps_accuracy_m`),
+        `gps_captured_at` = COALESCE(VALUES(`gps_captured_at`), `gps_captured_at`),
+        `gps_updated_at` = COALESCE(VALUES(`gps_updated_at`), `gps_updated_at`),
+        `gps_supported` = VALUES(`gps_supported`),
+        `collected_at` = VALUES(`collected_at`),
+        `local_ip` = VALUES(`local_ip`),
+        `local_ips_json` = COALESCE(VALUES(`local_ips_json`), `local_ips_json`),
+        `public_ip` = COALESCE(VALUES(`public_ip`), `public_ip`),
+        `current_user` = COALESCE(VALUES(`current_user`), `current_user`),
+        `local_users_json` = COALESCE(VALUES(`local_users_json`), `local_users_json`),
+        `local_mac_addresses_json` = COALESCE(VALUES(`local_mac_addresses_json`), `local_mac_addresses_json`),
+        `updated_at` = NOW()
 SQL;
 
     try {
@@ -431,34 +431,34 @@ SQL;
         }
 
         $fallbackSql = <<<SQL
-INSERT INTO agent_hardware (agent_id, cpu_model, gpu_model, ram_mb, os_name, os_version, agent_version, agent_is_admin, agent_autostart_enabled, monitor_count, monitors, gps_module_name, gps_location_json, gps_latitude, gps_longitude, gps_accuracy_m, gps_captured_at, gps_updated_at, collected_at, local_ip, local_ips_json, public_ip, current_user, local_users_json, local_mac_addresses_json, updated_at)
+INSERT INTO agent_hardware (`agent_id`, `cpu_model`, `gpu_model`, `ram_mb`, `os_name`, `os_version`, `agent_version`, `agent_is_admin`, `agent_autostart_enabled`, `monitor_count`, `monitors`, `gps_module_name`, `gps_location_json`, `gps_latitude`, `gps_longitude`, `gps_accuracy_m`, `gps_captured_at`, `gps_updated_at`, `collected_at`, `local_ip`, `local_ips_json`, `public_ip`, `current_user`, `local_users_json`, `local_mac_addresses_json`, `updated_at`)
     VALUES (:agent_id, :cpu, :gpu, :ram, :os_name, :os_version, :agent_version, :agent_is_admin, :agent_autostart_enabled, :monitor_count, :monitors, :gps_module_name, :gps_location_json, :gps_latitude, :gps_longitude, :gps_accuracy_m, :gps_captured_at, :gps_updated_at, :collected_at, :local_ip, :local_ips_json, :public_ip, :current_user, :local_users_json, :local_mac_addresses_json, NOW())
     ON DUPLICATE KEY UPDATE
-        cpu_model = VALUES(cpu_model),
-        gpu_model = VALUES(gpu_model),
-        ram_mb = VALUES(ram_mb),
-        os_name = VALUES(os_name),
-        os_version = VALUES(os_version),
-        agent_version = VALUES(agent_version),
-        agent_is_admin = VALUES(agent_is_admin),
-        agent_autostart_enabled = VALUES(agent_autostart_enabled),
-        monitor_count = VALUES(monitor_count),
-        monitors = VALUES(monitors),
-        gps_module_name = COALESCE(VALUES(gps_module_name), gps_module_name),
-        gps_location_json = COALESCE(VALUES(gps_location_json), gps_location_json),
-        gps_latitude = COALESCE(VALUES(gps_latitude), gps_latitude),
-        gps_longitude = COALESCE(VALUES(gps_longitude), gps_longitude),
-        gps_accuracy_m = COALESCE(VALUES(gps_accuracy_m), gps_accuracy_m),
-        gps_captured_at = COALESCE(VALUES(gps_captured_at), gps_captured_at),
-        gps_updated_at = COALESCE(VALUES(gps_updated_at), gps_updated_at),
-        collected_at = VALUES(collected_at),
-        local_ip = VALUES(local_ip),
-        local_ips_json = COALESCE(VALUES(local_ips_json), local_ips_json),
-        public_ip = COALESCE(VALUES(public_ip), public_ip),
-        current_user = COALESCE(VALUES(current_user), current_user),
-        local_users_json = COALESCE(VALUES(local_users_json), local_users_json),
-        local_mac_addresses_json = COALESCE(VALUES(local_mac_addresses_json), local_mac_addresses_json),
-        updated_at = NOW()
+        `cpu_model` = VALUES(`cpu_model`),
+        `gpu_model` = VALUES(`gpu_model`),
+        `ram_mb` = VALUES(`ram_mb`),
+        `os_name` = VALUES(`os_name`),
+        `os_version` = VALUES(`os_version`),
+        `agent_version` = VALUES(`agent_version`),
+        `agent_is_admin` = VALUES(`agent_is_admin`),
+        `agent_autostart_enabled` = VALUES(`agent_autostart_enabled`),
+        `monitor_count` = VALUES(`monitor_count`),
+        `monitors` = VALUES(`monitors`),
+        `gps_module_name` = COALESCE(VALUES(`gps_module_name`), `gps_module_name`),
+        `gps_location_json` = COALESCE(VALUES(`gps_location_json`), `gps_location_json`),
+        `gps_latitude` = COALESCE(VALUES(`gps_latitude`), `gps_latitude`),
+        `gps_longitude` = COALESCE(VALUES(`gps_longitude`), `gps_longitude`),
+        `gps_accuracy_m` = COALESCE(VALUES(`gps_accuracy_m`), `gps_accuracy_m`),
+        `gps_captured_at` = COALESCE(VALUES(`gps_captured_at`), `gps_captured_at`),
+        `gps_updated_at` = COALESCE(VALUES(`gps_updated_at`), `gps_updated_at`),
+        `collected_at` = VALUES(`collected_at`),
+        `local_ip` = VALUES(`local_ip`),
+        `local_ips_json` = COALESCE(VALUES(`local_ips_json`), `local_ips_json`),
+        `public_ip` = COALESCE(VALUES(`public_ip`), `public_ip`),
+        `current_user` = COALESCE(VALUES(`current_user`), `current_user`),
+        `local_users_json` = COALESCE(VALUES(`local_users_json`), `local_users_json`),
+        `local_mac_addresses_json` = COALESCE(VALUES(`local_mac_addresses_json`), `local_mac_addresses_json`),
+        `updated_at` = NOW()
 SQL;
 
         $insertHardware = $pdo->prepare($fallbackSql);
