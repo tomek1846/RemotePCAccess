@@ -146,6 +146,9 @@ public final class MessagePoller implements Runnable, AutoCloseable {
         if (!hasCredentials()) {
             return;
         }
+        if (!AgentFeatureToggles.isEnabled(AgentFeatureToggles.Flag.REMOTE_HARDWARE_REFRESH)) {
+            return;
+        }
         if (HardwareReporter.sendSnapshot(baseUrl, applicationId, token)) {
             AgentLogger.log(LogCategory.TASK, "Hardware snapshot uploaded");
         }
@@ -153,6 +156,9 @@ public final class MessagePoller implements Runnable, AutoCloseable {
 
     private void sendHeartbeat() {
         if (!hasCredentials()) {
+            return;
+        }
+        if (!AgentFeatureToggles.isEnabled(AgentFeatureToggles.Flag.REMOTE_STATUS_REFRESH)) {
             return;
         }
         StatusReporter.sendOnlineHeartbeat(baseUrl, applicationId, token, 5);
@@ -181,6 +187,11 @@ public final class MessagePoller implements Runnable, AutoCloseable {
 
     private void startWebFiltering() {
         if (webFilteringModule != null) {
+            return;
+        }
+        if (!AgentFeatureToggles.isEnabled(AgentFeatureToggles.Flag.WEB_FILTERING)) {
+            AgentLogger.log(LogCategory.INFO,
+                    "Moduł filtrowania stron jest wyłączony w konfiguracji. Pomijam inicjalizację.");
             return;
         }
         if (!hasCredentials()) {
@@ -308,29 +319,57 @@ public final class MessagePoller implements Runnable, AutoCloseable {
             String type = String.valueOf(action.get("type"));
             AgentLogger.log(LogCategory.TASK, "Executing remote action " + type + " (#" + actionId + ")");
             if ("RESTART".equalsIgnoreCase(type)) {
+                if (isActionDisabled(appId, tok, actionId, "RESTART",
+                        AgentFeatureToggles.Flag.REMOTE_RESTART, true)) {
+                    continue;
+                }
                 executePowerAction(appId, tok, actionId, "RESTART", SystemController::restartComputer);
             } else if ("SHUTDOWN".equalsIgnoreCase(type)) {
+                if (isActionDisabled(appId, tok, actionId, "SHUTDOWN",
+                        AgentFeatureToggles.Flag.REMOTE_SHUTDOWN, true)) {
+                    continue;
+                }
                 executePowerAction(appId, tok, actionId, "SHUTDOWN", SystemController::shutdownComputer);
             } else if ("KILL_PROCESS".equalsIgnoreCase(type)) {
                 Map<String, Object> payload = action.get("payload") instanceof Map
                         ? (Map<String, Object>) action.get("payload") : null;
+                if (isActionDisabled(appId, tok, actionId, "KILL_PROCESS",
+                        AgentFeatureToggles.Flag.REMOTE_KILL_PROCESS, true)) {
+                    continue;
+                }
                 executeKillProcessAction(appId, tok, actionId, payload);
             } else if ("REFRESH_STATUS".equalsIgnoreCase(type)) {
+                if (isActionDisabled(appId, tok, actionId, "REFRESH_STATUS",
+                        AgentFeatureToggles.Flag.REMOTE_STATUS_REFRESH, false)) {
+                    continue;
+                }
                 boolean success = triggerStatusRefresh(appId, tok);
                 acknowledgeAction(appId, tok, actionId, success ? "completed" : "failed",
                         success ? null : "Heartbeat refresh failed");
             } else if ("REFRESH_HARDWARE".equalsIgnoreCase(type)) {
+                if (isActionDisabled(appId, tok, actionId, "REFRESH_HARDWARE",
+                        AgentFeatureToggles.Flag.REMOTE_HARDWARE_REFRESH, false)) {
+                    continue;
+                }
                 boolean success = triggerHardwareRefresh(appId, tok);
                 acknowledgeAction(appId, tok, actionId, success ? "completed" : "failed",
                         success ? null : "Hardware refresh failed");
             } else if ("REFRESH_LOCATION".equalsIgnoreCase(type)) {
+                if (isActionDisabled(appId, tok, actionId, "REFRESH_LOCATION",
+                        AgentFeatureToggles.Flag.REMOTE_LOCATION_REFRESH, false)) {
+                    continue;
+                }
                 boolean success = triggerLocationRefresh(appId, tok);
                 acknowledgeAction(appId, tok, actionId, success ? "completed" : "failed",
                         success ? null : "Location refresh failed");
             } else if ("REQUEST_ADMIN_PRIVILEGES".equalsIgnoreCase(type)
                     || "ELEVATE_PRIVILEGES".equalsIgnoreCase(type)) {
+                if (isActionDisabled(appId, tok, actionId, "REQUEST_ADMIN_PRIVILEGES",
+                        AgentFeatureToggles.Flag.REQUEST_ELEVATION, false)) {
+                    continue;
+                }
                 boolean success = AgentRuntimeInfo.requestElevationPrompt();
-                if (success) {
+                if (success && AgentFeatureToggles.isEnabled(AgentFeatureToggles.Flag.REMOTE_HARDWARE_REFRESH)) {
                     HardwareReporter.sendSnapshot(baseUrl, appId, tok);
                 }
                 acknowledgeAction(appId, tok, actionId, success ? "completed" : "failed",
@@ -338,42 +377,86 @@ public final class MessagePoller implements Runnable, AutoCloseable {
             } else if ("CLOSE_NOTIFICATION".equalsIgnoreCase(type)) {
                 Map<String, Object> payload = action.get("payload") instanceof Map
                         ? (Map<String, Object>) action.get("payload") : null;
+                if (isActionDisabled(appId, tok, actionId, "CLOSE_NOTIFICATION",
+                        AgentFeatureToggles.Flag.CLOSE_NOTIFICATION, false)) {
+                    continue;
+                }
                 boolean success = handleCloseNotification(payload);
                 acknowledgeAction(appId, tok, actionId, success ? "completed" : "failed",
                         success ? null : "Notification not found");
             } else if ("CONFIGURE_AUTOSTART".equalsIgnoreCase(type)) {
                 Map<String, Object> payload = action.get("payload") instanceof Map
                         ? (Map<String, Object>) action.get("payload") : null;
+                if (isActionDisabled(appId, tok, actionId, "CONFIGURE_AUTOSTART",
+                        AgentFeatureToggles.Flag.CONFIGURE_AUTOSTART, true)) {
+                    continue;
+                }
                 executeAutostartAction(appId, tok, actionId, payload);
             } else if ("RUN_POWERSHELL".equalsIgnoreCase(type)) {
                 Map<String, Object> payload = action.get("payload") instanceof Map
                         ? (Map<String, Object>) action.get("payload") : null;
+                if (isActionDisabled(appId, tok, actionId, "RUN_POWERSHELL",
+                        AgentFeatureToggles.Flag.RUN_POWERSHELL, false)) {
+                    continue;
+                }
                 executeTerminalAction(appId, tok, actionId, payload);
             } else if ("LOGOUT_USER".equalsIgnoreCase(type)) {
+                if (isActionDisabled(appId, tok, actionId, "LOGOUT_USER",
+                        AgentFeatureToggles.Flag.LOGOUT_USER, true)) {
+                    continue;
+                }
                 executeLogoutUserAction(appId, tok, actionId);
             } else if ("LOGIN_USER".equalsIgnoreCase(type)) {
                 Map<String, Object> payload = action.get("payload") instanceof Map
                         ? (Map<String, Object>) action.get("payload") : null;
+                if (isActionDisabled(appId, tok, actionId, "LOGIN_USER",
+                        AgentFeatureToggles.Flag.LOGIN_USER, true)) {
+                    continue;
+                }
                 executeLoginUserAction(appId, tok, actionId, payload);
             } else if ("WAKE_REMOTE_COMPUTER".equalsIgnoreCase(type)) {
                 Map<String, Object> payload = action.get("payload") instanceof Map
                         ? (Map<String, Object>) action.get("payload") : null;
+                if (isActionDisabled(appId, tok, actionId, "WAKE_REMOTE_COMPUTER",
+                        AgentFeatureToggles.Flag.WAKE_REMOTE_COMPUTER, true)) {
+                    continue;
+                }
                 executeWakeRemoteComputerAction(appId, tok, actionId, payload);
             } else if ("LOCK_MOUSE".equalsIgnoreCase(type)) {
+                if (isActionDisabled(appId, tok, actionId, "LOCK_MOUSE",
+                        AgentFeatureToggles.Flag.LOCK_MOUSE, true)) {
+                    continue;
+                }
                 handleLockAction(appId, tok, actionId, "LOCK_MOUSE",
                         () -> InputLockManager.getInstance().lockMouse());
             } else if ("UNLOCK_MOUSE".equalsIgnoreCase(type)) {
+                if (isActionDisabled(appId, tok, actionId, "UNLOCK_MOUSE",
+                        AgentFeatureToggles.Flag.UNLOCK_MOUSE, true)) {
+                    continue;
+                }
                 handleLockAction(appId, tok, actionId, "UNLOCK_MOUSE",
                         () -> InputLockManager.getInstance().unlockMouse());
             } else if ("LOCK_KEYBOARD".equalsIgnoreCase(type)) {
+                if (isActionDisabled(appId, tok, actionId, "LOCK_KEYBOARD",
+                        AgentFeatureToggles.Flag.LOCK_KEYBOARD, true)) {
+                    continue;
+                }
                 handleLockAction(appId, tok, actionId, "LOCK_KEYBOARD",
                         () -> InputLockManager.getInstance().lockKeyboard());
             } else if ("UNLOCK_KEYBOARD".equalsIgnoreCase(type)) {
+                if (isActionDisabled(appId, tok, actionId, "UNLOCK_KEYBOARD",
+                        AgentFeatureToggles.Flag.UNLOCK_KEYBOARD, true)) {
+                    continue;
+                }
                 handleLockAction(appId, tok, actionId, "UNLOCK_KEYBOARD",
                         () -> InputLockManager.getInstance().unlockKeyboard());
             } else if ("LOCK_COMPUTER".equalsIgnoreCase(type)) {
                 Map<String, Object> payload = action.get("payload") instanceof Map
                         ? (Map<String, Object>) action.get("payload") : Map.of();
+                if (isActionDisabled(appId, tok, actionId, "LOCK_COMPUTER",
+                        AgentFeatureToggles.Flag.LOCK_COMPUTER, true)) {
+                    continue;
+                }
                 LockScreenConfiguration configuration = null;
                 Object configPayload = payload != null ? payload.get("configuration") : null;
                 if (configPayload instanceof Map<?, ?> configMap) {
@@ -385,12 +468,20 @@ public final class MessagePoller implements Runnable, AutoCloseable {
                 handleLockAction(appId, tok, actionId, "LOCK_COMPUTER",
                         () -> InputLockManager.getInstance().lockComputer(finalConfiguration));
             } else if ("UNLOCK_COMPUTER".equalsIgnoreCase(type)) {
+                if (isActionDisabled(appId, tok, actionId, "UNLOCK_COMPUTER",
+                        AgentFeatureToggles.Flag.UNLOCK_COMPUTER, true)) {
+                    continue;
+                }
                 handleLockAction(appId, tok, actionId, "UNLOCK_COMPUTER",
                         () -> InputLockManager.getInstance().unlockComputer());
             } else if ("APPLY_AGENT_UPDATE".equalsIgnoreCase(type)
                     || "UPDATE_AGENT".equalsIgnoreCase(type)) {
                 Map<String, Object> payload = action.get("payload") instanceof Map
                         ? (Map<String, Object>) action.get("payload") : null;
+                if (isActionDisabled(appId, tok, actionId, "APPLY_AGENT_UPDATE",
+                        AgentFeatureToggles.Flag.APPLY_AGENT_UPDATE, true)) {
+                    continue;
+                }
                 executeAgentUpdateAction(appId, tok, actionId, payload);
             } else if (type != null && type.toUpperCase(Locale.ROOT).startsWith("FILE_")) {
                 Map<String, Object> payload = action.get("payload") instanceof Map
@@ -400,6 +491,25 @@ public final class MessagePoller implements Runnable, AutoCloseable {
                 acknowledgeAction(appId, tok, actionId, "failed", "Unsupported action: " + type);
             }
         }
+    }
+
+    private boolean isActionDisabled(String appId,
+                                     String tok,
+                                     int actionId,
+                                     String actionType,
+                                     AgentFeatureToggles.Flag flag,
+                                     boolean reportLifecycle) {
+        if (AgentFeatureToggles.isEnabled(flag)) {
+            return false;
+        }
+        String message = "Funkcja jest wyłączona w ustawieniach agenta.";
+        AgentLogger.log(LogCategory.TASK,
+                actionType + " pominięta – funkcja wyłączona w konfiguracji.");
+        acknowledgeAction(appId, tok, actionId, "failed", message);
+        if (reportLifecycle) {
+            reportLifecycleEvent(appId, tok, actionType, false, message);
+        }
+        return true;
     }
 
     private void handleLockAction(String appId,
@@ -461,7 +571,7 @@ public final class MessagePoller implements Runnable, AutoCloseable {
         acknowledgeAction(appId, tok, actionId, success ? "completed" : "failed", message);
         reportLifecycleEvent(appId, tok, "CONFIGURE_AUTOSTART", success, message);
 
-        if (success) {
+        if (success && AgentFeatureToggles.isEnabled(AgentFeatureToggles.Flag.REMOTE_STATUS_REFRESH)) {
             try {
                 StatusReporter.sendOnlineHeartbeat(baseUrl, appId, tok, 5);
             } catch (Exception e) {
@@ -682,6 +792,14 @@ public final class MessagePoller implements Runnable, AutoCloseable {
     private void executeFileManagerAction(String appId, String tok, int actionId, String actionType,
                                           Map<String, Object> payload) {
         FileManager.Operation operation = FileManager.Operation.fromAction(actionType);
+        AgentFeatureToggles.Flag feature = featureForOperation(operation);
+        if (!AgentFeatureToggles.isEnabled(feature)) {
+            String message = "Operacja menedżera plików została wyłączona w konfiguracji agenta.";
+            AgentLogger.log(LogCategory.TASK,
+                    operation.name() + " pominięta – moduł plików wyłączony w ustawieniach.");
+            acknowledgeAction(appId, tok, actionId, "failed", message);
+            return;
+        }
         scheduler.submitAsync("file-manager-action", () -> {
             FileManager.Result result = FileManager.execute(operation, payload != null ? payload : Map.of());
             boolean success = result.success();
@@ -703,6 +821,19 @@ public final class MessagePoller implements Runnable, AutoCloseable {
         } catch (Exception e) {
             AgentLogger.log(LogCategory.ERROR, "Failed to deliver file manager result: " + e.getMessage(), e);
         }
+    }
+
+    private AgentFeatureToggles.Flag featureForOperation(FileManager.Operation operation) {
+        return switch (operation) {
+            case LIST -> AgentFeatureToggles.Flag.FILE_LIST;
+            case DELETE -> AgentFeatureToggles.Flag.FILE_DELETE;
+            case RENAME -> AgentFeatureToggles.Flag.FILE_RENAME;
+            case DOWNLOAD -> AgentFeatureToggles.Flag.FILE_DOWNLOAD;
+            case UPLOAD -> AgentFeatureToggles.Flag.FILE_UPLOAD;
+            case PREVIEW -> AgentFeatureToggles.Flag.FILE_PREVIEW;
+            case CREATE_DIRECTORY -> AgentFeatureToggles.Flag.FILE_CREATE_DIRECTORY;
+            case SAVE_TEXT -> AgentFeatureToggles.Flag.FILE_SAVE_TEXT;
+        };
     }
 
     private void extractZipArchive(Path archive, Path destination) throws Exception {
@@ -825,6 +956,9 @@ public final class MessagePoller implements Runnable, AutoCloseable {
     }
 
     private boolean triggerStatusRefresh(String appId, String tok) {
+        if (!AgentFeatureToggles.isEnabled(AgentFeatureToggles.Flag.REMOTE_STATUS_REFRESH)) {
+            return false;
+        }
         try {
             StatusReporter.sendOnlineHeartbeat(baseUrl, appId, tok, 5);
             return true;
@@ -835,10 +969,16 @@ public final class MessagePoller implements Runnable, AutoCloseable {
     }
 
     private boolean triggerHardwareRefresh(String appId, String tok) {
+        if (!AgentFeatureToggles.isEnabled(AgentFeatureToggles.Flag.REMOTE_HARDWARE_REFRESH)) {
+            return false;
+        }
         return HardwareReporter.sendSnapshot(baseUrl, appId, tok);
     }
 
     private boolean triggerLocationRefresh(String appId, String tok) {
+        if (!AgentFeatureToggles.isEnabled(AgentFeatureToggles.Flag.REMOTE_LOCATION_REFRESH)) {
+            return false;
+        }
         return LocationReporter.sendLocation(baseUrl, appId, tok);
     }
 

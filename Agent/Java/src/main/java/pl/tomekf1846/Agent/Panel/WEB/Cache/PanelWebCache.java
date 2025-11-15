@@ -2,6 +2,9 @@ package pl.tomekf1846.Agent.Panel.WEB.Cache;
 
 
 import pl.tomekf1846.Agent.Panel.Config.PanelDirectories;
+import pl.tomekf1846.Agent.Panel.System.PanelFeatureToggles;
+
+import static pl.tomekf1846.Agent.Panel.System.PanelFeatureToggles.Flag.PERSISTENT_CACHE;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -22,6 +25,9 @@ public final class PanelWebCache {
     }
 
     public static void installPersistentCache() {
+        if (!PanelFeatureToggles.isEnabled(PERSISTENT_CACHE)) {
+            return;
+        }
         if (CACHE_INITIALIZED.compareAndSet(false, true)) {
             ensureDirectory(PanelDirectories.resolveLibraryCacheDir());
             ensureDirectory(PanelDirectories.resolveWebCacheDir());

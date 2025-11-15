@@ -1,9 +1,11 @@
 package pl.tomekf1846.Agent.Panel.UI.Splash;
 
+import pl.tomekf1846.Agent.Panel.System.PanelFeatureToggles;
+
 import javax.swing.JComponent;
 import javax.swing.JWindow;
-import javax.swing.Timer;
 import javax.swing.SwingUtilities;
+import javax.swing.Timer;
 import java.awt.AlphaComposite;
 import java.awt.BasicStroke;
 import java.awt.Color;
@@ -27,13 +29,21 @@ public final class PanelSplashScreen {
     private static final int SPLASH_HEIGHT = 320;
     private static final int CORNER_RADIUS = 36;
 
+    private final boolean enabled;
     private final JWindow window;
     private final SplashComponent splashComponent;
-    private final AtomicBoolean closed = new AtomicBoolean(false);
+    private final AtomicBoolean closed;
     private Timer showTimer;
 
     public PanelSplashScreen(BufferedImage logo) {
         Objects.requireNonNull(logo, "logo");
+        this.enabled = PanelFeatureToggles.isEnabled(PanelFeatureToggles.Flag.SPLASH_SCREEN);
+        this.closed = new AtomicBoolean(!enabled);
+        if (!enabled) {
+            this.window = null;
+            this.splashComponent = null;
+            return;
+        }
         this.window = new JWindow();
         this.window.setBackground(new Color(0, 0, 0, 0));
         this.window.setAlwaysOnTop(true);

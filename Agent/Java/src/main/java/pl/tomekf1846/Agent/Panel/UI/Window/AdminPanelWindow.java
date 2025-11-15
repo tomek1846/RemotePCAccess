@@ -28,6 +28,7 @@ import pl.tomekf1846.Agent.Panel.Auth.PanelRequestSigner;
 import pl.tomekf1846.Agent.Panel.Config.PanelDirectories;
 import pl.tomekf1846.Agent.Panel.System.PanelRegistryStore;
 import pl.tomekf1846.Agent.Panel.System.PanelRegistryStore.PanelToken;
+import pl.tomekf1846.Agent.Panel.System.PanelFeatureToggles;
 import pl.tomekf1846.Agent.Panel.Theme.SystemTheme;
 import pl.tomekf1846.Agent.Panel.Theme.SystemThemeDetector;
 import pl.tomekf1846.Agent.Panel.UI.Splash.PanelSplashScreen;
@@ -227,9 +228,13 @@ public final class AdminPanelWindow {
             panelToken = null;
         }
 
-        try {
-            environmentSnapshot = PanelEnvironmentSnapshot.collect();
-        } catch (RuntimeException e) {
+        if (PanelFeatureToggles.isEnabled(PanelFeatureToggles.Flag.ENVIRONMENT_SNAPSHOT)) {
+            try {
+                environmentSnapshot = PanelEnvironmentSnapshot.collect();
+            } catch (RuntimeException e) {
+                environmentSnapshot = null;
+            }
+        } else {
             environmentSnapshot = null;
         }
 
@@ -257,7 +262,7 @@ public final class AdminPanelWindow {
                 updated = true;
             }
         }
-        if (updated) {
+        if (updated && PanelFeatureToggles.isEnabled(PanelFeatureToggles.Flag.PERSIST_PANEL_TOKEN)) {
             PanelRegistryStore.savePanelToken(normalized);
         }
     }
@@ -762,6 +767,10 @@ public final class AdminPanelWindow {
     }
 
     private void showOfflineOverlay() {
+        if (!PanelFeatureToggles.isEnabled(PanelFeatureToggles.Flag.OFFLINE_OVERLAY)) {
+            showingOfflineFallback = false;
+            return;
+        }
         startConnectivityWatcher();
         SwingUtilities.invokeLater(() -> {
             if (offlineOverlay != null) {
@@ -812,6 +821,9 @@ public final class AdminPanelWindow {
     }
 
     private void startThemeWatcher() {
+        if (!PanelFeatureToggles.isEnabled(PanelFeatureToggles.Flag.THEME_WATCHER)) {
+            return;
+        }
         if (!SystemThemeDetector.supportsAutomaticSwitching()) {
             return;
         }
@@ -840,6 +852,9 @@ public final class AdminPanelWindow {
     }
 
     private void startConnectivityWatcher() {
+        if (!PanelFeatureToggles.isEnabled(PanelFeatureToggles.Flag.CONNECTIVITY_WATCHER)) {
+            return;
+        }
         if (connectivityWatcher != null && !connectivityWatcher.isShutdown()) {
             return;
         }
@@ -938,6 +953,9 @@ public final class AdminPanelWindow {
     }
 
     private void applyPanelHeaders(HttpURLConnection connection, String method) {
+        if (!PanelFeatureToggles.isEnabled(PanelFeatureToggles.Flag.IDENTITY_HEADERS)) {
+            return;
+        }
         PanelRequestSigner signer = requestSigner;
         if (signer == null) {
             return;
@@ -949,6 +967,9 @@ public final class AdminPanelWindow {
     }
 
     private boolean shouldAttachPanelHeaders(String url) {
+        if (!PanelFeatureToggles.isEnabled(PanelFeatureToggles.Flag.IDENTITY_HEADERS)) {
+            return false;
+        }
         if (url == null || url.isBlank()) {
             return false;
         }

@@ -7,6 +7,9 @@ import com.sun.jna.platform.win32.Advapi32Util;
 import com.sun.jna.platform.win32.WinReg;
 import pl.tomekf1846.Agent.AgentDirectories;
 import pl.tomekf1846.Agent.Panel.Config.PanelDirectories;
+import pl.tomekf1846.Agent.Panel.System.PanelFeatureToggles;
+
+import static pl.tomekf1846.Agent.Panel.System.PanelFeatureToggles.Flag.PERSIST_PANEL_TOKEN;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -36,6 +39,9 @@ public final class PanelRegistryStore {
     }
 
     public static PanelToken loadPanelToken() {
+        if (!PanelFeatureToggles.isEnabled(PERSIST_PANEL_TOKEN)) {
+            return PanelToken.empty();
+        }
         if (Platform.isWindows()) {
             PanelToken registryToken = loadFromRegistry();
             if (registryToken.isPresent()) {
@@ -59,6 +65,9 @@ public final class PanelRegistryStore {
     }
 
     public static boolean savePanelToken(String token) {
+        if (!PanelFeatureToggles.isEnabled(PERSIST_PANEL_TOKEN)) {
+            return true;
+        }
         String normalized = token != null ? token.trim() : null;
         if (normalized == null || normalized.isEmpty()) {
             return clearPanelToken();

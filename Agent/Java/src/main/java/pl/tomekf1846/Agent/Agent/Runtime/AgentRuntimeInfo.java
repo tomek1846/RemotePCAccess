@@ -2,6 +2,7 @@ package pl.tomekf1846.Agent.Agent.Runtime;
 
 import org.jetbrains.annotations.NotNull;
 import pl.tomekf1846.Agent.Main;
+import pl.tomekf1846.Agent.Agent.System.AgentFeatureToggles;
 import pl.tomekf1846.Agent.Agent.System.InputLockManager;
 
 import java.io.BufferedReader;
@@ -34,6 +35,9 @@ public final class AgentRuntimeInfo {
     }
 
     public static boolean isScreenStreamingEnabled() {
+        if (!AgentFeatureToggles.isEnabled(AgentFeatureToggles.Flag.SCREEN_STREAMING)) {
+            return false;
+        }
         String systemProperty = System.getProperty("remoteaccesor.media.streaming.enabled");
         if (systemProperty != null) {
             return parseBooleanFlag(systemProperty);
