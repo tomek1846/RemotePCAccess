@@ -329,7 +329,6 @@ function determine_status(array $computer, int $thresholdSeconds = 7): array
 {
     $status = normalize_array_keys_lower($computer['status'] ?? []);
     $lastStatus = strtoupper((string)($status['last_status'] ?? ''));
-    $lastSocket = parse_datetime($status['last_socket_at'] ?? null);
     $lastHeartbeat = parse_datetime($status['last_heartbeat_at'] ?? null);
     $statusChangedAt = parse_datetime($status['status_changed_at'] ?? null);
 
@@ -338,10 +337,8 @@ function determine_status(array $computer, int $thresholdSeconds = 7): array
     $isStale = false;
     $offlineReason = null;
 
-    $lastSignal = $lastSocket ?? $lastHeartbeat;
-
-    if ($lastSignal) {
-        $seconds = $now->getTimestamp() - $lastSignal->getTimestamp();
+    if ($lastHeartbeat) {
+        $seconds = $now->getTimestamp() - $lastHeartbeat->getTimestamp();
         if ($seconds > $thresholdSeconds) {
             $state = 'offline';
             $isStale = true;
@@ -362,7 +359,7 @@ function determine_status(array $computer, int $thresholdSeconds = 7): array
     }
 
     if ($state === 'offline' && $offlineReason === null) {
-        $offlineReason = $isStale ? ($lastSocket ? 'socket' : 'heartbeat') : 'unknown';
+        $offlineReason = $isStale ? 'heartbeat' : 'unknown';
     }
 
     $label = match ($state) {
@@ -380,7 +377,6 @@ function determine_status(array $computer, int $thresholdSeconds = 7): array
         'state' => $state,
         'label' => $label,
         'last_status' => $lastStatus ?: null,
-        'last_socket' => $lastSocket,
         'last_heartbeat' => $lastHeartbeat,
         'status_changed_at' => $statusChangedAt,
         'is_stale' => $isStale,
@@ -395,7 +391,6 @@ function remoteaccesor_format_offline_reason(?string $reason): string
 
     return match ($normalized) {
         'heartbeat' => 'Brak odpowiedzi agenta',
-        'socket' => 'Połączenie websocket utracone',
         'reported' => 'Agent zatrzymał strumień',
         'lockdown' => 'Agent w trybie blokady',
         'shutdown' => 'Agent został wyłączony',
