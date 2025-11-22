@@ -340,6 +340,7 @@ $basePath = remoteaccesor_base_path();
                                         <div class="computer-card__preview-player" data-preview-player>
                                             <video class="computer-card__preview-video" data-preview-video autoplay muted playsinline preload="metadata"></video>
                                             <div class="computer-card__preview-overlay" data-preview-overlay>
+                                                <div class="computer-card__preview-icon" aria-hidden="true"></div>
                                                 <p class="computer-card__preview-message" data-preview-message>Ładowanie podglądu…</p>
                                             </div>
                                         </div>

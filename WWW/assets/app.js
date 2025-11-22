@@ -370,7 +370,9 @@
                 const streamMessage = controller.streamMessage || '';
                 const tone = controller.agentMessage ? controller.agentTone : controller.streamTone;
                 const message = agentMessage || streamMessage;
+                const isOffline = controller.agentOffline === true;
                 overlay.classList.remove('is-active', 'is-warning', 'is-error', 'is-info');
+                overlay.classList.toggle('is-offline', isOffline);
                 if (message) {
                     overlay.classList.add('is-active');
                     if (tone === 'warning' || tone === 'error' || tone === 'info') {
@@ -480,15 +482,18 @@
                     ? payload.agent_last_heartbeat_label
                     : '';
                 if (agentState === 'offline') {
-                    let message = 'Agent offline – podgląd niedostępny.';
+                    controller.agentOffline = true;
+                    let message = 'AGENT JEST OFFLINE – strumień zostanie wznowiony, gdy urządzenie będzie online.';
                     if (heartbeatLabel) {
                         message += ` Ostatni heartbeat: ${heartbeatLabel}.`;
                     }
                     setAgentMessage(controller, message, 'warning');
                     clearPlayer(controller);
                 } else if (agentState === 'unknown') {
+                    controller.agentOffline = false;
                     setAgentMessage(controller, 'Trwa oczekiwanie na status agenta.', 'info');
                 } else {
+                    controller.agentOffline = false;
                     setAgentMessage(controller, '');
                 }
             };
@@ -580,6 +585,7 @@
                     agentTone: 'info',
                     streamMessage: '',
                     streamTone: 'info',
+                    agentOffline: initialState === 'offline',
                 };
                 elements.container.hidden = true;
                 controller.video.addEventListener('error', () => {
@@ -592,7 +598,11 @@
                 controllers.set(appId, controller);
                 const initialState = (card.getAttribute('data-status') || '').toLowerCase();
                 if (initialState === 'offline') {
-                    setAgentMessage(controller, 'Agent offline – podgląd niedostępny.', 'warning');
+                    setAgentMessage(
+                        controller,
+                        'AGENT JEST OFFLINE – strumień zostanie wznowiony, gdy urządzenie będzie online.',
+                        'warning'
+                    );
                 } else if (initialState === 'unknown') {
                     setAgentMessage(controller, 'Status agenta nieznany.', 'info');
                 }
@@ -613,15 +623,18 @@
                 const status = (computer.status?.state || '').toLowerCase();
                 const heartbeatLabel = computer.status?.last_heartbeat_local || '';
                 if (status === 'offline') {
-                    let message = 'Agent offline – podgląd niedostępny.';
+                    controller.agentOffline = true;
+                    let message = 'AGENT JEST OFFLINE – strumień zostanie wznowiony, gdy urządzenie będzie online.';
                     if (heartbeatLabel) {
                         message += ` Ostatni heartbeat: ${heartbeatLabel}.`;
                     }
                     setAgentMessage(controller, message, 'warning');
                     clearPlayer(controller);
                 } else if (status === 'unknown') {
+                    controller.agentOffline = false;
                     setAgentMessage(controller, 'Status agenta nieznany.', 'info');
                 } else {
+                    controller.agentOffline = false;
                     setAgentMessage(controller, '');
                 }
             };
