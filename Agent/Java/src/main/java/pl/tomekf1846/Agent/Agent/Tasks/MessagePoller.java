@@ -18,6 +18,7 @@ import pl.tomekf1846.Agent.Agent.Shell.CmdRunner;
 import pl.tomekf1846.Agent.Agent.Shell.PowershellRunner;
 import pl.tomekf1846.Agent.Agent.Proxy.WebFilteringModule;
 import pl.tomekf1846.Agent.Agent.Update.UpdateNotificationManager;
+import pl.tomekf1846.Agent.Agent.Tasks.WebSocketBridge;
 
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -54,6 +55,7 @@ public final class MessagePoller implements Runnable, AutoCloseable {
     private final Map<String, Integer> persistentIdsByKey = new ConcurrentHashMap<>();
     private WebFilteringModule webFilteringModule;
     private final UpdateNotificationManager updateNotificationManager = new UpdateNotificationManager();
+    private WebSocketBridge webSocketBridge;
 
     public MessagePoller(Path stateDir, String baseUrl) {
         this.baseUrl = baseUrl;
@@ -70,10 +72,17 @@ public final class MessagePoller implements Runnable, AutoCloseable {
                 return;
             }
             AgentLogger.log(LogCategory.INFO, "Message poller starting for application " + applicationId);
+            webSocketBridge = new WebSocketBridge(baseUrl);
+            webSocketBridge.start(applicationId, token, System.getProperty("remoteaccesor.agent.version", "unknown"));
+            webSocketBridge.sendStatus("ONLINE");
+            AgentLogger.attachExternalForwarder((category, message) -> {
+                if (webSocketBridge != null) {
+                    webSocketBridge.sendLog(category, message);
+                }
+            });
             scheduler = new ResilientTaskScheduler(4, "agent-executor");
             scheduler.scheduleWithFixedDelay("request-poll", this::pollRequests, 0L, 1L, TimeUnit.SECONDS);
             scheduler.scheduleWithFixedDelay("hardware-sync", this::syncHardware, 10L, 15L, TimeUnit.MINUTES);
-            scheduler.scheduleWithFixedDelay("heartbeat", this::sendHeartbeat, 5L, 5L, TimeUnit.SECONDS);
             startScreenStreamingIfEnabled();
             startWebFiltering();
             restorePersistentNotifications();
@@ -104,6 +113,9 @@ public final class MessagePoller implements Runnable, AutoCloseable {
                 scheduler.close();
             }
             StatusReporter.sendOffline(baseUrl, applicationId, token);
+            if (webSocketBridge != null) {
+                webSocketBridge.sendStatus("OFFLINE");
+            }
         }
         if (screenManager != null) {
             screenManager.close();
@@ -114,6 +126,10 @@ public final class MessagePoller implements Runnable, AutoCloseable {
             webFilteringModule = null;
         }
         updateNotificationManager.close();
+        if (webSocketBridge != null) {
+            webSocketBridge.close();
+            webSocketBridge = null;
+        }
     }
 
     private boolean loadConfiguration() {
@@ -151,17 +167,10 @@ public final class MessagePoller implements Runnable, AutoCloseable {
         }
         if (HardwareReporter.sendSnapshot(baseUrl, applicationId, token)) {
             AgentLogger.log(LogCategory.TASK, "Hardware snapshot uploaded");
+            if (webSocketBridge != null) {
+                webSocketBridge.sendStatus("ONLINE");
+            }
         }
-    }
-
-    private void sendHeartbeat() {
-        if (!hasCredentials()) {
-            return;
-        }
-        if (!AgentFeatureToggles.isEnabled(AgentFeatureToggles.Flag.REMOTE_STATUS_REFRESH)) {
-            return;
-        }
-        StatusReporter.sendOnlineHeartbeat(baseUrl, applicationId, token, 5);
     }
 
     private void startScreenStreamingIfEnabled() {

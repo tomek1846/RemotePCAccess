@@ -154,7 +154,10 @@ $now = new DateTimeImmutable('now');
 $stylesVersion = @filemtime(__DIR__ . '/assets/styles.css') ?: time();
 $scriptsVersion = @filemtime(__DIR__ . '/assets/app.js') ?: time();
 $hlsVersion = @filemtime(__DIR__ . '/assets/hls.min.js') ?: time();
+$wsScriptsVersion = @filemtime(__DIR__ . '/assets/websocket.js') ?: time();
 $basePath = remoteaccesor_base_path();
+$wsUrl = preg_replace('/^http/i', 'ws', remoteaccesor_url('API/WebSocket'));
+$panelWsToken = getenv('PANEL_WS_TOKEN') ?: 'panel-secret';
 ?>
 <!DOCTYPE html>
 <html lang="pl">
@@ -167,6 +170,11 @@ $basePath = remoteaccesor_base_path();
     <title>RemoteAccesor – panel główny</title>
     <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_asset('styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
     <script defer src="<?= htmlspecialchars(remoteaccesor_asset('hls.min.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $hlsVersion) ?>"></script>
+    <script>
+        window.REMOTEACCESOR_WS = <?= json_encode($wsUrl, JSON_THROW_ON_ERROR) ?>;
+        window.PANEL_WS_TOKEN = <?= json_encode($panelWsToken, JSON_THROW_ON_ERROR) ?>;
+    </script>
+    <script defer src="<?= htmlspecialchars(remoteaccesor_asset('websocket.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $wsScriptsVersion) ?>"></script>
     <script defer src="<?= htmlspecialchars(remoteaccesor_asset('app.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $scriptsVersion) ?>"></script>
 </head>
 <body class="layout<?= $viewMode === 'preview' ? ' layout--preview' : '' ?><?= $isPanelApp ? ' layout--panel-app' : ' layout--browser' ?>" data-view-mode="<?= htmlspecialchars($viewMode, ENT_QUOTES) ?>" data-view-preference-url="API/dashboard_view.php" data-refresh-url="API/inventory.php" data-csrf="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>" data-add-token-url="API/auth/add_token.php" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>" data-panel-client="<?= $isPanelApp ? 'app' : 'browser' ?>">
