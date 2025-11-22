@@ -36,6 +36,7 @@ if (str_contains($contentType, 'application/json')) {
 
 $applicationId = isset($data['application_id']) ? trim((string) $data['application_id']) : '';
 $kind = isset($data['kind']) ? strtolower(trim((string) $data['kind'])) : '';
+$persist = isset($data['persist']) ? filter_var($data['persist'], FILTER_VALIDATE_BOOL) : false;
 
 if ($applicationId === '' || $kind === '') {
     http_response_code(422);
@@ -72,6 +73,7 @@ try {
             'source' => 'dashboard',
             'requested_at' => gmdate(DATE_ATOM),
             'section' => $kind,
+            'persist' => $persist,
         ],
         'panel'
     );

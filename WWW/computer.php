@@ -855,7 +855,14 @@ $mapBaseUrl = ($lat && $lng) ? 'https://www.google.com/maps?q=' . rawurlencode($
 
 $preferredTimezone = $computer['display_timezone'] ?? $computer['timezone'] ?? null;
 
-$hardware = [];
+$hardware = [
+    'System operacyjny' => 'Brak danych',
+    'Procesor' => 'Brak danych',
+    'Grafika' => 'Brak danych',
+    'RAM' => 'Brak danych',
+    'Monitory' => 'Brak danych',
+];
+
 $cpuName = $computer['cpu_name'] ?? $computer['cpu'] ?? null;
 if (!empty($cpuName)) {
     $hardware['Procesor'] = $cpuName;
