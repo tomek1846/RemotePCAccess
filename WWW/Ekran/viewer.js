@@ -875,7 +875,7 @@
                 return;
             }
             const reason = (state.agentOfflineReason || '').toLowerCase();
-            let subtitle =
+            const subtitle =
                 reason === 'heartbeat'
                     ? 'Agent przestał odpowiadać (brak heartbeat). Czekamy na ponowne połączenie.'
                     : reason === 'no_response'
@@ -883,8 +883,7 @@
                     : reason === 'reported'
                     ? 'Agent zgłosił wyłączenie strumienia. Oczekiwanie na ponowne uruchomienie.'
                     : 'Agent zgłosił rozłączenie. Czekamy na wznowienie strumienia.';
-            const noticeMessage =
-                'AGENT JEST OFFLINE – strumień zostanie wznowiony, gdy agent ponownie będzie online.';
+            const noticeMessage = 'Agent jest offline – podgląd ekranów jest chwilowo niedostępny.';
             if (state.agentLastHeartbeatLabel) {
                 subtitle += ` Ostatni heartbeat: ${state.agentLastHeartbeatLabel}.`;
             }
@@ -892,7 +891,7 @@
                 visible: true,
                 offline: true,
                 subtitle,
-                offlineTitleText: 'AGENT JEST OFFLINE',
+                offlineTitleText: 'Agent jest offline',
                 offlineNoticeMessage: noticeMessage,
             });
         };
@@ -901,8 +900,7 @@
             if (!emptyEl) {
                 return;
             }
-            const agentOffline = isAgentStateOffline();
-            emptyEl.hidden = agentOffline || state.monitors.length > 0;
+            emptyEl.hidden = state.monitors.length > 0;
         };
 
         const updateViewToggle = () => {
