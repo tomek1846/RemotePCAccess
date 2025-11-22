@@ -1379,6 +1379,14 @@ $pageCsrf = auth_generate_csrf();
     <link rel="icon" type="image/png" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.png'), ENT_QUOTES) ?>">
     <title><?= htmlspecialchars($displayName) ?> – RemoteAccesor</title>
     <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_asset('styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
+    <script>
+        window.remoteSocketConfig = {
+            wsUrl: 'wss://' + window.location.host + '/ws',
+            applicationId: '<?= htmlspecialchars($applicationId, ENT_QUOTES) ?>',
+            sessionId: '<?= htmlspecialchars(session_id(), ENT_QUOTES) ?>'
+        };
+    </script>
+    <script defer src="<?= htmlspecialchars(remoteaccesor_asset('websocket-channel.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $detailsVersion) ?>"></script>
     <script defer src="<?= htmlspecialchars(remoteaccesor_asset('app.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $appScriptsVersion) ?>"></script>
     <script defer src="<?= htmlspecialchars(remoteaccesor_asset('details.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $detailsVersion) ?>"></script>
 </head>
@@ -1512,8 +1520,8 @@ $pageCsrf = auth_generate_csrf();
                             </p>
                         </div>
                         <div>
-                            <span class="panel__label">Próg offline</span>
-                            <p class="panel__value"><?= (int) $status['threshold'] ?> s</p>
+                            <span class="panel__label">Połączenie WebSocket</span>
+                            <p class="panel__value" data-ws-status>Łączenie…</p>
                         </div>
                         <div>
                             <span class="panel__label">Zalogowany użytkownik</span>

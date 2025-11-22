@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import pl.tomekf1846.Agent.Agent.System.*;
 import pl.tomekf1846.Agent.AgentDirectories;
 import pl.tomekf1846.Agent.Agent.API.EventReporter;
+import pl.tomekf1846.Agent.Agent.API.WebSocketGateway;
 import pl.tomekf1846.Agent.Agent.API.HttpUtil;
 import pl.tomekf1846.Agent.Agent.Logging.AgentLogger;
 import pl.tomekf1846.Agent.Agent.Logging.LogCategory;
@@ -44,6 +45,7 @@ public final class MessagePoller implements Runnable, AutoCloseable {
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private final String baseUrl;
     private final PersistentNotificationStore notificationStore;
+    private final WebSocketGateway gateway;
     private ResilientTaskScheduler scheduler;
     private volatile String applicationId;
     private volatile String token;
@@ -55,8 +57,9 @@ public final class MessagePoller implements Runnable, AutoCloseable {
     private WebFilteringModule webFilteringModule;
     private final UpdateNotificationManager updateNotificationManager = new UpdateNotificationManager();
 
-    public MessagePoller(Path stateDir, String baseUrl) {
+    public MessagePoller(Path stateDir, String baseUrl, WebSocketGateway gateway) {
         this.baseUrl = baseUrl;
+        this.gateway = gateway;
         Path parent = stateDir != null ? stateDir : AgentDirectories.resolveConfigDir();
         this.notificationStore = new PersistentNotificationStore(parent);
     }
@@ -70,6 +73,9 @@ public final class MessagePoller implements Runnable, AutoCloseable {
                 return;
             }
             AgentLogger.log(LogCategory.INFO, "Message poller starting for application " + applicationId);
+            if (gateway != null) {
+                gateway.connect(applicationId, token);
+            }
             scheduler = new ResilientTaskScheduler(4, "agent-executor");
             scheduler.scheduleWithFixedDelay("request-poll", this::pollRequests, 0L, 1L, TimeUnit.SECONDS);
             scheduler.scheduleWithFixedDelay("hardware-sync", this::syncHardware, 10L, 15L, TimeUnit.MINUTES);
@@ -136,9 +142,23 @@ public final class MessagePoller implements Runnable, AutoCloseable {
             return;
         }
         try {
+            drainWebSocketCommands();
             fetchAndProcessRequests(applicationId, token);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
+        }
+    }
+
+    private void drainWebSocketCommands() {
+        if (gateway == null || !gateway.isConnected()) {
+            return;
+        }
+        while (true) {
+            Map<String, Object> payload = gateway.getPendingCommands().poll();
+            if (payload == null) {
+                return;
+            }
+            processRemoteCommands(applicationId, token, List.of(payload));
         }
     }
 
