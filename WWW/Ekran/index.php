@@ -267,18 +267,6 @@ $assetBase = remoteaccesor_asset('styles.css') . '?v=' . urlencode((string) $bas
                             <div class="screen-player__spinner" data-screen-spinner<?= $spinnerAttributes ?>></div>
                             <p data-screen-message>Oczekiwanie na dane o monitorach…</p>
                         </div>
-                        <div class="screen-player__offline" data-screen-offline-banner<?= $offlineBannerAttributes ?>>
-                            <div class="screen-player__offline-card">
-                                <div class="screen-player__offline-illustration" aria-hidden="true">
-                                    <div class="screen-player__offline-monitor">
-                                        <span class="screen-player__offline-monitor-frame"></span>
-                                        <span class="screen-player__offline-monitor-stand"></span>
-                                        <span class="screen-player__offline-monitor-cross"></span>
-                                        <span class="screen-player__offline-monitor-glow"></span>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
                     </div>
                 </div>
                 <div class="screen-player__combined" data-screen-multi hidden aria-hidden="true"></div>
