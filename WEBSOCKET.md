@@ -1,11 +1,11 @@
 # WebSocket transport (TLS)
 
-Nowa komunikacja agent ⇄ serwer ⇄ panel działa wyłącznie przez WebSocket (TLS). Serwer jest uruchamiany przez `node websocket-server.js` w katalogu `WWW` i korzysta z certyfikatów podanych zmiennymi środowiskowymi `WS_CERT_PATH` i `WS_KEY_PATH`.
+Nowa komunikacja agent ⇄ serwer ⇄ panel działa wyłącznie przez WebSocket (TLS). Serwer jest uruchamiany przez `node websocket-server.js` w katalogu `WWW/API/Websocket` i korzysta z certyfikatów podanych zmiennymi środowiskowymi `WS_CERT_PATH` i `WS_KEY_PATH`.
 
 ## Uruchomienie serwera
 
 ```bash
-cd WWW
+cd WWW/API/Websocket
 npm install
 WS_CERT_PATH=/etc/ssl/certs/server.crt \
 WS_KEY_PATH=/etc/ssl/private/server.key \
