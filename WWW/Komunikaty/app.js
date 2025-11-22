@@ -67,7 +67,8 @@
                 if (Number.isNaN(numeric) || numeric < 1) {
                     return;
                 }
-                normalized[monitorId] = Math.min(8, Math.max(1, numeric));
+                const maxForMonitor = getMonitorMessageLimit(monitorId);
+                normalized[monitorId] = Math.min(maxForMonitor, Math.max(1, numeric));
             });
         }
 
@@ -76,7 +77,8 @@
                 ? fallbackMonitorId
                 : (monitorLayouts[0]?.id || null);
             if (fallbackId) {
-                normalized[fallbackId] = Math.min(8, Math.max(1, fallbackCount));
+                const maxForMonitor = getMonitorMessageLimit(fallbackId);
+                normalized[fallbackId] = Math.min(maxForMonitor, Math.max(1, fallbackCount));
             }
         }
 
@@ -368,7 +370,8 @@
         }
         const raw = state.monitorCounts[monitorId];
         if (typeof raw === 'number' && !Number.isNaN(raw)) {
-            return Math.max(0, Math.min(8, raw));
+            const maxForMonitor = getMonitorMessageLimit(monitorId);
+            return Math.max(0, Math.min(maxForMonitor, raw));
         }
         if (monitorId === primaryMonitorId) {
             return 1;
@@ -783,7 +786,9 @@
             heightInput.value = numericHeight ? String(numericHeight) : '';
         }
 
-        const imageValue = typeof template.image === 'string' ? template.image : '';
+        const imageValue = typeof template.image === 'string' && template.image !== ''
+            ? template.image
+            : (typeof template.image_data === 'string' ? template.image_data : '');
         if (imageInput) {
             imageInput.value = imageValue;
         }
@@ -900,6 +905,14 @@
         };
     }
 
+    function getMonitorMessageLimit(monitorId) {
+        const layout = getMonitorLayout(monitorId);
+        const rows = Number.isFinite(layout?.rows) ? layout.rows : 5;
+        const cols = Number.isFinite(layout?.cols) ? layout.cols : 7;
+        const estimated = Math.floor((rows * cols) / 4);
+        return Math.max(8, Math.min(18, estimated || 0));
+    }
+
     function ensurePlacementIntegrity() {
         monitorLayouts.forEach((monitor) => {
             if (!monitor || !monitor.id) {
@@ -992,7 +1005,9 @@
         const monitorId = getActiveMonitorId();
         const minCount = getMonitorMinCount(monitorId);
         const currentValue = getMonitorCountValue(monitorId);
+        const maxCount = getMonitorMessageLimit(monitorId);
         messageCountInput.min = String(minCount);
+        messageCountInput.max = String(maxCount);
         messageCountInput.value = String(currentValue);
         const disableControls = state.mode !== 'custom';
         messageCountInput.disabled = disableControls;
@@ -1002,7 +1017,7 @@
             counterDown.setAttribute('aria-disabled', disableDown ? 'true' : 'false');
         }
         if (counterUp) {
-            const disableUp = disableControls || currentValue >= 8;
+            const disableUp = disableControls || currentValue >= maxCount;
             counterUp.disabled = disableUp;
             counterUp.setAttribute('aria-disabled', disableUp ? 'true' : 'false');
         }
@@ -1606,11 +1621,12 @@
             return;
         }
         const minCount = getMonitorMinCount(monitorId);
+        const maxCount = getMonitorMessageLimit(monitorId);
         let value = Number.parseInt(messageCountInput.value, 10);
         if (Number.isNaN(value) || value < minCount) {
             value = minCount;
         }
-        value = Math.min(8, value);
+        value = Math.min(maxCount, value);
         messageCountInput.value = String(value);
         if (value <= 0) {
             delete state.monitorCounts[monitorId];

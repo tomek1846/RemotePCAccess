@@ -100,14 +100,8 @@ public final class NotificationWindow {
             JComponent content = buildContent();
             dialog.setContentPane(content);
             dialog.pack();
-
-            Dimension size = dialog.getSize();
-            if (payload.width() != null) {
-                size.width = Math.max(payload.width(), 300);
-            }
-            if (payload.height() != null) {
-                size.height = Math.max(payload.height(), 200);
-            }
+            Dimension size = computeDialogSize(dialog.getSize());
+            dialog.setMinimumSize(size);
             dialog.setSize(size);
 
             if (payload.closable()) {
@@ -143,6 +137,7 @@ public final class NotificationWindow {
     private JComponent buildContent() {
         NotificationTheme theme = NotificationTheme.resolve(payload);
         RoundedPanel wrapper = new RoundedPanel(theme);
+        wrapper.setOpaque(false);
         wrapper.setLayout(new BorderLayout());
         wrapper.setBorder(BorderFactory.createEmptyBorder(18, 22, 22, 22));
 
@@ -199,7 +194,7 @@ public final class NotificationWindow {
 
     private JButton buildCloseButton(NotificationTheme theme) {
         NotificationTheme.ButtonPalette palette = theme.paletteFor("ghost");
-        StyledButton button = new StyledButton("X", palette, ThemeShape.CIRCLE);
+        StyledButton button = new StyledButton("✕", palette, ThemeShape.CIRCLE);
         button.setPreferredSize(new Dimension(36, 32));
         button.setFont(button.getFont().deriveFont(Font.BOLD, 14f));
         button.addActionListener(e -> close());
@@ -346,10 +341,23 @@ public final class NotificationWindow {
                 if (image != null) {
                     int scaledWidth = imageLabel.getPreferredSize().width;
                     int scaledHeight = imageLabel.getPreferredSize().height;
+                    if (image.getWidth() > 0 && image.getHeight() > 0) {
+                        double ratio = Math.min(
+                                scaledWidth / (double) image.getWidth(),
+                                scaledHeight / (double) image.getHeight()
+                        );
+                        if (ratio <= 0d || Double.isNaN(ratio)) {
+                            ratio = 1d;
+                        }
+                        scaledWidth = Math.max(1, (int) Math.round(image.getWidth() * ratio));
+                        scaledHeight = Math.max(1, (int) Math.round(image.getHeight() * ratio));
+                    }
                     java.awt.Image scaled = image.getScaledInstance(scaledWidth, scaledHeight, java.awt.Image.SCALE_SMOOTH);
                     SwingUtilities.invokeLater(() -> {
                         imageLabel.setText(null);
                         imageLabel.setIcon(new javax.swing.ImageIcon(scaled));
+                        imageLabel.setPreferredSize(new Dimension(scaledWidth, scaledHeight));
+                        refreshLayout();
                     });
                 } else {
                     SwingUtilities.invokeLater(() -> imageLabel.setText("Nie udało się wczytać obrazu"));
@@ -455,6 +463,29 @@ public final class NotificationWindow {
         Rectangle bounds = geometry.bounds();
         Point location = calculateWindowLocation(bounds, geometry.device(), size);
         window.setLocation(location);
+    }
+
+    private Dimension computeDialogSize(Dimension packedSize) {
+        int baseWidth = packedSize != null ? packedSize.width : 0;
+        int baseHeight = packedSize != null ? packedSize.height : 0;
+        int minWidth = Math.max(baseWidth, 320);
+        int minHeight = Math.max(baseHeight, 240);
+        int width = payload.width() != null ? Math.max(payload.width(), minWidth) : minWidth;
+        int height = payload.height() != null ? Math.max(payload.height(), minHeight) : minHeight;
+        return new Dimension(width, height);
+    }
+
+    private void refreshLayout() {
+        SwingUtilities.invokeLater(() -> {
+            if (dialog == null) {
+                return;
+            }
+            dialog.pack();
+            Dimension adjusted = computeDialogSize(dialog.getSize());
+            dialog.setMinimumSize(adjusted);
+            dialog.setSize(adjusted);
+            placeWindow(dialog, adjusted);
+        });
     }
 
     private Point calculateWindowLocation(Rectangle bounds, GraphicsDevice device, Dimension size) {
@@ -1092,6 +1123,15 @@ public final class NotificationWindow {
 
             g2.dispose();
             super.paintComponent(g);
+        }
+
+        @Override
+        protected void paintChildren(Graphics g) {
+            Shape clip = theme.shape().createShape(0, 0, getWidth() - 1, getHeight() - 1);
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setClip(clip);
+            super.paintChildren(g2);
+            g2.dispose();
         }
     }
 
