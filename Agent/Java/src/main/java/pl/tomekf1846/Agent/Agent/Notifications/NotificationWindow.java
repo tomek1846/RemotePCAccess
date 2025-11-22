@@ -353,10 +353,12 @@ public final class NotificationWindow {
                         scaledHeight = Math.max(1, (int) Math.round(image.getHeight() * ratio));
                     }
                     java.awt.Image scaled = image.getScaledInstance(scaledWidth, scaledHeight, java.awt.Image.SCALE_SMOOTH);
+                    int finalScaledHeight = scaledHeight;
+                    int finalScaledWidth = scaledWidth;
                     SwingUtilities.invokeLater(() -> {
                         imageLabel.setText(null);
                         imageLabel.setIcon(new javax.swing.ImageIcon(scaled));
-                        imageLabel.setPreferredSize(new Dimension(scaledWidth, scaledHeight));
+                        imageLabel.setPreferredSize(new Dimension(finalScaledWidth, finalScaledHeight));
                         refreshLayout();
                     });
                 } else {
