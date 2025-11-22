@@ -1962,18 +1962,14 @@
         const hasPanelSource = Boolean(context.panel_source);
         const hasAgentSources = Boolean((context.agent_sources_available ?? (agentCount > 0 && sources.length > 0)) && agentCount > 0);
 
+        if (!hasAgentSources || agentCount <= 0) {
+            return wakeSummaryEmptyMessage;
+        }
+
         if (hasPanelSource && hasAgentSources) {
             return wakeSummaryPanelAndAgentsMessage
                 .replace('%d', String(agentCount))
                 .replace('{count}', String(agentCount));
-        }
-
-        if (hasPanelSource) {
-            return wakeSummaryPanelMessage;
-        }
-
-        if (!hasAgentSources || agentCount <= 0) {
-            return wakeSummaryEmptyMessage;
         }
 
         if (agentCount === 1) {
@@ -3218,7 +3214,6 @@
     let wakeSummaryEmptyMessage = DEFAULT_WOL_NO_SOURCES_MESSAGE;
     let wakeSummarySingleMessage = 'Dostępny 1 komputer w tej sieci może wysłać sygnał Wake-on-LAN.';
     let wakeSummaryMultiMessage = 'Dostępne komputery w tej sieci: {count}.';
-    let wakeSummaryPanelMessage = 'Panel może wysłać sygnał Wake-on-LAN do tego komputera.';
     let wakeSummaryPanelAndAgentsMessage = 'Panel oraz dostępne komputery w tej sieci: {count}.';
     let lastKnownWakeContext = null;
 
@@ -3492,7 +3487,6 @@
             const attrSummaryEmpty = (wakeForm.getAttribute('data-wol-summary-empty') || '').trim();
             const attrSummarySingle = (wakeForm.getAttribute('data-wol-summary-single') || '').trim();
             const attrSummaryMulti = (wakeForm.getAttribute('data-wol-summary-multi') || '').trim();
-            const attrSummaryPanel = (wakeForm.getAttribute('data-wol-summary-panel') || '').trim();
             const attrSummaryPanelAgents = (wakeForm.getAttribute('data-wol-summary-panel-agents') || '').trim();
             if (attrOffline) { wakeDisabledOfflineMessage = attrOffline; }
             if (attrOnline) { wakeDisabledOnlineMessage = attrOnline; }
@@ -3500,7 +3494,6 @@
             if (attrSummaryEmpty) { wakeSummaryEmptyMessage = attrSummaryEmpty; }
             if (attrSummarySingle) { wakeSummarySingleMessage = attrSummarySingle; }
             if (attrSummaryMulti) { wakeSummaryMultiMessage = attrSummaryMulti; }
-            if (attrSummaryPanel) { wakeSummaryPanelMessage = attrSummaryPanel; }
             if (attrSummaryPanelAgents) { wakeSummaryPanelAndAgentsMessage = attrSummaryPanelAgents; }
 
             if (wakeButton) {
