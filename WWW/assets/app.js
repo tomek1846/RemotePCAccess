@@ -569,6 +569,8 @@
                 if (!elements) {
                     return;
                 }
+                const initialState = (card.getAttribute('data-status') || '').toLowerCase();
+
                 const controller = {
                     appId,
                     card,
@@ -596,7 +598,6 @@
                     clearPlayer(controller);
                 });
                 controllers.set(appId, controller);
-                const initialState = (card.getAttribute('data-status') || '').toLowerCase();
                 if (initialState === 'offline') {
                     setAgentMessage(
                         controller,
@@ -1887,7 +1888,75 @@
             });
         });
 
-        const tokenManager = document.querySelector('[data-token-manager]');
+        const tokenModal = document.querySelector('[data-token-modal]');
+        const tokenModalOpenButtons = document.querySelectorAll('[data-token-modal-open]');
+        let tokenModalOpen = false;
+        let resetTokenStatus = null;
+        let focusTokenInput = null;
+
+        const setTokenModalState = (open) => {
+            if (!tokenModal) {
+                return;
+            }
+            tokenModalOpen = open;
+            if (open) {
+                tokenModal.hidden = false;
+                document.body.classList.add('has-modal-open');
+                window.requestAnimationFrame(() => {
+                    tokenModal.classList.add('is-open');
+                });
+                resetTokenStatus?.();
+                focusTokenInput?.();
+            } else {
+                tokenModal.classList.remove('is-open');
+                document.body.classList.remove('has-modal-open');
+                window.setTimeout(() => {
+                    if (!tokenModalOpen) {
+                        tokenModal.hidden = true;
+                    }
+                }, 200);
+            }
+        };
+
+        const openTokenModal = () => {
+            if (!tokenModal) {
+                return;
+            }
+            setTokenModalState(true);
+            closeAccountMenu?.();
+        };
+
+        const closeTokenModal = () => {
+            setTokenModalState(false);
+        };
+
+        if (tokenModal) {
+            tokenModal.querySelectorAll('[data-token-modal-close]').forEach((element) => {
+                element.addEventListener('click', (event) => {
+                    event.preventDefault();
+                    closeTokenModal();
+                });
+            });
+            tokenModal.addEventListener('click', (event) => {
+                if (event.target === tokenModal) {
+                    closeTokenModal();
+                }
+            });
+            document.addEventListener('keydown', (event) => {
+                if (event.key === 'Escape' && tokenModalOpen) {
+                    closeTokenModal();
+                }
+            });
+        }
+
+        tokenModalOpenButtons.forEach((button) => {
+            button.addEventListener('click', (event) => {
+                event.preventDefault();
+                openTokenModal();
+            });
+        });
+
+        const tokenManager = tokenModal?.querySelector('[data-token-manager]');
         const addTokenUrl = document.body.getAttribute('data-add-token-url');
         if (tokenManager && addTokenUrl) {
             const addTokenEndpoint = toAbsoluteUrl(addTokenUrl);
@@ -1902,6 +1971,16 @@
                 status.classList.remove('is-success', 'is-error', 'is-info');
                 status.classList.add(`is-${type}`);
                 status.classList.toggle('is-hidden', !message);
+            };
+
+            resetTokenStatus = () => {
+                setStatus('', 'info');
+            };
+
+            focusTokenInput = () => {
+                window.setTimeout(() => {
+                    input?.focus();
+                }, 150);
             };
 
             const submitToken = async () => {
