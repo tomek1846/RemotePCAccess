@@ -2910,31 +2910,17 @@
             monitor_count: (typeof computer.monitor_count !== 'undefined') ? computer.monitor_count : null,
             monitors: normalizeMonitors(computer.monitors || null),
         };
-        const rows = [];
-
-        const cpuValue = normalizeHardwareValue(hardware.cpu || fallback.cpu);
-        if (cpuValue) {
-            rows.push(['Procesor', cpuValue]);
-        }
-        const gpuValue = normalizeHardwareValue(hardware.gpu || fallback.gpu);
-        if (gpuValue) {
-            rows.push(['Grafika', gpuValue]);
-        }
+        const cpuValue = normalizeHardwareValue(hardware.cpu || fallback.cpu) || 'Brak danych';
+        const gpuValue = normalizeHardwareValue(hardware.gpu || fallback.gpu) || 'Brak danych';
         let ramValue = hardware.ram || formatRam(hardware.ram_mb ?? fallback.ram_mb);
         if (!ramValue && (hardware.ram_mb ?? fallback.ram_mb) == null) {
             ramValue = 'Nieokreślono';
         }
-        ramValue = normalizeHardwareValue(ramValue);
-        if (ramValue) {
-            rows.push(['RAM', ramValue]);
-        }
+        ramValue = normalizeHardwareValue(ramValue) || 'Brak danych';
         const osLabel = normalizeHardwareValue(
             hardware.os || [hardware.os_name, hardware.os_version].filter(Boolean).join(' ') ||
             [fallback.os_name, fallback.os_version].filter(Boolean).join(' ')
-        );
-        if (osLabel) {
-            rows.push(['System operacyjny', osLabel]);
-        }
+        ) || 'Brak danych';
 
         const monitors = normalizeMonitors(hardware.monitors || fallback.monitors);
         let monitorCount = hardware.monitor_count ?? fallback.monitor_count;
@@ -2942,15 +2928,27 @@
             monitorCount = monitors.length;
         }
         const monitorLabel = monitorCount != null ? formatMonitorCount(monitorCount) : null;
-        if (monitorLabel) {
-            const details = formatMonitorDetails(monitors);
-            rows.push(['Monitory', details ? `${monitorLabel}: ${details}` : monitorLabel]);
-        }
+        const monitorValue = monitorLabel
+            ? (() => {
+                const details = formatMonitorDetails(monitors);
+                return details ? `${monitorLabel}: ${details}` : monitorLabel;
+            })()
+            : 'Brak danych';
+
+        const rows = [
+            ['System operacyjny', osLabel],
+            ['Procesor', cpuValue],
+            ['Grafika', gpuValue],
+            ['RAM', ramValue],
+            ['Monitory', monitorValue],
+        ];
 
         container.innerHTML = '';
 
-        if (rows.length) {
-            rows.forEach(([label, value]) => {
+        const filteredRows = rows.filter(([, value]) => typeof value === 'string' && value.trim() !== '');
+
+        if (filteredRows.length) {
+            filteredRows.forEach(([label, value]) => {
                 const wrapper = document.createElement('div');
                 wrapper.setAttribute('data-hardware-item', '');
 
@@ -3124,6 +3122,7 @@
                 body: JSON.stringify({
                     application_id: appId,
                     kind,
+                    persist: true,
                 }),
             });
 
