@@ -1,0 +1,11 @@
+Application URL
+It is an HTTP/HTTPS link to your application
+https://remoteaccesor.tomekf1846.pl
+
+Application root
+It is a physical address to your application on a server that corresponds with its URI. Upload your application files here.
+/workspace/RemotePCAccess/WWW
+
+Application startup file
+It is the entry point used by the Node.js service manager.
+API/Websocket/websocket-server.js

@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.jetbrains.annotations.NotNull;
 import pl.tomekf1846.Agent.Agent.API.HttpUtil;
 import pl.tomekf1846.Agent.Agent.API.HttpUtil.HttpRequestException;
+import pl.tomekf1846.Agent.Agent.API.WebSocketGateway;
+import pl.tomekf1846.Agent.Agent.API.WebSocketGatewayHolder;
 import pl.tomekf1846.Agent.Agent.Logging.AgentLogger;
 import pl.tomekf1846.Agent.Agent.Logging.CrashReportHandler;
 import pl.tomekf1846.Agent.Agent.Logging.LogCategory;
@@ -518,7 +520,12 @@ public final class Main {
     }
 
     private static void startAndWaitPoller() {
-        MessagePoller poller = new MessagePoller(AgentDirectories.resolveConfigDir(), API_BASE_URL);
+        WebSocketGateway gateway = createWebSocketGateway();
+        if (gateway != null) {
+            WebSocketGatewayHolder.register(gateway);
+        }
+
+        MessagePoller poller = new MessagePoller(AgentDirectories.resolveConfigDir(), API_BASE_URL, gateway);
         Thread t = new Thread(poller, "MessagePoller");
         t.setDaemon(false);
         t.start();
@@ -526,6 +533,9 @@ public final class Main {
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             AgentLogger.log(LogCategory.INFO, "Shutdown requested, interrupting poller thread.");
             poller.close();
+            if (gateway != null) {
+                gateway.close();
+            }
             t.interrupt();
             try {
                 t.join(3000);
@@ -540,6 +550,37 @@ public final class Main {
             Thread.currentThread().interrupt();
             t.interrupt();
         }
+    }
+
+    private static WebSocketGateway createWebSocketGateway() {
+        try {
+            String endpoint = resolveWebSocketEndpoint();
+            AgentLogger.log(LogCategory.INFO, "Using WebSocket endpoint: " + endpoint);
+            return new WebSocketGateway(endpoint, msg -> AgentLogger.log(LogCategory.INFO, msg));
+        } catch (Exception e) {
+            AgentLogger.log(LogCategory.WARNING, "Failed to initialize WebSocket gateway: " + e.getMessage());
+            return null;
+        }
+    }
+
+    private static String resolveWebSocketEndpoint() {
+        String configured = System.getProperty("remoteaccesor.ws.url");
+        if (configured != null && !configured.isBlank()) {
+            return configured.trim();
+        }
+
+        String env = System.getenv("REMOTEACCESOR_WS_URL");
+        if (env != null && !env.isBlank()) {
+            return env.trim();
+        }
+
+        if (API_BASE_URL.startsWith("https://")) {
+            return API_BASE_URL.replaceFirst("^https://", "wss://").replace("/API", "/ws");
+        }
+        if (API_BASE_URL.startsWith("http://")) {
+            return API_BASE_URL.replaceFirst("^http://", "ws://").replace("/API", "/ws");
+        }
+        return "wss://remoteaccesor.tomekf1846.pl/ws";
     }
 
     private static final class RemovalLog {
