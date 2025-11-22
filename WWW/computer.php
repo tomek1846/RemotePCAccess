@@ -1636,100 +1636,98 @@ $pageCsrf = auth_generate_csrf();
                             >
                                 <input type="hidden" name="form_action" value="send_command">
                                 <p class="form__label">Polecenia zdalne</p>
-                                <div class="device-actions">
-                                    <div class="device-actions__primary">
-                                        <?php foreach ($remoteCommands as $remoteCommand): ?>
-                                            <?php
-                                            $label = null;
-                                            $normalizedLabel = null;
-                                            if (is_object($remoteCommand) && method_exists($remoteCommand, 'getLabel')) {
-                                                $label = (string) $remoteCommand->getLabel();
-                                                if ($label !== '') {
+                                <div class="form__actions form__actions--grid">
+                                    <?php foreach ($remoteCommands as $remoteCommand): ?>
+                                        <?php
+                                        $label = null;
+                                        $normalizedLabel = null;
+                                        if (is_object($remoteCommand) && method_exists($remoteCommand, 'getLabel')) {
+                                            $label = (string) $remoteCommand->getLabel();
+                                            if ($label !== '') {
+                                                $normalizedLabel = function_exists('mb_strtolower')
+                                                        ? mb_strtolower($label)
+                                                        : strtolower($label);
+                                            }
+                                        }
+
+                                        if ($normalizedLabel !== null && strpos($normalizedLabel, 'powershell') !== false) {
+                                            continue;
+                                        }
+                                        $requiresAdmin = false;
+                                        $adminRequirementMessage = 'Aby wykonać tę akcję, agent musi działać z uprawnieniami administratora.';
+                                        if (is_object($remoteCommand)) {
+                                            if (method_exists($remoteCommand, 'requiresAdmin') && $remoteCommand->requiresAdmin()) {
+                                                $requiresAdmin = true;
+                                                if (method_exists($remoteCommand, 'getAdminRequirementMessage')) {
+                                                    $customMessage = (string) $remoteCommand->getAdminRequirementMessage();
+                                                    if ($customMessage !== '') {
+                                                        $adminRequirementMessage = $customMessage;
+                                                    }
+                                                }
+                                            } else {
+                                                if ($normalizedLabel === null) {
+                                                    $label = (string) $remoteCommand->getLabel();
                                                     $normalizedLabel = function_exists('mb_strtolower')
                                                             ? mb_strtolower($label)
                                                             : strtolower($label);
                                                 }
-                                            }
-
-                                            if ($normalizedLabel !== null && strpos($normalizedLabel, 'powershell') !== false) {
-                                                continue;
-                                            }
-                                            $requiresAdmin = false;
-                                            $adminRequirementMessage = 'Aby wykonać tę akcję, agent musi działać z uprawnieniami administratora.';
-                                            if (is_object($remoteCommand)) {
-                                                if (method_exists($remoteCommand, 'requiresAdmin') && $remoteCommand->requiresAdmin()) {
-                                                    $requiresAdmin = true;
-                                                    if (method_exists($remoteCommand, 'getAdminRequirementMessage')) {
-                                                        $customMessage = (string) $remoteCommand->getAdminRequirementMessage();
-                                                        if ($customMessage !== '') {
-                                                            $adminRequirementMessage = $customMessage;
-                                                        }
-                                                    }
-                                                } else {
-                                                    if ($normalizedLabel === null) {
-                                                        $label = (string) $remoteCommand->getLabel();
-                                                        $normalizedLabel = function_exists('mb_strtolower')
-                                                                ? mb_strtolower($label)
-                                                                : strtolower($label);
-                                                    }
-                                                    if ($normalizedLabel !== null) {
-                                                        if (strpos($normalizedLabel, 'blokad') !== false || strpos($normalizedLabel, 'lock') !== false
-                                                                || strpos($normalizedLabel, 'zabij system') !== false) {
-                                                            $requiresAdmin = true;
-                                                        }
+                                                if ($normalizedLabel !== null) {
+                                                    if (strpos($normalizedLabel, 'blokad') !== false || strpos($normalizedLabel, 'lock') !== false
+                                                            || strpos($normalizedLabel, 'zabij system') !== false) {
+                                                        $requiresAdmin = true;
                                                     }
                                                 }
                                             }
-                                            ?>
-                                            <button
-                                                    type="submit"
-                                                    name="command"
-                                                    value="<?= htmlspecialchars($remoteCommand->getFormValue()) ?>"
-                                                    class="<?= htmlspecialchars($remoteCommand->getButtonClasses()) ?>"
-                                                    <?= $requiresAdmin ? 'data-requires-admin data-admin-message="' . htmlspecialchars($adminRequirementMessage) . '"' : '' ?>
-                                                    <?php if ($remoteCommand->getConfirmMessage()): ?>data-confirm="<?= htmlspecialchars($remoteCommand->getConfirmMessage()) ?>"<?php endif; ?>
-                                                    <?= $canManage ? '' : 'disabled' ?>
-                                            >
-                                                <span class="form__icon" aria-hidden="true"><?= $remoteCommand->getIconHtml() ?></span>
-                                                <?= htmlspecialchars($label ?? $remoteCommand->getLabel()) ?>
-                                            </button>
-                                        <?php endforeach; ?>
-                                    </div>
-                                    <div class="device-actions__footer">
+                                        }
+                                        ?>
                                         <button
-                                                type="button"
-                                                class="btn btn--success<?= $canManage ? '' : ' is-disabled' ?>"
-                                                data-login-modal-open
-                                                <?= $canManage ? '' : 'disabled aria-disabled="true"' ?>
+                                                type="submit"
+                                                name="command"
+                                                value="<?= htmlspecialchars($remoteCommand->getFormValue()) ?>"
+                                                class="<?= htmlspecialchars($remoteCommand->getButtonClasses()) ?>"
+                                                <?= $requiresAdmin ? 'data-requires-admin data-admin-message="' . htmlspecialchars($adminRequirementMessage) . '"' : '' ?>
+                                                <?php if ($remoteCommand->getConfirmMessage()): ?>data-confirm="<?= htmlspecialchars($remoteCommand->getConfirmMessage()) ?>"<?php endif; ?>
+                                                <?= $canManage ? '' : 'disabled' ?>
                                         >
-                                            Zaloguj użytkownika
+                                            <span class="form__icon" aria-hidden="true"><?= $remoteCommand->getIconHtml() ?></span>
+                                            <?= htmlspecialchars($label ?? $remoteCommand->getLabel()) ?>
                                         </button>
+                                    <?php endforeach; ?>
+                                </div>
+                            </form>
+                            <div class="form__actions form__actions--grid form__actions--secondary">
+                                <button
+                                        type="button"
+                                        class="btn btn--success<?= $canManage ? '' : ' is-disabled' ?>"
+                                        data-login-modal-open
+                                        <?= $canManage ? '' : 'disabled aria-disabled="true"' ?>
+                                >
+                                    Zaloguj użytkownika
+                                </button>
+                                <form
+                                        method="post"
+                                        class="form form--inline"
+                                        data-wol-form
+                                        data-wol-disabled-message-offline="<?= htmlspecialchars($wakeDisabledOfflineMessage, ENT_QUOTES) ?>"
+                                        data-wol-disabled-message-online="<?= htmlspecialchars($wakeDisabledOnlineMessage, ENT_QUOTES) ?>"
+                                        data-wol-disabled-message-generic="<?= htmlspecialchars($wakeDisabledGenericMessage, ENT_QUOTES) ?>"
+                                        data-wol-summary-empty="<?= htmlspecialchars($wakeSummaryEmpty, ENT_QUOTES) ?>"
+                                        data-wol-summary-single="<?= htmlspecialchars($wakeSummarySingle, ENT_QUOTES) ?>"
+                                        data-wol-summary-multi="<?= htmlspecialchars($wakeSummaryMultiTemplate, ENT_QUOTES) ?>"
+                                        data-wol-summary-panel-agents="<?= htmlspecialchars($wakeSummaryPanelAndPeers, ENT_QUOTES) ?>"
+                                >
+                                    <input type="hidden" name="form_action" value="wake_computer">
+                                    <div class="form__actions form__actions--grid">
+                                        <button
+                                                type="submit"
+                                                class="btn btn--success<?= $wakeButtonEnabled ? '' : ' is-disabled' ?>"
+                                                data-wol-trigger
+                                                <?= $wakeButtonEnabled ? '' : 'aria-disabled="true"' ?>
+                                        >Uruchom komputer</button>
                                     </div>
-                                </div>
-                            </form>
-                            <form
-                                    method="post"
-                                    class="form form--inline"
-                                    data-wol-form
-                                    data-wol-disabled-message-offline="<?= htmlspecialchars($wakeDisabledOfflineMessage, ENT_QUOTES) ?>"
-                                    data-wol-disabled-message-online="<?= htmlspecialchars($wakeDisabledOnlineMessage, ENT_QUOTES) ?>"
-                                    data-wol-disabled-message-generic="<?= htmlspecialchars($wakeDisabledGenericMessage, ENT_QUOTES) ?>"
-                                    data-wol-summary-empty="<?= htmlspecialchars($wakeSummaryEmpty, ENT_QUOTES) ?>"
-                                    data-wol-summary-single="<?= htmlspecialchars($wakeSummarySingle, ENT_QUOTES) ?>"
-                                    data-wol-summary-multi="<?= htmlspecialchars($wakeSummaryMultiTemplate, ENT_QUOTES) ?>"
-                                    data-wol-summary-panel-agents="<?= htmlspecialchars($wakeSummaryPanelAndPeers, ENT_QUOTES) ?>"
-                            >
-                                <input type="hidden" name="form_action" value="wake_computer">
-                                <div class="form__actions form__actions--grid">
-                                    <button
-                                            type="submit"
-                                            class="btn btn--success<?= $wakeButtonEnabled ? '' : ' is-disabled' ?>"
-                                            data-wol-trigger
-                                            <?= $wakeButtonEnabled ? '' : 'aria-disabled="true"' ?>
-                                    >Uruchom komputer</button>
-                                </div>
-                                <p class="form__hint" data-wol-summary><?= htmlspecialchars($wakeSummaryText) ?></p>
-                            </form>
+                                    <p class="form__hint" data-wol-summary><?= htmlspecialchars($wakeSummaryText) ?></p>
+                                </form>
+                            </div>
                             <div class="form__actions form__actions--grid form__actions--secondary" data-lock-controls>
                                 <form method="post" class="lock-control" data-lock-mouse-form>
                                     <input type="hidden" name="form_action" value="toggle_mouse_lock">
