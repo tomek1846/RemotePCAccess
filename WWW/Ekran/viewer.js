@@ -418,6 +418,9 @@
         if (initialAgentStateAttr === 'online' || initialAgentStateAttr === 'offline' || initialAgentStateAttr === 'unknown') {
             state.agentState = initialAgentStateAttr;
         }
+        if (root) {
+            root.dataset.offline = state.agentState === 'offline' ? 'true' : 'false';
+        }
         if (initialAgentOfflineReasonAttr !== '') {
             state.agentOfflineReason = initialAgentOfflineReasonAttr;
         }
@@ -789,6 +792,9 @@
             if (!overlay) {
                 return;
             }
+            if (root) {
+                root.dataset.offline = offline ? 'true' : 'false';
+            }
             overlay.dataset.visible = visible ? 'true' : 'false';
             overlay.classList.toggle('is-visible', !!visible);
             if (overlayStatus) {
@@ -816,7 +822,7 @@
                     const titleText =
                         typeof offlineTitleText === 'string' && offlineTitleText.trim() !== ''
                             ? offlineTitleText
-                            : 'Agent jest offline';
+                            : 'Agent jest Offline';
                     offlineTitle.textContent = titleText;
                 } else if (typeof offlineTitleText === 'string' && offlineTitleText.trim() !== '') {
                     offlineTitle.textContent = offlineTitleText;
@@ -874,25 +880,13 @@
                 showBufferingOverlay('Buforowanie strumienia…');
                 return;
             }
-            const reason = (state.agentOfflineReason || '').toLowerCase();
-            let subtitle =
-                reason === 'heartbeat'
-                    ? 'Agent przestał odpowiadać (brak heartbeat). Czekamy na ponowne połączenie.'
-                    : reason === 'no_response'
-                    ? 'Agent przestał odpowiadać. Czekamy na ponowne połączenie.'
-                    : reason === 'reported'
-                    ? 'Agent zgłosił wyłączenie strumienia. Oczekiwanie na ponowne uruchomienie.'
-                    : 'Agent zgłosił rozłączenie. Czekamy na wznowienie strumienia.';
             const noticeMessage =
                 'AGENT JEST OFFLINE – strumień zostanie wznowiony, gdy agent ponownie będzie online.';
-            if (state.agentLastHeartbeatLabel) {
-                subtitle += ` Ostatni heartbeat: ${state.agentLastHeartbeatLabel}.`;
-            }
             setOverlayState({
                 visible: true,
                 offline: true,
-                subtitle,
-                offlineTitleText: 'AGENT JEST OFFLINE',
+                subtitle: '',
+                offlineTitleText: 'Agent jest Offline',
                 offlineNoticeMessage: noticeMessage,
             });
         };
