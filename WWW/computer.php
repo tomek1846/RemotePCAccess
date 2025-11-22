@@ -1005,12 +1005,16 @@ $agentInfo = [
         'autostart_enabled' => $agentAutostart,
 ];
 
-$currentUserName = isset($computer['current_user']) ? trim((string) $computer['current_user']) : '';
+$currentUserName = '';
+if ($status['state'] === 'online' && $status['last_heartbeat'] instanceof DateTimeImmutable) {
+    $currentUserName = isset($computer['current_user']) ? trim((string) $computer['current_user']) : '';
+}
+
 $currentUserNormalized = $currentUserName !== ''
         ? ((function_exists('mb_strtolower') ? mb_strtolower($currentUserName) : strtolower($currentUserName)))
         : '';
 $currentUserKnown = $currentUserName !== '' && !in_array($currentUserNormalized, ['nieokreślono', 'unknown'], true);
-$currentUserLabel = $currentUserKnown ? $currentUserName : 'Nieokreślone';
+$currentUserLabel = $currentUserKnown ? $currentUserName : 'Nieokreślono';
 
 $localUsersList = [];
 if (!empty($computer['local_users']) && is_array($computer['local_users'])) {
