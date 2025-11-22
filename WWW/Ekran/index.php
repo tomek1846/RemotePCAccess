@@ -126,7 +126,7 @@ if (!$initialAgentLastHeartbeatLabel) {
     $initialOfflineHeartbeatClass .= ' is-empty';
 }
 
-$offlineNoticeText = 'AGENT JEST OFFLINE – strumień zostanie wznowiony, gdy agent ponownie będzie online.';
+$offlineNoticeText = 'Agent offline. Czekamy na ponowne połączenie.';
 $offlineNoticeAttributes = $initialAgentState === 'offline' ? ' aria-hidden="false"' : ' hidden aria-hidden="true"';
 
 $overlayShowsWaiting = $initialAgentState !== 'offline';
@@ -202,10 +202,22 @@ $assetBase = remoteaccesor_asset('styles.css') . '?v=' . urlencode((string) $bas
                     </div>
                 </div>
                 <div class="screen-embed__notice" data-screen-offline<?= $offlineNoticeAttributes ?> aria-live="polite">
-                    <span class="screen-embed__notice-icon" aria-hidden="true">🔌</span>
-                    <div class="screen-embed__notice-text">
-                        <span class="screen-embed__notice-title">Agent jest Offline</span>
-                        <span data-screen-offline-text><?= htmlspecialchars($offlineNoticeText, ENT_QUOTES) ?></span>
+                    <div class="screen-offline-card screen-offline-card--embed">
+                        <div class="screen-offline-card__illustration" aria-hidden="true">
+                            <span class="screen-offline-card__monitor">
+                                <span class="screen-offline-card__monitor-frame"></span>
+                                <span class="screen-offline-card__monitor-stand"></span>
+                                <span class="screen-offline-card__monitor-cross"></span>
+                                <span class="screen-offline-card__monitor-glow"></span>
+                            </span>
+                        </div>
+                        <div class="screen-offline-card__body">
+                            <p class="screen-offline-card__eyebrow">Brak połączenia</p>
+                            <h3 class="screen-offline-card__title">Agent offline</h3>
+                            <p class="screen-offline-card__text">
+                                <span data-screen-offline-text><?= htmlspecialchars($offlineNoticeText, ENT_QUOTES) ?></span>
+                            </p>
+                        </div>
                     </div>
                 </div>
                 <div class="screen-embed__controls" data-screen-controls>
@@ -292,17 +304,23 @@ $assetBase = remoteaccesor_asset('styles.css') . '?v=' . urlencode((string) $bas
                     </div>
                 </div>
                 <div class="screen-player__notice" data-screen-offline<?= $offlineNoticeAttributes ?> aria-live="polite">
-                    <div class="screen-player__offline">
-                        <div class="screen-player__offline-card">
-                            <div class="screen-player__offline-icon" aria-hidden="true">🔌</div>
-                            <div class="screen-player__offline-content">
-                                <h2 class="screen-player__offline-title" data-screen-offline-title>
-                                    Agent jest Offline
-                                </h2>
-                                <p class="screen-player__offline-hint">
-                                    <span data-screen-offline-text><?= htmlspecialchars($offlineNoticeText, ENT_QUOTES) ?></span>
-                                </p>
-                            </div>
+                    <div class="screen-offline-card screen-offline-card--player">
+                        <div class="screen-offline-card__illustration" aria-hidden="true">
+                            <span class="screen-offline-card__monitor">
+                                <span class="screen-offline-card__monitor-frame"></span>
+                                <span class="screen-offline-card__monitor-stand"></span>
+                                <span class="screen-offline-card__monitor-cross"></span>
+                                <span class="screen-offline-card__monitor-glow"></span>
+                            </span>
+                        </div>
+                        <div class="screen-offline-card__body">
+                            <p class="screen-offline-card__eyebrow">Brak połączenia</p>
+                            <h2 class="screen-offline-card__title" data-screen-offline-title>
+                                Agent offline
+                            </h2>
+                            <p class="screen-offline-card__text">
+                                <span data-screen-offline-text><?= htmlspecialchars($offlineNoticeText, ENT_QUOTES) ?></span>
+                            </p>
                         </div>
                     </div>
                 </div>
