@@ -483,10 +483,7 @@
                     : '';
                 if (agentState === 'offline') {
                     controller.agentOffline = true;
-                    let message = 'AGENT JEST OFFLINE – strumień zostanie wznowiony, gdy urządzenie będzie online.';
-                    if (heartbeatLabel) {
-                        message += ` Ostatni heartbeat: ${heartbeatLabel}.`;
-                    }
+                    let message = 'Agent jest Offline';
                     setAgentMessage(controller, message, 'warning');
                     clearPlayer(controller);
                 } else if (agentState === 'unknown') {
@@ -601,7 +598,7 @@
                 if (initialState === 'offline') {
                     setAgentMessage(
                         controller,
-                        'AGENT JEST OFFLINE – strumień zostanie wznowiony, gdy urządzenie będzie online.',
+                        'Agent jest Offline',
                         'warning'
                     );
                 } else if (initialState === 'unknown') {
@@ -625,10 +622,7 @@
                 const heartbeatLabel = computer.status?.last_heartbeat_local || '';
                 if (status === 'offline') {
                     controller.agentOffline = true;
-                    let message = 'AGENT JEST OFFLINE – strumień zostanie wznowiony, gdy urządzenie będzie online.';
-                    if (heartbeatLabel) {
-                        message += ` Ostatni heartbeat: ${heartbeatLabel}.`;
-                    }
+                    let message = 'Agent jest Offline';
                     setAgentMessage(controller, message, 'warning');
                     clearPlayer(controller);
                 } else if (status === 'unknown') {
