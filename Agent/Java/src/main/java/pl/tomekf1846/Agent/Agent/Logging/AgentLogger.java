@@ -28,7 +28,6 @@ public final class AgentLogger {
     private static volatile Path logsDirectory;
     private static volatile Path localLogFile;
     private static RemoteLogClient remoteClient;
-    private static volatile LogForwarder externalForwarder;
 
     private AgentLogger() {
     }
@@ -68,10 +67,6 @@ public final class AgentLogger {
 
     public static void updateLastHeartbeat(Instant instant) {
         CONTEXT.updateAndGet(ctx -> ctx.withLastHeartbeat(instant));
-    }
-
-    public static void attachExternalForwarder(LogForwarder forwarder) {
-        externalForwarder = forwarder;
     }
 
     public static void log(LogCategory category, String message) {
@@ -126,11 +121,6 @@ public final class AgentLogger {
         } catch (Exception error) {
             System.err.println("[AgentLogger] Failed to send remote log: " + error.getMessage());
         }
-        try {
-            forwardExternal(task.category(), message);
-        } catch (Exception error) {
-            System.err.println("[AgentLogger] Failed to forward websocket log: " + error.getMessage());
-        }
     }
 
     private static void writeLocal(LogCategory category, String message, Instant timestamp, Throwable throwable) {
@@ -181,13 +171,6 @@ public final class AgentLogger {
         client.sendLog(entry);
     }
 
-    private static void forwardExternal(LogCategory category, String message) {
-        LogForwarder forwarder = externalForwarder;
-        if (forwarder != null) {
-            forwarder.forward(category, message);
-        }
-    }
-
     private static void rotateLatestLog(Path directory) throws IOException {
         Path latest = directory.resolve("latest.log");
         if (!Files.exists(latest) || !Files.isRegularFile(latest)) {
@@ -211,11 +194,6 @@ public final class AgentLogger {
     }
 
     private record LogTask(LogCategory category, String message, Throwable throwable, Instant timestamp) {
-    }
-
-    @FunctionalInterface
-    public interface LogForwarder {
-        void forward(LogCategory category, String message);
     }
 
     private record LogContext(String applicationId, String token, String responseId, Instant lastHeartbeatAt) {
