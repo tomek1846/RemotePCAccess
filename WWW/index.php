@@ -424,11 +424,20 @@ $basePath = remoteaccesor_base_path();
             <p>Wklej token wygenerowany przez agenta, aby dodać komputer do swojego konta.</p>
         </header>
         <section class="modal__body">
-            <form class="modal__form" data-token-manager data-token-form novalidate>
-                <div class="modal__section">
+            <form class="modal__form modal__form--token" data-token-manager data-token-form novalidate>
+                <div class="modal__section modal__section--token">
                     <label for="token-input">Token komputera</label>
-                    <input type="text" id="token-input" name="token" placeholder="np. RA-XXXX-XXXX-XXXX" autocomplete="off" required data-token-input />
-                    <p class="modal__hint">Token znajdziesz w aplikacji agenta na urządzeniu, które chcesz dodać.</p>
+                    <input
+                        type="text"
+                        id="token-input"
+                        name="token"
+                        placeholder="np. RA-XXXX-XXXX-XXXX"
+                        autocomplete="off"
+                        required
+                        data-token-input
+                        class="modal__input modal__input--token"
+                    />
+                    <p class="modal__hint modal__hint--token">Token znajdziesz w aplikacji agenta na urządzeniu, które chcesz dodać.</p>
                 </div>
                 <p class="modal__feedback is-hidden" data-token-status aria-live="polite"></p>
                 <div class="modal__actions">

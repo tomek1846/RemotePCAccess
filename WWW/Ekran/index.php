@@ -182,7 +182,12 @@ $assetBase = remoteaccesor_asset('styles.css') . '?v=' . urlencode((string) $bas
             <p>Podgląd ekranu jest niedostępny dla tego komputera.</p>
         </div>
     <?php else: ?>
-            <div class="screen-embed__stage" data-screen-root data-screen-mode="embed">
+            <div
+                class="screen-embed__stage"
+                data-screen-root
+                data-screen-mode="embed"
+                data-offline="<?= $initialAgentState === 'offline' ? 'true' : 'false' ?>"
+            >
                 <video
                     class="screen-embed__video"
                     data-screen-video
@@ -197,8 +202,11 @@ $assetBase = remoteaccesor_asset('styles.css') . '?v=' . urlencode((string) $bas
                     </div>
                 </div>
                 <div class="screen-embed__notice" data-screen-offline<?= $offlineNoticeAttributes ?> aria-live="polite">
-                    <span class="screen-embed__notice-icon" aria-hidden="true">✖</span>
-                    <span data-screen-offline-text><?= htmlspecialchars($offlineNoticeText, ENT_QUOTES) ?></span>
+                    <span class="screen-embed__notice-icon" aria-hidden="true">🔌</span>
+                    <div class="screen-embed__notice-text">
+                        <span class="screen-embed__notice-title">Agent jest Offline</span>
+                        <span data-screen-offline-text><?= htmlspecialchars($offlineNoticeText, ENT_QUOTES) ?></span>
+                    </div>
                 </div>
                 <div class="screen-embed__controls" data-screen-controls>
                     <button type="button" class="screen-embed__control" data-monitor-prev aria-label="Poprzedni ekran">◀</button>
@@ -252,7 +260,14 @@ $assetBase = remoteaccesor_asset('styles.css') . '?v=' . urlencode((string) $bas
         </section>
     <?php else: ?>
         <section class="screen-shell__section">
-            <div class="screen-player" data-screen-root data-screen-mode="page" data-player-view="single" data-monitor-count="0">
+            <div
+                class="screen-player"
+                data-screen-root
+                data-screen-mode="page"
+                data-player-view="single"
+                data-monitor-count="0"
+                data-offline="<?= $initialAgentState === 'offline' ? 'true' : 'false' ?>"
+            >
                 <div class="screen-player__stage" data-screen-stage>
                     <video
                         class="screen-player__video"
@@ -279,38 +294,11 @@ $assetBase = remoteaccesor_asset('styles.css') . '?v=' . urlencode((string) $bas
                 <div class="screen-player__notice" data-screen-offline<?= $offlineNoticeAttributes ?> aria-live="polite">
                     <div class="screen-player__offline">
                         <div class="screen-player__offline-card">
-                            <div class="screen-player__offline-illustration" aria-hidden="true">
-                                <div class="screen-player__offline-monitor">
-                                    <span class="screen-player__offline-monitor-frame"></span>
-                                    <span class="screen-player__offline-monitor-stand"></span>
-                                    <span class="screen-player__offline-monitor-cross"></span>
-                                    <span class="screen-player__offline-monitor-glow"></span>
-                                </div>
-                            </div>
+                            <div class="screen-player__offline-icon" aria-hidden="true">🔌</div>
                             <div class="screen-player__offline-content">
                                 <h2 class="screen-player__offline-title" data-screen-offline-title>
-                                    <?= $initialAgentState === 'offline' ? 'AGENT JEST OFFLINE' : 'Agent jest offline' ?>
+                                    Agent jest Offline
                                 </h2>
-                                <p class="screen-player__offline-subtitle" data-screen-offline-subtitle>
-                                    <?= htmlspecialchars($initialOfflineSubtitle, ENT_QUOTES) ?>
-                                </p>
-                                <dl class="screen-player__offline-meta">
-                                    <div class="screen-player__offline-meta-item">
-                                        <dt>Przyczyna</dt>
-                                        <dd class="screen-player__offline-meta-value" data-screen-offline-reason>
-                                            <?= htmlspecialchars($initialOfflineReasonLabel, ENT_QUOTES) ?>
-                                        </dd>
-                                    </div>
-                                    <div class="screen-player__offline-meta-item">
-                                        <dt>Ostatni heartbeat</dt>
-                                        <dd
-                                            class="<?= htmlspecialchars($initialOfflineHeartbeatClass, ENT_QUOTES) ?>"
-                                            data-screen-offline-heartbeat
-                                        >
-                                            <?= htmlspecialchars($initialOfflineHeartbeatText, ENT_QUOTES) ?>
-                                        </dd>
-                                    </div>
-                                </dl>
                                 <p class="screen-player__offline-hint">
                                     <span data-screen-offline-text><?= htmlspecialchars($offlineNoticeText, ENT_QUOTES) ?></span>
                                 </p>
