@@ -230,13 +230,14 @@ try {
 
     if (array_key_exists('current_user', $payload)) {
         $currentUserValue = status_sanitize_user($payload['current_user']);
-        $updates[] = 'current_user = :current_user';
+        $updates[] = '`current_user` = :current_user';
         $params[':current_user'] = $currentUserValue;
     }
 
+    $updates = array_filter($updates, fn($v) => is_string($v) && trim($v) !== '');
+
     if ($updates) {
-        $sql = 'UPDATE agent_hardware SET ' . implode(', ', $updates) . ', updated_at = NOW()'
-            . ' WHERE agent_id = :id ORDER BY updated_at DESC LIMIT 1';
+        $sql = 'UPDATE agent_hardware SET ' . implode(', ', $updates) . ', updated_at = NOW() WHERE agent_id = :id';
         $updateFlags = $pdo->prepare($sql);
         $updateFlags->execute($params);
     }

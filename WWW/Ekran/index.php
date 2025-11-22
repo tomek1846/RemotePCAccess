@@ -190,41 +190,7 @@ $assetBase = remoteaccesor_asset('styles.css') . '?v=' . urlencode((string) $bas
                 <div class="screen-embed__overlay" data-screen-overlay>
                     <div class="screen-player__overlay-status screen-player__overlay-status--embed" data-screen-status<?= $overlayStatusAttributes ?>>
                         <div class="screen-player__spinner" data-screen-spinner<?= $spinnerAttributes ?>></div>
-                        <p data-screen-message>Buforowanie strumienia…</p>
-                    </div>
-                    <div class="screen-player__offline screen-player__offline--embed" data-screen-offline-banner<?= $offlineBannerAttributes ?>>
-                        <div class="screen-player__offline-card">
-                            <div class="screen-player__offline-illustration" aria-hidden="true">
-                                <div class="screen-player__offline-monitor">
-                                    <span class="screen-player__offline-monitor-frame"></span>
-                                    <span class="screen-player__offline-monitor-stand"></span>
-                                    <span class="screen-player__offline-monitor-cross"></span>
-                                    <span class="screen-player__offline-monitor-glow"></span>
-                                </div>
-                            </div>
-                            <div class="screen-player__offline-content">
-                                <h3 class="screen-player__offline-title" data-screen-offline-title>Agent jest offline</h3>
-                                <p class="screen-player__offline-subtitle" data-screen-offline-subtitle><?= htmlspecialchars($initialAgentState === 'offline' ? $initialOfflineSubtitle : '', ENT_QUOTES) ?></p>
-                                <dl class="screen-player__offline-meta">
-                                    <div class="screen-player__offline-meta-item">
-                                        <dt>Status połączenia</dt>
-                                        <dd class="screen-player__offline-meta-value" data-screen-offline-reason><?= htmlspecialchars($initialOfflineReasonLabel, ENT_QUOTES) ?></dd>
-                                    </div>
-                                    <div class="screen-player__offline-meta-item">
-                                        <dt>Ostatnia aktywność</dt>
-                                        <dd>
-                                            <time
-                                                class="<?= htmlspecialchars($initialOfflineHeartbeatClass, ENT_QUOTES) ?>"
-                                                data-screen-offline-heartbeat<?= $initialAgentLastHeartbeatIso ? ' datetime="' . htmlspecialchars($initialAgentLastHeartbeatIso, ENT_QUOTES) . '"' : '' ?>
-                                            >
-                                                <?= htmlspecialchars($initialOfflineHeartbeatText, ENT_QUOTES) ?>
-                                            </time>
-                                        </dd>
-                                    </div>
-                                </dl>
-                                <p class="screen-player__offline-hint">Podgląd odświeży się automatycznie, gdy agent nawiąże połączenie.</p>
-                            </div>
-                        </div>
+                        <p data-screen-message>Ładowanie obrazu…</p>
                     </div>
                 </div>
                 <div class="screen-embed__controls" data-screen-controls>
@@ -311,28 +277,6 @@ $assetBase = remoteaccesor_asset('styles.css') . '?v=' . urlencode((string) $bas
                                         <span class="screen-player__offline-monitor-glow"></span>
                                     </div>
                                 </div>
-                                <div class="screen-player__offline-content">
-                                    <h3 class="screen-player__offline-title" data-screen-offline-title>Agent jest offline</h3>
-                                    <p class="screen-player__offline-subtitle" data-screen-offline-subtitle><?= htmlspecialchars($initialAgentState === 'offline' ? $initialOfflineSubtitle : '', ENT_QUOTES) ?></p>
-                                    <dl class="screen-player__offline-meta">
-                                        <div class="screen-player__offline-meta-item">
-                                            <dt>Status połączenia</dt>
-                                            <dd class="screen-player__offline-meta-value" data-screen-offline-reason><?= htmlspecialchars($initialOfflineReasonLabel, ENT_QUOTES) ?></dd>
-                                        </div>
-                                        <div class="screen-player__offline-meta-item">
-                                            <dt>Ostatnia aktywność</dt>
-                                            <dd>
-                                                <time
-                                                    class="<?= htmlspecialchars($initialOfflineHeartbeatClass, ENT_QUOTES) ?>"
-                                                    data-screen-offline-heartbeat<?= $initialAgentLastHeartbeatIso ? ' datetime="' . htmlspecialchars($initialAgentLastHeartbeatIso, ENT_QUOTES) . '"' : '' ?>
-                                                >
-                                                    <?= htmlspecialchars($initialOfflineHeartbeatText, ENT_QUOTES) ?>
-                                                </time>
-                                            </dd>
-                                        </div>
-                                    </dl>
-                                    <p class="screen-player__offline-hint">Podgląd odświeży się automatycznie, gdy agent nawiąże połączenie.</p>
-                                </div>
                             </div>
                         </div>
                     </div>
@@ -367,7 +311,7 @@ $assetBase = remoteaccesor_asset('styles.css') . '?v=' . urlencode((string) $bas
                             </label>
                             <div class="screen-player__quality-info">
                                 <span data-screen-quality-label></span>
-                                <span class="screen-player__latency" data-screen-latency-indicator>Opóźnienie strumienia: --</span>
+                                <span class="screen-player__latency" data-screen-latency-indicator>Opóźnienie strumienia: —</span>
                                 <span class="screen-player__quality-hint">Zwiększenie opóźnienia zmniejsza częstotliwość zacinania się odtwarzanego filmu.</span>
                             </div>
                         </div>

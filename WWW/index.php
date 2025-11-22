@@ -178,7 +178,7 @@ $basePath = remoteaccesor_base_path();
         </div>
         <div>
             <h1>RemoteAccesor</h1>
-            <p>Centrum dowodzenia flotą komputerów</p>
+            <p>Strona Główna</p>
         </div>
     </div>
     <div class="topbar__meta topbar__meta--center">
@@ -226,10 +226,6 @@ $basePath = remoteaccesor_base_path();
             <span class="summary__label">Offline</span>
             <span class="summary__value" data-summary="offline"><?= $summary['offline'] ?></span>
         </article>
-        <article class="summary__card summary__card--unknown">
-            <span class="summary__label">Brak danych</span>
-            <span class="summary__value" data-summary="unknown"><?= $summary['unknown'] ?></span>
-        </article>
     </section>
 
     <section class="board">
@@ -248,7 +244,6 @@ $basePath = remoteaccesor_base_path();
                 <button type="button" class="is-active" data-filter="all">Wszystkie</button>
                 <button type="button" data-filter="online">Online</button>
                 <button type="button" data-filter="offline">Offline</button>
-                <button type="button" data-filter="unknown">Brak danych</button>
             </div>
             <div class="board__actions">
                 <button type="button" class="btn btn--ghost board__manage-categories" data-category-modal-open>Zarządzaj kategoriami</button>
@@ -395,7 +390,18 @@ $basePath = remoteaccesor_base_path();
                                         <?php else: ?>
                                             <span class="btn is-disabled" aria-disabled="true">Szczegóły</span>
                                         <?php endif; ?>
-                                        <a class="btn btn--ghost" href="Komunikaty/?application_id=<?= rawurlencode($applicationId) ?>" target="_blank" rel="noopener">Komunikaty</a>
+
+                                        <details class="btn-dropdown">
+                                            <summary class="btn btn--ghost">Więcej opcji</summary>
+                                            <div class="btn-dropdown__menu">
+                                                <a class="btn btn--ghost" href="Komunikaty/?application_id=<?= rawurlencode($applicationId) ?>" target="_blank" rel="noopener">Komunikaty</a>
+                                                <a class="btn btn--ghost" href="Terminal/?application_id=<?= rawurlencode($applicationId) ?>" target="_blank" rel="noopener">Terminal</a>
+                                                <a class="btn btn--ghost" href="LogErrors/?application_id=<?= rawurlencode($applicationId) ?>" target="_blank" rel="noopener">Logi i Błędy</a>
+                                                <a class="btn btn--ghost" href="BRAK/?application_id=<?= rawurlencode($applicationId) ?>" target="_blank" rel="noopener">Urządzenia Wejścia</a>
+                                                <a class="btn btn--ghost" href="FileManager/?application_id=<?= rawurlencode($applicationId) ?>" target="_blank" rel="noopener">Menadżer plików</a>
+                                                <a class="btn btn--ghost" href="Internet/?application_id=<?= rawurlencode($applicationId) ?>" target="_blank" rel="noopener">Internet</a>
+                                            </div>
+                                        </details>
                                     </footer>
                                 </article>
                             <?php endforeach; ?>

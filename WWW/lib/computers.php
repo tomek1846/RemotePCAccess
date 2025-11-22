@@ -347,7 +347,7 @@ function apply_hardware_data(array &$computer, array $hardware): void
         return $string;
     };
 
-        $normalizeBool = static function ($value): ?bool {
+    $normalizeBool = static function ($value): ?bool {
         if ($value === null) {
             return null;
         }
@@ -477,12 +477,12 @@ function apply_hardware_data(array &$computer, array $hardware): void
     }
 
     if (isset($hardware['monitor_count']) && $hardware['monitor_count'] !== null && $hardware['monitor_count'] !== '') {
-            $computer['monitor_count'] = (int) $hardware['monitor_count'];
-        }
+        $computer['monitor_count'] = (int) $hardware['monitor_count'];
+    }
 
-        if (isset($hardware['monitors'])) {
-            $computer['monitors'] = normalize_monitor_payload($hardware['monitors']);
-        }
+    if (isset($hardware['monitors'])) {
+        $computer['monitors'] = normalize_monitor_payload($hardware['monitors']);
+    }
 
     if (!empty($hardware['collected_at'])) {
         $computer['hardware_collected_at'] = $hardware['collected_at'];
@@ -643,7 +643,7 @@ function fetch_computers(PDO $pdo): array
             hw.local_ip,
             hw.local_ips_json,
             hw.public_ip,
-            hw.current_user,
+            hw.`current_user`,
             hw.local_users_json,
             hw.local_mac_addresses_json,
             hw.collected_at,
@@ -696,7 +696,7 @@ function fetch_computers(PDO $pdo): array
                     hw.local_ip,
                     hw.local_ips_json,
                     hw.public_ip,
-                    hw.current_user,
+                    hw.`current_user`,
                     hw.local_users_json,
                     hw.local_mac_addresses_json,
                     hw.collected_at,
@@ -775,7 +775,7 @@ function fetch_computer(PDO $pdo, string $applicationId): ?array
     }
 
     try {
-        $hardwareStmt = $pdo->prepare('SELECT cpu_model, gpu_model, ram_mb, os_name, os_version, agent_version, agent_is_admin, agent_autostart_enabled, monitor_count, monitors, local_ip, local_ips_json, public_ip, current_user, local_users_json, local_mac_addresses_json, collected_at FROM agent_hardware WHERE agent_id = :id LIMIT 1');
+        $hardwareStmt = $pdo->prepare('SELECT cpu_model, gpu_model, ram_mb, os_name, os_version, agent_version, agent_is_admin, agent_autostart_enabled, monitor_count, monitors, local_ip, local_ips_json, public_ip, `current_user`, local_users_json, local_mac_addresses_json, collected_at FROM agent_hardware WHERE agent_id = :id LIMIT 1');
         $hardwareStmt->execute([':id' => $agent['id'] ?? 0]);
         if ($hardware = $hardwareStmt->fetch(PDO::FETCH_ASSOC)) {
             apply_hardware_data($agent, normalize_array_keys_lower($hardware));

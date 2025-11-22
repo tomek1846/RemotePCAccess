@@ -1,5 +1,8 @@
 <?php
 declare(strict_types=1);
+ini_set('display_errors', '1');
+ini_set('display_startup_errors', '1');
+error_reporting(E_ALL);
 
 require_once __DIR__ . '/bootstrap.php';
 require_once __DIR__ . '/auth_guard.php';
@@ -157,11 +160,11 @@ if (!function_exists('format_monitor_display_label')) {
     function format_monitor_display_label(array $monitor, int $fallback): string
     {
         $candidates = [
-            $monitor['display_number'] ?? null,
-            $monitor['number'] ?? null,
-            $monitor['index'] ?? null,
-            $monitor['label'] ?? null,
-            $monitor['name'] ?? null,
+                $monitor['display_number'] ?? null,
+                $monitor['number'] ?? null,
+                $monitor['index'] ?? null,
+                $monitor['label'] ?? null,
+                $monitor['name'] ?? null,
         ];
 
         foreach ($candidates as $candidate) {
@@ -196,8 +199,8 @@ if (!function_exists('summarize_monitors_for_hardware')) {
             }
             $label = format_monitor_display_label($monitor, $index);
             $meta = array_filter([
-                $monitor['resolution'] ?? null,
-                $monitor['size'] ?? null,
+                    $monitor['resolution'] ?? null,
+                    $monitor['size'] ?? null,
             ], static function ($value) {
                 return $value !== null && $value !== '';
             });
@@ -227,13 +230,13 @@ if (!function_exists('summarize_monitors_for_hardware')) {
 $applicationId = isset($_GET['application_id']) ? trim((string) $_GET['application_id']) : '';
 if ($applicationId === '') {
     remoteaccesor_render_error(
-        'Niepoprawne żądanie',
-        'Brakuje parametru identyfikującego komputer (application_id).',
-        400,
-        null,
-        null,
-        null,
-        remoteaccesor_url('index.php')
+            'Niepoprawne żądanie',
+            'Brakuje parametru identyfikującego komputer (application_id).',
+            400,
+            null,
+            null,
+            null,
+            remoteaccesor_url('index.php')
     );
 }
 
@@ -244,13 +247,13 @@ if (!$isAdmin) {
     $allowedSet = array_flip(array_map('strval', $accessibleAgents));
     if (!isset($allowedSet[$applicationId])) {
         remoteaccesor_render_error(
-            'Brak uprawnień',
-            'Nie masz dostępu do tego komputera.',
-            403,
-            null,
-            null,
-            null,
-            remoteaccesor_url()
+                'Brak uprawnień',
+                'Nie masz dostępu do tego komputera.',
+                403,
+                null,
+                null,
+                null,
+                remoteaccesor_url()
         );
     }
 }
@@ -260,13 +263,13 @@ try {
     $pdo = remoteaccesor_pdo();
 } catch (Throwable $exception) {
     remoteaccesor_render_error(
-        'Błąd bazy danych',
-        'Nie udało się połączyć z bazą danych.',
-        500,
-        $exception,
-        null,
-        null,
-        remoteaccesor_url()
+            'Błąd bazy danych',
+            'Nie udało się połączyć z bazą danych.',
+            500,
+            $exception,
+            null,
+            null,
+            remoteaccesor_url()
     );
 }
 
@@ -276,13 +279,13 @@ $remoteCommandIndex = RemoteCommand::indexByFormValue($remoteCommands);
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!$pdo) {
         remoteaccesor_render_error(
-            'Błąd bazy danych',
-            'Nie udało się obsłużyć żądania. Spróbuj ponownie później.',
-            500,
-            null,
-            null,
-            null,
-            remoteaccesor_url('computer.php') . '?application_id=' . urlencode($applicationId)
+                'Błąd bazy danych',
+                'Nie udało się obsłużyć żądania. Spróbuj ponownie później.',
+                500,
+                null,
+                null,
+                null,
+                remoteaccesor_url('computer.php') . '?application_id=' . urlencode($applicationId)
         );
     }
 
@@ -310,8 +313,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $commandDefinition = $remoteCommandIndex[$command];
         if (!$commandDefinition->isQueueable()) {
             redirect_to_computer($applicationId, [
-                'notice' => 'command-preview',
-                'command' => $commandDefinition->getFormValue(),
+                    'notice' => 'command-preview',
+                    'command' => $commandDefinition->getFormValue(),
             ]);
         }
 
@@ -331,17 +334,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         try {
             queue_remote_action(
-                $pdo,
-                $applicationId,
-                $commandDefinition->getActionType() ?? '',
-                array_merge(
-                    [
-                    'source' => 'dashboard',
-                    'queued_at' => gmdate('c'),
-                    ],
-                    $commandDefinition->getPayload()
-                ),
-                'panel'
+                    $pdo,
+                    $applicationId,
+                    $commandDefinition->getActionType() ?? '',
+                    array_merge(
+                            [
+                                    'source' => 'dashboard',
+                                    'queued_at' => gmdate('c'),
+                            ],
+                            $commandDefinition->getPayload()
+                    ),
+                    'panel'
             );
             redirect_to_computer($applicationId, ['notice' => 'command-queued', 'command' => $command]);
         } catch (ComputerPermissionException $e) {
@@ -386,18 +389,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         try {
             queue_remote_action(
-                $pdo,
-                $applicationId,
-                'LOGIN_USER',
-                [
-                    'source' => 'dashboard',
-                    'queued_at' => gmdate('c'),
-                    'panel_source' => true,
-                    'username' => $loginUsername,
-                    'credential' => $loginSecret,
-                    'credential_type' => $loginSecretTypeNormalized,
-                ],
-                'panel'
+                    $pdo,
+                    $applicationId,
+                    'LOGIN_USER',
+                    [
+                            'source' => 'dashboard',
+                            'queued_at' => gmdate('c'),
+                            'panel_source' => true,
+                            'username' => $loginUsername,
+                            'credential' => $loginSecret,
+                            'credential_type' => $loginSecretTypeNormalized,
+                    ],
+                    'panel'
             );
             redirect_to_computer($applicationId, ['notice' => 'login-queued']);
         } catch (ComputerPermissionException $e) {
@@ -443,22 +446,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             try {
                 queue_remote_action(
-                    $pdo,
-                    $sourceAppId,
-                    'WAKE_REMOTE_COMPUTER',
-                    [
-                        'source' => 'dashboard',
-                        'queued_at' => gmdate('c'),
-                        'panel_source' => true,
-                        'source_kind' => 'panel',
-                        'target_application_id' => $applicationId,
-                        'target_display_name' => $wakeContext['target']['display_name'] ?? null,
-                        'target_public_ip' => $wakeContext['target']['public_ip'] ?? null,
-                        'target_local_ip' => $wakeContext['target']['local_ip'] ?? null,
-                        'target_local_ips' => $wakeContext['target']['local_ips'] ?? [],
-                        'target_mac_addresses' => $wakeContext['target']['mac_addresses'] ?? [],
-                    ],
-                    'panel'
+                        $pdo,
+                        $sourceAppId,
+                        'WAKE_REMOTE_COMPUTER',
+                        [
+                                'source' => 'dashboard',
+                                'queued_at' => gmdate('c'),
+                                'panel_source' => true,
+                                'source_kind' => 'panel',
+                                'target_application_id' => $applicationId,
+                                'target_display_name' => $wakeContext['target']['display_name'] ?? null,
+                                'target_public_ip' => $wakeContext['target']['public_ip'] ?? null,
+                                'target_local_ip' => $wakeContext['target']['local_ip'] ?? null,
+                                'target_local_ips' => $wakeContext['target']['local_ips'] ?? [],
+                                'target_mac_addresses' => $wakeContext['target']['mac_addresses'] ?? [],
+                        ],
+                        'panel'
                 );
                 $queuedCount++;
             } catch (ComputerPermissionException $e) {
@@ -512,15 +515,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         try {
             queue_remote_action(
-                $pdo,
-                $applicationId,
-                $actionType,
-                [
-                    'source' => 'dashboard',
-                    'queued_at' => gmdate('c'),
-                    'requested_state' => $desired,
-                ],
-                'panel'
+                    $pdo,
+                    $applicationId,
+                    $actionType,
+                    [
+                            'source' => 'dashboard',
+                            'queued_at' => gmdate('c'),
+                            'requested_state' => $desired,
+                    ],
+                    'panel'
             );
             if ($agentId !== null) {
                 try {
@@ -550,15 +553,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         try {
             queue_remote_action(
-                $pdo,
-                $applicationId,
-                $actionType,
-                [
-                    'source' => 'dashboard',
-                    'queued_at' => gmdate('c'),
-                    'requested_state' => $desired,
-                ],
-                'panel'
+                    $pdo,
+                    $applicationId,
+                    $actionType,
+                    [
+                            'source' => 'dashboard',
+                            'queued_at' => gmdate('c'),
+                            'requested_state' => $desired,
+                    ],
+                    'panel'
             );
             if ($agentId !== null) {
                 try {
@@ -591,15 +594,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         try {
             queue_remote_action(
-                $pdo,
-                $applicationId,
-                'LOCK_COMPUTER',
-                [
-                    'source' => 'dashboard',
-                    'queued_at' => gmdate('c'),
-                    'configuration' => $configuration,
-                ],
-                'panel'
+                    $pdo,
+                    $applicationId,
+                    'LOCK_COMPUTER',
+                    [
+                            'source' => 'dashboard',
+                            'queued_at' => gmdate('c'),
+                            'configuration' => $configuration,
+                    ],
+                    'panel'
             );
             if ($agentId !== null) {
                 try {
@@ -623,14 +626,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         try {
             queue_remote_action(
-                $pdo,
-                $applicationId,
-                'UNLOCK_COMPUTER',
-                [
-                    'source' => 'dashboard',
-                    'queued_at' => gmdate('c'),
-                ],
-                'panel'
+                    $pdo,
+                    $applicationId,
+                    'UNLOCK_COMPUTER',
+                    [
+                            'source' => 'dashboard',
+                            'queued_at' => gmdate('c'),
+                    ],
+                    'panel'
             );
             if ($agentId !== null) {
                 try {
@@ -648,14 +651,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($formAction === 'request_admin_privileges') {
         try {
             queue_remote_action(
-                $pdo,
-                $applicationId,
-                'REQUEST_ADMIN_PRIVILEGES',
-                [
-                    'source' => 'dashboard',
-                    'queued_at' => gmdate('c'),
-                ],
-                'panel'
+                    $pdo,
+                    $applicationId,
+                    'REQUEST_ADMIN_PRIVILEGES',
+                    [
+                            'source' => 'dashboard',
+                            'queued_at' => gmdate('c'),
+                    ],
+                    'panel'
             );
             redirect_to_computer($applicationId, ['notice' => 'admin-queued']);
         } catch (ComputerPermissionException $e) {
@@ -674,31 +677,31 @@ if ($pdo) {
         $computer = fetch_computer($pdo, $applicationId);
     } catch (Throwable $exception) {
         remoteaccesor_render_error(
-            'Błąd bazy danych',
-            'Nie udało się pobrać informacji o komputerze.',
-            500,
-            $exception,
-            null,
-            null,
-            remoteaccesor_url()
+                'Błąd bazy danych',
+                'Nie udało się pobrać informacji o komputerze.',
+                500,
+                $exception,
+                null,
+                null,
+                remoteaccesor_url()
         );
     }
 }
 
 if (!$computer) {
     $computer = [
-        'application_id' => $applicationId,
-        'computer_name' => 'Nieznany komputer',
-        'status_summary' => [
-            'state' => 'unknown',
-            'label' => 'Brak danych',
-            'last_status' => null,
-            'last_heartbeat' => null,
-            'status_changed_at' => null,
-            'is_stale' => false,
-            'threshold' => 7,
-        ],
-        'permissions' => default_computer_permissions(),
+            'application_id' => $applicationId,
+            'computer_name' => 'Nieznany komputer',
+            'status_summary' => [
+                    'state' => 'unknown',
+                    'label' => 'Brak danych',
+                    'last_status' => null,
+                    'last_heartbeat' => null,
+                    'status_changed_at' => null,
+                    'is_stale' => false,
+                    'threshold' => 7,
+            ],
+            'permissions' => default_computer_permissions(),
     ];
 }
 
@@ -814,12 +817,12 @@ $timezone = $computer['display_timezone'] ?? $computer['timezone'] ?? null;
 $lastHeartbeat = format_datetime($status['last_heartbeat'], $timezone);
 $lastHeartbeatAgo = diff_for_humans($status['last_heartbeat']);
 $lastHeartbeatIso = isset($status['last_heartbeat']) && $status['last_heartbeat'] instanceof DateTimeImmutable
-    ? $status['last_heartbeat']->setTimezone(new DateTimeZone('UTC'))->format(DATE_ATOM)
-    : null;
+        ? $status['last_heartbeat']->setTimezone(new DateTimeZone('UTC'))->format(DATE_ATOM)
+        : null;
 $statusChangedAt = format_datetime($status['status_changed_at'], $timezone);
 $statusChangedAtIso = isset($status['status_changed_at']) && $status['status_changed_at'] instanceof DateTimeImmutable
-    ? $status['status_changed_at']->setTimezone(new DateTimeZone('UTC'))->format(DATE_ATOM)
-    : null;
+        ? $status['status_changed_at']->setTimezone(new DateTimeZone('UTC'))->format(DATE_ATOM)
+        : null;
 $statusChangedAgo = diff_for_humans($status['status_changed_at']);
 [$lat, $lng] = explode_loc($computer['loc'] ?? $computer['location'] ?? null);
 $ipAddress = $computer['ip'] ?? $computer['ip_address'] ?? $computer['public_ip'] ?? null;
@@ -834,16 +837,16 @@ if ((!$lat || !$lng) && $ipAddress) {
 }
 
 $locationParts = array_filter([
-    $computer['city'] ?? null,
-    $computer['region'] ?? null,
-    $computer['country'] ?? null,
+        $computer['city'] ?? null,
+        $computer['region'] ?? null,
+        $computer['country'] ?? null,
 ]);
 
 if (!$locationParts && $geoApprox) {
     $locationParts = array_filter([
-        $geoApprox['city'] ?? null,
-        $geoApprox['region'] ?? null,
-        $geoApprox['country'] ?? null,
+            $geoApprox['city'] ?? null,
+            $geoApprox['region'] ?? null,
+            $geoApprox['country'] ?? null,
     ]);
 }
 
@@ -866,8 +869,8 @@ if ($ramLabel) {
     $hardware['RAM'] = $ramLabel;
 }
 $osParts = array_filter([
-    $computer['os_name'] ?? null,
-    $computer['os_version'] ?? null,
+        $computer['os_name'] ?? null,
+        $computer['os_version'] ?? null,
 ]);
 if ($osParts) {
     $hardware['System operacyjny'] = implode(' ', $osParts);
@@ -885,15 +888,15 @@ unset($exposedMeta['status'], $exposedMeta['status_summary'], $exposedMeta['sear
 
 $metaRows = [];
 $skipMetaKeys = [
-    'token','id','custom_display_name','computer_name','application_id','status','status_summary',
-    'loc','location','latitude','longitude','city','region','country',
-    'ip','ip_address','public_ip','local_ip','local_ip_addresses','local_ips_json','timezone','display_timezone',
-    'cpu','cpu_name','gpu','gpu_name','ram_mb','os','os_name','os_version','agent_version','agent_is_admin','agent_autostart','agent_autostart_enabled','map_url','current_user','local_users','local_users_json',
-    'gps','gps_location','gps_latitude','gps_longitude','gps_accuracy','gps_accuracy_m','gps_captured_at','gps_updated_at','gps_module','gps_module_name','gps_city','gps_region','gps_country','gps_location_json','gps_supported',
+        'token','id','custom_display_name','computer_name','application_id','status','status_summary',
+        'loc','location','latitude','longitude','city','region','country',
+        'ip','ip_address','public_ip','local_ip','local_ip_addresses','local_ips_json','timezone','display_timezone',
+        'cpu','cpu_name','gpu','gpu_name','ram_mb','os','os_name','os_version','agent_version','agent_is_admin','agent_autostart','agent_autostart_enabled','map_url','current_user','local_users','local_users_json',
+        'gps','gps_location','gps_latitude','gps_longitude','gps_accuracy','gps_accuracy_m','gps_captured_at','gps_updated_at','gps_module','gps_module_name','gps_city','gps_region','gps_country','gps_location_json','gps_supported',
 ];
 $skipMetaLabels = array_map('mb_strtolower', [
-    'Lokalizacja','Strefa czasowa','Współrzędne','Adres IP',
-    'cpu','cpu_name','gpu','gpu_name','ram','ram_mb','os','os_name','os_version','agent_version','agent_is_admin','agent_autostart','agent_autostart_enabled','map_url','hardware_collected_at','collected_at','readme','gps','gps module','gps_module','gps_module_name','gps location','gps_location','gps supported',
+        'Lokalizacja','Strefa czasowa','Współrzędne','Adres IP',
+        'cpu','cpu_name','gpu','gpu_name','ram','ram_mb','os','os_name','os_version','agent_version','agent_is_admin','agent_autostart','agent_autostart_enabled','map_url','hardware_collected_at','collected_at','readme','gps','gps module','gps_module','gps_module_name','gps location','gps_location','gps supported',
 ]);
 
 $addMetaRow = static function (string $label, string $value) use (&$metaRows, $skipMetaLabels): void {
@@ -956,7 +959,7 @@ foreach ($exposedMeta as $key => $value) {
                 if (in_array(mb_strtolower($label), $skipMetaLabels, true)) {
                     continue;
                 }
-                $addMetaRow(ucwords($label), (string) $flatValue);
+                $addMetaRow(ucwords((string) $label), (string) $flatValue);
             }
         }
         continue;
@@ -964,7 +967,7 @@ foreach ($exposedMeta as $key => $value) {
 
     if (is_array($value)) {
         foreach (flatten_metadata_array($value) as $label => $flatValue) {
-            $addMetaRow(ucwords($label), (string) $flatValue);
+            $addMetaRow(ucwords((string) $label), (string) $flatValue);
         }
         continue;
     }
@@ -991,21 +994,21 @@ $isOffline = $normalizedStatus === 'offline';
 $offlineReasonLabel = remoteaccesor_format_offline_reason($status['offline_reason'] ?? null);
 $offlineHeartbeatLabel = $lastHeartbeat ?: null;
 $offlineHeartbeatMessage = $offlineHeartbeatLabel
-    ? 'Ostatni heartbeat: ' . $offlineHeartbeatLabel . '.'
-    : 'Brak danych o ostatnim heartbeat.';
+        ? 'Ostatni heartbeat: ' . $offlineHeartbeatLabel . '.'
+        : 'Brak danych o ostatnim heartbeat.';
 $agentInfo = [
-    'version' => $computer['agent_version'] ?? null,
-    'installed_at' => $agentInstalledAt,
-    'installed_iso' => $agentInstalledIso,
-    'installed_label' => $agentInstalledLabel,
-    'is_admin' => $agentIsAdmin,
-    'autostart_enabled' => $agentAutostart,
+        'version' => $computer['agent_version'] ?? null,
+        'installed_at' => $agentInstalledAt,
+        'installed_iso' => $agentInstalledIso,
+        'installed_label' => $agentInstalledLabel,
+        'is_admin' => $agentIsAdmin,
+        'autostart_enabled' => $agentAutostart,
 ];
 
 $currentUserName = isset($computer['current_user']) ? trim((string) $computer['current_user']) : '';
 $currentUserNormalized = $currentUserName !== ''
-    ? ((function_exists('mb_strtolower') ? mb_strtolower($currentUserName) : strtolower($currentUserName)))
-    : '';
+        ? ((function_exists('mb_strtolower') ? mb_strtolower($currentUserName) : strtolower($currentUserName)))
+        : '';
 $currentUserKnown = $currentUserName !== '' && !in_array($currentUserNormalized, ['nieokreślono', 'unknown'], true);
 $currentUserLabel = $currentUserKnown ? $currentUserName : 'Nieokreślone';
 
@@ -1036,12 +1039,9 @@ $wakeButtonEnabled = $canManage && $isOffline && ($wakeAgentSourcesAvailable || 
 $wakeSummaryEmpty = 'Brak aktywnych komputerów w tej sieci, które mogłyby wysłać sygnał Wake-on-LAN.';
 $wakeSummarySingle = 'Dostępny 1 komputer w tej sieci może wysłać sygnał Wake-on-LAN.';
 $wakeSummaryMultiTemplate = 'Dostępne komputery w tej sieci: %d.';
-$wakeSummaryPanelOnly = 'Panel może wysłać sygnał Wake-on-LAN do tego komputera.';
 $wakeSummaryPanelAndPeers = 'Panel oraz dostępne komputery w tej sieci: %d.';
 if ($wakePanelAvailable && $wakeAgentSourcesAvailable) {
     $wakeSummaryText = sprintf($wakeSummaryPanelAndPeers, $wakeSourceCount);
-} elseif ($wakePanelAvailable) {
-    $wakeSummaryText = $wakeSummaryPanelOnly;
 } elseif ($wakeAgentSourcesAvailable) {
     if ($wakeSourceCount === 1) {
         $wakeSummaryText = $wakeSummarySingle;
@@ -1069,11 +1069,11 @@ $agentAutostartLabel = 'Brak danych o autostarcie.';
 $canUseAdminAutostart = $agentIsAdmin === true;
 
 $updateStatus = $pdo ? agent_updates_compute_status($pdo, $agentInfo['version'] ?? null) : [
-    'is_latest' => true,
-    'requires_attention' => false,
-    'latest' => null,
-    'recommended' => null,
-    'pending' => [],
+        'is_latest' => true,
+        'requires_attention' => false,
+        'latest' => null,
+        'recommended' => null,
+        'pending' => [],
 ];
 $latestAgentUpdate = serialize_agent_update_entry($updateStatus['latest'] ?? null);
 $recommendedAgentUpdate = serialize_agent_update_entry($updateStatus['recommended'] ?? null);
@@ -1088,14 +1088,14 @@ foreach ($pendingAgentUpdatesRaw as $update) {
 $agentHasLatestVersion = !empty($updateStatus['is_latest']);
 $agentUpdateRequiresAttention = !empty($updateStatus['requires_attention']);
 $agentUpdateIndicatorClass = $agentHasLatestVersion
-    ? 'agent-version-status-button--ok'
-    : 'agent-version-status-button--outdated';
+        ? 'agent-version-status-button--ok'
+        : 'agent-version-status-button--outdated';
 $agentUpdateIndicatorTitle = $agentHasLatestVersion
-    ? 'Agent posiada najnowszą dostępną wersję.'
-    : 'Dostępna jest nowsza wersja agenta.';
+        ? 'Agent posiada najnowszą dostępną wersję.'
+        : 'Dostępna jest nowsza wersja agenta.';
 $agentUpdateIndicatorText = $agentHasLatestVersion
-    ? 'Wersja aktualna'
-    : 'Wymaga aktualizacji';
+        ? 'Wersja aktualna'
+        : 'Wymaga aktualizacji';
 
 $modalUpdates = $pendingAgentUpdates;
 
@@ -1137,19 +1137,19 @@ if ($agentUpdateRequiresAttention && $recommendedAgentUpdate) {
 
 try {
     $updateClientData = json_encode([
-        'is_latest' => $agentHasLatestVersion,
-        'requires_attention' => $agentUpdateRequiresAttention,
-        'latest' => $latestAgentUpdate,
-        'recommended' => $recommendedAgentUpdate,
-        'pending' => $pendingAgentUpdates,
+            'is_latest' => $agentHasLatestVersion,
+            'requires_attention' => $agentUpdateRequiresAttention,
+            'latest' => $latestAgentUpdate,
+            'recommended' => $recommendedAgentUpdate,
+            'pending' => $pendingAgentUpdates,
     ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 } catch (Throwable) {
     $updateClientData = json_encode([
-        'is_latest' => true,
-        'requires_attention' => false,
-        'latest' => null,
-        'recommended' => null,
-        'pending' => [],
+            'is_latest' => true,
+            'requires_attention' => false,
+            'latest' => null,
+            'recommended' => null,
+            'pending' => [],
     ]);
 }
 
@@ -1213,7 +1213,7 @@ if ($noticeKey) {
             $command = isset($_GET['command']) ? strtolower((string) $_GET['command']) : '';
             $commandDefinition = $remoteCommandIndex[$command] ?? null;
             $message = $commandDefinition?->getSuccessMessage()
-                ?? 'Polecenie zostało wysłane. Agent wykona je po odebraniu.';
+                    ?? 'Polecenie zostało wysłane. Agent wykona je po odebraniu.';
             $flash = ['type' => 'success', 'message' => $message];
             break;
         case 'login-queued':
@@ -1238,7 +1238,7 @@ if ($noticeKey) {
             $command = isset($_GET['command']) ? strtolower((string) $_GET['command']) : '';
             $commandDefinition = $remoteCommandIndex[$command] ?? null;
             $message = $commandDefinition?->getPreviewMessage()
-                ?? 'Ta funkcja będzie dostępna wkrótce.';
+                    ?? 'Ta funkcja będzie dostępna wkrótce.';
             $flash = ['type' => 'info', 'message' => $message];
             break;
         case 'admin-queued':
@@ -1284,8 +1284,8 @@ if ($errorKey) {
             $commandDefinition = $remoteCommandIndex[$command] ?? null;
             $label = $commandDefinition?->getLabel();
             $message = $label
-                ? 'Nie udało się dodać polecenia „' . $label . '” do kolejki.'
-                : 'Nie udało się dodać polecenia do kolejki.';
+                    ? 'Nie udało się dodać polecenia „' . $label . '” do kolejki.'
+                    : 'Nie udało się dodać polecenia do kolejki.';
             $flash = ['type' => 'error', 'message' => $message];
             break;
         case 'login-missing-fields':
@@ -1444,10 +1444,10 @@ $pageCsrf = auth_generate_csrf();
 <main class="details">
     <?php if ($flash): ?>
         <div
-            class="alert alert--<?= htmlspecialchars($flash['type']) ?>"
-            data-auto-dismiss="5000"
-            data-flash-alert
-            role="status"
+                class="alert alert--<?= htmlspecialchars($flash['type']) ?>"
+                data-auto-dismiss="5000"
+                data-flash-alert
+                role="status"
         >
             <?= htmlspecialchars($flash['message']) ?>
         </div>
@@ -1474,785 +1474,767 @@ $pageCsrf = auth_generate_csrf();
             </div>
         </section>
     <?php else: ?>
-    <section class="details__primary">
-        <article class="panel" data-status-card>
-            <details class="panel__drawer" data-panel-drawer open>
-                <summary class="panel__header panel__header--collapsible">
-                    <h2 class="panel__drawer-title">Status systemu</h2>
-                    <div class="panel__header-actions" data-stop-drawer-toggle>
-                        <span class="status-chip status-chip--<?= htmlspecialchars($status['state']) ?>" data-status-chip><?= htmlspecialchars($status['label']) ?></span>
-                        <button type="button" class="btn btn--ghost btn--small" data-refresh-status<?= $canManage ? '' : ' disabled aria-disabled="true"' ?>>Odśwież status</button>
-                    </div>
-                    <span class="drawer__chevron" aria-hidden="true"></span>
-                </summary>
-                <div class="panel__body panel__body--grid">
-                <div>
-                    <span class="panel__label">Ostatni heartbeat</span>
-                    <p class="panel__value" data-status-heartbeat>
+        <section class="details__primary">
+            <article class="panel" data-status-card>
+                <details class="panel__drawer" data-panel-drawer open>
+                    <summary class="panel__header panel__header--collapsible">
+                        <h2 class="panel__drawer-title">Status systemu</h2>
+                        <div class="panel__header-actions" data-stop-drawer-toggle>
+                            <span class="status-chip status-chip--<?= htmlspecialchars($status['state']) ?>" data-status-chip><?= htmlspecialchars($status['label']) ?></span>
+                            <button type="button" class="btn btn--ghost btn--small" data-refresh-status<?= $canManage ? '' : ' disabled aria-disabled="true"' ?>>Odśwież status</button>
+                        </div>
+                        <span class="drawer__chevron" aria-hidden="true"></span>
+                    </summary>
+                    <div class="panel__body panel__body--grid">
+                        <div>
+                            <span class="panel__label">Ostatni heartbeat</span>
+                            <p class="panel__value" data-status-heartbeat>
                         <span data-status-heartbeat-value class="<?= $lastHeartbeat ? '' : 'is-hidden' ?>">
                             <?= $lastHeartbeat ? htmlspecialchars($lastHeartbeat) : '' ?>
                         </span>
-                        <span class="muted <?= ($lastHeartbeat && $lastHeartbeatAgo) ? '' : 'is-hidden' ?>" data-status-heartbeat-diff<?= $lastHeartbeatIso ? ' data-relative="' . htmlspecialchars($lastHeartbeatIso) . '" data-relative-prefix=" " data-relative-suffix=" temu"' : '' ?>>
+                                <span class="muted <?= ($lastHeartbeat && $lastHeartbeatAgo) ? '' : 'is-hidden' ?>" data-status-heartbeat-diff<?= $lastHeartbeatIso ? ' data-relative="' . htmlspecialchars($lastHeartbeatIso) . '" data-relative-prefix=" " data-relative-suffix=" temu"' : '' ?>>
                             <?= ($lastHeartbeat && $lastHeartbeatAgo) ? htmlspecialchars($lastHeartbeatAgo) . ' temu' : '' ?>
                         </span>
-                        <span class="muted <?= $lastHeartbeat ? 'is-hidden' : '' ?>" data-status-heartbeat-empty>brak danych</span>
-                    </p>
-                </div>
-                <div>
-                    <span class="panel__label">Zmiana statusu</span>
-                    <p class="panel__value" data-status-changed>
+                                <span class="muted <?= $lastHeartbeat ? 'is-hidden' : '' ?>" data-status-heartbeat-empty>brak danych</span>
+                            </p>
+                        </div>
+                        <div>
+                            <span class="panel__label">Zmiana statusu</span>
+                            <p class="panel__value" data-status-changed>
                         <span data-status-changed-value class="<?= $statusChangedAt ? '' : 'is-hidden' ?>">
                             <?= $statusChangedAt ? htmlspecialchars($statusChangedAt) : '' ?>
                         </span>
-                        <span class="muted <?= $statusChangedAt ? 'is-hidden' : '' ?>" data-status-changed-empty>brak danych</span>
-                    </p>
-                </div>
-                <div>
-                    <span class="panel__label">Próg offline</span>
-                    <p class="panel__value"><?= (int) $status['threshold'] ?> s</p>
-                </div>
-                <div>
-                    <span class="panel__label">Stan bazowy</span>
-                    <p class="panel__value" data-status-last>
-                        <span data-status-last-value><?= htmlspecialchars($status['last_status'] ?? 'nieznany') ?></span>
-                    </p>
-                </div>
-                <div>
-                    <span class="panel__label">Zalogowany użytkownik</span>
-                    <p class="panel__value" data-status-user>
-                        <span data-status-user-value><?= htmlspecialchars($currentUserLabel) ?></span>
-                    </p>
-                </div>
-                </div>
-            </details>
-        </article>
-
-        <article class="panel" data-location-panel>
-            <details class="panel__drawer" data-panel-drawer open>
-                <summary class="panel__header panel__header--collapsible">
-                    <h2 class="panel__drawer-title">Informacje o lokalizacji</h2>
-                    <div class="panel__header-actions" data-stop-drawer-toggle>
-                        <button type="button" class="btn btn--ghost btn--small" data-refresh-location<?= $canManage ? '' : ' disabled aria-disabled="true"' ?>>Odśwież lokalizację</button>
-                    </div>
-                    <span class="drawer__chevron" aria-hidden="true"></span>
-                </summary>
-
-                <div class="panel__body panel__body--grid">
-                <div>
-                    <span class="panel__label">Lokalizacja</span>
-                    <p class="panel__value" data-location-field="label" data-location-source="ip">
-                        <span data-location-value class="<?= $locationLabel ? '' : 'is-hidden' ?>"><?= $locationLabel ? htmlspecialchars($locationLabel) : '' ?></span>
-                        <span class="muted <?= $locationLabel ? 'is-hidden' : '' ?>" data-location-empty>brak danych</span>
-                    </p>
-                </div>
-                <div>
-                    <span class="panel__label">Strefa czasowa</span>
-                    <p class="panel__value" data-location-field="timezone" data-location-source="ip">
-                        <span data-location-value class="<?= $timezone ? '' : 'is-hidden' ?>"><?= $timezone ? htmlspecialchars($timezone) : '' ?></span>
-                        <span class="muted <?= $timezone ? 'is-hidden' : '' ?>" data-location-empty>brak danych</span>
-                    </p>
-                </div>
-                <div>
-                    <span class="panel__label">Współrzędne</span>
-                    <p class="panel__value" data-location-field="coordinates" data-location-source="ip">
-                        <span data-location-value class="<?= ($lat && $lng) ? '' : 'is-hidden' ?>"><?= ($lat && $lng) ? htmlspecialchars((string) $lat) . ', ' . htmlspecialchars((string) $lng) : '' ?></span>
-                        <span class="muted <?= ($lat && $lng) ? 'is-hidden' : '' ?>" data-location-empty>brak danych</span>
-                    </p>
-                </div>
-                <div>
-                    <span class="panel__label">Adres IP</span>
-                    <p class="panel__value" data-location-field="ip" data-location-source="ip">
-                        <span data-location-value class="<?= $ipAddress ? '' : 'is-hidden' ?>"><?= $ipAddress ? htmlspecialchars($ipAddress) : '' ?></span>
-                        <span class="muted <?= $ipAddress ? 'is-hidden' : '' ?>" data-location-empty>brak danych</span>
-                    </p>
-                </div>
-                </div>
-
-                <?php $initialMapUrl = $mapBaseUrl; ?>
-                <div
-                    class="panel__map"
-                    data-map
-                    data-map-active-source="ip"
-                    data-map-ip-url="<?= $mapBaseUrl ? htmlspecialchars($mapBaseUrl) : '' ?>"
-                >
-                    <?php if ($initialMapUrl): ?>
-                        <div class="panel__map-frame">
-                           <iframe
-                                src="<?= htmlspecialchars($initialMapUrl . '&output=embed') ?>"
-                                loading="lazy"
-                                allowfullscreen
-                                referrerpolicy="no-referrer-when-downgrade"
-                                data-map-frame
-                                data-map-src="<?= htmlspecialchars($initialMapUrl . '&output=embed') ?>"
-                            ></iframe>
+                                <span class="muted <?= $statusChangedAt ? 'is-hidden' : '' ?>" data-status-changed-empty>brak danych</span>
+                            </p>
                         </div>
-                        <div class="panel__map-footer">
-                            <p data-map-description>
-                                <strong data-map-title>Przybliżona lokalizacja</strong>
-                                <span data-map-context>
+                        <div>
+                            <span class="panel__label">Próg offline</span>
+                            <p class="panel__value"><?= (int) $status['threshold'] ?> s</p>
+                        </div>
+                        <div>
+                            <span class="panel__label">Zalogowany użytkownik</span>
+                            <p class="panel__value" data-status-user>
+                                <span data-status-user-value><?= htmlspecialchars($currentUserLabel) ?></span>
+                            </p>
+                        </div>
+                    </div>
+                </details>
+            </article>
+
+            <article class="panel" data-location-panel>
+                <details class="panel__drawer" data-panel-drawer open>
+                    <summary class="panel__header panel__header--collapsible">
+                        <h2 class="panel__drawer-title">Informacje o lokalizacji</h2>
+                        <div class="panel__header-actions" data-stop-drawer-toggle>
+                            <button type="button" class="btn btn--ghost btn--small" data-refresh-location<?= $canManage ? '' : ' disabled aria-disabled="true"' ?>>Odśwież lokalizację</button>
+                        </div>
+                        <span class="drawer__chevron" aria-hidden="true"></span>
+                    </summary>
+
+                    <div class="panel__body panel__body--grid">
+                        <div>
+                            <span class="panel__label">Lokalizacja</span>
+                            <p class="panel__value" data-location-field="label" data-location-source="ip">
+                                <span data-location-value class="<?= $locationLabel ? '' : 'is-hidden' ?>"><?= $locationLabel ? htmlspecialchars($locationLabel) : '' ?></span>
+                                <span class="muted <?= $locationLabel ? 'is-hidden' : '' ?>" data-location-empty>brak danych</span>
+                            </p>
+                        </div>
+                        <div>
+                            <span class="panel__label">Strefa czasowa</span>
+                            <p class="panel__value" data-location-field="timezone" data-location-source="ip">
+                                <span data-location-value class="<?= $timezone ? '' : 'is-hidden' ?>"><?= $timezone ? htmlspecialchars($timezone) : '' ?></span>
+                                <span class="muted <?= $timezone ? 'is-hidden' : '' ?>" data-location-empty>brak danych</span>
+                            </p>
+                        </div>
+                        <div>
+                            <span class="panel__label">Współrzędne</span>
+                            <p class="panel__value" data-location-field="coordinates" data-location-source="ip">
+                                <span data-location-value class="<?= ($lat && $lng) ? '' : 'is-hidden' ?>"><?= ($lat && $lng) ? htmlspecialchars((string) $lat) . ', ' . htmlspecialchars((string) $lng) : '' ?></span>
+                                <span class="muted <?= ($lat && $lng) ? 'is-hidden' : '' ?>" data-location-empty>brak danych</span>
+                            </p>
+                        </div>
+                        <div>
+                            <span class="panel__label">Adres IP</span>
+                            <p class="panel__value" data-location-field="ip" data-location-source="ip">
+                                <span data-location-value class="<?= $ipAddress ? '' : 'is-hidden' ?>"><?= $ipAddress ? htmlspecialchars($ipAddress) : '' ?></span>
+                                <span class="muted <?= $ipAddress ? 'is-hidden' : '' ?>" data-location-empty>brak danych</span>
+                            </p>
+                        </div>
+                    </div>
+
+                    <?php $initialMapUrl = $mapBaseUrl; ?>
+                    <div
+                            class="panel__map"
+                            data-map
+                            data-map-active-source="ip"
+                            data-map-ip-url="<?= $mapBaseUrl ? htmlspecialchars($mapBaseUrl) : '' ?>"
+                    >
+                        <?php if ($initialMapUrl): ?>
+                            <div class="panel__map-frame">
+                                <iframe
+                                        src="<?= htmlspecialchars($initialMapUrl . '&output=embed') ?>"
+                                        loading="lazy"
+                                        allowfullscreen
+                                        referrerpolicy="no-referrer-when-downgrade"
+                                        data-map-frame
+                                        data-map-src="<?= htmlspecialchars($initialMapUrl . '&output=embed') ?>"
+                                ></iframe>
+                            </div>
+                            <div class="panel__map-footer">
+                                <p data-map-description>
+                                    <strong data-map-title>Przybliżona lokalizacja</strong>
+                                    <span data-map-context>
                                     <span data-map-context-ip class="<?= $ipAddress ? '' : 'is-hidden' ?>">
                                         na podstawie adresu IP <span data-map-ip><?= $ipAddress ? htmlspecialchars($ipAddress) : '' ?></span>
                                     </span>
                                 </span>.
-                            </p>
-                            <a class="btn btn--ghost btn--small" href="<?= htmlspecialchars($initialMapUrl) ?>" target="_blank" rel="noopener" data-map-link>Otwórz w Mapach Google</a>
-                        </div>
-                    <?php else: ?>
-                        <div class="panel__map-placeholder">
-                            <div class="panel__map-grid">
-                                <div class="panel__map-cta">
-                                    <h3>Brak danych lokalizacyjnych</h3>
-                                    <p>Gdy agent przekaże publiczny adres IP, w tym miejscu pojawi się mapa.</p>
+                                </p>
+                                <a class="btn btn--ghost btn--small" href="<?= htmlspecialchars($initialMapUrl) ?>" target="_blank" rel="noopener" data-map-link>Otwórz w Mapach Google</a>
+                            </div>
+                        <?php else: ?>
+                            <div class="panel__map-placeholder">
+                                <div class="panel__map-grid">
+                                    <div class="panel__map-cta">
+                                        <h3>Brak danych lokalizacyjnych</h3>
+                                        <p>Gdy agent przekaże publiczny adres IP, w tym miejscu pojawi się mapa.</p>
+                                    </div>
                                 </div>
                             </div>
-                        </div>
-                    <?php endif; ?>
-                </div>
-                </div>
-            </details>
-        </article>
-
-        <?php if ($showManagePanel): ?>
-            <article class="panel panel--actions">
-                <details class="panel__drawer" data-panel-drawer open>
-                    <summary class="panel__header panel__header--collapsible">
-                        <h2 class="panel__drawer-title">Zarządzanie urządzeniem</h2>
-                        <span class="drawer__chevron" aria-hidden="true"></span>
-                    </summary>
-                    <div class="panel__body panel__body--stack">
-                        <?php if (!$canManage): ?>
-                            <div class="alert alert--info">Zarządzanie tym komputerem jest wyłączone. Dostępne polecenia są zablokowane.</div>
                         <?php endif; ?>
-                        <form
-                            method="post"
-                            class="form form--inline"
-                            data-remote-actions
-                            data-disabled-message="Agent jest niepołączony lub komputer jest wyłączony. Polecenia będą dostępne dopiero, gdy urządzenie wróci online."
-                        >
-                            <input type="hidden" name="form_action" value="send_command">
-                            <p class="form__label">Polecenia zdalne</p>
-                            <div class="device-actions">
-                                <div class="device-actions__primary">
-                                    <?php foreach ($remoteCommands as $remoteCommand): ?>
-                                        <?php
-                                        $label = null;
-                                        $normalizedLabel = null;
-                                        if (is_object($remoteCommand) && method_exists($remoteCommand, 'getLabel')) {
-                                            $label = (string) $remoteCommand->getLabel();
-                                            if ($label !== '') {
-                                                $normalizedLabel = function_exists('mb_strtolower')
-                                                    ? mb_strtolower($label)
-                                                    : strtolower($label);
-                                            }
-                                        }
-
-                                        if ($normalizedLabel !== null && strpos($normalizedLabel, 'powershell') !== false) {
-                                            continue;
-                                        }
-                                        $requiresAdmin = false;
-                                        $adminRequirementMessage = 'Aby wykonać tę akcję, agent musi działać z uprawnieniami administratora.';
-                                        if (is_object($remoteCommand)) {
-                                            if (method_exists($remoteCommand, 'requiresAdmin') && $remoteCommand->requiresAdmin()) {
-                                                $requiresAdmin = true;
-                                                if (method_exists($remoteCommand, 'getAdminRequirementMessage')) {
-                                                    $customMessage = (string) $remoteCommand->getAdminRequirementMessage();
-                                                    if ($customMessage !== '') {
-                                                        $adminRequirementMessage = $customMessage;
-                                                    }
-                                                }
-                                            } else {
-                                                if ($normalizedLabel === null) {
-                                                    $label = (string) $remoteCommand->getLabel();
-                                                    $normalizedLabel = function_exists('mb_strtolower')
-                                                        ? mb_strtolower($label)
-                                                        : strtolower($label);
-                                                }
-                                                if ($normalizedLabel !== null) {
-                                                    if (strpos($normalizedLabel, 'blokad') !== false || strpos($normalizedLabel, 'lock') !== false
-                                                        || strpos($normalizedLabel, 'zabij system') !== false) {
-                                                        $requiresAdmin = true;
-                                                    }
-                                                }
-                                            }
-                                        }
-                                        ?>
-                                        <button
-                                            type="submit"
-                                            name="command"
-                                            value="<?= htmlspecialchars($remoteCommand->getFormValue()) ?>"
-                                            class="<?= htmlspecialchars($remoteCommand->getButtonClasses()) ?>"
-                                            <?= $requiresAdmin ? 'data-requires-admin data-admin-message="' . htmlspecialchars($adminRequirementMessage) . '"' : '' ?>
-                                            <?php if ($remoteCommand->getConfirmMessage()): ?>data-confirm="<?= htmlspecialchars($remoteCommand->getConfirmMessage()) ?>"<?php endif; ?>
-                                            <?= $canManage ? '' : 'disabled' ?>
-                                        >
-                                            <span class="form__icon" aria-hidden="true"><?= $remoteCommand->getIconHtml() ?></span>
-                                            <?= htmlspecialchars($label ?? $remoteCommand->getLabel()) ?>
-                                        </button>
-                                    <?php endforeach; ?>
-                                </div>
-                                <div class="device-actions__footer">
-                                    <button
-                                        type="button"
-                                        class="btn btn--secondary<?= $canManage ? '' : ' is-disabled' ?>"
-                                        data-login-modal-open
-                                        <?= $canManage ? '' : 'disabled aria-disabled="true"' ?>
-                                    >
-                                        Zaloguj użytkownika
-                                    </button>
-                                </div>
-                            </div>
-                        </form>
-                        <form
-                            method="post"
-                            class="form form--inline"
-                            data-wol-form
-                            data-wol-disabled-message-offline="<?= htmlspecialchars($wakeDisabledOfflineMessage, ENT_QUOTES) ?>"
-                            data-wol-disabled-message-online="<?= htmlspecialchars($wakeDisabledOnlineMessage, ENT_QUOTES) ?>"
-                            data-wol-disabled-message-generic="<?= htmlspecialchars($wakeDisabledGenericMessage, ENT_QUOTES) ?>"
-                            data-wol-summary-empty="<?= htmlspecialchars($wakeSummaryEmpty, ENT_QUOTES) ?>"
-                            data-wol-summary-single="<?= htmlspecialchars($wakeSummarySingle, ENT_QUOTES) ?>"
-                            data-wol-summary-multi="<?= htmlspecialchars($wakeSummaryMultiTemplate, ENT_QUOTES) ?>"
-                            data-wol-summary-panel="<?= htmlspecialchars($wakeSummaryPanelOnly, ENT_QUOTES) ?>"
-                            data-wol-summary-panel-agents="<?= htmlspecialchars($wakeSummaryPanelAndPeers, ENT_QUOTES) ?>"
-                        >
-                            <input type="hidden" name="form_action" value="wake_computer">
-                            <p class="form__label">Uruchamianie Wake-on-LAN</p>
-                            <div class="form__actions form__actions--grid">
-                                <button
-                                    type="submit"
-                                    class="btn btn--primary<?= $wakeButtonEnabled ? '' : ' is-disabled' ?>"
-                                    data-wol-trigger
-                                    <?= $wakeButtonEnabled ? '' : 'aria-disabled="true"' ?>
-                                >Uruchom komputer</button>
-                            </div>
-                            <p class="form__hint" data-wol-summary><?= htmlspecialchars($wakeSummaryText) ?></p>
-                        </form>
-                        <div class="form__actions form__actions--grid form__actions--secondary" data-lock-controls>
-                            <form method="post" class="lock-control" data-lock-mouse-form>
-                                <input type="hidden" name="form_action" value="toggle_mouse_lock">
-                                <input type="hidden" name="target_state" value="<?= $mouseLocked ? 'unlock' : 'lock' ?>">
-                                <button type="submit" class="btn btn--secondary" <?= $canManage ? '' : 'disabled' ?>>
-                                    <?= $mouseLocked ? 'Odblokuj myszkę' : 'Zablokuj myszkę' ?>
-                                </button>
-                            </form>
-                            <form method="post" class="lock-control" data-lock-keyboard-form>
-                                <input type="hidden" name="form_action" value="toggle_keyboard_lock">
-                                <input type="hidden" name="target_state" value="<?= $keyboardLocked ? 'unlock' : 'lock' ?>">
-                                <button type="submit" class="btn btn--secondary" <?= $canManage ? '' : 'disabled' ?>>
-                                    <?= $keyboardLocked ? 'Odblokuj klawiaturę' : 'Zablokuj klawiaturę' ?>
-                                </button>
-                            </form>
-                            <?php if ($computerLocked): ?>
-                                <form method="post" class="lock-control" data-lock-computer-unlock>
-                                    <input type="hidden" name="form_action" value="unlock_computer_lock">
-                                    <button type="submit" class="btn btn--danger" <?= $canManage ? '' : 'disabled' ?>>Odblokuj komputer</button>
-                                </form>
-                            <?php else: ?>
-                                <div class="lock-control" data-lock-computer-form>
-                                    <button type="button" class="btn btn--primary" data-lock-modal-open <?= $canManage ? '' : 'disabled' ?>>Zablokuj komputer</button>
-                                </div>
-                            <?php endif; ?>
-                        </div>
-                        <p class="form__hint">Polecenia są dodawane do kolejki i zostaną wykonane po odebraniu przez agenta. Większość przycisków jest dostępna tylko, gdy komputer jest online<?php if (!$canManage): ?> i gdy zarządzanie nie jest zablokowane<?php endif; ?>.</p>
+                    </div>
                     </div>
                 </details>
             </article>
-        <?php endif; ?>
 
-        <?php if ($showRenameControl): ?>
+            <?php if ($showManagePanel): ?>
+                <article class="panel panel--actions">
+                    <details class="panel__drawer" data-panel-drawer open>
+                        <summary class="panel__header panel__header--collapsible">
+                            <h2 class="panel__drawer-title">Zarządzanie urządzeniem</h2>
+                            <span class="drawer__chevron" aria-hidden="true"></span>
+                        </summary>
+                        <div class="panel__body panel__body--stack">
+                            <?php if (!$canManage): ?>
+                                <div class="alert alert--info">Zarządzanie tym komputerem jest wyłączone. Dostępne polecenia są zablokowane.</div>
+                            <?php endif; ?>
+                            <form
+                                    method="post"
+                                    class="form form--inline"
+                                    data-remote-actions
+                                    data-disabled-message="Agent jest niepołączony lub komputer jest wyłączony. Polecenia będą dostępne dopiero, gdy urządzenie wróci online."
+                            >
+                                <input type="hidden" name="form_action" value="send_command">
+                                <p class="form__label">Polecenia zdalne</p>
+                                <div class="device-actions">
+                                    <div class="device-actions__primary">
+                                        <?php foreach ($remoteCommands as $remoteCommand): ?>
+                                            <?php
+                                            $label = null;
+                                            $normalizedLabel = null;
+                                            if (is_object($remoteCommand) && method_exists($remoteCommand, 'getLabel')) {
+                                                $label = (string) $remoteCommand->getLabel();
+                                                if ($label !== '') {
+                                                    $normalizedLabel = function_exists('mb_strtolower')
+                                                            ? mb_strtolower($label)
+                                                            : strtolower($label);
+                                                }
+                                            }
+
+                                            if ($normalizedLabel !== null && strpos($normalizedLabel, 'powershell') !== false) {
+                                                continue;
+                                            }
+                                            $requiresAdmin = false;
+                                            $adminRequirementMessage = 'Aby wykonać tę akcję, agent musi działać z uprawnieniami administratora.';
+                                            if (is_object($remoteCommand)) {
+                                                if (method_exists($remoteCommand, 'requiresAdmin') && $remoteCommand->requiresAdmin()) {
+                                                    $requiresAdmin = true;
+                                                    if (method_exists($remoteCommand, 'getAdminRequirementMessage')) {
+                                                        $customMessage = (string) $remoteCommand->getAdminRequirementMessage();
+                                                        if ($customMessage !== '') {
+                                                            $adminRequirementMessage = $customMessage;
+                                                        }
+                                                    }
+                                                } else {
+                                                    if ($normalizedLabel === null) {
+                                                        $label = (string) $remoteCommand->getLabel();
+                                                        $normalizedLabel = function_exists('mb_strtolower')
+                                                                ? mb_strtolower($label)
+                                                                : strtolower($label);
+                                                    }
+                                                    if ($normalizedLabel !== null) {
+                                                        if (strpos($normalizedLabel, 'blokad') !== false || strpos($normalizedLabel, 'lock') !== false
+                                                                || strpos($normalizedLabel, 'zabij system') !== false) {
+                                                            $requiresAdmin = true;
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            ?>
+                                            <button
+                                                    type="submit"
+                                                    name="command"
+                                                    value="<?= htmlspecialchars($remoteCommand->getFormValue()) ?>"
+                                                    class="<?= htmlspecialchars($remoteCommand->getButtonClasses()) ?>"
+                                                    <?= $requiresAdmin ? 'data-requires-admin data-admin-message="' . htmlspecialchars($adminRequirementMessage) . '"' : '' ?>
+                                                    <?php if ($remoteCommand->getConfirmMessage()): ?>data-confirm="<?= htmlspecialchars($remoteCommand->getConfirmMessage()) ?>"<?php endif; ?>
+                                                    <?= $canManage ? '' : 'disabled' ?>
+                                            >
+                                                <span class="form__icon" aria-hidden="true"><?= $remoteCommand->getIconHtml() ?></span>
+                                                <?= htmlspecialchars($label ?? $remoteCommand->getLabel()) ?>
+                                            </button>
+                                        <?php endforeach; ?>
+                                    </div>
+                                    <div class="device-actions__footer">
+                                        <button
+                                                type="button"
+                                                class="btn btn--success<?= $canManage ? '' : ' is-disabled' ?>"
+                                                data-login-modal-open
+                                                <?= $canManage ? '' : 'disabled aria-disabled="true"' ?>
+                                        >
+                                            Zaloguj użytkownika
+                                        </button>
+                                    </div>
+                                </div>
+                            </form>
+                            <form
+                                    method="post"
+                                    class="form form--inline"
+                                    data-wol-form
+                                    data-wol-disabled-message-offline="<?= htmlspecialchars($wakeDisabledOfflineMessage, ENT_QUOTES) ?>"
+                                    data-wol-disabled-message-online="<?= htmlspecialchars($wakeDisabledOnlineMessage, ENT_QUOTES) ?>"
+                                    data-wol-disabled-message-generic="<?= htmlspecialchars($wakeDisabledGenericMessage, ENT_QUOTES) ?>"
+                                    data-wol-summary-empty="<?= htmlspecialchars($wakeSummaryEmpty, ENT_QUOTES) ?>"
+                                    data-wol-summary-single="<?= htmlspecialchars($wakeSummarySingle, ENT_QUOTES) ?>"
+                                    data-wol-summary-multi="<?= htmlspecialchars($wakeSummaryMultiTemplate, ENT_QUOTES) ?>"
+                                    data-wol-summary-panel-agents="<?= htmlspecialchars($wakeSummaryPanelAndPeers, ENT_QUOTES) ?>"
+                            >
+                                <input type="hidden" name="form_action" value="wake_computer">
+                                <div class="form__actions form__actions--grid">
+                                    <button
+                                            type="submit"
+                                            class="btn btn--success<?= $wakeButtonEnabled ? '' : ' is-disabled' ?>"
+                                            data-wol-trigger
+                                            <?= $wakeButtonEnabled ? '' : 'aria-disabled="true"' ?>
+                                    >Uruchom komputer</button>
+                                </div>
+                                <p class="form__hint" data-wol-summary><?= htmlspecialchars($wakeSummaryText) ?></p>
+                            </form>
+                            <div class="form__actions form__actions--grid form__actions--secondary" data-lock-controls>
+                                <form method="post" class="lock-control" data-lock-mouse-form>
+                                    <input type="hidden" name="form_action" value="toggle_mouse_lock">
+                                    <input type="hidden" name="target_state" value="<?= $mouseLocked ? 'unlock' : 'lock' ?>">
+                                    <button type="submit" class="btn btn--secondary" <?= $canManage ? '' : 'disabled' ?>>
+                                        <?= $mouseLocked ? 'Odblokuj myszkę' : 'Zablokuj myszkę' ?>
+                                    </button>
+                                </form>
+                                <form method="post" class="lock-control" data-lock-keyboard-form>
+                                    <input type="hidden" name="form_action" value="toggle_keyboard_lock">
+                                    <input type="hidden" name="target_state" value="<?= $keyboardLocked ? 'unlock' : 'lock' ?>">
+                                    <button type="submit" class="btn btn--secondary" <?= $canManage ? '' : 'disabled' ?>>
+                                        <?= $keyboardLocked ? 'Odblokuj klawiaturę' : 'Zablokuj klawiaturę' ?>
+                                    </button>
+                                </form>
+                                <?php if ($computerLocked): ?>
+                                    <form method="post" class="lock-control" data-lock-computer-unlock>
+                                        <input type="hidden" name="form_action" value="unlock_computer_lock">
+                                        <button type="submit" class="btn btn--danger" <?= $canManage ? '' : 'disabled' ?>>Odblokuj komputer</button>
+                                    </form>
+                                <?php else: ?>
+                                    <div class="lock-control" data-lock-computer-form>
+                                        <button type="button" class="btn btn--secondary" data-lock-modal-open <?= $canManage ? '' : 'disabled' ?>>Zablokuj komputer</button>
+                                    </div>
+                                <?php endif; ?>
+                            </div>
+                            <p class="form__hint">Polecenia są dodawane do kolejki i zostaną wykonane po odebraniu przez agenta. Większość przycisków jest dostępna tylko, gdy komputer jest online<?php if (!$canManage): ?> i gdy zarządzanie nie jest zablokowane<?php endif; ?>.</p>
+                        </div>
+                    </details>
+                </article>
+            <?php endif; ?>
+
+            <?php if ($showRenameControl): ?>
+                <article class="panel">
+                    <details class="panel__drawer" data-panel-drawer open>
+                        <summary class="panel__header panel__header--collapsible">
+                            <h2 class="panel__drawer-title">Nazwa urządzenia</h2>
+                            <span class="drawer__chevron" aria-hidden="true"></span>
+                        </summary>
+                        <div class="panel__body panel__body--stack">
+                            <?php if (!$canRename): ?>
+                                <div class="alert alert--info">Zmiana nazwy tego komputera została zablokowana.</div>
+                            <?php endif; ?>
+                            <form method="post" class="form">
+                                <input type="hidden" name="form_action" value="save_custom_name">
+                                <label class="form__label" for="custom_display_name">Własna nazwa komputera</label>
+                                <input type="text" id="custom_display_name" name="custom_display_name" maxlength="120" value="<?= htmlspecialchars($customName ?? '') ?>" placeholder="Podaj nazwę widoczną w panelu" <?= $canRename ? '' : 'disabled' ?> />
+                                <p class="form__hint">Zostaw puste pole, aby usunąć własną nazwę. Bieżąca nazwa systemowa: <?= htmlspecialchars($baseName) ?>.</p>
+                                <div class="form__actions">
+                                    <button type="submit" class="btn" <?= $canRename ? '' : 'disabled' ?>>Zapisz nazwę</button>
+                                </div>
+                            </form>
+                        </div>
+                    </details>
+                </article>
+            <?php endif; ?>
+
+            <article class="panel" data-hardware-panel>
+                <details class="panel__drawer" data-panel-drawer open>
+                    <summary class="panel__header panel__header--collapsible">
+                        <h2 class="panel__drawer-title">Sprzęt i oprogramowanie</h2>
+                        <div class="panel__header-actions" data-stop-drawer-toggle>
+                            <button type="button" class="btn btn--ghost btn--small" data-refresh-hardware<?= $canManage ? '' : ' disabled aria-disabled="true"' ?>>Odśwież sprzęt</button>
+                        </div>
+                        <span class="drawer__chevron" aria-hidden="true"></span>
+                    </summary>
+                    <div class="panel__body panel__body--grid" data-hardware-body>
+                        <?php if ($hardware): ?>
+                            <?php foreach ($hardware as $label => $value): ?>
+                                <div data-hardware-item>
+                                    <span class="panel__label" data-hardware-item-label><?= htmlspecialchars($label) ?></span>
+                                    <p class="panel__value" data-hardware-item-value><?= htmlspecialchars($value) ?></p>
+                                </div>
+                            <?php endforeach; ?>
+                        <?php endif; ?>
+                    </div>
+                    <p class="muted<?= $hardware ? ' is-hidden' : '' ?>" data-hardware-empty>Brak szczegółów sprzętowych.</p>
+                </details>
+            </article>
+        </section>
+
+        <aside class="details__sidebar">
             <article class="panel">
                 <details class="panel__drawer" data-panel-drawer open>
                     <summary class="panel__header panel__header--collapsible">
-                        <h2 class="panel__drawer-title">Nazwa urządzenia</h2>
+                        <h2 class="panel__drawer-title">Strefa multimediów</h2>
                         <span class="drawer__chevron" aria-hidden="true"></span>
                     </summary>
-                    <div class="panel__body panel__body--stack">
-                        <?php if (!$canRename): ?>
-                            <div class="alert alert--info">Zmiana nazwy tego komputera została zablokowana.</div>
-                        <?php endif; ?>
-                        <form method="post" class="form">
-                            <input type="hidden" name="form_action" value="save_custom_name">
-                            <label class="form__label" for="custom_display_name">Własna nazwa komputera</label>
-                            <input type="text" id="custom_display_name" name="custom_display_name" maxlength="120" value="<?= htmlspecialchars($customName ?? '') ?>" placeholder="Podaj nazwę widoczną w panelu" <?= $canRename ? '' : 'disabled' ?> />
-                            <p class="form__hint">Zostaw puste pole, aby usunąć własną nazwę. Bieżąca nazwa systemowa: <?= htmlspecialchars($baseName) ?>.</p>
-                            <div class="form__actions">
-                                <button type="submit" class="btn" <?= $canRename ? '' : 'disabled' ?>>Zapisz nazwę</button>
+                    <div class="panel__body panel__body--compact">
+                        <?php if ($mediaZoneAllowed && $canAccessHome): ?>
+                            <?php
+                            $streamPageUrl = remoteaccesor_url('Ekran/index.php') . '?application_id=' . rawurlencode($computer['application_id']);
+                            $streamEmbedUrl = $streamPageUrl . '&view=embed';
+                            ?>
+                            <div class="media-stream media-stream--embed">
+                                <div class="media-stream__viewer media-stream__viewer--iframe">
+                                    <iframe
+                                            class="media-stream__iframe"
+                                            src="<?= htmlspecialchars($streamEmbedUrl, ENT_QUOTES) ?>"
+                                            title="Podgląd ekranu"
+                                            loading="lazy"
+                                            allow="autoplay; fullscreen"
+                                            allowfullscreen
+                                            style="width: 100%; aspect-ratio: 16 / 9; border: 0;"
+                                    ></iframe>
+                                </div>
+                                <div class="media-stream__actions">
+                                    <a class="btn btn--ghost btn--small" href="<?= htmlspecialchars($streamPageUrl, ENT_QUOTES) ?>">
+                                        Przejdź na stronę podglądu
+                                    </a>
+                                </div>
                             </div>
-                        </form>
-                    </div>
-                </details>
-            </article>
-        <?php endif; ?>
-
-        <article class="panel" data-hardware-panel>
-            <details class="panel__drawer" data-panel-drawer open>
-                <summary class="panel__header panel__header--collapsible">
-                    <h2 class="panel__drawer-title">Sprzęt i oprogramowanie</h2>
-                    <div class="panel__header-actions" data-stop-drawer-toggle>
-                        <button type="button" class="btn btn--ghost btn--small" data-refresh-hardware<?= $canManage ? '' : ' disabled aria-disabled="true"' ?>>Odśwież sprzęt</button>
-                    </div>
-                    <span class="drawer__chevron" aria-hidden="true"></span>
-                </summary>
-                <div class="panel__body panel__body--grid" data-hardware-body>
-                    <?php if ($hardware): ?>
-                        <?php foreach ($hardware as $label => $value): ?>
-                            <div data-hardware-item>
-                                <span class="panel__label" data-hardware-item-label><?= htmlspecialchars($label) ?></span>
-                                <p class="panel__value" data-hardware-item-value><?= htmlspecialchars($value) ?></p>
-                            </div>
-                        <?php endforeach; ?>
-                    <?php endif; ?>
-                </div>
-                <p class="muted<?= $hardware ? ' is-hidden' : '' ?>" data-hardware-empty>Brak szczegółów sprzętowych.</p>
-            </details>
-        </article>
-    </section>
-
-    <aside class="details__sidebar">
-        <article class="panel">
-            <details class="panel__drawer" data-panel-drawer open>
-                <summary class="panel__header panel__header--collapsible">
-                    <h2 class="panel__drawer-title">Strefa multimediów</h2>
-                    <span class="drawer__chevron" aria-hidden="true"></span>
-                </summary>
-                <div class="panel__body panel__body--compact">
-                    <?php if ($mediaZoneAllowed && $canAccessHome): ?>
-                        <?php
-                        $streamPageUrl = remoteaccesor_url('Ekran/index.php') . '?application_id=' . rawurlencode($computer['application_id']);
-                        $streamEmbedUrl = $streamPageUrl . '&view=embed';
-                        ?>
-                        <div class="media-stream media-stream--embed">
-                            <div class="media-stream__viewer media-stream__viewer--iframe">
-                                <iframe
-                                    class="media-stream__iframe"
-                                    src="<?= htmlspecialchars($streamEmbedUrl, ENT_QUOTES) ?>"
-                                    title="Podgląd ekranu"
-                                    loading="lazy"
-                                    allow="autoplay; fullscreen"
-                                    allowfullscreen
-                                    style="width: 100%; aspect-ratio: 16 / 9; border: 0;"
-                                ></iframe>
-                            </div>
-                            <div class="media-stream__actions">
-                                <a class="btn btn--ghost btn--small" href="<?= htmlspecialchars($streamPageUrl, ENT_QUOTES) ?>">
-                                    Przejdź na stronę podglądu
-                                </a>
-                            </div>
-                        </div>
-                    <?php else: ?>
-                        <div class="media-stream media-stream--restricted">
-                            <div class="media-stream__offline" aria-hidden="false" role="status">
-                                <div class="media-stream__offline-card">
-                                    <div class="media-stream__offline-illustration" aria-hidden="true">
-                                        <div class="media-stream__offline-monitor">
-                                            <span class="media-stream__offline-monitor-frame"></span>
-                                            <span class="media-stream__offline-monitor-stand"></span>
-                                            <span class="media-stream__offline-monitor-cross"></span>
-                                            <span class="media-stream__offline-monitor-glow"></span>
+                        <?php else: ?>
+                            <div class="media-stream media-stream--restricted">
+                                <div class="media-stream__offline" aria-hidden="false" role="status">
+                                    <div class="media-stream__offline-card">
+                                        <div class="media-stream__offline-illustration" aria-hidden="true">
+                                            <div class="media-stream__offline-monitor">
+                                                <span class="media-stream__offline-monitor-frame"></span>
+                                                <span class="media-stream__offline-monitor-stand"></span>
+                                                <span class="media-stream__offline-monitor-cross"></span>
+                                                <span class="media-stream__offline-monitor-glow"></span>
+                                            </div>
                                         </div>
-                                    </div>
-                                    <div class="media-stream__offline-body">
-                                        <h3 class="media-stream__offline-title">Brak dostępu</h3>
-                                        <p class="media-stream__offline-description">Strefa multimediów została wyłączona przez administratora.</p>
-                                        <p class="media-stream__offline-hint">Skontaktuj się z administratorem, aby przywrócić podgląd ekranu.</p>
+                                        <div class="media-stream__offline-body">
+                                            <h3 class="media-stream__offline-title">Brak dostępu</h3>
+                                            <p class="media-stream__offline-description">Strefa multimediów została wyłączona przez administratora.</p>
+                                            <p class="media-stream__offline-hint">Skontaktuj się z administratorem, aby przywrócić podgląd ekranu.</p>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
-                        </div>
-                    <?php endif; ?>
-                </div>
-            </details>
-        </article>
-
-        <article class="panel">
-            <details class="panel__drawer" data-panel-drawer open>
-                <summary class="panel__header panel__header--collapsible">
-                    <h2 class="panel__drawer-title">Panel Komputera</h2>
-                    <span class="drawer__chevron" aria-hidden="true"></span>
-                </summary>
-                <div class="panel__body panel__body--compact">
-                    <p>Przydatne skróty do zarządzania komputerem. Część modułów jest w przygotowaniu.</p>
-                    <div class="panel__actions-grid">
-                        <?php if ($canAccessHome): ?>
-                            <a class="btn btn--full" href="<?= htmlspecialchars($notificationsUrl, ENT_QUOTES) ?>">Panel komunikatów</a>
-                        <?php else: ?>
-                            <span class="btn btn--full is-disabled" aria-disabled="true">Panel komunikatów</span>
                         <?php endif; ?>
-                        <?php if ($canUseTerminal): ?>
-                            <a class="btn btn--full" href="<?= htmlspecialchars($terminalUrl, ENT_QUOTES) ?>">Terminal</a>
-                        <?php else: ?>
-                            <span class="btn btn--full is-disabled" aria-disabled="true">Terminal</span>
-                        <?php endif; ?>
-                        <?php if ($canAccessHome): ?>
-                            <a class="btn btn--full" href="<?= htmlspecialchars($logErrorsUrl, ENT_QUOTES) ?>">Logi/Błędy</a>
-                        <?php else: ?>
-                            <span class="btn btn--full is-disabled" aria-disabled="true">Logi/Błędy</span>
-                        <?php endif; ?>
-                        <button type="button" class="btn btn--full" disabled>Urządzenia Wejścia</button>
-                        <?php if ($canUseFileManager): ?>
-                            <a class="btn btn--full" href="<?= htmlspecialchars($fileManagerUrl, ENT_QUOTES) ?>">Menedżer plików</a>
-                        <?php else: ?>
-                            <span class="btn btn--full is-disabled" aria-disabled="true">Menedżer plików</span>
-                        <?php endif; ?>
-                        <?php if ($canUseInternet): ?>
-                            <a class="btn btn--full" href="<?= htmlspecialchars($internetUrl, ENT_QUOTES) ?>">Internet</a>
-                        <?php else: ?>
-                            <span class="btn btn--full is-disabled" aria-disabled="true">Internet</span>
-                        <?php endif; ?>
-                        <button type="button" class="btn btn--full" disabled>Ustawienia</button>
                     </div>
-                </div>
-            </details>
-        </article>
+                </details>
+            </article>
 
-        <?php if ($showAgentInfoSection || $showCredentialsSection || $showMetadataSection): ?>
-            <article class="panel panel--accordion" data-info-accordion>
+            <article class="panel">
                 <details class="panel__drawer" data-panel-drawer open>
                     <summary class="panel__header panel__header--collapsible">
-                        <h2 class="panel__drawer-title">Szczegóły agenta</h2>
+                        <h2 class="panel__drawer-title">Panel Komputera</h2>
                         <span class="drawer__chevron" aria-hidden="true"></span>
                     </summary>
-                    <div class="panel__body panel__body--accordion" data-info-accordion-body>
-                        <?php if ($showAgentInfoSection): ?>
-                            <details class="drawer is-open" data-info-section open>
-                                <summary>
-                                    <span>Informacje o Agencie</span>
-                                    <span class="drawer__chevron" aria-hidden="true"></span>
-                                </summary>
-                                <div class="drawer__content">
-                                    <?php if ($allowAgentInfo): ?>
-                                        <div class="drawer__grid">
-                                            <div class="drawer__row">
-                                                <span class="panel__label">Ostatnie połączenie</span>
-                                                <p class="panel__value">
-                                                    <span data-agent-last-heartbeat><?= $lastHeartbeat ? htmlspecialchars($lastHeartbeat) : 'brak danych' ?></span>
-                                                    <?php if ($lastHeartbeatAgo): ?>
-                                                        <span class="muted" data-agent-last-heartbeat-ago><?= htmlspecialchars($lastHeartbeatAgo) ?></span>
-                                                    <?php endif; ?>
-                                                </p>
-                                            </div>
-                                            <div class="drawer__row">
-                                                <span class="panel__label">Uprawnienia agenta</span>
-                                                <div class="drawer__value">
-                                                    <span class="<?= htmlspecialchars($agentAdminBadge['class']) ?>" data-agent-admin-badge><?= htmlspecialchars($agentAdminBadge['label']) ?></span>
-                                                    <?php if ($showAdminRequestControl): ?>
-                                                        <form method="post" class="drawer__action-form" data-agent-admin-form>
-                                                            <input type="hidden" name="form_action" value="request_admin_privileges">
-                                                            <button type="submit"
-                                                                    class="<?= htmlspecialchars($adminButtonClasses) ?>"
-                                                                    data-agent-request-admin
-                                                                    data-agent-admin-state="<?= htmlspecialchars($adminControlState) ?>"
-                                                                    data-agent-initial-is-admin="<?= $agentInfo['is_admin'] === null ? '' : ($agentInfo['is_admin'] ? 'true' : 'false') ?>"
-                                                                    aria-disabled="<?= $adminControlState !== 'ready' ? 'true' : 'false' ?>"
-                                                                    data-remote-action<?= ($canRequestAdmin && !$isLockdown && $canAccessHome) ? '' : ' disabled' ?>>Wymuś uprawnienia administratora</button>
-                                                        </form>
-                                                        <?php if (!$canRequestAdmin || $isLockdown): ?>
-                                                            <p class="muted">Wysyłanie próśb o podniesienie uprawnień zostało zablokowane.</p>
-                                                        <?php endif; ?>
-                                                    <?php endif; ?>
-                                                </div>
-                                            </div>
-                                            <?php if ($showAutostartControl): ?>
-                                                <div class="drawer__row">
-                                                    <span class="panel__label">Autostart agenta</span>
-                                                    <div class="drawer__value">
-                                                        <span class="<?= htmlspecialchars($agentAutostartBadge['class']) ?>" data-agent-autostart-badge><?= htmlspecialchars($agentAutostartBadge['label']) ?></span>
-                                                        <?php if ($canManageAutostart && !$isLockdown && $canAccessHome): ?>
-                                                            <button type="button"
-                                                                    class="btn btn--ghost btn--small"
-                                                                    data-agent-autostart-toggle
-                                                                    title="Zarządzaj ustawieniami autostartu">Zarządzaj</button>
-                                                        <?php else: ?>
-                                                            <button type="button"
-                                                                    class="btn btn--ghost btn--small is-disabled"
-                                                                    disabled
-                                                                    title="Funkcja niedostępna w tych uprawnieniach">Zarządzaj</button>
-                                                        <?php endif; ?>
-                                                    </div>
-                                                </div>
-                                            <?php endif; ?>
-                                        </div>
-                                    <?php else: ?>
-                                        <p class="muted">Brak dostępu do informacji o agencie.</p>
-                                    <?php endif; ?>
-                                </div>
-                            </details>
-                            <details class="drawer" data-info-section>
-                                <summary>
-                                    <span>Informacje o wersji Agenta</span>
-                                    <span class="drawer__chevron" aria-hidden="true"></span>
-                                </summary>
-                                <div class="drawer__content">
-                                    <?php if ($allowAgentInfo): ?>
-                                        <div class="drawer__grid">
-                                            <div class="drawer__row" data-agent-update-section>
-                                                <span class="panel__label">Status wersji agenta</span>
-                                                <div class="drawer__value">
-                                                    <article class="agent-version-card" data-agent-update-card>
-                                                        <header class="agent-version-card__header">
-                                                            <div class="agent-version-card__status" data-agent-version>
-                                                                <button type="button"
-                                                                        class="agent-version-status-button <?= htmlspecialchars($agentUpdateIndicatorClass) ?>"
-                                                                        data-version-status
-                                                                        data-update-modal-trigger
-                                                                        title="<?= htmlspecialchars($agentUpdateIndicatorTitle) ?>"
-                                                                        aria-label="<?= htmlspecialchars($agentUpdateIndicatorTitle) ?>"
-                                                                        <?= $agentInfo['version'] ? '' : 'disabled' ?>>
-                                                                    <span class="agent-version-status-button__icon" aria-hidden="true"></span>
-                                                                    <span class="agent-version-status-button__label" data-version-status-label><?= htmlspecialchars($agentUpdateIndicatorText) ?></span>
-                                                                </button>
-                                                                <div class="agent-version-card__status-info">
-                                                                    <span class="agent-version-card__title">Wersja agenta</span>
-                                                                    <div class="agent-version-card__version">
-                                                                        <span class="agent-version-card__value<?= $agentInfo['version'] ? '' : ' is-hidden' ?>" data-agent-version-value><?= $agentInfo['version'] ? htmlspecialchars($agentInfo['version']) : '' ?></span>
-                                                                        <span class="agent-version-card__empty muted<?= $agentInfo['version'] ? ' is-hidden' : '' ?>" data-agent-version-empty>brak danych</span>
-                                                                    </div>
-                                                                    <?php if ($latestAgentUpdate && !$agentHasLatestVersion): ?>
-                                                                        <span class="agent-version-card__meta agent-version-latest" data-agent-version-latest>
-                                                                            Najnowsza: <?= htmlspecialchars($latestAgentUpdate['version'] ?? '') ?>
-                                                                        </span>
-                                                                    <?php endif; ?>
-                                                                </div>
-                                                            </div>
-                                                            <div class="agent-version-card__latest" data-agent-update-target-row<?= $agentUpdateTargetVersion ? '' : ' hidden' ?>>
-                                                                <span class="agent-version-card__latest-label">Najnowsza wersja</span>
-                                                                <div class="agent-version-card__latest-value">
-                                                                    <span class="agent-version-card__value" data-agent-update-target><?= $agentUpdateTargetVersion ? htmlspecialchars($agentUpdateTargetVersion) : '' ?></span>
-                                                                    <span class="agent-version-card__meta<?= $agentUpdateTargetReleasedLabel ? '' : ' is-hidden' ?>" data-agent-update-target-date>
-                                                                        <?= $agentUpdateTargetReleasedLabel ? 'Wydana ' . htmlspecialchars($agentUpdateTargetReleasedLabel) : '' ?>
-                                                                    </span>
-                                                                </div>
-                                                            </div>
-                                                        </header>
-                                                        <div class="agent-version-card__body">
-                                                            <div class="agent-version-card__stat">
-                                                                <span class="agent-version-card__stat-label">Aktualna wersja</span>
-                                                                <span class="agent-version-card__stat-value" data-agent-update-current>
-                                                                    <?= $agentInfo['version'] ? htmlspecialchars($agentInfo['version']) : 'brak danych' ?>
-                                                                </span>
-                                                            </div>
-                                                            <p class="agent-version-card__message" data-agent-update-message><?= htmlspecialchars($agentVersionMessage) ?></p>
-                                                        </div>
-                                                        <footer class="agent-version-card__actions">
-                                                            <button type="button"
-                                                                    class="btn btn--ghost btn--small<?= $agentUpdateTargetVersion ? '' : ' is-disabled' ?>"
-                                                                    data-agent-update-open<?= $agentUpdateTargetVersion ? '' : ' disabled' ?> <?= $agentUpdateTargetVersion ? '' : 'hidden' ?>>Lista zmian</button>
-                                                            <button type="button"
-                                                                    class="btn btn--primary btn--small<?= (!$agentHasLatestVersion && $agentUpdateTargetVersion) ? '' : ' is-disabled' ?>"
-                                                                    data-agent-update-trigger<?= (!$agentHasLatestVersion && $agentUpdateTargetVersion) ? '' : ' disabled' ?>>Zaktualizuj do najnowszej wersji</button>
-                                                        </footer>
-                                                    </article>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    <?php else: ?>
-                                        <p class="muted">Brak dostępu do informacji o wersji agenta.</p>
-                                    <?php endif; ?>
-                                </div>
-                            </details>
-                        <?php endif; ?>
-                        <?php if ($showCredentialsSection): ?>
-                            <details class="drawer" data-info-section>
-                                <summary>
-                                    <span>Dane uwierzytelniające</span>
-                                <span class="drawer__chevron" aria-hidden="true"></span>
-                            </summary>
-                            <div class="drawer__content">
-                                <?php if ($allowCredentials): ?>
-                                    <div class="drawer__grid">
-                                        <?php $applicationIdMask = str_repeat('•', max(8, min(32, strlen((string) $computer['application_id'])))); ?>
-                                        <div class="drawer__row">
-                                            <span class="panel__label">Identyfikator aplikacji</span>
-                                            <div class="drawer__value">
-                                                <div class="credential" data-credential>
-                                                    <code class="credential__code" data-credential-mask><?= htmlspecialchars($applicationIdMask) ?></code>
-                                                    <code class="credential__code credential__code--secret is-hidden" data-credential-value><?= htmlspecialchars($computer['application_id']) ?></code>
-                                                    <div class="credential__actions">
-                                                        <button type="button" class="btn btn--ghost btn--small" data-credential-toggle aria-expanded="false">Pokaż</button>
-                                                        <button type="button" class="btn btn--ghost btn--small" data-copy-text="<?= htmlspecialchars($computer['application_id']) ?>">Skopiuj</button>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </div>
-                                        <?php if (!empty($computer['token'])): ?>
-                                            <?php $tokenMask = str_repeat('•', max(8, min(32, strlen((string) $computer['token'])))); ?>
-                                            <div class="drawer__row">
-                                                <span class="panel__label">Token dostępu</span>
-                                                <div class="drawer__value">
-                                                    <div class="credential" data-credential>
-                                                        <code class="credential__code" data-credential-mask><?= htmlspecialchars($tokenMask) ?></code>
-                                                        <code class="credential__code credential__code--secret is-hidden" data-credential-value><?= htmlspecialchars($computer['token']) ?></code>
-                                                        <div class="credential__actions">
-                                                            <button type="button" class="btn btn--ghost btn--small" data-copy-text="<?= htmlspecialchars($computer['token']) ?>">Skopiuj</button>
-                                                            <button type="button" class="btn btn--ghost btn--small" data-credential-toggle aria-expanded="false">Pokaż</button>
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        <?php endif; ?>
-                                    </div>
-                                    <?php if (empty($computer['token'])): ?>
-                                        <p class="muted">Brak tokena do wyświetlenia.</p>
-                                    <?php endif; ?>
-                                <?php else: ?>
-                                    <p class="muted">Brak dostępu do danych uwierzytelniających.</p>
-                                <?php endif; ?>
-                            </div>
-                        </details>
-                    <?php endif; ?>
-
-                    <?php if ($showMetadataSection): ?>
-                        <details class="drawer" data-info-section>
-                            <summary>
-                                <span>Metadane</span>
-                                <span class="drawer__chevron" aria-hidden="true"></span>
-                            </summary>
-                            <div class="drawer__content">
-                                <?php if ($allowMetadata): ?>
-                                    <?php if ($metaRows): ?>
-                                        <div class="drawer__grid">
-                                            <?php foreach ($metaRows as $row): ?>
-                                                <div class="drawer__row">
-                                                    <span class="panel__label"><?= htmlspecialchars($row['label']) ?></span>
-                                                    <p class="panel__value"><?= htmlspecialchars((string) $row['value']) ?></p>
-                                                </div>
-                                            <?php endforeach; ?>
-                                        </div>
-                                    <?php else: ?>
-                                        <p class="muted">Brak dodatkowych metadanych.</p>
-                                    <?php endif; ?>
-                                <?php else: ?>
-                                    <p class="muted">Brak dostępu do metadanych.</p>
-                                <?php endif; ?>
-                            </div>
-                        </details>
-                    <?php endif; ?>
+                    <div class="panel__body panel__body--compact">
+                        <p>Przydatne skróty do zarządzania komputerem. Część modułów jest w przygotowaniu.</p>
+                        <div class="panel__actions-grid">
+                            <?php if ($canAccessHome): ?>
+                                <a class="btn btn--full" href="<?= htmlspecialchars($notificationsUrl, ENT_QUOTES) ?>">Panel komunikatów</a>
+                            <?php else: ?>
+                                <span class="btn btn--full is-disabled" aria-disabled="true">Panel komunikatów</span>
+                            <?php endif; ?>
+                            <?php if ($canUseTerminal): ?>
+                                <a class="btn btn--full" href="<?= htmlspecialchars($terminalUrl, ENT_QUOTES) ?>">Terminal</a>
+                            <?php else: ?>
+                                <span class="btn btn--full is-disabled" aria-disabled="true">Terminal</span>
+                            <?php endif; ?>
+                            <?php if ($canAccessHome): ?>
+                                <a class="btn btn--full" href="<?= htmlspecialchars($logErrorsUrl, ENT_QUOTES) ?>">Logi/Błędy</a>
+                            <?php else: ?>
+                                <span class="btn btn--full is-disabled" aria-disabled="true">Logi/Błędy</span>
+                            <?php endif; ?>
+                            <button type="button" class="btn btn--full" disabled>Urządzenia Wejścia</button>
+                            <?php if ($canUseFileManager): ?>
+                                <a class="btn btn--full" href="<?= htmlspecialchars($fileManagerUrl, ENT_QUOTES) ?>">Menedżer plików</a>
+                            <?php else: ?>
+                                <span class="btn btn--full is-disabled" aria-disabled="true">Menedżer plików</span>
+                            <?php endif; ?>
+                            <?php if ($canUseInternet): ?>
+                                <a class="btn btn--full" href="<?= htmlspecialchars($internetUrl, ENT_QUOTES) ?>">Internet</a>
+                            <?php else: ?>
+                                <span class="btn btn--full is-disabled" aria-disabled="true">Internet</span>
+                            <?php endif; ?>
+                            <button type="button" class="btn btn--full" disabled>Ustawienia</button>
+                        </div>
                     </div>
                 </details>
             </article>
-        <?php endif; ?>
-    </aside>
+
+            <?php if ($showAgentInfoSection || $showCredentialsSection || $showMetadataSection): ?>
+                <article class="panel panel--accordion" data-info-accordion>
+                    <details class="panel__drawer" data-panel-drawer open>
+                        <summary class="panel__header panel__header--collapsible">
+                            <h2 class="panel__drawer-title">Szczegóły agenta</h2>
+                            <span class="drawer__chevron" aria-hidden="true"></span>
+                        </summary>
+                        <div class="panel__body panel__body--accordion" data-info-accordion-body>
+                            <?php if ($showAgentInfoSection): ?>
+                                <details class="drawer is-open" data-info-section open>
+                                    <summary>
+                                        <span>Informacje o Agencie</span>
+                                        <span class="drawer__chevron" aria-hidden="true"></span>
+                                    </summary>
+                                    <div class="drawer__content">
+                                        <?php if ($allowAgentInfo): ?>
+                                            <div class="drawer__grid">
+                                                <div class="drawer__row">
+                                                    <span class="panel__label">Ostatnie połączenie</span>
+                                                    <p class="panel__value">
+                                                        <span data-agent-last-heartbeat><?= $lastHeartbeat ? htmlspecialchars($lastHeartbeat) : 'brak danych' ?></span>
+                                                        <?php if ($lastHeartbeatAgo): ?>
+                                                            <span class="muted" data-agent-last-heartbeat-ago><?= htmlspecialchars($lastHeartbeatAgo) ?></span>
+                                                        <?php endif; ?>
+                                                    </p>
+                                                </div>
+                                                <div class="drawer__row">
+                                                    <span class="panel__label">Uprawnienia agenta</span>
+                                                    <div class="drawer__value">
+                                                        <span class="<?= htmlspecialchars($agentAdminBadge['class']) ?>" data-agent-admin-badge><?= htmlspecialchars($agentAdminBadge['label']) ?></span>
+                                                        <?php if ($showAdminRequestControl): ?>
+                                                            <form method="post" class="drawer__action-form" data-agent-admin-form>
+                                                                <input type="hidden" name="form_action" value="request_admin_privileges">
+                                                                <button type="submit"
+                                                                        class="<?= htmlspecialchars($adminButtonClasses) ?>"
+                                                                        data-agent-request-admin
+                                                                        data-agent-admin-state="<?= htmlspecialchars($adminControlState) ?>"
+                                                                        data-agent-initial-is-admin="<?= $agentInfo['is_admin'] === null ? '' : ($agentInfo['is_admin'] ? 'true' : 'false') ?>"
+                                                                        aria-disabled="<?= $adminControlState !== 'ready' ? 'true' : 'false' ?>"
+                                                                        data-remote-action<?= ($canRequestAdmin && !$isLockdown && $canAccessHome) ? '' : ' disabled' ?>>Wymuś uprawnienia administratora</button>
+                                                            </form>
+                                                            <?php if (!$canRequestAdmin || $isLockdown): ?>
+                                                                <p class="muted">Wysyłanie próśb o podniesienie uprawnień zostało zablokowane.</p>
+                                                            <?php endif; ?>
+                                                        <?php endif; ?>
+                                                    </div>
+                                                </div>
+                                                <?php if ($showAutostartControl): ?>
+                                                    <div class="drawer__row">
+                                                        <span class="panel__label">Autostart agenta</span>
+                                                        <div class="drawer__value">
+                                                            <span class="<?= htmlspecialchars($agentAutostartBadge['class']) ?>" data-agent-autostart-badge><?= htmlspecialchars($agentAutostartBadge['label']) ?></span>
+                                                            <?php if ($canManageAutostart && !$isLockdown && $canAccessHome): ?>
+                                                                <button type="button"
+                                                                        class="btn btn--ghost btn--small"
+                                                                        data-agent-autostart-toggle
+                                                                        title="Zarządzaj ustawieniami autostartu">Zarządzaj</button>
+                                                            <?php else: ?>
+                                                                <button type="button"
+                                                                        class="btn btn--ghost btn--small is-disabled"
+                                                                        disabled
+                                                                        title="Funkcja niedostępna w tych uprawnieniach">Zarządzaj</button>
+                                                            <?php endif; ?>
+                                                        </div>
+                                                    </div>
+                                                <?php endif; ?>
+                                            </div>
+                                        <?php else: ?>
+                                            <p class="muted">Brak dostępu do informacji o agencie.</p>
+                                        <?php endif; ?>
+                                    </div>
+                                </details>
+                                <details class="drawer" data-info-section>
+                                    <summary>
+                                        <span>Informacje o wersji Agenta</span>
+                                        <span class="drawer__chevron" aria-hidden="true"></span>
+                                    </summary>
+                                    <div class="drawer__content">
+                                        <?php if ($allowAgentInfo): ?>
+                                            <div class="drawer__grid">
+                                                <div class="drawer__row" data-agent-update-section>
+                                                    <span class="panel__label">Status wersji agenta</span>
+                                                    <div class="drawer__value">
+                                                        <article class="agent-version-card" data-agent-update-card>
+                                                            <header class="agent-version-card__header">
+                                                                <div class="agent-version-card__status" data-agent-version>
+                                                                    <div class="agent-version-card__status-info">
+                                                                        <span class="agent-version-card__title">Wersja agenta</span>
+                                                                        <div class="agent-version-card__version">
+                                                                            <span class="agent-version-card__value<?= $agentInfo['version'] ? '' : ' is-hidden' ?>" data-agent-version-value><?= $agentInfo['version'] ? htmlspecialchars($agentInfo['version']) : '' ?></span>
+                                                                            <span class="agent-version-card__empty muted<?= $agentInfo['version'] ? ' is-hidden' : '' ?>" data-agent-version-empty>brak danych</span>
+                                                                        </div>
+                                                                        <?php if ($latestAgentUpdate && !$agentHasLatestVersion): ?>
+                                                                            <span class="agent-version-card__meta agent-version-latest" data-agent-version-latest>
+                                                                            Najnowsza: <?= htmlspecialchars($latestAgentUpdate['version'] ?? '') ?>
+                                                                        </span>
+                                                                        <?php endif; ?>
+                                                                    </div>
+                                                                </div>
+                                                                <div class="agent-version-card__latest" data-agent-update-target-row<?= $agentUpdateTargetVersion ? '' : ' hidden' ?>>
+                                                                    <span class="agent-version-card__latest-label">Najnowsza wersja</span>
+                                                                    <div class="agent-version-card__latest-value">
+                                                                        <span class="agent-version-card__value" data-agent-update-target><?= $agentUpdateTargetVersion ? htmlspecialchars($agentUpdateTargetVersion) : '' ?></span>
+                                                                        <span class="agent-version-card__meta<?= $agentUpdateTargetReleasedLabel ? '' : ' is-hidden' ?>" data-agent-update-target-date>
+                                                                        <?= $agentUpdateTargetReleasedLabel ? 'Wydana ' . htmlspecialchars($agentUpdateTargetReleasedLabel) : '' ?>
+                                                                    </span>
+                                                                    </div>
+                                                                </div>
+                                                            </header>
+                                                            <div class="agent-version-card__body">
+                                                                <div class="agent-version-card__stat">
+                                                                    <span class="agent-version-card__stat-label">Aktualna wersja</span>
+                                                                    <span class="agent-version-card__stat-value" data-agent-update-current>
+                                                                    <?= $agentInfo['version'] ? htmlspecialchars($agentInfo['version']) : 'brak danych' ?>
+                                                                </span>
+                                                                </div>
+                                                                <p class="agent-version-card__message" data-agent-update-message><?= htmlspecialchars($agentVersionMessage) ?></p>
+                                                            </div>
+                                                            <footer class="agent-version-card__actions">
+                                                                <button type="button"
+                                                                        class="btn btn--ghost btn--small<?= $agentUpdateTargetVersion ? '' : ' is-disabled' ?>"
+                                                                        data-agent-update-open<?= $agentUpdateTargetVersion ? '' : ' disabled' ?> <?= $agentUpdateTargetVersion ? '' : 'hidden' ?>>Lista zmian</button>
+                                                                <button type="button"
+                                                                        class="btn btn--primary btn--small<?= (!$agentHasLatestVersion && $agentUpdateTargetVersion) ? '' : ' is-disabled' ?>"
+                                                                        data-agent-update-trigger<?= (!$agentHasLatestVersion && $agentUpdateTargetVersion) ? '' : ' disabled' ?>>Zaktualizuj do najnowszej wersji</button>
+                                                            </footer>
+                                                        </article>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        <?php else: ?>
+                                            <p class="muted">Brak dostępu do informacji o wersji agenta.</p>
+                                        <?php endif; ?>
+                                    </div>
+                                </details>
+                            <?php endif; ?>
+                            <?php if ($showCredentialsSection): ?>
+                                <details class="drawer" data-info-section>
+                                    <summary>
+                                        <span>Dane uwierzytelniające</span>
+                                        <span class="drawer__chevron" aria-hidden="true"></span>
+                                    </summary>
+                                    <div class="drawer__content">
+                                        <?php if ($allowCredentials): ?>
+                                            <div class="drawer__grid">
+                                                <?php $applicationIdMask = str_repeat('•', max(8, min(32, strlen((string) $computer['application_id'])))); ?>
+                                                <div class="drawer__row">
+                                                    <span class="panel__label">Identyfikator aplikacji</span>
+                                                    <div class="drawer__value">
+                                                        <div class="credential" data-credential>
+                                                            <code class="credential__code" data-credential-mask><?= htmlspecialchars($applicationIdMask) ?></code>
+                                                            <code class="credential__code credential__code--secret is-hidden" data-credential-value><?= htmlspecialchars($computer['application_id']) ?></code>
+                                                            <div class="credential__actions">
+                                                                <button type="button" class="btn btn--ghost btn--small" data-credential-toggle aria-expanded="false">Pokaż</button>
+                                                                <button type="button" class="btn btn--ghost btn--small" data-copy-text="<?= htmlspecialchars($computer['application_id']) ?>">Skopiuj</button>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                                <?php if (!empty($computer['token'])): ?>
+                                                    <?php $tokenMask = str_repeat('•', max(8, min(32, strlen((string) $computer['token'])))); ?>
+                                                    <div class="drawer__row">
+                                                        <span class="panel__label">Token dostępu</span>
+                                                        <div class="drawer__value">
+                                                            <div class="credential" data-credential>
+                                                                <code class="credential__code" data-credential-mask><?= htmlspecialchars($tokenMask) ?></code>
+                                                                <code class="credential__code credential__code--secret is-hidden" data-credential-value><?= htmlspecialchars($computer['token']) ?></code>
+                                                                <div class="credential__actions">
+                                                                    <button type="button" class="btn btn--ghost btn--small" data-copy-text="<?= htmlspecialchars($computer['token']) ?>">Skopiuj</button>
+                                                                    <button type="button" class="btn btn--ghost btn--small" data-credential-toggle aria-expanded="false">Pokaż</button>
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                <?php endif; ?>
+                                            </div>
+                                            <?php if (empty($computer['token'])): ?>
+                                                <p class="muted">Brak tokena do wyświetlenia.</p>
+                                            <?php endif; ?>
+                                        <?php else: ?>
+                                            <p class="muted">Brak dostępu do danych uwierzytelniających.</p>
+                                        <?php endif; ?>
+                                    </div>
+                                </details>
+                            <?php endif; ?>
+
+                            <?php if ($showMetadataSection): ?>
+                                <details class="drawer" data-info-section>
+                                    <summary>
+                                        <span>Metadane</span>
+                                        <span class="drawer__chevron" aria-hidden="true"></span>
+                                    </summary>
+                                    <div class="drawer__content">
+                                        <?php if ($allowMetadata): ?>
+                                            <?php if ($metaRows): ?>
+                                                <div class="drawer__grid">
+                                                    <?php foreach ($metaRows as $row): ?>
+                                                        <div class="drawer__row">
+                                                            <span class="panel__label"><?= htmlspecialchars($row['label']) ?></span>
+                                                            <p class="panel__value"><?= htmlspecialchars((string) $row['value']) ?></p>
+                                                        </div>
+                                                    <?php endforeach; ?>
+                                                </div>
+                                            <?php else: ?>
+                                                <p class="muted">Brak dodatkowych metadanych.</p>
+                                            <?php endif; ?>
+                                        <?php else: ?>
+                                            <p class="muted">Brak dostępu do metadanych.</p>
+                                        <?php endif; ?>
+                                    </div>
+                                </details>
+                            <?php endif; ?>
+                        </div>
+                    </details>
+                </article>
+            <?php endif; ?>
+        </aside>
     <?php endif; ?>
 </main>
-    <div class="modal" data-login-modal hidden>
-        <div class="modal__overlay" data-login-modal-close></div>
-        <div class="modal__dialog" role="dialog" aria-modal="true" aria-labelledby="login-modal-title">
-            <button type="button" class="modal__close" aria-label="Zamknij" data-login-modal-close></button>
-            <header class="modal__header">
-                <h2 id="login-modal-title">Zaloguj użytkownika</h2>
-                <p>Wprowadź dane logowania, aby zdalnie zalogować użytkownika.</p>
-            </header>
-            <section class="modal__body">
-                <form class="modal__form" method="post" data-login-modal-form>
-                    <input type="hidden" name="form_action" value="login_user">
-                    <div class="modal__section">
-                        <label class="modal__label" for="login_modal_user_select">Wybierz użytkownika</label>
-                        <?php if ($localUsersList): ?>
-                            <select id="login_modal_user_select" name="login_user_select" data-login-user-select required>
-                                <option value="" disabled selected>Wybierz użytkownika...</option>
-                                <?php foreach ($localUsersList as $localUser): ?>
-                                    <option value="<?= htmlspecialchars($localUser) ?>"><?= htmlspecialchars($localUser) ?></option>
-                                <?php endforeach; ?>
-                                <option value="__manual__">Inny użytkownik...</option>
-                            </select>
-                        <?php else: ?>
-                            <p class="modal__hint">Brak listy lokalnych kont. Wpisz nazwę użytkownika ręcznie.</p>
-                        <?php endif; ?>
-                    </div>
-                    <div class="modal__section<?= $localUsersList ? ' is-hidden' : '' ?>" data-login-user-manual>
-                        <label class="modal__label" for="login_modal_username">Nazwa użytkownika</label>
-                        <input
+<div class="modal" data-login-modal hidden>
+    <div class="modal__overlay" data-login-modal-close></div>
+    <div class="modal__dialog" role="dialog" aria-modal="true" aria-labelledby="login-modal-title">
+        <button type="button" class="modal__close" aria-label="Zamknij" data-login-modal-close></button>
+        <header class="modal__header">
+            <h2 id="login-modal-title">Zaloguj użytkownika</h2>
+            <p>Wprowadź dane logowania, aby zdalnie zalogować użytkownika.</p>
+        </header>
+        <section class="modal__body">
+            <form class="modal__form" method="post" data-login-modal-form>
+                <input type="hidden" name="form_action" value="login_user">
+                <div class="modal__section">
+                    <label class="modal__label" for="login_modal_user_select">Wybierz użytkownika</label>
+                    <?php if ($localUsersList): ?>
+                        <select id="login_modal_user_select" name="login_user_select" data-login-user-select required>
+                            <option value="" disabled selected>Wybierz użytkownika...</option>
+                            <?php foreach ($localUsersList as $localUser): ?>
+                                <option value="<?= htmlspecialchars($localUser) ?>"><?= htmlspecialchars($localUser) ?></option>
+                            <?php endforeach; ?>
+                            <option value="__manual__">Inny użytkownik...</option>
+                        </select>
+                    <?php else: ?>
+                        <p class="modal__hint">Brak listy lokalnych kont. Wpisz nazwę użytkownika ręcznie.</p>
+                    <?php endif; ?>
+                </div>
+                <div class="modal__section<?= $localUsersList ? ' is-hidden' : '' ?>" data-login-user-manual>
+                    <label class="modal__label" for="login_modal_username">Nazwa użytkownika</label>
+                    <input
                             type="text"
                             id="login_modal_username"
                             name="login_username"
                             maxlength="190"
                             autocomplete="username"
                             <?= $localUsersList ? '' : 'required' ?>
-                        >
-                    </div>
-                    <div class="modal__section">
-                        <label class="modal__label" for="login_modal_secret">Hasło lub PIN</label>
-                        <input type="password" id="login_modal_secret" name="login_secret" autocomplete="current-password">
-                    </div>
-                    <div class="modal__section">
-                        <span class="modal__label">Rodzaj danych logowania</span>
-                        <div class="modal__options">
-                            <label class="modal__option"><input type="radio" name="login_secret_type" value="password" checked> Hasło</label>
-                            <label class="modal__option"><input type="radio" name="login_secret_type" value="pin"> PIN</label>
-                            <label class="modal__option"><input type="radio" name="login_secret_type" value="none"> Brak hasła</label>
-                        </div>
-                    </div>
-                    <div class="modal__actions">
-                        <button type="button" class="btn btn--ghost" data-login-modal-close>Anuluj</button>
-                        <button type="submit" class="btn btn--primary" data-login-modal-submit>Zaloguj użytkownika</button>
-                    </div>
-                </form>
-            </section>
-        </div>
-    </div>
-    <div class="modal" data-update-modal hidden data-update-required="<?= $agentUpdateRequiresAttention ? 'true' : 'false' ?>">
-        <div class="modal__overlay" data-update-modal-close></div>
-        <div class="modal__dialog modal__dialog--wide" role="dialog" aria-modal="true" aria-labelledby="update-modal-title">
-            <button type="button" class="modal__close" aria-label="Zamknij" data-update-modal-close></button>
-            <header class="modal__header" data-update-modal-status>
-                <h2 id="update-modal-title">Status aktualizacji agenta</h2>
-                <p class="modal__feedback <?= $agentUpdateRequiresAttention ? 'modal__feedback--warning' : 'modal__feedback--success' ?>"
-                   data-update-modal-status-message>
-                    <?= $agentUpdateRequiresAttention
-                        ? 'Na tym komputerze dostępna jest nowsza wersja agenta.'
-                        : 'Agent korzysta z najnowszej wersji.' ?>
-                </p>
-            </header>
-            <section class="modal__body" data-update-modal-body>
-                <div class="modal__section" data-update-modal-recommended <?= ($recommendedAgentUpdate && !$agentHasLatestVersion) ? '' : 'hidden' ?>>
-                    <h3 class="modal__section-title">Zalecana wersja</h3>
-                    <p data-update-modal-recommended-text>
-                        <?php if ($recommendedAgentUpdate && !$agentHasLatestVersion): ?>
-                            Wersja <strong><?= htmlspecialchars($recommendedAgentUpdate['version'] ?? '') ?></strong>
-                            <?= $recommendedReleaseLabel ? '(wydana ' . htmlspecialchars($recommendedReleaseLabel) . ')' : '' ?>
-                            została oznaczona jako wymagana przez administratora.
-                        <?php else: ?>
-                            Brak wymuszonej aktualizacji.
-                        <?php endif; ?>
-                    </p>
-                    <ul class="modal__list" data-update-modal-recommended-list <?= (!empty($recommendedAgentUpdate['changelog']) && !$agentHasLatestVersion) ? '' : 'hidden' ?>>
-                        <?php if ($recommendedAgentUpdate && !$agentHasLatestVersion): ?>
-                            <?php foreach ($recommendedAgentUpdate['changelog'] as $line): ?>
-                                <li><?= htmlspecialchars($line) ?></li>
-                            <?php endforeach; ?>
-                        <?php endif; ?>
-                    </ul>
+                    >
                 </div>
                 <div class="modal__section">
-                    <h3 class="modal__section-title">Lista zmian</h3>
-                    <div class="modal-update-list" data-update-modal-list <?= $modalUpdates ? '' : 'hidden' ?>>
-                        <?php foreach ($modalUpdates as $entry): ?>
-                            <article class="modal-update-card">
-                                <header class="modal-update-card__header">
-                                    <h4 class="modal-update-card__title">Wersja <?= htmlspecialchars($entry['version'] ?? '—') ?></h4>
-                                    <?php if (!empty($entry['released_label'])): ?>
-                                        <time class="modal-update-card__meta" datetime="<?= htmlspecialchars($entry['released_at'] ?? '') ?>">
-                                            <?= htmlspecialchars($entry['released_label']) ?>
-                                        </time>
-                                    <?php endif; ?>
-                                </header>
-                                <?php if (!empty($entry['changelog'])): ?>
-                                    <ul class="modal-update-card__list">
-                                        <?php foreach ($entry['changelog'] as $line): ?>
-                                            <li><?= htmlspecialchars($line) ?></li>
-                                        <?php endforeach; ?>
-                                    </ul>
-                                <?php else: ?>
-                                    <p class="muted">Brak szczegółów zmian.</p>
-                                <?php endif; ?>
-                            </article>
-                        <?php endforeach; ?>
-                    </div>
-                    <p class="muted" data-update-modal-empty <?= $modalUpdates ? 'hidden' : '' ?>>Agent korzysta z najnowszej wersji. Brak dodatkowych aktualizacji.</p>
+                    <label class="modal__label" for="login_modal_secret">Hasło lub PIN</label>
+                    <input type="password" id="login_modal_secret" name="login_secret" autocomplete="current-password">
                 </div>
-            </section>
-        </div>
+                <div class="modal__section">
+                    <span class="modal__label">Rodzaj danych logowania</span>
+                    <div class="modal__options">
+                        <label class="modal__option"><input type="radio" name="login_secret_type" value="password" checked> Hasło</label>
+                        <label class="modal__option"><input type="radio" name="login_secret_type" value="pin"> PIN</label>
+                        <label class="modal__option"><input type="radio" name="login_secret_type" value="none"> Brak hasła</label>
+                    </div>
+                </div>
+                <div class="modal__actions">
+                    <button type="button" class="btn btn--ghost" data-login-modal-close>Anuluj</button>
+                    <button type="submit" class="btn btn--primary" data-login-modal-submit>Zaloguj użytkownika</button>
+                </div>
+            </form>
+        </section>
     </div>
+</div>
+<div class="modal" data-update-modal hidden data-update-required="<?= $agentUpdateRequiresAttention ? 'true' : 'false' ?>">
+    <div class="modal__overlay" data-update-modal-close></div>
+    <div class="modal__dialog modal__dialog--wide" role="dialog" aria-modal="true" aria-labelledby="update-modal-title">
+        <button type="button" class="modal__close" aria-label="Zamknij" data-update-modal-close></button>
+        <header class="modal__header" data-update-modal-status>
+            <h2 id="update-modal-title">Status aktualizacji agenta</h2>
+            <p class="modal__feedback <?= $agentUpdateRequiresAttention ? 'modal__feedback--warning' : 'modal__feedback--success' ?>"
+               data-update-modal-status-message>
+                <?= $agentUpdateRequiresAttention
+                        ? 'Na tym komputerze dostępna jest nowsza wersja agenta.'
+                        : 'Agent korzysta z najnowszej wersji.' ?>
+            </p>
+        </header>
+        <section class="modal__body" data-update-modal-body>
+            <div class="modal__section" data-update-modal-recommended <?= ($recommendedAgentUpdate && !$agentHasLatestVersion) ? '' : 'hidden' ?>>
+                <h3 class="modal__section-title">Zalecana wersja</h3>
+                <p data-update-modal-recommended-text>
+                    <?php if ($recommendedAgentUpdate && !$agentHasLatestVersion): ?>
+                        Wersja <strong><?= htmlspecialchars($recommendedAgentUpdate['version'] ?? '') ?></strong>
+                        <?= $recommendedReleaseLabel ? '(wydana ' . htmlspecialchars($recommendedReleaseLabel) . ')' : '' ?>
+                        została oznaczona jako wymagana przez administratora.
+                    <?php else: ?>
+                        Brak wymuszonej aktualizacji.
+                    <?php endif; ?>
+                </p>
+                <ul class="modal__list" data-update-modal-recommended-list <?= (!empty($recommendedAgentUpdate['changelog']) && !$agentHasLatestVersion) ? '' : 'hidden' ?>>
+                    <?php if ($recommendedAgentUpdate && !$agentHasLatestVersion): ?>
+                        <?php foreach ($recommendedAgentUpdate['changelog'] as $line): ?>
+                            <li><?= htmlspecialchars($line) ?></li>
+                        <?php endforeach; ?>
+                    <?php endif; ?>
+                </ul>
+            </div>
+            <div class="modal__section">
+                <h3 class="modal__section-title">Lista zmian</h3>
+                <div class="modal-update-list" data-update-modal-list <?= $modalUpdates ? '' : 'hidden' ?>>
+                    <?php foreach ($modalUpdates as $entry): ?>
+                        <article class="modal-update-card">
+                            <header class="modal-update-card__header">
+                                <h4 class="modal-update-card__title">Wersja <?= htmlspecialchars($entry['version'] ?? '—') ?></h4>
+                                <?php if (!empty($entry['released_label'])): ?>
+                                    <time class="modal-update-card__meta" datetime="<?= htmlspecialchars($entry['released_at'] ?? '') ?>">
+                                        <?= htmlspecialchars($entry['released_label']) ?>
+                                    </time>
+                                <?php endif; ?>
+                            </header>
+                            <?php if (!empty($entry['changelog'])): ?>
+                                <ul class="modal-update-card__list">
+                                    <?php foreach ($entry['changelog'] as $line): ?>
+                                        <li><?= htmlspecialchars($line) ?></li>
+                                    <?php endforeach; ?>
+                                </ul>
+                            <?php else: ?>
+                                <p class="muted">Brak szczegółów zmian.</p>
+                            <?php endif; ?>
+                        </article>
+                    <?php endforeach; ?>
+                </div>
+                <p class="muted" data-update-modal-empty <?= $modalUpdates ? 'hidden' : '' ?>>Agent korzysta z najnowszej wersji. Brak dodatkowych aktualizacji.</p>
+            </div>
+        </section>
+    </div>
+</div>
 <?php if ($showAutostartControl): ?>
     <div class="modal" data-autostart-modal hidden
          data-autostart-enabled="<?= $agentAutostart === null ? '' : ($agentAutostart ? 'true' : 'false') ?>"
@@ -2311,48 +2293,48 @@ $pageCsrf = auth_generate_csrf();
                         <?= htmlspecialchars($agentAutostartLabel) ?>
                     </p>
                     <div class="modal__status-grid" data-autostart-status-grid>
-                    <article class="modal-status-card <?= htmlspecialchars(autostart_card_state_class('admin', $agentAutostartState)) ?>" data-autostart-card="admin">
-                        <div class="modal-status-card__header">
-                            <div>
-                                <h3 class="modal-status-card__title">Autostart (administrator)</h3>
-                                <p class="modal-status-card__subtitle">Tryb „Autostart Admin”</p>
+                        <article class="modal-status-card <?= htmlspecialchars(autostart_card_state_class('admin', $agentAutostartState)) ?>" data-autostart-card="admin">
+                            <div class="modal-status-card__header">
+                                <div>
+                                    <h3 class="modal-status-card__title">Autostart (administrator)</h3>
+                                    <p class="modal-status-card__subtitle">Tryb „Autostart Admin”</p>
+                                </div>
+                                <span class="modal-status-card__chip" data-autostart-card-status><?= htmlspecialchars(autostart_card_state_label('admin', $agentAutostartState)) ?></span>
                             </div>
-                            <span class="modal-status-card__chip" data-autostart-card-status><?= htmlspecialchars(autostart_card_state_label('admin', $agentAutostartState)) ?></span>
-                        </div>
-                        <p class="modal-status-card__description">Tryb „Autostart Admin” uruchamia agenta automatycznie po zalogowaniu z uprawnieniami administratora.</p>
-                    </article>
-                    <article class="modal-status-card <?= htmlspecialchars(autostart_card_state_class('user', $agentAutostartState)) ?>" data-autostart-card="user">
-                        <div class="modal-status-card__header">
-                            <div>
-                                <h3 class="modal-status-card__title">Autostart standardowy</h3>
-                                <p class="modal-status-card__subtitle">Tryb „Autostart Non-Admin”</p>
+                            <p class="modal-status-card__description">Tryb „Autostart Admin” uruchamia agenta automatycznie po zalogowaniu z uprawnieniami administratora.</p>
+                        </article>
+                        <article class="modal-status-card <?= htmlspecialchars(autostart_card_state_class('user', $agentAutostartState)) ?>" data-autostart-card="user">
+                            <div class="modal-status-card__header">
+                                <div>
+                                    <h3 class="modal-status-card__title">Autostart standardowy</h3>
+                                    <p class="modal-status-card__subtitle">Tryb „Autostart Non-Admin”</p>
+                                </div>
+                                <span class="modal-status-card__chip" data-autostart-card-status><?= htmlspecialchars(autostart_card_state_label('user', $agentAutostartState)) ?></span>
                             </div>
-                            <span class="modal-status-card__chip" data-autostart-card-status><?= htmlspecialchars(autostart_card_state_label('user', $agentAutostartState)) ?></span>
-                        </div>
-                        <p class="modal-status-card__description">Tryb „Autostart Non-Admin” pozwala uruchomić agenta po zalogowaniu użytkownika bez podwyższonych uprawnień.</p>
-                    </article>
-                    <article class="modal-status-card <?= htmlspecialchars(autostart_card_state_class('disabled', $agentAutostartState)) ?>" data-autostart-card="disabled">
-                        <div class="modal-status-card__header">
-                            <div>
-                                <h3 class="modal-status-card__title">Brak autostartu</h3>
-                                <p class="modal-status-card__subtitle">Agent poza autostartem</p>
+                            <p class="modal-status-card__description">Tryb „Autostart Non-Admin” pozwala uruchomić agenta po zalogowaniu użytkownika bez podwyższonych uprawnień.</p>
+                        </article>
+                        <article class="modal-status-card <?= htmlspecialchars(autostart_card_state_class('disabled', $agentAutostartState)) ?>" data-autostart-card="disabled">
+                            <div class="modal-status-card__header">
+                                <div>
+                                    <h3 class="modal-status-card__title">Brak autostartu</h3>
+                                    <p class="modal-status-card__subtitle">Agent poza autostartem</p>
+                                </div>
+                                <span class="modal-status-card__chip" data-autostart-card-status><?= htmlspecialchars(autostart_card_state_label('disabled', $agentAutostartState)) ?></span>
                             </div>
-                            <span class="modal-status-card__chip" data-autostart-card-status><?= htmlspecialchars(autostart_card_state_label('disabled', $agentAutostartState)) ?></span>
-                        </div>
-                        <p class="modal-status-card__description">Agent nie jest dodany do autostartu. Włącz wybrany tryb, aby aplikacja startowała automatycznie.</p>
-                    </article>
-                </div>
+                            <p class="modal-status-card__description">Agent nie jest dodany do autostartu. Włącz wybrany tryb, aby aplikacja startowała automatycznie.</p>
+                        </article>
+                    </div>
                 </div>
             </section>
         </div>
     </div>
 <?php endif; ?>
 <div
-    class="modal"
-    data-lock-modal
-    hidden
-    data-lock-initial-overlay="<?= $lockOverlayJson ?>"
-    data-lock-initial-lines="<?= $lockLinesJson ?>"
+        class="modal"
+        data-lock-modal
+        hidden
+        data-lock-initial-overlay="<?= $lockOverlayJson ?>"
+        data-lock-initial-lines="<?= $lockLinesJson ?>"
 >
     <div class="modal__overlay" data-lock-modal-close></div>
     <div class="modal__dialog modal__dialog--wide" role="dialog" aria-modal="true" aria-labelledby="lock-modal-title">
@@ -2367,13 +2349,13 @@ $pageCsrf = auth_generate_csrf();
                 <div class="modal__section">
                     <label for="lock_message">Główny komunikat</label>
                     <input
-                        type="text"
-                        id="lock_message"
-                        name="lock_message"
-                        maxlength="240"
-                        value="<?= htmlspecialchars($lockMessageDefault) ?>"
-                        placeholder="Komputer został zablokowany przez Administratora"
-                        required
+                            type="text"
+                            id="lock_message"
+                            name="lock_message"
+                            maxlength="240"
+                            value="<?= htmlspecialchars($lockMessageDefault) ?>"
+                            placeholder="Komputer został zablokowany przez Administratora"
+                            required
                     >
                     <p class="modal__hint">Krótki komunikat wyświetlany na środku ekranu.</p>
                 </div>
@@ -2405,27 +2387,27 @@ $pageCsrf = auth_generate_csrf();
                     <div>
                         <label for="lock_message_font_size">Rozmiar głównego komunikatu</label>
                         <input
-                            type="number"
-                            id="lock_message_font_size"
-                            name="lock_message_font_size"
-                            min="16"
-                            max="120"
-                            step="1"
-                            value="<?= (int) $lockMessageFontSize ?>"
-                            data-lock-message-font-size
+                                type="number"
+                                id="lock_message_font_size"
+                                name="lock_message_font_size"
+                                min="16"
+                                max="120"
+                                step="1"
+                                value="<?= (int) $lockMessageFontSize ?>"
+                                data-lock-message-font-size
                         >
                     </div>
                     <div>
                         <label for="lock_line_font_size">Rozmiar dodatkowych komunikatów</label>
                         <input
-                            type="number"
-                            id="lock_line_font_size"
-                            name="lock_line_font_size"
-                            min="10"
-                            max="72"
-                            step="1"
-                            value="<?= (int) $lockLineFontSize ?>"
-                            data-lock-line-font-size
+                                type="number"
+                                id="lock_line_font_size"
+                                name="lock_line_font_size"
+                                min="10"
+                                max="72"
+                                step="1"
+                                value="<?= (int) $lockLineFontSize ?>"
+                                data-lock-line-font-size
                         >
                     </div>
                     <div data-lock-background-settings <?= $lockImageMode === 'none' ? '' : 'hidden' ?>>

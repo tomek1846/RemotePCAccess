@@ -2021,6 +2021,13 @@ body.layout--preview .computer-card__hostname {
     border-color: rgba(239, 68, 68, 0.5);
     color: #fecaca;
 }
+
+.btn--success {
+    background: rgba(34, 197, 94, 0.2);
+    border-color: rgba(34, 197, 94, 0.45);
+    color: #bbf7d0;
+}
+
 .btn:disabled,
 .btn[aria-disabled="true"] {
     opacity: 0.55;

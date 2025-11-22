@@ -116,7 +116,6 @@
 
 .screen-player {
     position: relative;
-    overflow: hidden;
     width: min(1340px, 100%);
     margin-inline: auto;
     margin-top: 1.75rem;
@@ -1067,8 +1066,6 @@ body.screen-embed {
     opacity: 0;
     pointer-events: none;
     transition: opacity 0.25s ease;
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 

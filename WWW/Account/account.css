@@ -360,12 +360,8 @@ body.account.account--has-error .account-card--state-error:not(.account-card--lu
     }
 }
 
-.account--landing .account-shell {
-    justify-content: space-between;
-}
-
 .account-panel {
-    flex: 1 1 55%;
+    flex: 0.1 0.1 55%;
     background: linear-gradient(165deg, var(--account-panel) 0%, rgba(8, 16, 34, 0.72) 100%);
     border: 1px solid var(--account-border);
     border-radius: var(--account-radius-lg);
@@ -400,14 +396,6 @@ body.account.account--has-error .account-card--state-error:not(.account-card--lu
     position: relative;
     z-index: 1;
 }
-
-.account-panel--details {
-    flex: 1 1 45%;
-    background: linear-gradient(170deg, var(--account-panel-accent) 0%, rgba(12, 22, 44, 0.72) 100%);
-    border-color: rgba(96, 165, 250, 0.25);
-    box-shadow: var(--account-shadow-lg);
-}
-
 
 .account-branding {
     display: flex;
@@ -487,37 +475,6 @@ body.account.account--has-error .account-card--state-error:not(.account-card--lu
     display: flex;
     flex-wrap: wrap;
     gap: 14px;
-}
-
-.account-panel--details h2 {
-    margin-top: 0;
-    margin-bottom: 12px;
-    font-size: clamp(1.4rem, 2vw, 1.8rem);
-}
-
-.account-benefits {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    display: grid;
-    gap: 14px;
-}
-
-.account-benefits li {
-    position: relative;
-    padding-left: 36px;
-    line-height: 1.65;
-    color: rgba(226, 232, 240, 0.86);
-}
-
-.account-benefits li::before {
-    content: attr(data-icon);
-    position: absolute;
-    left: 0;
-    top: 0;
-    font-size: 1.25rem;
-    line-height: 1;
-    filter: drop-shadow(0 10px 22px rgba(96, 165, 250, 0.4));
 }
 
 .account-disclaimer {
@@ -1288,10 +1245,6 @@ body.account.account--has-error .account-card--state-error:not(.account-card--lu
 
     .account-panel {
         min-height: auto;
-    }
-
-    .account-panel--details {
-        order: 2;
     }
 }
 

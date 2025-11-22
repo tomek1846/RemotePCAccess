@@ -16,7 +16,16 @@
   </component>
   <component name="ChangeListManager">
     <list default="true" id="9dc4b1b3-f541-43d4-b0d2-aa4df547dd17" name="Changes" comment="Usunięto db plki sql">
-      <change beforePath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/System/WakeOnLanManager.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/pl/tomekf1846/Agent/Agent/System/WakeOnLanManager.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/../../WWW/API/status.php" beforeDir="false" afterPath="$PROJECT_DIR$/../../WWW/API/status.php" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/../../WWW/Account/account.css" beforeDir="false" afterPath="$PROJECT_DIR$/../../WWW/Account/account.css" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/../../WWW/Account/account_entry.php" beforeDir="false" afterPath="$PROJECT_DIR$/../../WWW/Account/account_entry.php" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/../../WWW/Ekran/index.php" beforeDir="false" afterPath="$PROJECT_DIR$/../../WWW/Ekran/index.php" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/../../WWW/Ekran/styles.css" beforeDir="false" afterPath="$PROJECT_DIR$/../../WWW/Ekran/styles.css" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/../../WWW/assets/styles.css" beforeDir="false" afterPath="$PROJECT_DIR$/../../WWW/assets/styles.css" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/../../WWW/computer.php" beforeDir="false" afterPath="$PROJECT_DIR$/../../WWW/computer.php" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/../../WWW/index.php" beforeDir="false" afterPath="$PROJECT_DIR$/../../WWW/index.php" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/../../WWW/lib/computers.php" beforeDir="false" afterPath="$PROJECT_DIR$/../../WWW/lib/computers.php" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -90,7 +99,7 @@
     &quot;node.js.selected.package.tslint&quot;: &quot;(autodetect)&quot;,
     &quot;nodejs_package_manager_path&quot;: &quot;npm&quot;,
     &quot;run.code.analysis.last.selected.profile&quot;: &quot;pProject Default&quot;,
-    &quot;settings.editor.selected.configurable&quot;: &quot;http.proxy&quot;,
+    &quot;settings.editor.selected.configurable&quot;: &quot;preferences.pluginManager&quot;,
     &quot;to.speed.mode.migration.done&quot;: &quot;true&quot;,
     &quot;vue.rearranger.settings.migration&quot;: &quot;true&quot;
   }
@@ -130,6 +139,12 @@
       <workItem from="1763142553547" duration="8448000" />
       <workItem from="1763211496312" duration="2544000" />
       <workItem from="1763217934268" duration="393000" />
+      <workItem from="1763229833484" duration="1861000" />
+      <workItem from="1763294528297" duration="1544000" />
+      <workItem from="1763497898158" duration="86000" />
+      <workItem from="1763498002843" duration="204000" />
+      <workItem from="1763745962837" duration="730000" />
+      <workItem from="1763815838588" duration="601000" />
     </task>
     <task id="LOCAL-00001" summary="Zaktualizowano działalność panelu aby był najlepiej zopytymalizowany">
       <option name="closed" value="true" />

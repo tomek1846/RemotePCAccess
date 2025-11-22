@@ -61,16 +61,6 @@ if ($view === 'landing') {
                     </div>
                 </div>
             </section>
-            <aside class="account-panel account-panel--details">
-                <h2>Dlaczego warto?</h2>
-                <ul class="account-benefits">
-                    <li data-icon="🔍">Spektakularne wizualizacje stanu floty i inteligentne alerty w czasie rzeczywistym.</li>
-                    <li data-icon="🔐">Natychmiastowe logowanie z PassKey Login, kodem dostępu i kluczami bezpieczeństwa.</li>
-                    <li data-icon="⚙️">Zwinne zarządzanie agentami i automatyczne wdrożenia na nowych urządzeniach.</li>
-                    <li data-icon="💡">Analityka i rekomendacje wspierane sztuczną inteligencją w jednym miejscu.</li>
-                </ul>
-                <p class="account-disclaimer">Zaufaj architekturze zero-trust i najnowszym metodom uwierzytelniania PassKey Login.</p>
-            </aside>
         </main>
     </body>
     </html>
