@@ -262,6 +262,7 @@ $basePath = remoteaccesor_base_path();
                     </p>
                     <div class="empty-state__actions">
                         <a class="btn btn--ghost" href="https://remoteaccesor.tomekf1846.pl/Download" target="_blank" rel="noopener">Pobierz agenta</a>
+                        <button type="button" class="btn btn--primary" data-token-modal-open>Dodaj komputer</button>
                     </div>
                 </div>
             <?php endif; ?>
@@ -414,6 +415,30 @@ $basePath = remoteaccesor_base_path();
         </div>
     </section>
 </main>
+<div class="modal" data-token-modal hidden>
+    <div class="modal__overlay" data-token-modal-close></div>
+    <div class="modal__dialog" role="dialog" aria-modal="true" aria-labelledby="token-modal-title">
+        <button type="button" class="modal__close" aria-label="Zamknij" data-token-modal-close></button>
+        <header class="modal__header">
+            <h2 id="token-modal-title">Dodaj komputer</h2>
+            <p>Wklej token wygenerowany przez agenta, aby dodać komputer do swojego konta.</p>
+        </header>
+        <section class="modal__body">
+            <form class="modal__form" data-token-manager data-token-form novalidate>
+                <div class="modal__section">
+                    <label for="token-input">Token komputera</label>
+                    <input type="text" id="token-input" name="token" placeholder="np. RA-XXXX-XXXX-XXXX" autocomplete="off" required data-token-input />
+                    <p class="modal__hint">Token znajdziesz w aplikacji agenta na urządzeniu, które chcesz dodać.</p>
+                </div>
+                <p class="modal__feedback is-hidden" data-token-status aria-live="polite"></p>
+                <div class="modal__actions">
+                    <button type="submit" class="btn btn--primary" data-token-submit>Dodaj komputer</button>
+                    <button type="button" class="btn btn--ghost" data-token-modal-close>Anuluj</button>
+                </div>
+            </form>
+        </section>
+    </div>
+</div>
 <div class="modal" data-category-modal hidden>
     <div class="modal__overlay" data-category-modal-close></div>
     <div class="modal__dialog" role="dialog" aria-modal="true" aria-labelledby="category-modal-title">
