@@ -724,6 +724,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $closePayload,
                         'panel'
                     );
+
+                    if ($messageId > 0) {
+                        $markClosed = $pdo->prepare('UPDATE agent_messages SET delivered_at = NOW() WHERE id = :id AND agent_id = :agent_id');
+                        $markClosed->execute([
+                            ':id' => $messageId,
+                            ':agent_id' => $agentId,
+                        ]);
+                    }
                     $_SESSION['flash'] = '📡 Wysłano polecenie zamknięcia powiadomienia.';
                     $_SESSION['csrf'] = bin2hex(random_bytes(32));
                     header('Location: ' . $_SERVER['PHP_SELF'] . '?application_id=' . urlencode($applicationId));
@@ -1520,6 +1528,9 @@ $activeMonitorLabel = $monitorLabelsById[$formState['screen_target']] ?? $defaul
                             $imageValue = isset($payload['image']) && is_string($payload['image']) && $payload['image'] !== ''
                                 ? (string) $payload['image']
                                 : null;
+                            $imageData = isset($payload['image_data']) && is_string($payload['image_data']) && $payload['image_data'] !== ''
+                                ? (string) $payload['image_data']
+                                : null;
                             $customTheme = isset($appearance['custom_theme']) && is_array($appearance['custom_theme'])
                                 ? $appearance['custom_theme']
                                 : null;
@@ -1539,7 +1550,7 @@ $activeMonitorLabel = $monitorLabelsById[$formState['screen_target']] ?? $defaul
                                 'width' => $widthValue,
                                 'height' => $heightValue,
                                 'image' => $imageValue,
-                                'image_data' => null,
+                                'image_data' => $imageData,
                                 'buttons' => $buttons,
                                 'placements' => $gridLayout,
                                 'monitor_counts' => $monitorCounts,

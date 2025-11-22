@@ -485,6 +485,21 @@ function notifications_estimate_grid(?string $resolution): array
     return [$cols, $rows];
 }
 
+function notifications_monitor_message_limit(array $monitorLayout): int
+{
+    $rows = isset($monitorLayout['rows']) ? (int) $monitorLayout['rows'] : 0;
+    $cols = isset($monitorLayout['cols']) ? (int) $monitorLayout['cols'] : 0;
+    if ($rows <= 0) {
+        $rows = 5;
+    }
+    if ($cols <= 0) {
+        $cols = 7;
+    }
+
+    $estimated = (int) floor(($rows * $cols) / 4);
+    return max(8, min(18, $estimated));
+}
+
 function notifications_normalize_monitor_counts(array $rawCounts, array $monitorLayouts, string $defaultMonitorId, int $fallbackCount): array
 {
     $normalized = [];
@@ -492,15 +507,20 @@ function notifications_normalize_monitor_counts(array $rawCounts, array $monitor
         if (!isset($monitorLayouts[$monitorId])) {
             continue;
         }
+        $maxPerMonitor = notifications_monitor_message_limit($monitorLayouts[$monitorId]);
         $countInt = (int) $count;
         if ($countInt < 1) {
             continue;
         }
-        $normalized[$monitorId] = max(1, min(8, $countInt));
+        $normalized[$monitorId] = max(1, min($maxPerMonitor, $countInt));
     }
 
     if (!$normalized) {
-        $normalized[$defaultMonitorId] = max(1, min(8, $fallbackCount));
+        $fallbackLayout = $monitorLayouts[$defaultMonitorId] ?? ['rows' => 5, 'cols' => 7];
+        $normalized[$defaultMonitorId] = max(
+            1,
+            min(notifications_monitor_message_limit($fallbackLayout), $fallbackCount)
+        );
     }
 
     return $normalized;
