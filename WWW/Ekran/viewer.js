@@ -659,6 +659,9 @@
         };
 
         let latencyTimer = null;
+        let streamRecoveryTimer = null;
+        let refreshPromise = null;
+        let pendingRefresh = false;
 
         const isAgentOffline = () => {
             if (state.agentState === 'offline') {
@@ -741,7 +744,25 @@
         startLatencyTimer();
         updateLatencyIndicator();
 
+        const clearStreamRecovery = () => {
+            if (streamRecoveryTimer) {
+                window.clearTimeout(streamRecoveryTimer);
+                streamRecoveryTimer = null;
+            }
+        };
+
+        const scheduleStreamRecovery = (delayMs = 1500) => {
+            if (streamRecoveryTimer || state.viewMode !== 'single') {
+                return;
+            }
+            streamRecoveryTimer = window.setTimeout(() => {
+                streamRecoveryTimer = null;
+                selectMonitor(state.selectedId);
+            }, Math.max(250, delayMs));
+        };
+
         const destroyPlayer = () => {
+            clearStreamRecovery();
             if (state.hls) {
                 try {
                     state.hls.destroy();
@@ -954,6 +975,7 @@
             if (!video) {
                 return;
             }
+            clearStreamRecovery();
             const latencyMs = getLatencyPreferenceMs(state.selectedId);
             updateVideoLatencyTarget(video, latencyMs);
             if (!source) {
@@ -1552,129 +1574,146 @@
         };
 
         const refreshMonitors = async () => {
-            try {
-                const response = await fetch(monitorsEndpoint.toString(), {
-                    credentials: 'include',
-                    headers: { Accept: 'application/json' },
-                });
-                if (!response.ok) {
-                    throw new Error(`HTTP ${response.status}`);
-                }
-                const payload = await response.json();
-                if (!payload || payload.success !== true || !Array.isArray(payload.monitors)) {
-                    throw new Error('Invalid payload');
-                }
-                const normalized = payload.monitors.map(normalizeMonitor);
-                normalized.sort((a, b) => a.displayNumber - b.displayNumber || a.id - b.id);
-                state.monitors = normalized;
-                state.agentState =
-                    typeof payload.agent_state === 'string' ? String(payload.agent_state).toLowerCase() : 'unknown';
-                state.agentOfflineReason = payload.agent_offline_reason || null;
-                state.agentLastHeartbeatLabel =
-                    typeof payload.agent_last_heartbeat_label === 'string'
-                        ? payload.agent_last_heartbeat_label
-                        : null;
-                const heartbeatTimestamp = parseHeartbeatTimestamp(payload.agent_last_heartbeat || '');
-                state.agentLastHeartbeatAt = heartbeatTimestamp;
-                const heartbeatThresholdSeconds = Number(payload.agent_heartbeat_threshold_seconds);
-                if (Number.isFinite(heartbeatThresholdSeconds) && heartbeatThresholdSeconds > 0) {
-                    state.agentHeartbeatThresholdMs = heartbeatThresholdSeconds * 1000;
-                }
-                updateOfflineMeta();
-                state.allowedResolutions = Array.isArray(payload.allowed_resolutions) ? payload.allowed_resolutions : [];
-                state.allowedFps = Array.isArray(payload.allowed_fps)
-                    ? payload.allowed_fps.map((value) => Number(value)).filter((value) => Number.isFinite(value))
-                    : [];
-                state.allowedLatencies = Array.isArray(payload.allowed_latencies)
-                    ? payload.allowed_latencies
-                          .map((entry) => {
-                              const latencyValue = Number(
-                                  entry && typeof entry.latency_ms !== 'undefined'
-                                      ? entry.latency_ms
-                                      : entry && typeof entry.value !== 'undefined'
-                                      ? entry.value
-                                      : entry
-                              );
-                              if (!Number.isFinite(latencyValue) || latencyValue < 0) {
-                                  return null;
-                              }
-                              return {
-                                  latencyMs: latencyValue,
-                                  label:
-                                      entry && typeof entry.label === 'string' && entry.label.trim() !== ''
-                                          ? entry.label
-                                          : undefined,
-                              };
-                          })
-                          .filter((entry) => entry !== null)
-                          .sort((a, b) => (a.latencyMs ?? 0) - (b.latencyMs ?? 0))
-                    : [];
-                if (!state.allowedLatencies.length) {
-                    state.allowedLatencies = [{ latencyMs: 0, label: 'Najmniejsze opóźnienie' }];
-                }
-                ingestConfiguration(payload.stream_preferences || {});
-                applyUserPreferences(payload.user_stream_preferences || {});
+            if (refreshPromise) {
+                pendingRefresh = true;
+                return refreshPromise;
+            }
 
-                root.dataset.monitorCount = String(state.monitors.length);
-                populateQualityOptions();
-                updateQualityLabel();
-                updateEmptyState();
+            refreshPromise = (async () => {
+                try {
+                    const response = await fetch(monitorsEndpoint.toString(), {
+                        credentials: 'include',
+                        headers: { Accept: 'application/json' },
+                    });
+                    if (!response.ok) {
+                        throw new Error(`HTTP ${response.status}`);
+                    }
+                    const payload = await response.json();
+                    if (!payload || payload.success !== true || !Array.isArray(payload.monitors)) {
+                        throw new Error('Invalid payload');
+                    }
+                    const normalized = payload.monitors.map(normalizeMonitor);
+                    normalized.sort((a, b) => a.displayNumber - b.displayNumber || a.id - b.id);
+                    state.monitors = normalized;
+                    state.agentState =
+                        typeof payload.agent_state === 'string' ? String(payload.agent_state).toLowerCase() : 'unknown';
+                    state.agentOfflineReason = payload.agent_offline_reason || null;
+                    state.agentLastHeartbeatLabel =
+                        typeof payload.agent_last_heartbeat_label === 'string'
+                            ? payload.agent_last_heartbeat_label
+                            : null;
+                    const heartbeatTimestamp = parseHeartbeatTimestamp(payload.agent_last_heartbeat || '');
+                    state.agentLastHeartbeatAt = heartbeatTimestamp;
+                    const heartbeatThresholdSeconds = Number(payload.agent_heartbeat_threshold_seconds);
+                    if (Number.isFinite(heartbeatThresholdSeconds) && heartbeatThresholdSeconds > 0) {
+                        state.agentHeartbeatThresholdMs = heartbeatThresholdSeconds * 1000;
+                    }
+                    updateOfflineMeta();
+                    state.allowedResolutions = Array.isArray(payload.allowed_resolutions) ? payload.allowed_resolutions : [];
+                    state.allowedFps = Array.isArray(payload.allowed_fps)
+                        ? payload.allowed_fps.map((value) => Number(value)).filter((value) => Number.isFinite(value))
+                        : [];
+                    state.allowedLatencies = Array.isArray(payload.allowed_latencies)
+                        ? payload.allowed_latencies
+                              .map((entry) => {
+                                  const latencyValue = Number(
+                                      entry && typeof entry.latency_ms !== 'undefined'
+                                          ? entry.latency_ms
+                                          : entry && typeof entry.value !== 'undefined'
+                                          ? entry.value
+                                          : entry
+                                  );
+                                  if (!Number.isFinite(latencyValue) || latencyValue < 0) {
+                                      return null;
+                                  }
+                                  return {
+                                      latencyMs: latencyValue,
+                                      label:
+                                          entry && typeof entry.label === 'string' && entry.label.trim() !== ''
+                                              ? entry.label
+                                              : undefined,
+                                  };
+                              })
+                              .filter((entry) => entry !== null)
+                              .sort((a, b) => (a.latencyMs ?? 0) - (b.latencyMs ?? 0))
+                        : [];
+                    if (!state.allowedLatencies.length) {
+                        state.allowedLatencies = [{ latencyMs: 0, label: 'Najmniejsze opóźnienie' }];
+                    }
+                    ingestConfiguration(payload.stream_preferences || {});
+                    applyUserPreferences(payload.user_stream_preferences || {});
 
-                if (state.viewMode === 'combined' && state.monitors.length <= 1) {
-                    state.viewMode = 'single';
-                    root.dataset.playerView = 'single';
-                    destroyAllMultiPlayers();
+                    root.dataset.monitorCount = String(state.monitors.length);
+                    populateQualityOptions();
+                    updateQualityLabel();
+                    updateEmptyState();
+
+                    if (state.viewMode === 'combined' && state.monitors.length <= 1) {
+                        state.viewMode = 'single';
+                        root.dataset.playerView = 'single';
+                        destroyAllMultiPlayers();
+                        if (multiContainer) {
+                            multiContainer.hidden = true;
+                            multiContainer.setAttribute('aria-hidden', 'true');
+                        }
+                    }
+
+                    updateViewToggle();
+                    updateFullscreenButton();
+
+                    if (!state.monitors.length) {
+                        destroyPlayer();
+                        if (state.viewMode === 'combined') {
+                            destroyAllMultiPlayers();
+                        }
+                        if (isAgentOffline()) {
+                            showOfflineOverlay();
+                        } else {
+                            showWaitingOverlay();
+                        }
+                        updateControls(null);
+                        updateLatencyIndicator();
+                        return;
+                    }
+
+                    if (
+                        state.selectedId === null || !state.monitors.some((monitor) => Number(monitor.id) === state.selectedId)
+                    ) {
+                        const preferred = state.monitors.find((monitor) => monitor.status === 'online') || state.monitors[0];
+                        state.selectedId = Number(preferred.id);
+                    }
+
+                    if (state.viewMode === 'combined') {
+                        if (multiContainer) {
+                            multiContainer.hidden = false;
+                            multiContainer.setAttribute('aria-hidden', 'false');
+                        }
+                        hideOverlay();
+                        renderMultiView();
+                        updateControls(null);
+                        updateLatencyIndicator();
+                        return;
+                    }
+
                     if (multiContainer) {
                         multiContainer.hidden = true;
                         multiContainer.setAttribute('aria-hidden', 'true');
-                    }
-                }
-
-                updateViewToggle();
-                updateFullscreenButton();
-
-                if (!state.monitors.length) {
-                    destroyPlayer();
-                    if (state.viewMode === 'combined') {
                         destroyAllMultiPlayers();
                     }
-                    if (isAgentOffline()) {
-                        showOfflineOverlay();
-                    } else {
-                        showWaitingOverlay();
+
+                    selectMonitor(state.selectedId);
+                } catch (error) {
+                    console.warn('[RemoteAccesor] Nie udało się pobrać listy monitorów:', error);
+                } finally {
+                    refreshPromise = null;
+                    if (pendingRefresh) {
+                        pendingRefresh = false;
+                        refreshMonitors();
                     }
-                    updateControls(null);
-                    updateLatencyIndicator();
-                    return;
                 }
+            })();
 
-                if (state.selectedId === null || !state.monitors.some((monitor) => Number(monitor.id) === state.selectedId)) {
-                    const preferred = state.monitors.find((monitor) => monitor.status === 'online') || state.monitors[0];
-                    state.selectedId = Number(preferred.id);
-                }
-
-                if (state.viewMode === 'combined') {
-                    if (multiContainer) {
-                        multiContainer.hidden = false;
-                        multiContainer.setAttribute('aria-hidden', 'false');
-                    }
-                    hideOverlay();
-                    renderMultiView();
-                    updateControls(null);
-                    updateLatencyIndicator();
-                    return;
-                }
-
-                if (multiContainer) {
-                    multiContainer.hidden = true;
-                    multiContainer.setAttribute('aria-hidden', 'true');
-                    destroyAllMultiPlayers();
-                }
-
-                selectMonitor(state.selectedId);
-            } catch (error) {
-                console.warn('[RemoteAccesor] Nie udało się pobrać listy monitorów:', error);
-            }
+            return refreshPromise;
         };
 
         const fullscreenElement = () =>
@@ -1811,6 +1850,7 @@
 
         if (video) {
             const hideIfOnline = () => {
+                clearStreamRecovery();
                 if (!isAgentOffline()) {
                     hideOverlay();
                 }
@@ -1821,6 +1861,7 @@
                 } else {
                     showWaitingOverlay(label);
                 }
+                scheduleStreamRecovery();
             };
             video.addEventListener('playing', hideIfOnline);
             video.addEventListener('loadeddata', hideIfOnline);
