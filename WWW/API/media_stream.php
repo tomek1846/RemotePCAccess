@@ -103,13 +103,20 @@ function write_legacy_playlist(string $legacyDir, array $manifest): void
     if (!empty($manifest['init_segment'])) {
         $lines[] = '#EXT-X-MAP:URI="init.m4s"';
     }
+    $previousSequence = null;
     foreach ($segments as $segment) {
         $sequence = (int) ($segment['sequence'] ?? 0);
         $filename = isset($segment['filename']) && is_string($segment['filename'])
             ? $segment['filename']
             : sprintf('segment-%05d.m4s', $sequence);
+        $shouldInsertDiscontinuity = ($previousSequence !== null && $sequence > $previousSequence + 1)
+            || (!empty($segment['discontinuity']));
+        if ($shouldInsertDiscontinuity) {
+            $lines[] = '#EXT-X-DISCONTINUITY';
+        }
         $lines[] = '#EXTINF:' . number_format($durationSeconds, 3, '.', '');
         $lines[] = $filename;
+        $previousSequence = $sequence;
     }
     $payload = implode("\n", $lines) . "\n";
     file_put_contents($legacyDir . '/playlist.m3u8', $payload, LOCK_EX);
@@ -234,6 +241,53 @@ function ensure_segments_dir(string $monitorDir): string
     return $segments;
 }
 
+function reset_monitor_stream(string $monitorDir): void
+{
+    $manifestPath = $monitorDir . '/' . MANIFEST_FILE_NAME;
+    if (is_file($manifestPath)) {
+        @unlink($manifestPath);
+    }
+    $initPath = $monitorDir . '/' . INIT_SEGMENT_NAME;
+    if (is_file($initPath)) {
+        @unlink($initPath);
+    }
+    $segments = $monitorDir . '/' . SEGMENT_DIRECTORY;
+    if (is_dir($segments)) {
+        foreach (glob($segments . '/*') ?: [] as $file) {
+            @unlink($file);
+        }
+    }
+}
+
+function normalize_manifest_segments(array &$manifest): void
+{
+    if (!isset($manifest['segments']) || !is_array($manifest['segments'])) {
+        $manifest['segments'] = [];
+        return;
+    }
+
+    $segments = array_values(array_filter($manifest['segments'], static function ($segment) {
+        return isset($segment['sequence']) && (int) $segment['sequence'] > 0;
+    }));
+    usort($segments, static fn($a, $b) => ((int) ($a['sequence'] ?? 0)) <=> ((int) ($b['sequence'] ?? 0)));
+
+    $previousSequence = null;
+    foreach ($segments as &$segment) {
+        $sequence = (int) ($segment['sequence'] ?? 0);
+        $segment['sequence'] = $sequence;
+        $segment['discontinuity'] = $previousSequence !== null && $sequence > $previousSequence + 1;
+        $previousSequence = $sequence;
+    }
+    unset($segment);
+
+    $manifest['segments'] = $segments;
+    if (!empty($segments)) {
+        $manifest['last_sequence'] = (int) ($segments[array_key_last($segments)]['sequence'] ?? 0);
+    } else {
+        unset($manifest['last_sequence']);
+    }
+}
+
 function cleanup_old_segments(string $monitorDir, array &$manifest): void
 {
     if (!isset($manifest['segments']) || !is_array($manifest['segments'])) {
@@ -250,6 +304,7 @@ function cleanup_old_segments(string $monitorDir, array &$manifest): void
             }
         }
     }
+    normalize_manifest_segments($manifest);
 }
 
 function handle_configuration(PDO $pdo, string $applicationId, string $token): void
@@ -424,6 +479,10 @@ function handle_push_segment(PDO $pdo, string $applicationId, string $token, str
     $segmentDuration = isset($_GET['segment_duration'])
         ? (int) $_GET['segment_duration']
         : (int) ($_POST['segment_duration'] ?? 0);
+    $latencyMs = isset($_GET['latency_ms']) ? (int) $_GET['latency_ms'] : (int) ($_POST['latency_ms'] ?? 0);
+    if ($latencyMs < 0) {
+        $latencyMs = 0;
+    }
     $timestamp = isset($_GET['timestamp']) ? (int) $_GET['timestamp'] : (int) ($_POST['timestamp'] ?? time() * 1000);
 
     $payload = file_get_contents('php://input');
@@ -437,7 +496,19 @@ function handle_push_segment(PDO $pdo, string $applicationId, string $token, str
     }
 
     $monitorDir = monitor_dir($applicationId, $monitorId, true);
-    $manifest = read_manifest($monitorDir);
+    if ($isInit) {
+        reset_monitor_stream($monitorDir);
+        $legacyDir = legacy_stream_dir($monitorId);
+        if (is_dir($legacyDir)) {
+            foreach (glob($legacyDir . '/*') ?: [] as $legacyFile) {
+                @unlink($legacyFile);
+            }
+        }
+        $manifest = [];
+    } else {
+        $manifest = read_manifest($monitorDir);
+    }
+
     $manifest['monitor'] = $monitorId;
     $manifest['width'] = $width ?: ($manifest['width'] ?? 0);
     $manifest['height'] = $height ?: ($manifest['height'] ?? 0);
@@ -448,13 +519,17 @@ function handle_push_segment(PDO $pdo, string $applicationId, string $token, str
     if ($segmentDuration > 0) {
         $manifest['segment_duration_ms'] = $segmentDuration;
     }
+    $manifest['latency_ms'] = $latencyMs;
     $manifest['codec'] = 'h264';
     $manifest['updated_at'] = gmdate(DateTimeInterface::ATOM);
 
     if ($isInit) {
+        $manifest['segments'] = [];
+        unset($manifest['last_sequence']);
         file_put_contents($monitorDir . '/' . INIT_SEGMENT_NAME, $payload, LOCK_EX);
         $manifest['init_segment'] = INIT_SEGMENT_NAME;
     } else {
+        normalize_manifest_segments($manifest);
         if ($sequence <= 0) {
             respond_json([
                 'success' => false,
@@ -466,11 +541,13 @@ function handle_push_segment(PDO $pdo, string $applicationId, string $token, str
         $segmentsDir = ensure_segments_dir($monitorDir);
         $filename = sprintf('segment-%05d.m4s', $sequence);
         file_put_contents($segmentsDir . '/' . $filename, $payload, LOCK_EX);
+        $lastSequence = isset($manifest['last_sequence']) ? (int) $manifest['last_sequence'] : null;
         $manifest['last_sequence'] = $sequence;
         $manifest['segments'] = $manifest['segments'] ?? [];
         $manifest['segments'][] = [
             'sequence' => $sequence,
             'filename' => $filename,
+            'discontinuity' => $lastSequence !== null && $sequence > $lastSequence + 1,
             'timestamp' => $timestamp > 0
                 ? gmdate(DateTimeInterface::ATOM, (int) floor($timestamp / 1000))
                 : gmdate(DateTimeInterface::ATOM),

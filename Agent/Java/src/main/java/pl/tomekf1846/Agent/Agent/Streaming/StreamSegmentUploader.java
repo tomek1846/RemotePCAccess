@@ -41,6 +41,7 @@ public final class StreamSegmentUploader implements AutoCloseable {
     private final int streamHeight;
     private final int fps;
     private final String bitrate;
+    private final int latencyMs;
     private final int segmentDurationMs;
 
     private final ScheduledExecutorService executor;
@@ -61,6 +62,7 @@ public final class StreamSegmentUploader implements AutoCloseable {
                           int streamHeight,
                           int fps,
                           String bitrate,
+                          int latencyMs,
                           int segmentDurationMs) {
         this.httpClient = Objects.requireNonNull(httpClient, "httpClient");
         this.baseEndpoint = buildEndpoint(baseUrl);
@@ -72,6 +74,7 @@ public final class StreamSegmentUploader implements AutoCloseable {
         this.streamHeight = streamHeight;
         this.fps = fps;
         this.bitrate = bitrate;
+        this.latencyMs = latencyMs;
         this.segmentDurationMs = segmentDurationMs;
         this.executor = Executors.newSingleThreadScheduledExecutor(runnable -> {
             Thread thread = new Thread(runnable, "segment-uploader-" + this.monitorId);
@@ -262,6 +265,9 @@ public final class StreamSegmentUploader implements AutoCloseable {
         }
         if (bitrate != null && !bitrate.isBlank()) {
             builder.append("&bitrate=").append(encode(bitrate));
+        }
+        if (latencyMs >= 0) {
+            builder.append("&latency_ms=").append(latencyMs);
         }
         if (segmentDurationMs > 0) {
             builder.append("&segment_duration=").append(segmentDurationMs);

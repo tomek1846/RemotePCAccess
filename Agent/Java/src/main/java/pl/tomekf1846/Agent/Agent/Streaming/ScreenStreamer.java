@@ -15,8 +15,6 @@ import java.util.concurrent.atomic.AtomicReference;
 
 final class ScreenStreamer implements AutoCloseable {
     private static final Duration RESTART_DELAY = Duration.ofSeconds(2);
-    private static final int SEGMENT_DURATION_MS = 2000;
-
     private final MonitorDescriptor descriptor;
     private final Path streamDirectory;
     private final Path logFile;
@@ -24,6 +22,8 @@ final class ScreenStreamer implements AutoCloseable {
     private final int targetHeight;
     private final int fps;
     private final String bitrate;
+    private final int latencyMs;
+    private final int segmentDurationMs;
     private final HttpClient httpClient;
     private final String baseUrl;
     private final String applicationId;
@@ -42,6 +42,7 @@ final class ScreenStreamer implements AutoCloseable {
                    int targetHeight,
                    int fps,
                    String bitrate,
+                   int latencyMs,
                    HttpClient httpClient,
                    String baseUrl,
                    String applicationId,
@@ -52,7 +53,9 @@ final class ScreenStreamer implements AutoCloseable {
         this.targetWidth = Math.max(16, targetWidth);
         this.targetHeight = Math.max(16, targetHeight);
         this.fps = Math.max(1, fps);
-        this.bitrate = bitrate == null || bitrate.isBlank() ? "6M" : bitrate;
+        this.bitrate = bitrate == null || bitrate.isBlank() ? "8M" : bitrate;
+        this.latencyMs = Math.max(0, latencyMs);
+        this.segmentDurationMs = computeSegmentDurationMs(latencyMs);
         this.httpClient = httpClient;
         this.baseUrl = baseUrl;
         this.applicationId = applicationId;
@@ -103,7 +106,15 @@ final class ScreenStreamer implements AutoCloseable {
             StreamProcess process = null;
             try {
                 cleanupSegments();
-                process = new StreamProcess(descriptor, streamDirectory, logFile, targetWidth, targetHeight, fps, bitrate);
+                process = new StreamProcess(descriptor,
+                        streamDirectory,
+                        logFile,
+                        targetWidth,
+                        targetHeight,
+                        fps,
+                        bitrate,
+                        latencyMs,
+                        segmentDurationMs);
                 process.start();
                 startSegmentUploader();
                 statusRef.set(new MonitorStatus(descriptor.id(), true, fps, targetWidth, targetHeight,
@@ -156,6 +167,14 @@ final class ScreenStreamer implements AutoCloseable {
         }
     }
 
+    private int computeSegmentDurationMs(int requestedLatencyMs) {
+        int sanitizedLatency = Math.max(0, requestedLatencyMs);
+        if (sanitizedLatency <= 0) {
+            return 250;
+        }
+        return Math.min(2000, Math.max(500, sanitizedLatency));
+    }
+
     private void startSegmentUploader() {
         if (applicationId == null || applicationId.isBlank() || token == null || token.isBlank()) {
             AgentLogger.log(LogCategory.WARNING,
@@ -181,7 +200,8 @@ final class ScreenStreamer implements AutoCloseable {
                 targetHeight,
                 fps,
                 bitrate,
-                SEGMENT_DURATION_MS);
+                latencyMs,
+                segmentDurationMs);
         uploader.start();
         segmentUploader = uploader;
     }

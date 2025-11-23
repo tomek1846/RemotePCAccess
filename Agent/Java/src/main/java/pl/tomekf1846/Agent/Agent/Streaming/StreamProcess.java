@@ -22,6 +22,8 @@ final class StreamProcess implements AutoCloseable {
     private final int targetHeight;
     private final int fps;
     private final String bitrate;
+    private final int latencyMs;
+    private final int segmentDurationMs;
     private final GraphicsAdapterDetector detector = new GraphicsAdapterDetector();
 
     private Process process;
@@ -33,7 +35,9 @@ final class StreamProcess implements AutoCloseable {
                   int targetWidth,
                   int targetHeight,
                   int fps,
-                  String bitrate) {
+                  String bitrate,
+                  int latencyMs,
+                  int segmentDurationMs) {
         this.monitor = monitor;
         this.streamDirectory = streamDirectory;
         this.logFile = logFile;
@@ -41,6 +45,8 @@ final class StreamProcess implements AutoCloseable {
         this.targetHeight = targetHeight;
         this.fps = fps;
         this.bitrate = bitrate;
+        this.latencyMs = Math.max(0, latencyMs);
+        this.segmentDurationMs = Math.max(1, segmentDurationMs);
     }
 
     synchronized void start() throws IOException {
@@ -97,6 +103,9 @@ final class StreamProcess implements AutoCloseable {
         int captureWidth = Math.max(16, monitor.width());
         int captureHeight = Math.max(16, monitor.height());
 
+        double segmentSeconds = Math.max(0.05d, segmentDurationMs / 1000.0d);
+        int gop = segmentDurationMs < 1000 ? fps : Math.max(2, fps * 2);
+
         List<String> args = new ArrayList<>();
         args.add(ffmpeg);
         args.add("-hide_banner");
@@ -105,8 +114,10 @@ final class StreamProcess implements AutoCloseable {
         args.add("-stats_period");
         args.add("1");
         args.add("-thread_queue_size");
-        args.add("8192");
+        args.add("1024");
         args.add("-re");
+        args.add("-fflags");
+        args.add("+genpts+nobuffer");
 
         addHardwareAccelerationArgs(args, backend);
 
@@ -129,8 +140,6 @@ final class StreamProcess implements AutoCloseable {
         args.add("-i");
         args.add("desktop");
 
-        args.add("-fflags");
-        args.add("+genpts");
         args.add("-avoid_negative_ts");
         args.add("make_zero");
 
@@ -150,14 +159,24 @@ final class StreamProcess implements AutoCloseable {
         args.add("-bufsize");
         args.add("12M");
         args.add("-g");
-        args.add(Integer.toString(Math.max(2, fps * 2)));
+        args.add(Integer.toString(Math.max(2, gop)));
+        args.add("-keyint_min");
+        args.add(Integer.toString(Math.max(1, gop)));
+        args.add("-sc_threshold");
+        args.add("0");
+        args.add("-force_key_frames");
+        args.add(String.format(Locale.ROOT, "expr:gte(t,n_forced*%.3f)", segmentSeconds));
 
         args.add("-f");
         args.add("hls");
         args.add("-hls_time");
-        args.add("2");
+        args.add(String.format(Locale.ROOT, "%.3f", segmentSeconds));
+        args.add("-hls_list_size");
+        args.add("0");
+        args.add("-start_number");
+        args.add("1");
         args.add("-hls_flags");
-        args.add("delete_segments+append_list");
+        args.add("append_list+delete_segments+independent_segments+omit_endlist+program_date_time+split_by_time");
         args.add("-hls_segment_type");
         args.add("fmp4");
         args.add("-hls_fmp4_init_filename");
