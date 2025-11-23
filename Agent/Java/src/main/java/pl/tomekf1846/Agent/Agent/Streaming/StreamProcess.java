@@ -22,6 +22,7 @@ final class StreamProcess implements AutoCloseable {
     private final int targetHeight;
     private final int fps;
     private final String bitrate;
+    private final int segmentDurationMs;
     private final GraphicsAdapterDetector detector = new GraphicsAdapterDetector();
 
     private Process process;
@@ -33,7 +34,8 @@ final class StreamProcess implements AutoCloseable {
                   int targetWidth,
                   int targetHeight,
                   int fps,
-                  String bitrate) {
+                  String bitrate,
+                  int segmentDurationMs) {
         this.monitor = monitor;
         this.streamDirectory = streamDirectory;
         this.logFile = logFile;
@@ -41,6 +43,7 @@ final class StreamProcess implements AutoCloseable {
         this.targetHeight = targetHeight;
         this.fps = fps;
         this.bitrate = bitrate;
+        this.segmentDurationMs = Math.max(100, segmentDurationMs);
     }
 
     synchronized void start() throws IOException {
@@ -105,8 +108,7 @@ final class StreamProcess implements AutoCloseable {
         args.add("-stats_period");
         args.add("1");
         args.add("-thread_queue_size");
-        args.add("8192");
-        args.add("-re");
+        args.add("1024");
 
         addHardwareAccelerationArgs(args, backend);
 
@@ -150,14 +152,18 @@ final class StreamProcess implements AutoCloseable {
         args.add("-bufsize");
         args.add("12M");
         args.add("-g");
-        args.add(Integer.toString(Math.max(2, fps * 2)));
+        int gop = Math.max(2, (int) Math.round(fps * (segmentDurationMs / 1000.0)));
+        args.add(Integer.toString(gop));
+        int playlistSize = Math.max(6, Math.min(120, Math.round(60_000f / segmentDurationMs)));
 
         args.add("-f");
         args.add("hls");
         args.add("-hls_time");
-        args.add("2");
+        args.add(String.format(Locale.ROOT, "%.3f", segmentDurationMs / 1000.0));
         args.add("-hls_flags");
         args.add("delete_segments+append_list");
+        args.add("-hls_list_size");
+        args.add(Integer.toString(playlistSize));
         args.add("-hls_segment_type");
         args.add("fmp4");
         args.add("-hls_fmp4_init_filename");

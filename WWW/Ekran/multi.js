@@ -270,7 +270,12 @@
                 return;
             }
             if (window.Hls && window.Hls.isSupported()) {
-                const hls = new Hls({ lowLatencyMode: true, backBufferLength: 45 });
+                const hls = new Hls({
+                    lowLatencyMode: true,
+                    backBufferLength: 45,
+                    liveSyncDurationCount: 1,
+                    maxLiveSyncPlaybackRate: 1.5,
+                });
                 hls.loadSource(absolute);
                 hls.attachMedia(video);
                 player.hls = hls;
