@@ -15,7 +15,6 @@ import java.util.concurrent.atomic.AtomicReference;
 
 final class ScreenStreamer implements AutoCloseable {
     private static final Duration RESTART_DELAY = Duration.ofSeconds(2);
-    private static final int SEGMENT_DURATION_MS = 2000;
 
     private final MonitorDescriptor descriptor;
     private final Path streamDirectory;
@@ -24,6 +23,8 @@ final class ScreenStreamer implements AutoCloseable {
     private final int targetHeight;
     private final int fps;
     private final String bitrate;
+    private final int latencyMs;
+    private final int segmentDurationMs;
     private final HttpClient httpClient;
     private final String baseUrl;
     private final String applicationId;
@@ -42,6 +43,8 @@ final class ScreenStreamer implements AutoCloseable {
                    int targetHeight,
                    int fps,
                    String bitrate,
+                   int latencyMs,
+                   int segmentDurationMs,
                    HttpClient httpClient,
                    String baseUrl,
                    String applicationId,
@@ -53,12 +56,14 @@ final class ScreenStreamer implements AutoCloseable {
         this.targetHeight = Math.max(16, targetHeight);
         this.fps = Math.max(1, fps);
         this.bitrate = bitrate == null || bitrate.isBlank() ? "6M" : bitrate;
+        this.latencyMs = Math.max(0, latencyMs);
+        this.segmentDurationMs = selectSegmentDurationMs(segmentDurationMs, this.latencyMs, this.fps);
         this.httpClient = httpClient;
         this.baseUrl = baseUrl;
         this.applicationId = applicationId;
         this.token = token;
         this.statusRef = new AtomicReference<>(new MonitorStatus(descriptor.id(), false, this.fps,
-                this.targetWidth, this.targetHeight, System.currentTimeMillis()));
+                this.targetWidth, this.targetHeight, System.currentTimeMillis(), this.latencyMs));
     }
 
     void start() {
@@ -103,11 +108,18 @@ final class ScreenStreamer implements AutoCloseable {
             StreamProcess process = null;
             try {
                 cleanupSegments();
-                process = new StreamProcess(descriptor, streamDirectory, logFile, targetWidth, targetHeight, fps, bitrate);
+                process = new StreamProcess(descriptor,
+                        streamDirectory,
+                        logFile,
+                        targetWidth,
+                        targetHeight,
+                        fps,
+                        bitrate,
+                        segmentDurationMs);
                 process.start();
                 startSegmentUploader();
                 statusRef.set(new MonitorStatus(descriptor.id(), true, fps, targetWidth, targetHeight,
-                        System.currentTimeMillis()));
+                        System.currentTimeMillis(), latencyMs));
                 int exitCode = process.waitFor();
                 AgentLogger.log(LogCategory.WARNING,
                         String.format(Locale.ROOT,
@@ -141,7 +153,7 @@ final class ScreenStreamer implements AutoCloseable {
                     segmentUploader = null;
                 }
                 statusRef.set(new MonitorStatus(descriptor.id(), false, fps, targetWidth, targetHeight,
-                        System.currentTimeMillis()));
+                        System.currentTimeMillis(), latencyMs));
             }
 
             if (!running.get()) {
@@ -181,9 +193,17 @@ final class ScreenStreamer implements AutoCloseable {
                 targetHeight,
                 fps,
                 bitrate,
-                SEGMENT_DURATION_MS);
+                segmentDurationMs);
         uploader.start();
         segmentUploader = uploader;
+    }
+
+    private static int selectSegmentDurationMs(int configuredDurationMs, int latencyMs, int fps) {
+        int fallbackDuration = latencyMs > 0 ? Math.max(500, latencyMs / 2) : 1000;
+        int effective = configuredDurationMs > 0 ? configuredDurationMs : fallbackDuration;
+        int minDuration = Math.max(500, Math.round(1000f / Math.max(1, fps)));
+        int maxDuration = 10_000;
+        return Math.max(minDuration, Math.min(effective, maxDuration));
     }
 
     private void cleanupSegments() {

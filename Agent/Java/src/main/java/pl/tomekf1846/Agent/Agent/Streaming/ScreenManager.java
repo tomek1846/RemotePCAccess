@@ -35,6 +35,8 @@ public final class ScreenManager implements AutoCloseable {
     private static final int DEFAULT_TARGET_HEIGHT = 1080;
     private static final int DEFAULT_FPS = 30;
     private static final String DEFAULT_BITRATE = "6M";
+    private static final int DEFAULT_LATENCY_MS = 0;
+    private static final int DEFAULT_SEGMENT_DURATION_MS = 1000;
 
     private final String baseUrl;
     private final String applicationId;
@@ -110,11 +112,13 @@ public final class ScreenManager implements AutoCloseable {
                 StreamSettings defaults = fetched.defaults();
                 AgentLogger.log(LogCategory.INFO,
                         String.format(Locale.ROOT,
-                                "Stream settings updated (%dx%d @ %dfps, bitrate=%s)",
+                                "Stream settings updated (%dx%d @ %dfps, bitrate=%s, latency=%dms, segment=%dms)",
                                 defaults.width(),
                                 defaults.height(),
                                 defaults.fps(),
-                                defaults.bitrate()));
+                                defaults.bitrate(),
+                                defaults.latencyMs(),
+                                defaults.segmentDurationMs()));
             }
         } catch (Exception error) {
             if (error instanceof InterruptedException) {
@@ -182,6 +186,8 @@ public final class ScreenManager implements AutoCloseable {
                     effective.height(),
                     effective.fps(),
                     effective.bitrate(),
+                    effective.latencyMs(),
+                    effective.segmentDurationMs(),
                     httpClient,
                     baseUrl,
                     applicationId,
@@ -189,12 +195,14 @@ public final class ScreenManager implements AutoCloseable {
             streamer.start();
             AgentLogger.log(LogCategory.INFO,
                     String.format(Locale.ROOT,
-                            "Started screen stream for monitor %d (%dx%d @ %dfps, bitrate=%s)",
+                            "Started screen stream for monitor %d (%dx%d @ %dfps, bitrate=%s, latency=%dms, segment=%dms)",
                             descriptor.id(),
                             effective.width(),
                             effective.height(),
                             effective.fps(),
-                            effective.bitrate()));
+                            effective.bitrate(),
+                            effective.latencyMs(),
+                            effective.segmentDurationMs()));
             return streamer;
         } catch (IOException e) {
             AgentLogger.log(LogCategory.ERROR,
@@ -261,7 +269,12 @@ public final class ScreenManager implements AutoCloseable {
         int height = parseInt(payload.get("height"), fallback.height());
         int fps = parseInt(payload.get("fps"), fallback.fps());
         String bitrate = parseBitrate(payload.get("bitrate"), fallback.bitrate());
-        return new StreamSettings(width, height, fps, bitrate);
+        int latencyMs = parseLatency(payload.get("latency_ms"), fallback.latencyMs());
+        int segmentDurationMs = parseInt(payload.get("segment_duration_ms"), fallback.segmentDurationMs());
+        if (segmentDurationMs <= 0) {
+            segmentDurationMs = parseInt(payload.get("segment_duration"), segmentDurationMs);
+        }
+        return new StreamSettings(width, height, fps, bitrate, latencyMs, segmentDurationMs);
     }
 
     private int parseInt(Object value, int fallback) {
@@ -279,6 +292,23 @@ public final class ScreenManager implements AutoCloseable {
             }
         }
         return fallback;
+    }
+
+    private int parseLatency(Object value, int fallback) {
+        if (value instanceof Number number) {
+            return Math.max(0, number.intValue());
+        }
+        if (value instanceof String string) {
+            String trimmed = string.trim();
+            if (!trimmed.isEmpty()) {
+                try {
+                    return Math.max(0, Integer.parseInt(trimmed));
+                } catch (NumberFormatException ignored) {
+                    return fallback;
+                }
+            }
+        }
+        return Math.max(0, fallback);
     }
 
     private String parseBitrate(Object value, String fallback) {
@@ -350,6 +380,7 @@ public final class ScreenManager implements AutoCloseable {
         payload.put("width", status.width());
         payload.put("height", status.height());
         payload.put("timestamp", status.timestamp());
+        payload.put("agent_latency_ms", Math.max(0, status.latencyMs()));
         if (token != null && !token.isBlank()) {
             payload.put("token", token);
         }
@@ -380,16 +411,21 @@ public final class ScreenManager implements AutoCloseable {
         return URI.create(normalized + "API/stream_status.php");
     }
 
-    private record StreamSettings(int width, int height, int fps, String bitrate) {
-            private StreamSettings(int width, int height, int fps, String bitrate) {
+    private record StreamSettings(int width, int height, int fps, String bitrate, int latencyMs,
+                                  int segmentDurationMs) {
+            private StreamSettings(int width, int height, int fps, String bitrate, int latencyMs,
+                                   int segmentDurationMs) {
                 this.width = Math.max(16, width);
                 this.height = Math.max(16, height);
                 this.fps = Math.max(1, fps);
                 this.bitrate = (bitrate == null || bitrate.isBlank()) ? DEFAULT_BITRATE : bitrate;
+                this.latencyMs = Math.max(0, latencyMs);
+                this.segmentDurationMs = Math.max(0, segmentDurationMs);
             }
 
             static StreamSettings defaultSettings() {
-                return new StreamSettings(DEFAULT_TARGET_WIDTH, DEFAULT_TARGET_HEIGHT, DEFAULT_FPS, DEFAULT_BITRATE);
+                return new StreamSettings(DEFAULT_TARGET_WIDTH, DEFAULT_TARGET_HEIGHT, DEFAULT_FPS, DEFAULT_BITRATE,
+                        DEFAULT_LATENCY_MS, DEFAULT_SEGMENT_DURATION_MS);
             }
 
             @Override
@@ -403,6 +439,8 @@ public final class ScreenManager implements AutoCloseable {
                 return width == that.width
                         && height == that.height
                         && fps == that.fps
+                        && latencyMs == that.latencyMs
+                        && segmentDurationMs == that.segmentDurationMs
                         && bitrate.equals(that.bitrate);
             }
 
@@ -412,6 +450,8 @@ public final class ScreenManager implements AutoCloseable {
                 result = 31 * result + Integer.hashCode(height);
                 result = 31 * result + Integer.hashCode(fps);
                 result = 31 * result + bitrate.hashCode();
+                result = 31 * result + Integer.hashCode(latencyMs);
+                result = 31 * result + Integer.hashCode(segmentDurationMs);
                 return result;
             }
         }
