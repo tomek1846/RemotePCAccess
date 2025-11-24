@@ -132,33 +132,15 @@ $profileToken = auth_ensure_profile_completion_token((int) $currentAccount['id']
                 </div>
                 <div>
                     <h1>Już prawie gotowe!</h1>
-                    <p>Dodaj istniejące agenty i pobierz aplikację agenta.</p>
+                    <p>Witaj w RemoteAccesor – platformie do bezpiecznej administracji na odległość.</p>
                 </div>
             </header>
             <div class="account-card__body">
-                <?php if ($accessCode): ?>
-                    <div class="account-highlight" data-code-container data-code-value="<?= htmlspecialchars((string) $accessCode, ENT_QUOTES) ?>">
-                        <p>Twój kod dostępu</p>
-                        <strong class="account-highlight__code" data-code-text><?= htmlspecialchars((string) $accessCode, ENT_QUOTES) ?></strong>
-                        <div class="account-code-actions">
-                            <button type="button" class="account-icon-button account-icon-button--halo" data-code-action="copy">
-                                <span aria-hidden="true">📋</span>
-                                <span class="sr-only">Skopiuj kod</span>
-                            </button>
-                            <button type="button" class="account-icon-button account-icon-button--halo" data-code-action="download">
-                                <span aria-hidden="true">💾</span>
-                                <span class="sr-only">Pobierz kod</span>
-                            </button>
-                        </div>
-                        <p class="account-code-feedback" data-code-feedback aria-live="polite"></p>
-                        <p>Zachowaj go, aby logować się na innych urządzeniach lub udostępnić innym administratorom.</p>
-                    </div>
-                <?php endif; ?>
-                <p class="account-description">Aby korzystać z RemoteAccesor, przypisz agentów do swojego konta lub zainstaluj nowego agenta na komputerach.</p>
+                <p class="account-description">Skonfiguruj agenty i poznaj panel, aby w pełni korzystać z możliwości programu.</p>
                 <ul class="account-checklist">
-                    <li>Dodaj istniejące tokeny agentów w panelu po zalogowaniu.</li>
-                    <li>Pobierz aplikację agenta i zainstaluj ją na nowych urządzeniach.</li>
-                    <li>Wróć do panelu, aby monitorować i zarządzać komputerami.</li>
+                    <li>Przejdź do panelu, aby dodać urządzenia i nadać im uprawnienia.</li>
+                    <li>Pobierz aplikację agenta dla nowych komputerów i połącz je z kontem.</li>
+                    <li>W centrum profilu znajdziesz wszystkie ustawienia bezpieczeństwa i dostępności.</li>
                 </ul>
             </div>
             <footer class="account-card__footer account-card__footer--actions">

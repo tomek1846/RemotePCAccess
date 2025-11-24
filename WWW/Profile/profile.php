@@ -167,7 +167,7 @@ if (!empty($panelInfo['updated_at'])) {
 }
 
 $section = isset($_GET['section']) ? strtolower(trim((string) $_GET['section'])) : 'profile';
-$validSections = ['profile', 'security', 'computers'];
+$validSections = ['profile', 'security', 'computers', 'logincode'];
 if ($isPanelApp) {
     $validSections[] = 'panel-info';
 }
@@ -653,6 +653,7 @@ $identityVerificationTimer = gmdate('i:s', $isVerified ? $identityVerificationRe
                 <a href="<?= htmlspecialchars(remoteaccesor_url('Profile/profile.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Zarządzanie Profilem</a>
                 <a href="<?= htmlspecialchars(remoteaccesor_url('Profile/profile.php#security'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Zabezpieczenia</a>
                 <a href="<?= htmlspecialchars(remoteaccesor_url('Profile/profile.php#computers'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Dodawanie Komputera</a>
+                <a href="<?= htmlspecialchars(remoteaccesor_url('Profile/profile.php#logincode'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Kod logowania</a>
                 <?php if (!$isPanelApp): ?>
                     <a href="<?= htmlspecialchars(remoteaccesor_url('logout.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Wyloguj się</a>
                 <?php endif; ?>
@@ -689,6 +690,7 @@ $identityVerificationTimer = gmdate('i:s', $isVerified ? $identityVerificationRe
             <button type="button" data-profile-nav="profile" class="<?= $section === 'profile' ? 'is-active' : '' ?>">Zarządzanie profilem</button>
             <button type="button" data-profile-nav="security" class="<?= $section === 'security' ? 'is-active' : '' ?>">Zabezpieczenia</button>
             <button type="button" data-profile-nav="computers" class="<?= $section === 'computers' ? 'is-active' : '' ?>">Dodawanie Komputera</button>
+            <button type="button" data-profile-nav="logincode" class="<?= $section === 'logincode' ? 'is-active' : '' ?>">Kod logowania</button>
             <?php if ($isPanelApp): ?>
                 <button type="button" data-profile-nav="panel-info" class="<?= $section === 'panel-info' ? 'is-active' : '' ?>">Informacje o panelu</button>
             <?php endif; ?>
@@ -1127,6 +1129,41 @@ $identityVerificationTimer = gmdate('i:s', $isVerified ? $identityVerificationRe
                     <button type="submit" name="form_action" value="add_computer" class="profile-button profile-button--primary">Dodaj komputer</button>
                     <p class="profile-inline-hint">Token znajdziesz w aplikacji agenta RemoteAccesor.</p>
                 </form>
+            </section>
+            <section id="logincode" data-profile-section="logincode" class="profile-section<?= $section === 'logincode' ? ' is-active' : '' ?>">
+                <header>
+                    <div>
+                        <h2>Kod logowania</h2>
+                        <p class="section-description">Wygeneruj 6-cyfrowy kod, aby szybko zalogować się do panelu w ciągu 10 minut.</p>
+                    </div>
+                </header>
+                <div class="profile-grid profile-grid--two profile-grid--stack">
+                    <article class="login-code-card" data-login-code-section>
+                        <div class="login-code-card__header">
+                            <div>
+                                <p class="profile-secondary">Aktualny kod</p>
+                                <h3>Jednorazowe logowanie</h3>
+                            </div>
+                            <span class="login-code-timer" data-login-code-countdown>--:--</span>
+                        </div>
+                        <p class="profile-secondary">Kod odświeża się automatycznie po upływie czasu ważności lub na Twoje żądanie.</p>
+                        <div class="login-code-value" data-login-code-value aria-live="polite">------</div>
+                        <div class="login-code-actions">
+                            <button type="button" class="profile-button profile-button--primary" data-login-code-refresh>Generuj nowy</button>
+                            <button type="button" class="profile-button profile-button--ghost" data-login-code-copy>Skopiuj kod</button>
+                        </div>
+                        <p class="profile-inline-hint" data-login-code-feedback aria-live="polite"></p>
+                    </article>
+                    <article class="login-code-info">
+                        <h3>Jak to działa?</h3>
+                        <ul>
+                            <li>Przy każdym wejściu generujemy nowy 6-cyfrowy kod.</li>
+                            <li>Kod jest ważny przez 10 minut, po czym automatycznie pojawi się kolejny.</li>
+                            <li>Wpisz kod w metodzie „Kod logowania” na ekranie logowania, aby zalogować się bez hasła.</li>
+                            <li>Możesz wymusić zmianę kodu przyciskiem „Generuj nowy”.</li>
+                        </ul>
+                    </article>
+                </div>
             </section>
             <?php if ($isPanelApp): ?>
                 <section id="panel-info" data-profile-section="panel-info" class="profile-section<?= $section === 'panel-info' ? ' is-active' : '' ?>">

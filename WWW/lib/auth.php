@@ -23,6 +23,7 @@ const AUTH_PENDING_TWO_FACTOR_METHOD = 'pending_two_factor_method';
 const AUTH_PENDING_TWO_FACTOR_DISPLAY = 'pending_two_factor_display';
 const AUTH_PENDING_TWO_FACTOR_ISSUED_AT = 'pending_two_factor_issued_at';
 const AUTH_TWO_FACTOR_MAX_AGE = 600;
+const AUTH_LOGIN_CODE_TTL = 600;
 
 function auth_secretbox_key_bytes(): int
 {
@@ -464,6 +465,94 @@ function auth_generate_access_code(int $length = 16): string
     }
 
     return $result;
+}
+
+function auth_generate_login_code(): string
+{
+    return str_pad((string) random_int(0, 999_999), 6, '0', STR_PAD_LEFT);
+}
+
+function auth_ensure_login_code_schema(PDO $pdo): void
+{
+    static $ensured = false;
+    if ($ensured) {
+        return;
+    }
+
+    $ensured = true;
+
+    try {
+        $pdo->exec(<<<'SQL'
+            CREATE TABLE IF NOT EXISTS account_login_codes (
+                account_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
+                code_hash VARCHAR(255) NOT NULL,
+                expires_at DATETIME NOT NULL,
+                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                INDEX idx_account_login_codes_expires (expires_at),
+                CONSTRAINT fk_account_login_codes_account FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        SQL);
+    } catch (Throwable $exception) {
+        /* Table might already exist or engine not supported. */
+    }
+}
+
+function auth_cleanup_login_codes(PDO $pdo, ?DateTimeImmutable $now = null): void
+{
+    auth_ensure_login_code_schema($pdo);
+    $now = $now ?: new DateTimeImmutable('now', new DateTimeZone('UTC'));
+
+    try {
+        $stmt = $pdo->prepare('DELETE FROM account_login_codes WHERE expires_at <= :now');
+        $stmt->execute([':now' => $now->format('Y-m-d H:i:s')]);
+    } catch (Throwable $exception) {
+        /* Cleanup failures are non-blocking. */
+    }
+}
+
+function auth_issue_login_code(PDO $pdo, int $accountId): array
+{
+    auth_ensure_login_code_schema($pdo);
+    $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
+    $expiresAt = $now->modify('+' . AUTH_LOGIN_CODE_TTL . ' seconds');
+    $code = auth_generate_login_code();
+    $hash = auth_hash_code($code);
+
+    $stmt = $pdo->prepare(<<<'SQL'
+        INSERT INTO account_login_codes (account_id, code_hash, expires_at, created_at)
+        VALUES (:account_id, :code_hash, :expires_at, :created_at)
+        ON DUPLICATE KEY UPDATE
+            code_hash = VALUES(code_hash),
+            expires_at = VALUES(expires_at),
+            created_at = VALUES(created_at)
+    SQL);
+    $stmt->execute([
+        ':account_id' => $accountId,
+        ':code_hash' => $hash,
+        ':expires_at' => $expiresAt->format('Y-m-d H:i:s'),
+        ':created_at' => $now->format('Y-m-d H:i:s'),
+    ]);
+
+    return [
+        'code' => $code,
+        'expires_at' => $expiresAt->format(DateTimeInterface::ATOM),
+        'valid_for' => AUTH_LOGIN_CODE_TTL,
+    ];
+}
+
+function auth_validate_login_code(PDO $pdo, string $code): ?int
+{
+    auth_cleanup_login_codes($pdo);
+
+    $stmt = $pdo->prepare('SELECT account_id, code_hash, expires_at FROM account_login_codes WHERE expires_at > :now');
+    $stmt->execute([':now' => (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d H:i:s')]);
+    while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+        if (!empty($row['code_hash']) && auth_verify_code($code, (string) $row['code_hash'])) {
+            return (int) $row['account_id'];
+        }
+    }
+
+    return null;
 }
 
 function auth_ensure_user_id_column(PDO $pdo): void
@@ -1333,6 +1422,11 @@ function auth_logout(PDO $pdo): void
 
 function auth_login_with_code(PDO $pdo, string $code): array
 {
+    $loginCodeAccountId = auth_validate_login_code($pdo, $code);
+    if ($loginCodeAccountId !== null) {
+        return auth_attempt_primary_login($pdo, $loginCodeAccountId, 'login_code');
+    }
+
     $stmt = $pdo->query('SELECT id, access_code_hash FROM accounts WHERE access_code_hash IS NOT NULL');
     while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
         $hash = $row['access_code_hash'];
