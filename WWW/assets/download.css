@@ -1,0 +1,216 @@
+.download-page {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 1.5rem;
+}
+
+.panel {
+    margin-bottom: 1.5rem;
+}
+
+.panel--highlight {
+    background: linear-gradient(135deg, #0f6efc 0%, #3fa9f5 100%);
+    color: #fff;
+}
+
+.panel--highlight .panel__content {
+    color: #fff;
+}
+
+.panel__eyebrow {
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    font-size: 0.8rem;
+    color: #6c757d;
+    margin-bottom: 0.25rem;
+}
+
+.panel--highlight .panel__eyebrow {
+    color: rgba(255, 255, 255, 0.75);
+}
+
+.panel__content {
+    padding: 1rem 0;
+}
+
+.download-highlight {
+    display: grid;
+    grid-template-columns: 1fr 2fr;
+    gap: 1.25rem;
+    align-items: flex-start;
+}
+
+.download-highlight__date {
+    font-size: 1.25rem;
+    font-weight: 700;
+}
+
+.download-highlight__notes ul {
+    padding-left: 1.1rem;
+    margin: 0;
+    display: grid;
+    gap: 0.35rem;
+}
+
+.download-form__grid {
+    display: grid;
+    gap: 1.25rem;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+}
+
+.download-form__group h3 {
+    margin-top: 0;
+    margin-bottom: 0.35rem;
+}
+
+.download-form__group label {
+    display: block;
+    font-weight: 600;
+    margin-bottom: 0.35rem;
+}
+
+.download-choice {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+}
+
+.download-choice label {
+    font-weight: 500;
+}
+
+.download-form select,
+.download-form input[type="text"] {
+    width: 100%;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid #d0d5dd;
+    border-radius: 8px;
+    background: #fff;
+}
+
+.download-form select:disabled {
+    background: #f5f7fb;
+    color: #9aa0a6;
+}
+
+.download-summary {
+    margin-top: 1rem;
+    padding: 1rem;
+    border: 1px solid #e5e7eb;
+    border-radius: 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    background: #f9fafb;
+}
+
+.download-summary__actions {
+    text-align: right;
+}
+
+.download-summary__actions .btn {
+    min-width: 160px;
+}
+
+.download-grid {
+    display: grid;
+    gap: 1rem;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+}
+
+.download-card {
+    border: 1px solid #e5e7eb;
+    border-radius: 12px;
+    padding: 0.75rem 0.9rem;
+    background: #fff;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.04);
+}
+
+.download-card__header {
+    display: flex;
+    gap: 0.35rem;
+    align-items: center;
+    margin-bottom: 0.35rem;
+}
+
+.download-card h4 {
+    margin: 0.25rem 0;
+    font-size: 1rem;
+}
+
+.download-card dl {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.35rem 0.75rem;
+    margin: 0;
+}
+
+.download-card dt {
+    font-weight: 600;
+    color: #6b7280;
+}
+
+.download-card dd {
+    margin: 0;
+}
+
+.download-section-title {
+    margin: 0.5rem 0;
+}
+
+.alert {
+    margin-top: 0.5rem;
+    padding: 0.5rem 0.75rem;
+    border-radius: 8px;
+}
+
+.alert--warning {
+    background: #fff7ed;
+    color: #b45309;
+    border: 1px solid #fed7aa;
+}
+
+.is-hidden {
+    display: none;
+}
+
+.muted {
+    color: #6b7280;
+}
+
+.hint {
+    margin: 0.25rem 0 0;
+    color: #6b7280;
+    font-size: 0.9rem;
+}
+
+.badge--soft {
+    background: #eef2ff;
+    color: #4338ca;
+}
+
+.badge--ghost {
+    background: #f3f4f6;
+    color: #1f2937;
+}
+
+.panel--highlight .badge--primary {
+    background: rgba(255, 255, 255, 0.2);
+    color: #fff;
+}
+
+@media (max-width: 768px) {
+    .download-highlight {
+        grid-template-columns: 1fr;
+    }
+
+    .download-summary {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+
+    .download-summary__actions {
+        text-align: left;
+    }
+}
