@@ -1398,6 +1398,138 @@
         });
     });
 
+    const loginCodeSection = document.querySelector('[data-login-code-section]');
+    const loginCodeValueNode = document.querySelector('[data-login-code-value]');
+    const loginCodeCountdownNode = document.querySelector('[data-login-code-countdown]');
+    const loginCodeRefreshButton = document.querySelector('[data-login-code-refresh]');
+    const loginCodeCopyButton = document.querySelector('[data-login-code-copy]');
+    const loginCodeFeedback = document.querySelector('[data-login-code-feedback]');
+    let loginCodeExpiresAt = null;
+    let loginCodeTimerId = null;
+    let loginCodeLoading = false;
+
+    const setLoginCodeLoading = (state) => {
+        loginCodeLoading = state;
+        [loginCodeRefreshButton, loginCodeCopyButton].forEach((node) => {
+            if (node) {
+                // eslint-disable-next-line no-param-reassign
+                node.disabled = state;
+            }
+        });
+    };
+
+    const showLoginCodeFeedback = (message, tone = 'info') => {
+        if (!loginCodeFeedback) {
+            return;
+        }
+        loginCodeFeedback.textContent = message || '';
+        loginCodeFeedback.className = 'profile-inline-hint';
+        if (tone === 'success') {
+            loginCodeFeedback.classList.add('profile-inline-hint--success');
+        } else if (tone === 'error') {
+            loginCodeFeedback.classList.add('profile-inline-hint--error');
+        }
+    };
+
+    const updateLoginCodeCountdown = () => {
+        if (!loginCodeCountdownNode) {
+            return;
+        }
+        if (!loginCodeExpiresAt) {
+            loginCodeCountdownNode.textContent = '--:--';
+            return;
+        }
+        const now = new Date();
+        const diffSeconds = Math.max(0, Math.floor((loginCodeExpiresAt.getTime() - now.getTime()) / 1000));
+        const minutes = String(Math.floor(diffSeconds / 60)).padStart(2, '0');
+        const seconds = String(diffSeconds % 60).padStart(2, '0');
+        loginCodeCountdownNode.textContent = `${minutes}:${seconds}`;
+        if (diffSeconds <= 0 && !loginCodeLoading) {
+            void fetchLoginCode(true);
+        }
+    };
+
+    const startLoginCodeTimer = () => {
+        if (loginCodeTimerId) {
+            window.clearInterval(loginCodeTimerId);
+        }
+        loginCodeTimerId = window.setInterval(updateLoginCodeCountdown, 1000);
+        updateLoginCodeCountdown();
+    };
+
+    const applyLoginCodePayload = (payload) => {
+        if (!loginCodeValueNode) {
+            return;
+        }
+        loginCodeExpiresAt = null;
+        if (payload?.code) {
+            loginCodeValueNode.textContent = payload.code;
+        }
+        if (payload?.expires_at) {
+            const date = new Date(payload.expires_at);
+            if (!Number.isNaN(date.getTime())) {
+                loginCodeExpiresAt = date;
+            }
+        }
+        if (!loginCodeExpiresAt && typeof payload?.valid_for === 'number') {
+            loginCodeExpiresAt = new Date(Date.now() + (payload.valid_for * 1000));
+        }
+        startLoginCodeTimer();
+    };
+
+    const fetchLoginCode = async (autoRefresh = false) => {
+        if (!loginCodeSection) {
+            return;
+        }
+        setLoginCodeLoading(true);
+        try {
+            const response = await fetchJson('API/account/login_code.php', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ csrf: currentCsrf }),
+            });
+            if (response) {
+                applyLoginCodePayload(response);
+                const tone = autoRefresh ? 'info' : 'success';
+                const message = autoRefresh
+                    ? 'Kod został automatycznie odświeżony.'
+                    : (response.message || 'Wygenerowano nowy kod logowania.');
+                showLoginCodeFeedback(message, tone);
+            }
+        } catch (error) {
+            console.error(error);
+            const message = error?.payload?.message || error.message || 'Nie udało się pobrać kodu logowania.';
+            showLoginCodeFeedback(message, 'error');
+        } finally {
+            setLoginCodeLoading(false);
+        }
+    };
+
+    if (loginCodeSection) {
+        fetchLoginCode();
+
+        if (loginCodeRefreshButton) {
+            loginCodeRefreshButton.addEventListener('click', () => fetchLoginCode());
+        }
+
+        if (loginCodeCopyButton) {
+            loginCodeCopyButton.addEventListener('click', async () => {
+                const value = loginCodeValueNode?.textContent?.trim();
+                if (!value || value.includes('-')) {
+                    showLoginCodeFeedback('Wygeneruj kod przed skopiowaniem.', 'error');
+                    return;
+                }
+                const success = await copyToClipboard(value);
+                if (success) {
+                    handleCopyButton(loginCodeCopyButton);
+                    showLoginCodeFeedback('Kod skopiowany do schowka.', 'success');
+                } else {
+                    showLoginCodeFeedback('Nie udało się skopiować kodu.', 'error');
+                }
+            });
+        }
+    }
+
     const bufferDecode = (value) => {
         if (!value) {
             return new ArrayBuffer(0);

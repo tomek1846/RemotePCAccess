@@ -80,7 +80,7 @@ if ($view === 'signin') {
         } else {
             $code = trim((string) ($_POST['access_code'] ?? ''));
             if ($code === '') {
-                $errors[] = 'Wprowadź kod dostępu.';
+                $errors[] = 'Wprowadź kod logowania.';
             } else {
                 try {
                     $pdo = remoteaccesor_pdo();
@@ -149,8 +149,8 @@ if ($view === 'signin') {
                             <span class="account-method__description">Użyj nicku lub adresu e-mail wraz z hasłem.</span>
                         </button>
                         <button type="button" class="account-method" data-signin-method="code" aria-pressed="false">
-                            <span class="account-method__title">Kod dostępu</span>
-                            <span class="account-method__description">Użyj jednorazowego kodu autoryzacyjnego.</span>
+                            <span class="account-method__title">Kod logowania</span>
+                            <span class="account-method__description">Wprowadź 6-cyfrowy kod z sekcji profilu.</span>
                         </button>
                         <button type="button" class="account-method account-method--disabled" disabled>
                             <span class="account-method__title">Konto-tomekf1846</span>
@@ -194,9 +194,9 @@ if ($view === 'signin') {
                             </div>
                         <?php endif; ?>
                         <form method="post" class="account-form" novalidate data-access-code-form>
-                            <label for="access_code">Kod dostępu</label>
+                            <label for="access_code">Kod logowania</label>
                             <div class="account-input-group" data-access-code-panel>
-                                <input type="text" id="access_code" name="access_code" autocomplete="one-time-code" placeholder="Wpisz kod" required maxlength="64" data-access-code-input />
+                                <input type="text" id="access_code" name="access_code" autocomplete="one-time-code" inputmode="numeric" placeholder="Wpisz 6-cyfrowy kod" required maxlength="6" data-access-code-input />
                             </div>
                             <p class="account-input-feedback" data-code-feedback aria-live="polite"></p>
                             <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>" />

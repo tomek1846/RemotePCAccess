@@ -42,6 +42,12 @@ function account_profile_ensure_schema(PDO $pdo): void
     }
 
     try {
+        auth_ensure_login_code_schema($pdo);
+    } catch (Throwable $exception) {
+        /* Ignore schema preparation issues. */
+    }
+
+    try {
         $pdo->exec(<<<'SQL'
             CREATE TABLE IF NOT EXISTS account_audit_logs (
                 id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
