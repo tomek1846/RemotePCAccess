@@ -260,7 +260,13 @@ body.account.account--has-error .account-card--state-error:not(.account-card--lu
 .account--register::before,
 .account--register::after,
 .account--landing::before,
-.account--landing::after {
+.account--landing::after,
+.account--two-factor::before,
+.account--two-factor::after,
+.account--nickname::before,
+.account--nickname::after,
+.account--complete::before,
+.account--complete::after {
     content: '';
     position: fixed;
     width: clamp(320px, 52vw, 640px);
@@ -278,7 +284,10 @@ body.account.account--has-error .account-card--state-error:not(.account-card--lu
 
 .account--signin::before,
 .account--register::before,
-.account--landing::before {
+.account--landing::before,
+.account--two-factor::before,
+.account--nickname::before,
+.account--complete::before {
     top: -18%;
     left: -14%;
     background: radial-gradient(circle at center, rgba(59, 130, 246, 0.34), rgba(59, 130, 246, 0.08) 48%, transparent 72%);
@@ -287,7 +296,10 @@ body.account.account--has-error .account-card--state-error:not(.account-card--lu
 
 .account--signin::after,
 .account--register::after,
-.account--landing::after {
+.account--landing::after,
+.account--two-factor::after,
+.account--nickname::after,
+.account--complete::after {
     right: -20%;
     bottom: -18%;
     background: radial-gradient(circle at center, rgba(165, 180, 252, 0.28), rgba(56, 189, 248, 0.08) 50%, transparent 74%);
@@ -295,14 +307,23 @@ body.account.account--has-error .account-card--state-error:not(.account-card--lu
 }
 
 .account--signin .account-shell,
-.account--register .account-shell {
+.account--register .account-shell,
+.account--two-factor .account-shell,
+.account--nickname .account-shell,
+.account--complete .account-shell {
     overflow: visible;
 }
 
 .account--signin .account-shell::before,
 .account--signin .account-shell::after,
 .account--register .account-shell::before,
-.account--register .account-shell::after {
+.account--register .account-shell::after,
+.account--two-factor .account-shell::before,
+.account--two-factor .account-shell::after,
+.account--nickname .account-shell::before,
+.account--nickname .account-shell::after,
+.account--complete .account-shell::before,
+.account--complete .account-shell::after {
     content: '';
     position: absolute;
     top: 50%;
@@ -322,7 +343,10 @@ body.account.account--has-error .account-card--state-error:not(.account-card--lu
 }
 
 .account--signin .account-shell::after,
-.account--register .account-shell::after {
+.account--register .account-shell::after,
+.account--two-factor .account-shell::after,
+.account--nickname .account-shell::after,
+.account--complete .account-shell::after {
     background: radial-gradient(circle at center, rgba(14, 165, 233, 0.16), transparent 68%);
     animation: account-light-pulse 18s ease-in-out infinite alternate-reverse, account-light-sweep 28s ease-in-out infinite reverse;
 }
