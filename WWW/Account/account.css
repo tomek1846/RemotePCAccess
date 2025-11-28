@@ -258,7 +258,9 @@ body.account.account--has-error .account-card--state-error:not(.account-card--lu
 .account--signin::before,
 .account--signin::after,
 .account--register::before,
-.account--register::after {
+.account--register::after,
+.account--landing::before,
+.account--landing::after {
     content: '';
     position: fixed;
     width: clamp(320px, 52vw, 640px);
@@ -275,7 +277,8 @@ body.account.account--has-error .account-card--state-error:not(.account-card--lu
 }
 
 .account--signin::before,
-.account--register::before {
+.account--register::before,
+.account--landing::before {
     top: -18%;
     left: -14%;
     background: radial-gradient(circle at center, rgba(59, 130, 246, 0.34), rgba(59, 130, 246, 0.08) 48%, transparent 72%);
@@ -283,7 +286,8 @@ body.account.account--has-error .account-card--state-error:not(.account-card--lu
 }
 
 .account--signin::after,
-.account--register::after {
+.account--register::after,
+.account--landing::after {
     right: -20%;
     bottom: -18%;
     background: radial-gradient(circle at center, rgba(165, 180, 252, 0.28), rgba(56, 189, 248, 0.08) 50%, transparent 74%);
