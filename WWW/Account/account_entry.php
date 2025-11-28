@@ -43,19 +43,17 @@ if ($view === 'landing') {
                         <img src="<?= htmlspecialchars(remoteaccesor_asset('img/logo.png'), ENT_QUOTES) ?>" alt="Logo RemoteAccesor" loading="lazy" />
                     </div>
                     <h1 class="account-title">RemoteAccesor</h1>
-                    <p class="account-tagline">Zaawansowana platforma do zdalnego dostępu i administracji Twoją infrastrukturą.</p>
+                    <p class="account-tagline">Aplikacja do zarządzania zdalnie komputerami.</p>
                 </div>
                 <div class="account-actions">
                     <h2>Witaj!</h2>
-                    <p class="account-actions__tagline">Bezpieczny dostęp. Inteligentne zarządzanie.</p>
-                    <p>Zbuduj bezpieczne środowisko pracy, zarządzaj urządzeniami w czasie rzeczywistym i reaguj błyskawicznie na potrzeby zespołu.</p>
+                    <p class="account-actions__tagline">Jedno konto Wszystkie opcje.</p>
+                    <p>Zarządzaj każym komputerem, oglądaj obciążenie ekran i wiele więcej!</p>
                     <div class="account-actions__buttons">
                         <a class="account-button account-button--primary account-button--accent" href="<?= htmlspecialchars(remoteaccesor_url('Account/account_entry.php?view=register'), ENT_QUOTES) ?>">
-                            <span class="account-button__icon" aria-hidden="true">👤</span>
                             <span>Zarejestruj się</span>
                         </a>
                         <a class="account-button account-button--secondary" href="<?= htmlspecialchars(remoteaccesor_url('Account/account_entry.php?view=signin'), ENT_QUOTES) ?>">
-                            <span class="account-button__icon" aria-hidden="true">🔑</span>
                             <span>Zaloguj się</span>
                         </a>
                     </div>
@@ -88,7 +86,7 @@ if ($view === 'signin') {
                     if (!empty($result['twoFactorRequired'])) {
                         $token = (string) ($result['twoFactorToken'] ?? '');
                         if ($token === '') {
-                            throw new AuthException('Nie udało się zainicjować weryfikacji dwuetapowej. Spróbuj ponownie.');
+                            throw new AuthException('Nie udało się uruchomić weryfikacji dwuetapowej. Spróbuj ponownie.');
                         }
                         header('Location: ' . remoteaccesor_url('Account/two_factor.php?token=' . urlencode($token)));
                         exit;
@@ -132,7 +130,7 @@ if ($view === 'signin') {
                     </div>
                     <div>
                         <h1>RemoteAccesor</h1>
-                        <p>Zaloguj się ulubioną metodą</p>
+                        <p>Zaloguj się</p>
                     </div>
                 </header>
                 <div class="account-card__body">
@@ -150,7 +148,7 @@ if ($view === 'signin') {
                         </button>
                         <button type="button" class="account-method" data-signin-method="code" aria-pressed="false">
                             <span class="account-method__title">Kod logowania</span>
-                            <span class="account-method__description">Wprowadź 6-cyfrowy kod z sekcji profilu.</span>
+                            <span class="account-method__description">Wprowadź 6-cyfrowy kod z zalogowanego konta.</span>
                         </button>
                         <button type="button" class="account-method account-method--disabled" disabled>
                             <span class="account-method__title">Konto-tomekf1846</span>
@@ -164,19 +162,17 @@ if ($view === 'signin') {
                     <div class="account-card__section is-hidden" data-signin-panel="webauthn">
                         <p>Uwierzytelnij się przy pomocy PassKey Login lub kompatybilnego klucza bezpieczeństwa.</p>
                         <button type="button" class="account-button account-button--primary account-button--block" data-action="signin-webauthn">
-                            <span class="account-button__icon" aria-hidden="true">🔐</span>
-                            <span>Zaloguj się przez PassKey Login</span>
+                            <span>Zaloguj się</span>
                         </button>
                         <div class="account-alert account-alert--info is-hidden" data-signin-message></div>
                     </div>
                     <div class="account-card__section is-hidden" data-signin-panel="classic">
                         <form class="account-form" data-signin-password-form novalidate>
                             <label for="signin_identifier">Nick lub adres e-mail</label>
-                            <input type="text" id="signin_identifier" name="identifier" autocomplete="username" placeholder="np. kapitan@firma.pl" required maxlength="255" />
+                            <input type="text" id="signin_identifier" name="identifier" autocomplete="username" placeholder="np. tomekf1846@tomekf1846.pl" required maxlength="255" />
                             <label for="signin_password">Hasło</label>
                             <input type="password" id="signin_password" name="password" autocomplete="current-password" placeholder="Twoje hasło" required minlength="8" />
                             <button type="submit" class="account-button account-button--primary account-button--block" data-signin-password-submit>
-                                <span class="account-button__icon" aria-hidden="true">🔒</span>
                                 <span>Zaloguj się</span>
                             </button>
                         </form>
@@ -200,9 +196,8 @@ if ($view === 'signin') {
                             </div>
                             <p class="account-input-feedback" data-code-feedback aria-live="polite"></p>
                             <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>" />
-                            <button type="submit" class="account-button account-button--secondary account-button--block">
-                                <span class="account-button__icon" aria-hidden="true">🧾</span>
-                                <span>Zaloguj się kodem</span>
+                            <button type="submit" class="account-button account-button--primary account-button--block">
+                                <span>Zaloguj się</span>
                             </button>
                         </form>
                     </div>
@@ -246,17 +241,17 @@ if ($view === 'signin') {
                     </div>
                     <div>
                         <h1>RemoteAccesor</h1>
-                        <p>Wybierz ulubioną metodę tworzenia konta</p>
+                        <p>Tworzenia konta</p>
                     </div>
                 </header>
                 <div class="account-card__body">
                     <div class="account-methods-block" data-register-methods-wrapper>
-                        <p class="account-methods__title">Wybierz metodę logowania</p>
+                        <p class="account-methods__title">Wybierz metodę rejestracji</p>
                         <div class="account-methods" data-register-methods>
                         <button type="button" class="account-method" data-register-method="webauthn" aria-pressed="false">
                             <span class="account-method__title">PassKey Login</span>
                                 <span class="account-method__badge">Zalecane</span>
-                                <span class="account-method__description">Najszybsza droga bez hasła i z pełnym wsparciem biometrii.</span>
+                                <span class="account-method__description">Najprostsza wersja bez hasła i z pełnym wsparciem biometrii.</span>
                             </button>
                             <button type="button" class="account-method" data-register-method="classic" aria-pressed="false">
                                 <span class="account-method__title">Klasyczna rejestracja</span>
@@ -273,7 +268,7 @@ if ($view === 'signin') {
                     </div>
                     <div class="account-card__section is-hidden" data-register-panel="webauthn">
                         <div class="account-progress account-progress--intro" data-register-intro>
-                            <span class="account-progress__icon" aria-hidden="true">🪟</span>
+                            <span class="account-progress__icon" aria-hidden="true">🗝️</span>
                             <strong>PassKey Login</strong>
                             <p>Za chwilę otworzy się systemowe okno PassKey Login, aby potwierdzić Twoją tożsamość.</p>
                         </div>
@@ -294,7 +289,7 @@ if ($view === 'signin') {
                     <div class="account-card__section is-hidden" data-register-panel="classic">
                         <form class="account-form" data-register-classic-form novalidate>
                             <label for="register_email">Adres e-mail</label>
-                            <input type="email" id="register_email" name="email" autocomplete="email" placeholder="np. admin@firma.pl" required maxlength="255" />
+                            <input type="email" id="register_email" name="email" autocomplete="email" placeholder="np. tomekf1846@tomekf1846.pl" required maxlength="255" />
                             <label for="register_password">Hasło</label>
                             <input type="password" id="register_password" name="password" autocomplete="new-password" placeholder="Wybierz silne hasło" required minlength="8" />
                             <p class="account-form__hint">Hasło powinno mieć co najmniej 8 znaków.</p>

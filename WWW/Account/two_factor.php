@@ -46,7 +46,7 @@ $isPanelApp = panel_client_is_app();
     <meta name="author" content="tomekf1846" />
     <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.ico'), ENT_QUOTES) ?>">
     <link rel="icon" type="image/png" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.png'), ENT_QUOTES) ?>">
-    <title>RemoteAccesor – weryfikacja dwuetapowa</title>
+    <title>RemoteAccesor – Weryfikacja dwuetapowa</title>
     <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_url('Account/account.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $accountStylesVersion) ?>">
 </head>
 <body class="account account--two-factor<?= $isPanelApp ? ' layout--panel-app' : '' ?>" data-page="two-factor" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>" data-two-factor-token="<?= htmlspecialchars($token, ENT_QUOTES) ?>" data-two-factor-method="<?= htmlspecialchars($method, ENT_QUOTES) ?>" data-panel-client="<?= $isPanelApp ? 'app' : 'browser' ?>">
@@ -72,7 +72,6 @@ $isPanelApp = panel_client_is_app();
                     <input type="text" id="two_factor_code" name="code" autocomplete="one-time-code" placeholder="np. 123 456" required maxlength="32" data-two-factor-input />
                     <p class="account-form__hint">Możesz również wprowadzić jednorazowy kod zapasowy.</p>
                     <button type="submit" class="account-button account-button--primary account-button--block" data-two-factor-submit>
-                        <span class="account-button__icon" aria-hidden="true">✅</span>
                         <span>Potwierdź i kontynuuj</span>
                     </button>
                 </form>
