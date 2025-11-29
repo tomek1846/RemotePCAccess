@@ -45,6 +45,17 @@
         return `${value.toFixed(0)} MB`;
     };
 
+    const toggleEmptyState = (hasData) => {
+        const message = document.querySelector('[data-empty-message]');
+        const grid = document.querySelector('[data-metrics-grid]');
+        if (message) {
+            message.hidden = !!hasData;
+        }
+        if (grid) {
+            grid.classList.toggle('metrics-grid--dimmed', !hasData);
+        }
+    };
+
     const setDialValue = (name, value, unit = '%') => {
         const dial = document.querySelector(`[data-meter="${name}"]`);
         if (!dial) {
@@ -128,6 +139,9 @@
     const applySnapshot = (payload) => {
         const snapshot = payload?.snapshot || null;
         const fallback = payload?.fallback || {};
+        const hasSnapshotData = snapshot && Object.keys(snapshot).length > 0;
+        const hasFallbackData = fallback && Object.keys(fallback).length > 0;
+        toggleEmptyState(hasSnapshotData || hasFallbackData);
         const cpuModel = snapshot?.cpu_model || fallback.cpu_model || 'Brak danych';
         const gpuModel = snapshot?.gpu_model || fallback.gpu_model || 'Brak danych';
         const ramTotalMb = snapshot?.ram_total_mb || fallback.ram_total_mb || null;
@@ -188,11 +202,31 @@
         if (payload?.computer?.status) {
             const label = payload.computer.status.label || 'Brak danych';
             const state = payload.computer.status.state || 'unknown';
-            setText('[data-status-label]', label);
-            const dot = document.querySelector('.performance-topbar__actions .status-dot');
-            if (dot) {
-                dot.className = `status-dot status-dot--${state}`;
-                dot.title = label;
+            const chip = document.querySelector('[data-status-chip]');
+            if (chip) {
+                chip.textContent = label;
+                chip.className = `status-chip status-chip--${state}`;
+            }
+        }
+
+        if (payload?.computer) {
+            const displayName = payload.computer.display_name || payload.computer.custom_display_name || payload.computer.computer_name;
+            const baseName = payload.computer.base_name || payload.computer.computer_name || payload.computer.hostname;
+
+            const heading = document.querySelector('[data-display-name]');
+            if (heading && displayName) {
+                heading.textContent = displayName;
+            }
+
+            const systemName = document.querySelector('[data-system-name]');
+            if (systemName) {
+                if (payload.computer.custom_display_name && baseName) {
+                    systemName.textContent = `Nazwa systemowa: ${baseName}`;
+                    systemName.classList.remove('is-hidden');
+                } else {
+                    systemName.textContent = '';
+                    systemName.classList.add('is-hidden');
+                }
             }
         }
     };

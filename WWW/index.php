@@ -398,7 +398,7 @@ $basePath = remoteaccesor_base_path();
                                                 <a class="btn btn--ghost" href="Komunikaty/?application_id=<?= rawurlencode($applicationId) ?>" target="_blank" rel="noopener">Komunikaty</a>
                                                 <a class="btn btn--ghost" href="Terminal/?application_id=<?= rawurlencode($applicationId) ?>" target="_blank" rel="noopener">Terminal</a>
                                                 <a class="btn btn--ghost" href="LogErrors/?application_id=<?= rawurlencode($applicationId) ?>" target="_blank" rel="noopener">Logi i Błędy</a>
-                                                <a class="btn btn--ghost" href="Performance/?application_id=<?= rawurlencode($applicationId) ?>" target="_blank" rel="noopener">Obciążenie / Urządzenia</a>
+                                                <a class="btn btn--ghost" href="Performance/?application_id=<?= rawurlencode($applicationId) ?>" target="_blank" rel="noopener">Obciążenie</a>
                                                 <a class="btn btn--ghost" href="FileManager/?application_id=<?= rawurlencode($applicationId) ?>" target="_blank" rel="noopener">Menadżer plików</a>
                                                 <a class="btn btn--ghost" href="Internet/?application_id=<?= rawurlencode($applicationId) ?>" target="_blank" rel="noopener">Internet</a>
                                             </div>

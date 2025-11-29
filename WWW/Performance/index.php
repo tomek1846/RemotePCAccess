@@ -68,8 +68,14 @@ if (!$computer) {
 }
 
 $status = $computer['status_summary'] ?? ['state' => 'unknown', 'label' => 'Brak danych'];
-$displayName = $computer['custom_display_name'] ?? ($computer['computer_name'] ?? $computer['hostname'] ?? 'Komputer');
-$hostname = $computer['hostname'] ?? null;
+$statusState = strtolower((string) ($status['state'] ?? 'unknown'));
+if (!in_array($statusState, ['online', 'offline', 'unknown'], true)) {
+    $statusState = 'unknown';
+}
+$statusLabel = (string) ($status['label'] ?? 'Brak danych');
+$customName = $computer['custom_display_name'] ?? null;
+$baseName = $computer['computer_name'] ?? $computer['hostname'] ?? 'Komputer';
+$displayName = $customName ? $customName . ' (' . $baseName . ')' : $baseName;
 $stylesVersion = @filemtime(__DIR__ . '/../assets/styles.css') ?: time();
 $pageStylesVersion = @filemtime(__DIR__ . '/styles.css') ?: time();
 $pageScriptsVersion = @filemtime(__DIR__ . '/performance.js') ?: time();
@@ -92,26 +98,26 @@ $now = new DateTimeImmutable('now');
     <script defer src="<?= htmlspecialchars(remoteaccesor_url('Performance/performance.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $pageScriptsVersion) ?>" data-refresh-url="<?= htmlspecialchars($refreshUrl, ENT_QUOTES) ?>" data-application="<?= htmlspecialchars($applicationId, ENT_QUOTES) ?>" data-status="<?= htmlspecialchars($status['state'] ?? 'unknown', ENT_QUOTES) ?>"></script>
 </head>
 <body class="layout layout--performance<?= $isPanelApp ? ' layout--panel-app' : ' layout--browser' ?>" data-refresh-url="<?= htmlspecialchars($refreshUrl, ENT_QUOTES) ?>" data-application-id="<?= htmlspecialchars($applicationId, ENT_QUOTES) ?>" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>" data-refresh-interval="2000">
-<header class="performance-topbar">
-    <div class="performance-topbar__brand">
+<header class="topbar">
+    <div class="topbar__brand">
         <div class="topbar__logo topbar__logo--image">
             <img src="<?= htmlspecialchars(remoteaccesor_asset('img/logo.png'), ENT_QUOTES) ?>" alt="RemoteAccesor" loading="lazy" />
         </div>
         <div>
-            <p class="muted">RemoteAccesor</p>
-            <h1><?= htmlspecialchars($displayName) ?></h1>
-            <p class="performance-topbar__id">ID: <?= htmlspecialchars($applicationId) ?><?= $hostname ? ' · ' . htmlspecialchars($hostname) : '' ?></p>
+            <h1 data-display-name><?= htmlspecialchars($displayName) ?></h1>
+            <p class="topbar__alias">ID: <?= htmlspecialchars($applicationId) ?></p>
+            <p class="topbar__alias<?= $customName ? '' : ' is-hidden' ?>" data-system-name>
+                <?= $customName ? 'Nazwa systemowa: ' . htmlspecialchars($baseName) : '' ?>
+            </p>
         </div>
     </div>
-    <div class="performance-topbar__clock">
-        <span>Godzina i Data:</span>
-        <strong data-live-clock><?= $now->format('d.m.Y H:i:s') ?></strong>
+    <div class="topbar__meta topbar__meta--center">
+        <span>Godzina i Data: <strong data-live-clock><?= htmlspecialchars($now->format('d.m.Y H:i:s')) ?></strong></span>
     </div>
-    <div class="performance-topbar__actions">
-        <span class="status-dot status-dot--<?= htmlspecialchars($status['state'] ?? 'unknown') ?>" title="<?= htmlspecialchars($status['label'] ?? 'Brak danych') ?>"></span>
-        <span class="muted">Status: <strong data-status-label><?= htmlspecialchars($status['label'] ?? 'Brak danych') ?></strong></span>
-        <a class="btn btn--ghost" href="<?= htmlspecialchars($backUrl, ENT_QUOTES) ?>">Powrót</a>
-    </div>
+    <nav class="topbar__actions">
+        <span class="status-chip status-chip--<?= htmlspecialchars($statusState) ?>" data-status-chip><?= htmlspecialchars($statusLabel) ?></span>
+        <a class="btn btn--ghost" href="<?= htmlspecialchars($backUrl, ENT_QUOTES) ?>">&larr; Powrót do panelu</a>
+    </nav>
 </header>
 <main class="performance-page">
     <section class="performance-intro">
@@ -125,7 +131,9 @@ $now = new DateTimeImmutable('now');
             <div class="muted">Ostatnia aktualizacja: <strong data-last-updated>–</strong></div>
         </div>
     </section>
-    <section class="metrics-grid">
+    <section>
+        <p class="metrics-empty" data-empty-message hidden>Brak danych o obciążeniu. Poczekaj na pierwszy pomiar.</p>
+        <section class="metrics-grid" data-metrics-grid>
         <article class="metric-card" data-card="cpu">
             <header>
                 <div>
@@ -239,8 +247,9 @@ $now = new DateTimeImmutable('now');
                 </div>
             </div>
         </article>
+        </section>
     </section>
 </main>
-<footer class="performance-footer">Wszystkie prawa zastrzeżone.</footer>
+<footer class="performance-footer">© <?= htmlspecialchars((string) date('Y')) ?> RemoteAccesor. Wszelkie prawa zastrzeżone.</footer>
 </body>
 </html>
