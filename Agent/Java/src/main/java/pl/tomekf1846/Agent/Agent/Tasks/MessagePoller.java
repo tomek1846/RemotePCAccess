@@ -73,6 +73,7 @@ public final class MessagePoller implements Runnable, AutoCloseable {
             scheduler = new ResilientTaskScheduler(4, "agent-executor");
             scheduler.scheduleWithFixedDelay("request-poll", this::pollRequests, 0L, 1L, TimeUnit.SECONDS);
             scheduler.scheduleWithFixedDelay("hardware-sync", this::syncHardware, 10L, 15L, TimeUnit.MINUTES);
+            scheduler.scheduleWithFixedDelay("performance-sync", this::syncPerformance, 5L, 10L, TimeUnit.SECONDS);
             scheduler.scheduleWithFixedDelay("heartbeat", this::sendHeartbeat, 5L, 5L, TimeUnit.SECONDS);
             startScreenStreamingIfEnabled();
             startWebFiltering();
@@ -151,6 +152,18 @@ public final class MessagePoller implements Runnable, AutoCloseable {
         }
         if (HardwareReporter.sendSnapshot(baseUrl, applicationId, token)) {
             AgentLogger.log(LogCategory.TASK, "Hardware snapshot uploaded");
+        }
+    }
+
+    private void syncPerformance() {
+        if (!hasCredentials()) {
+            return;
+        }
+        if (!AgentFeatureToggles.isEnabled(AgentFeatureToggles.Flag.REMOTE_PERFORMANCE_REFRESH)) {
+            return;
+        }
+        if (PerformanceReporter.sendSnapshot(baseUrl, applicationId, token)) {
+            AgentLogger.log(LogCategory.TASK, "Performance snapshot uploaded");
         }
     }
 
