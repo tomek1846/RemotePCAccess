@@ -23,6 +23,7 @@ import java.awt.DisplayMode;
 import java.awt.GraphicsDevice;
 import java.awt.GraphicsEnvironment;
 import java.awt.HeadlessException;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -87,7 +88,10 @@ public final class PerformanceReporter {
         metrics.put("cpu_cores", cpu.getPhysicalProcessorCount());
         metrics.put("cpu_threads", cpu.getLogicalProcessorCount());
         metrics.put("cpu_frequency_mhz", cpu.getMaxFreq() > 0 ? (int) (cpu.getMaxFreq() / 1_000_000L) : null);
-        metrics.put("cpu_tdp_w", id.getTdp());
+        Long tdp = readCpuTdp(id);
+        if (tdp != null) {
+            metrics.put("cpu_tdp_w", tdp);
+        }
         metrics.put("cpu_usage", measureCpuUsage(cpu));
 
         double cpuTemp = sensors.getCpuTemperature();
@@ -219,10 +223,47 @@ public final class PerformanceReporter {
         String name = store.getName().toLowerCase(Locale.ROOT);
         for (HWDiskStore hw : hwStores) {
             if (hw.getName() != null && name.contains(hw.getName().toLowerCase(Locale.ROOT))) {
-                return hw.getRotationRate() == 0;
+                Long rotationRate = getRotationRate(hw);
+                if (rotationRate != null) {
+                    return rotationRate == 0;
+                }
             }
         }
         return false;
+    }
+
+    private static Long getRotationRate(HWDiskStore diskStore) {
+        return invokeLongGetter(diskStore, "getRotationRate");
+    }
+
+    private static Long readCpuTdp(CentralProcessor.ProcessorIdentifier identifier) {
+        if (identifier == null) {
+            return null;
+        }
+        Long tdp = invokeLongGetter(identifier, "getTdp");
+        if (tdp == null) {
+            tdp = invokeLongGetter(identifier, "getThermalDesignPower");
+        }
+        if (tdp != null && tdp > 0) {
+            return tdp;
+        }
+        return null;
+    }
+
+    private static Long invokeLongGetter(Object target, String methodName) {
+        if (target == null) {
+            return null;
+        }
+        try {
+            Method method = target.getClass().getMethod(methodName);
+            Object result = method.invoke(target);
+            if (result instanceof Number number) {
+                return number.longValue();
+            }
+        } catch (ReflectiveOperationException ignored) {
+            return null;
+        }
+        return null;
     }
 
     private static void collectDisplays(Map<String, Object> metrics) {

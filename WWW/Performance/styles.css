@@ -63,6 +63,10 @@ body.layout--performance {
     gap: 1.5rem;
 }
 
+.layout--performance .topbar {
+    margin-bottom: 1.25rem;
+}
+
 .performance-intro {
     background: var(--bg-panel);
     border-radius: calc(var(--radius) + 4px);
@@ -90,6 +94,21 @@ body.layout--performance {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
     gap: 1rem;
+}
+
+.metrics-grid--dimmed {
+    opacity: 0.7;
+    filter: grayscale(0.12);
+}
+
+.metrics-empty {
+    margin: 0 0 0.85rem;
+    padding: 0.85rem 1rem;
+    text-align: center;
+    color: var(--text-muted);
+    background: rgba(255, 255, 255, 0.02);
+    border: 1px dashed rgba(59, 130, 246, 0.25);
+    border-radius: calc(var(--radius) + 2px);
 }
 
 .metric-card {
