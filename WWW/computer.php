@@ -1371,6 +1371,7 @@ $applicationIdQuery = urlencode($computer['application_id']);
 $panelUrl = remoteaccesor_url('index.php');
 $notificationsUrl = remoteaccesor_url('Komunikaty/index.php') . '?application_id=' . $applicationIdQuery;
 $terminalUrl = remoteaccesor_url('Terminal/index.php') . '?application_id=' . $applicationIdQuery;
+$performanceUrl = remoteaccesor_url('Performance/index.php') . '?application_id=' . $applicationIdQuery;
 $fileManagerUrl = remoteaccesor_url('FileManager/index.php') . '?application_id=' . $applicationIdQuery;
 $internetUrl = remoteaccesor_url('Internet/index.php') . '?application_id=' . $applicationIdQuery;
 $logErrorsUrl = remoteaccesor_url('LogErrors/index.php') . '?application_id=' . $applicationIdQuery;
@@ -1889,7 +1890,11 @@ $pageCsrf = auth_generate_csrf();
                             <?php else: ?>
                                 <span class="btn btn--full is-disabled" aria-disabled="true">Logi/Błędy</span>
                             <?php endif; ?>
-                            <button type="button" class="btn btn--full" disabled>Urządzenia Wejścia</button>
+                            <?php if ($canAccessHome): ?>
+                                <a class="btn btn--full" href="<?= htmlspecialchars($performanceUrl, ENT_QUOTES) ?>">Obciążenie</a>
+                            <?php else: ?>
+                                <span class="btn btn--full is-disabled" aria-disabled="true">Obciążenie</span>
+                            <?php endif; ?>
                             <?php if ($canUseFileManager): ?>
                                 <a class="btn btn--full" href="<?= htmlspecialchars($fileManagerUrl, ENT_QUOTES) ?>">Menedżer plików</a>
                             <?php else: ?>

@@ -141,6 +141,7 @@ public final class AgentFeatureToggles {
         LOGOUT_USER("EnableLogoutUser"),
         LOGIN_USER("EnableLoginUser"),
         WAKE_REMOTE_COMPUTER("EnableWakeOnLan"),
+        REMOTE_PERFORMANCE_REFRESH("EnablePerformanceRefresh"),
         LOCK_MOUSE("EnableLockMouse"),
         UNLOCK_MOUSE("EnableUnlockMouse"),
         LOCK_KEYBOARD("EnableLockKeyboard"),
