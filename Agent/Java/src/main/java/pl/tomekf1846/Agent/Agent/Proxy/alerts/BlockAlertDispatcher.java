@@ -42,6 +42,9 @@ public final class BlockAlertDispatcher implements AutoCloseable {
             if (event.reason() != null && !event.reason().isBlank()) {
                 payload.put("reason", event.reason());
             }
+            if (event.userName() != null && !event.userName().isBlank()) {
+                payload.put("user_name", event.userName());
+            }
             String json = MAPPER.writeValueAsString(payload);
             HttpUtil.postJson(baseUrl + "/alerts", json);
             AgentLogger.log(LogCategory.INFO, "Zgłoszono blokadę: " + json);

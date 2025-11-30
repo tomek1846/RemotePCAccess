@@ -46,6 +46,9 @@ public final class NavigationEventDispatcher implements AutoCloseable {
             if (event.clientIp() != null && !event.clientIp().isBlank()) {
                 payload.put("client_ip", event.clientIp());
             }
+            if (event.userName() != null && !event.userName().isBlank()) {
+                payload.put("user_name", event.userName());
+            }
             String json = MAPPER.writeValueAsString(payload);
             String endpoint = baseUrl.endsWith("/")
                     ? baseUrl + "navigation.php"
