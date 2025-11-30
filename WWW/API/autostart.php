@@ -227,10 +227,10 @@ $label = 'Brak danych o autostarcie.';
 
 if ($autostartEnabled === true && $agentIsAdmin === true) {
     $state = 'admin';
-    $label = 'Autostart skonfigurowany (administrator).';
+    $label = 'Autostart skonfigurowany (administrator, usługa systemowa). Agent uruchamia się także bez zalogowanego użytkownika.';
 } elseif ($autostartEnabled === true) {
     $state = 'user';
-    $label = 'Autostart skonfigurowany (konto standardowe).';
+    $label = 'Autostart skonfigurowany (konto standardowe). Wymaga zalogowania użytkownika.';
 } elseif ($autostartEnabled === false) {
     $state = 'disabled';
     $label = 'Agent nie jest dodany do autostartu.';

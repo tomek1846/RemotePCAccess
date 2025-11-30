@@ -13,6 +13,7 @@ import pl.tomekf1846.Agent.Agent.Proxy.network.SystemProxyManager;
 import pl.tomekf1846.Agent.Agent.Runtime.AgentRuntimeInfo;
 import pl.tomekf1846.Agent.Agent.Runtime.AutostartManager;
 import pl.tomekf1846.Agent.Agent.Runtime.LibraryBootstrapper;
+import pl.tomekf1846.Agent.Agent.Runtime.ServiceResilience;
 import pl.tomekf1846.Agent.Agent.System.AgentRegistryStore;
 import pl.tomekf1846.Agent.Agent.System.AgentRegistryStore.AgentCredentials;
 import pl.tomekf1846.Agent.Agent.System.RemoteAccesorInfo;
@@ -73,6 +74,7 @@ public final class Main {
         AgentLogger.initialize(API_BASE_URL);
         AgentLogger.attachLocalLogDirectory(AgentDirectories.resolveLogsDir());
         CrashReportHandler.install(AgentDirectories.resolveCrashReportsDir(), AgentLogger::getCurrentLocalLogFile);
+        ServiceResilience.install();
         harvestNativeCrashLogs();
         AgentLogger.log(LogCategory.INFO, "Starting agent version " + AGENT_VERSION);
 

@@ -1171,7 +1171,7 @@ $latestReleaseLabel = $latestAgentUpdate['released_label'] ?? null;
 if ($agentAutostart === true && $agentIsAdmin === true) {
     $agentAutostartMode = 'admin';
     $agentAutostartState = 'admin';
-    $agentAutostartLabel = 'Tryb „Autostart Admin” jest włączony – agent uruchomi się z uprawnieniami administratora.';
+    $agentAutostartLabel = 'Tryb „Autostart Admin” jest włączony – agent działa jako usługa systemowa i startuje nawet bez zalogowanego użytkownika.';
 } elseif ($agentAutostart === true) {
     $agentAutostartMode = 'user';
     $agentAutostartState = 'user';
@@ -2290,12 +2290,12 @@ $pageCsrf = auth_generate_csrf();
                                    data-autostart-admin-input<?= $canUseAdminAutostart ? '' : ' disabled' ?> <?= $agentAutostartMode === 'admin' ? 'checked' : '' ?>>
                             <span>
                                 <span class="modal-option__title">Autostart z uprawnieniami administratora</span>
-                                <span class="modal-option__description">Wymaga uruchomienia agenta jako administrator oraz jednorazowej zgody UAC podczas konfiguracji.</span>
+                                <span class="modal-option__description">Uruchamia agenta jako usługę systemową (konto SYSTEM), automatycznie wznawia działanie po zatrzymaniu i wymaga jednorazowej zgody UAC podczas konfiguracji.</span>
                             </span>
                         </label>
                     </fieldset>
                 </form>
-                <p class="modal__hint">Aby włączyć autostart z uprawnieniami administratora, agent musi być uruchomiony jako administrator na docelowym komputerze.</p>
+                <p class="modal__hint">Aby włączyć autostart z uprawnieniami administratora, agent musi być uruchomiony jako administrator na docelowym komputerze. W tym trybie startuje razem z systemem, nawet gdy nikt nie jest zalogowany.</p>
                 <div class="modal__actions">
                     <button type="button" class="btn btn--ghost" data-autostart-check>Sprawdź status</button>
                     <button type="button" class="btn btn--primary" data-autostart-submit>Zapisz ustawienia</button>
@@ -2317,7 +2317,7 @@ $pageCsrf = auth_generate_csrf();
                                 </div>
                                 <span class="modal-status-card__chip" data-autostart-card-status><?= htmlspecialchars(autostart_card_state_label('admin', $agentAutostartState)) ?></span>
                             </div>
-                            <p class="modal-status-card__description">Tryb „Autostart Admin” uruchamia agenta automatycznie po zalogowaniu z uprawnieniami administratora.</p>
+                            <p class="modal-status-card__description">Tryb „Autostart Admin” działa jako usługa systemowa – startuje przy uruchomieniu systemu, działa bez zalogowanego użytkownika i przywraca proces po próbie zakończenia.</p>
                         </article>
                         <article class="modal-status-card <?= htmlspecialchars(autostart_card_state_class('user', $agentAutostartState)) ?>" data-autostart-card="user">
                             <div class="modal-status-card__header">
