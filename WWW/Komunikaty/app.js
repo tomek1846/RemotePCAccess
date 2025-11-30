@@ -238,6 +238,103 @@
 
     let suppressNextGridClick = false;
 
+    function getMonitorCenter(monitorId) {
+        const layout = getMonitorLayout(monitorId);
+        const rows = Number.isFinite(layout?.rows) && layout.rows > 0 ? layout.rows : 5;
+        const cols = Number.isFinite(layout?.cols) && layout.cols > 0 ? layout.cols : 7;
+        return {
+            row: layout?.center?.row || Math.ceil(rows / 2),
+            col: layout?.center?.col || Math.ceil(cols / 2),
+        };
+    }
+
+    function buildCellKey(row, col) {
+        return `${row}-${col}`;
+    }
+
+    function findAvailableCell(layout, occupied) {
+        const rows = Number.isFinite(layout?.rows) && layout.rows > 0 ? layout.rows : 5;
+        const cols = Number.isFinite(layout?.cols) && layout.cols > 0 ? layout.cols : 7;
+        const centerRow = layout?.center?.row || Math.ceil(rows / 2);
+        const centerCol = layout?.center?.col || Math.ceil(cols / 2);
+        const centerKey = buildCellKey(centerRow, centerCol);
+        if (!occupied.has(centerKey)) {
+            return { row: centerRow, col: centerCol };
+        }
+
+        for (let row = 1; row <= rows; row += 1) {
+            for (let col = 1; col <= cols; col += 1) {
+                const key = buildCellKey(row, col);
+                if (!occupied.has(key)) {
+                    return { row, col };
+                }
+            }
+        }
+
+        return { row: centerRow, col: centerCol };
+    }
+
+    function resolvePlacementConflicts(monitorId, anchorMessageId = null) {
+        const layout = getMonitorLayout(monitorId);
+        const placements = state.placements[monitorId]
+            && typeof state.placements[monitorId] === 'object'
+            ? { ...state.placements[monitorId] }
+            : {};
+        const rows = Number.isFinite(layout?.rows) && layout.rows > 0 ? layout.rows : 5;
+        const cols = Number.isFinite(layout?.cols) && layout.cols > 0 ? layout.cols : 7;
+        const occupied = new Set();
+        const anchorKey = anchorMessageId !== null ? String(anchorMessageId) : null;
+        const orderedKeys = Object.keys(placements).sort((a, b) => {
+            if (anchorKey) {
+                if (a === anchorKey && b !== anchorKey) {
+                    return -1;
+                }
+                if (b === anchorKey && a !== anchorKey) {
+                    return 1;
+                }
+            }
+            return 0;
+        });
+
+        orderedKeys.forEach((messageKey) => {
+            const coords = placements[messageKey] || {};
+            let row = Number.parseInt(coords.row, 10);
+            let col = Number.parseInt(coords.col, 10);
+            const fallbackCenter = getMonitorCenter(monitorId);
+            if (!Number.isFinite(row)) {
+                row = fallbackCenter.row;
+            }
+            if (!Number.isFinite(col)) {
+                col = fallbackCenter.col;
+            }
+            const safeRow = Math.max(1, Math.min(rows, row));
+            const safeCol = Math.max(1, Math.min(cols, col));
+            const cellKey = buildCellKey(safeRow, safeCol);
+            if (occupied.has(cellKey)) {
+                const alternative = findAvailableCell(layout, occupied);
+                placements[messageKey] = alternative;
+                occupied.add(buildCellKey(alternative.row, alternative.col));
+            } else {
+                placements[messageKey] = { row: safeRow, col: safeCol };
+                occupied.add(cellKey);
+            }
+        });
+
+        state.placements[monitorId] = placements;
+    }
+
+    function setPlacement(monitorId, messageId, row, col) {
+        const layout = getMonitorLayout(monitorId);
+        const rows = Number.isFinite(layout?.rows) && layout.rows > 0 ? layout.rows : 5;
+        const cols = Number.isFinite(layout?.cols) && layout.cols > 0 ? layout.cols : 7;
+        const safeRow = Math.max(1, Math.min(rows, row));
+        const safeCol = Math.max(1, Math.min(cols, col));
+        const monitorPlacements = state.placements[monitorId] || {};
+        monitorPlacements[String(messageId)] = { row: safeRow, col: safeCol };
+        state.placements[monitorId] = monitorPlacements;
+        resolvePlacementConflicts(monitorId, messageId);
+    }
+
     function clearPlacementDragHighlights() {
         if (placementDragState.originCell) {
             placementDragState.originCell.removeAttribute('data-dragging');
@@ -287,9 +384,7 @@
 
         const safeRow = Math.max(1, Math.min(rows, row));
         const safeCol = Math.max(1, Math.min(cols, col));
-        const monitorPlacements = state.placements[monitorId] || {};
-        monitorPlacements[String(messageId)] = { row: safeRow, col: safeCol };
-        state.placements[monitorId] = monitorPlacements;
+        setPlacement(monitorId, messageId, safeRow, safeCol);
         state.activeMessage = Number.parseInt(String(messageId), 10) || state.activeMessage;
         updatePlacementInput();
         updatePositionInputs();
@@ -959,6 +1054,7 @@
             }
 
             state.placements[monitorId] = entries;
+            resolvePlacementConflicts(monitorId, state.activeMessage);
         });
     }
 
@@ -1178,8 +1274,11 @@
                     if (event.pointerType === 'mouse' && event.button !== 0) {
                         return;
                     }
-                    if (Number.parseInt(assignedMessageKey, 10) !== state.activeMessage) {
-                        return;
+                    const messageNumber = Number.parseInt(assignedMessageKey, 10);
+                    if (!Number.isNaN(messageNumber) && messageNumber !== state.activeMessage) {
+                        state.activeMessage = messageNumber;
+                        renderMessageButtons();
+                        updatePreview();
                     }
                     suppressNextGridClick = false;
                     startPlacementDrag(cell, event.pointerId, monitorId, rows, cols, assignedMessageKey);
@@ -1194,11 +1293,17 @@
                         event.preventDefault();
                         return;
                     }
+                    const messageNumber = assignedMessageKey ? Number.parseInt(assignedMessageKey, 10) : state.activeMessage;
+                    if (assignedMessageKey && !Number.isNaN(messageNumber) && messageNumber !== state.activeMessage) {
+                        state.activeMessage = messageNumber;
+                        renderMessageButtons();
+                        renderGrid();
+                        updatePreview();
+                        return;
+                    }
                     const safeRow = Math.max(1, Math.min(rows, row));
                     const safeCol = Math.max(1, Math.min(cols, col));
-                    const monitorPlacements = state.placements[monitorId] || {};
-                    monitorPlacements[String(state.activeMessage)] = { row: safeRow, col: safeCol };
-                    state.placements[monitorId] = monitorPlacements;
+                    setPlacement(monitorId, state.activeMessage, safeRow, safeCol);
                     updatePlacementInput();
                     updatePositionInputs();
                     renderMessageButtons();
@@ -1736,7 +1841,9 @@
                     return;
                 }
                 const current = Number.parseInt(messageCountInput.value, 10) || 0;
-                if (current < 8) {
+                const monitorId = getActiveMonitorId();
+                const maxCount = getMonitorMessageLimit(monitorId);
+                if (current < maxCount) {
                     messageCountInput.value = String(current + 1);
                     handleMessageCountChange();
                 }

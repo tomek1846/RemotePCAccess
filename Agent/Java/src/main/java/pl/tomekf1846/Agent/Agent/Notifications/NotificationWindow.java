@@ -193,7 +193,7 @@ public final class NotificationWindow {
     }
 
     private JButton buildCloseButton(NotificationTheme theme) {
-        NotificationTheme.ButtonPalette palette = theme.paletteFor("ghost");
+        NotificationTheme.ButtonPalette palette = theme.paletteFor("danger");
         StyledButton button = new StyledButton("✕", palette, ThemeShape.CIRCLE);
         button.setPreferredSize(new Dimension(36, 32));
         button.setFont(button.getFont().deriveFont(Font.BOLD, 14f));
@@ -470,10 +470,14 @@ public final class NotificationWindow {
     private Dimension computeDialogSize(Dimension packedSize) {
         int baseWidth = packedSize != null ? packedSize.width : 0;
         int baseHeight = packedSize != null ? packedSize.height : 0;
-        int minWidth = Math.max(baseWidth, 320);
-        int minHeight = Math.max(baseHeight, 240);
-        int width = payload.width() != null ? Math.max(payload.width(), minWidth) : minWidth;
-        int height = payload.height() != null ? Math.max(payload.height(), minHeight) : minHeight;
+        int naturalWidth = Math.max(baseWidth, 320);
+        int naturalHeight = Math.max(baseHeight, 180);
+        int width = payload.width() != null && payload.width() > 0
+                ? Math.max(payload.width(), 240)
+                : naturalWidth;
+        int height = payload.height() != null && payload.height() > 0
+                ? Math.max(payload.height(), naturalHeight)
+                : naturalHeight;
         return new Dimension(width, height);
     }
 

@@ -1180,13 +1180,14 @@ public final class MessagePoller implements Runnable, AutoCloseable {
             Map<String, Object> payload = new HashMap<>();
             payload.put("application_id", appId);
             payload.put("token", tok);
-            payload.put("action_id", actionId);
+            payload.put("kind", "command");
+            payload.put("id", actionId);
             payload.put("status", status);
             if (details != null && !details.isBlank()) {
-                payload.put("details", details);
+                payload.put("message", details);
             }
             String json = MAPPER.writeValueAsString(payload);
-            HttpUtil.postJson(baseUrl + "/actions.php", json);
+            HttpUtil.postJson(baseUrl + "/acknowledge.php", json);
         } catch (Exception e) {
             AgentLogger.log(LogCategory.ERROR, "Failed to acknowledge action: " + e.getMessage(), e);
         }
