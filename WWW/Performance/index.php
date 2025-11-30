@@ -103,11 +103,11 @@ $now = new DateTimeImmutable('now');
         <div class="topbar__logo topbar__logo--image">
             <img src="<?= htmlspecialchars(remoteaccesor_asset('img/logo.png'), ENT_QUOTES) ?>" alt="RemoteAccesor" loading="lazy" />
         </div>
-        <div>
+        <div class="topbar__brand-text">
             <h1 data-display-name><?= htmlspecialchars($displayName) ?></h1>
             <p class="topbar__alias">ID: <?= htmlspecialchars($applicationId) ?></p>
-            <p class="topbar__alias<?= $customName ? '' : ' is-hidden' ?>" data-system-name>
-                <?= $customName ? 'Nazwa systemowa: ' . htmlspecialchars($baseName) : '' ?>
+            <p class="topbar__alias" data-system-name>
+                Nazwa systemowa: <?= htmlspecialchars($baseName) ?>
             </p>
         </div>
     </div>
@@ -250,6 +250,24 @@ $now = new DateTimeImmutable('now');
         </section>
     </section>
 </main>
+<div class="chart-modal" data-chart-modal hidden>
+    <div class="chart-modal__dialog">
+        <header class="chart-modal__header">
+            <div>
+                <p class="muted">Szczegóły historii</p>
+                <h4 data-chart-title>Historia</h4>
+            </div>
+            <button type="button" class="btn btn--ghost" data-chart-close>Zamknij</button>
+        </header>
+        <div class="chart-modal__body">
+            <canvas width="900" height="360" data-chart-canvas></canvas>
+            <p class="muted" data-chart-empty hidden>Brak danych do wyświetlenia.</p>
+        </div>
+        <footer class="chart-modal__footer">
+            <span data-chart-current>Aktualna wartość: –</span>
+        </footer>
+    </div>
+</div>
 <footer class="performance-footer">© <?= htmlspecialchars((string) date('Y')) ?> RemoteAccesor. Wszelkie prawa zastrzeżone.</footer>
 </body>
 </html>
