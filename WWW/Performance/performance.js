@@ -2,6 +2,7 @@
     const root = document.body;
     const refreshUrl = root?.dataset?.refreshUrl || '';
     const refreshInterval = Number.parseInt(root?.dataset?.refreshInterval || '2000', 10) || 2000;
+    const historySeries = [];
 
     const pad = (value) => value.toString().padStart(2, '0');
     const formatDateTime = (iso) => {
@@ -54,6 +55,171 @@
         if (grid) {
             grid.classList.toggle('metrics-grid--dimmed', !hasData);
         }
+    };
+
+    const chartUi = (() => {
+        const overlay = document.createElement('div');
+        overlay.className = 'chart-overlay';
+        overlay.hidden = true;
+
+        const modal = document.createElement('div');
+        modal.className = 'chart-modal';
+        const header = document.createElement('header');
+
+        const heading = document.createElement('div');
+        const title = document.createElement('h3');
+        const subtitle = document.createElement('p');
+        subtitle.className = 'chart-modal__meta';
+        heading.append(title, subtitle);
+
+        const close = document.createElement('button');
+        close.type = 'button';
+        close.className = 'btn btn--ghost';
+        close.textContent = 'Zamknij';
+        close.addEventListener('click', () => {
+            overlay.hidden = true;
+        });
+
+        header.append(heading, close);
+
+        const body = document.createElement('div');
+        body.className = 'chart-modal__body';
+        const canvas = document.createElement('canvas');
+        const emptyMessage = document.createElement('p');
+        emptyMessage.className = 'chart-modal__empty';
+        emptyMessage.textContent = 'Brak danych historycznych.';
+        body.append(canvas, emptyMessage);
+
+        const summary = document.createElement('div');
+        summary.className = 'chart-modal__summary';
+
+        modal.append(header, body, summary);
+        overlay.append(modal);
+        document.body.appendChild(overlay);
+
+        overlay.addEventListener('click', (event) => {
+            if (event.target === overlay) {
+                overlay.hidden = true;
+            }
+        });
+
+        return { overlay, canvas, title, subtitle, summary, emptyMessage };
+    })();
+
+    const describeSeries = (points) => {
+        if (!points.length) {
+            return null;
+        }
+        const values = points.map((point) => point.value);
+        const min = Math.min(...values);
+        const max = Math.max(...values);
+        const avg = values.reduce((acc, val) => acc + val, 0) / points.length;
+        return { min, max, avg };
+    };
+
+    const drawLineChart = (canvas, points, color, unit) => {
+        const ctx = canvas.getContext('2d');
+        const rect = canvas.getBoundingClientRect();
+        const ratio = window.devicePixelRatio || 1;
+        const width = rect.width * ratio;
+        const height = rect.height * ratio;
+        canvas.width = width;
+        canvas.height = height;
+        ctx.clearRect(0, 0, width, height);
+
+        if (!points.length) {
+            return;
+        }
+
+        const padding = 32 * ratio;
+        const availableWidth = width - padding * 2;
+        const availableHeight = height - padding * 2;
+        const minValue = Math.min(...points.map((p) => p.value));
+        const maxValue = Math.max(...points.map((p) => p.value));
+        const valueRange = Math.max(1, maxValue - minValue || 1);
+
+        ctx.lineWidth = 2 * ratio;
+        ctx.strokeStyle = color;
+        ctx.beginPath();
+
+        points.forEach((point, index) => {
+            const progress = points.length > 1 ? index / (points.length - 1) : 0.5;
+            const x = padding + progress * availableWidth;
+            const valueDelta = point.value - minValue;
+            const y = height - padding - (valueDelta / valueRange) * availableHeight;
+            if (index === 0) {
+                ctx.moveTo(x, y);
+            } else {
+                ctx.lineTo(x, y);
+            }
+        });
+        ctx.stroke();
+
+        ctx.fillStyle = color;
+        points.forEach((point, index) => {
+            const progress = points.length > 1 ? index / (points.length - 1) : 0.5;
+            const x = padding + progress * availableWidth;
+            const valueDelta = point.value - minValue;
+            const y = height - padding - (valueDelta / valueRange) * availableHeight;
+            ctx.beginPath();
+            ctx.arc(x, y, 3 * ratio, 0, Math.PI * 2);
+            ctx.fill();
+        });
+
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+        ctx.font = `${12 * ratio}px 'Inter', system-ui, sans-serif`;
+        ctx.textBaseline = 'middle';
+        const minLabel = `${minValue.toFixed(1)}${unit}`;
+        const maxLabel = `${maxValue.toFixed(1)}${unit}`;
+        ctx.fillText(minLabel, padding, height - padding + 14 * ratio);
+        ctx.textAlign = 'right';
+        ctx.fillText(maxLabel, width - padding, padding - 12 * ratio);
+    };
+
+    const showChart = (type) => {
+        const key = type === 'temperature' ? 'cpu_temperature' : 'cpu_usage';
+        const unit = type === 'temperature' ? '°C' : '%';
+        const label = type === 'temperature' ? 'temperatury CPU' : 'obciążenia CPU';
+
+        const points = historySeries
+            .map((item) => {
+                const time = item.collected_at ? new Date(item.collected_at) : null;
+                const value = typeof item[key] === 'number' ? Number(item[key]) : null;
+                if (!time || Number.isNaN(time.getTime()) || value === null || Number.isNaN(value)) {
+                    return null;
+                }
+                return { time, value };
+            })
+            .filter(Boolean)
+            .sort((a, b) => a.time.getTime() - b.time.getTime());
+
+        chartUi.title.textContent = `Historia ${label}`;
+        chartUi.subtitle.textContent = points.length
+            ? `Ostatnie ${points.length} pomiarów`
+            : 'Brak dostępnych pomiarów';
+
+        const stats = describeSeries(points);
+        chartUi.summary.innerHTML = '';
+        if (stats) {
+            const createStat = (title, value) => {
+                const item = document.createElement('div');
+                item.innerHTML = `${title}: <strong>${value.toFixed(1)}${unit}</strong>`;
+                return item;
+            };
+            chartUi.summary.append(
+                createStat('Min', stats.min),
+                createStat('Średnio', stats.avg),
+                createStat('Max', stats.max),
+            );
+        }
+
+        chartUi.emptyMessage.hidden = points.length > 0;
+        chartUi.canvas.hidden = !points.length;
+        if (points.length) {
+            requestAnimationFrame(() => drawLineChart(chartUi.canvas, points, '#60a5fa', unit));
+        }
+
+        chartUi.overlay.hidden = false;
     };
 
     const setDialValue = (name, value, unit = '%') => {
@@ -141,6 +307,10 @@
         const fallback = payload?.fallback || {};
         const hasSnapshotData = snapshot && Object.keys(snapshot).length > 0;
         const hasFallbackData = fallback && Object.keys(fallback).length > 0;
+        historySeries.length = 0;
+        if (Array.isArray(payload?.history)) {
+            payload.history.forEach((item) => historySeries.push(item));
+        }
         toggleEmptyState(hasSnapshotData || hasFallbackData);
         const cpuModel = snapshot?.cpu_model || fallback.cpu_model || 'Brak danych';
         const gpuModel = snapshot?.gpu_model || fallback.gpu_model || 'Brak danych';
@@ -210,7 +380,7 @@
         }
 
         if (payload?.computer) {
-            const displayName = payload.computer.display_name || payload.computer.custom_display_name || payload.computer.computer_name;
+            const displayName = payload.computer.display_name || payload.computer.name || payload.computer.custom_display_name || payload.computer.computer_name;
             const baseName = payload.computer.base_name || payload.computer.computer_name || payload.computer.hostname;
 
             const heading = document.querySelector('[data-display-name]');
@@ -220,7 +390,7 @@
 
             const systemName = document.querySelector('[data-system-name]');
             if (systemName) {
-                if (payload.computer.custom_display_name && baseName) {
+                if (baseName) {
                     systemName.textContent = `Nazwa systemowa: ${baseName}`;
                     systemName.classList.remove('is-hidden');
                 } else {
@@ -256,6 +426,16 @@
         const button = document.querySelector('[data-refresh-button]');
         if (button) {
             button.addEventListener('click', () => loadData());
+        }
+        const temperatureDial = document.querySelector('[data-meter="cpu-temperature"]');
+        if (temperatureDial) {
+            temperatureDial.classList.add('dial--interactive');
+            temperatureDial.addEventListener('click', () => showChart('temperature'));
+        }
+        const usageDial = document.querySelector('[data-meter="cpu-usage"]');
+        if (usageDial) {
+            usageDial.classList.add('dial--interactive');
+            usageDial.addEventListener('click', () => showChart('usage'));
         }
         if (refreshInterval > 500) {
             window.setInterval(loadData, refreshInterval);

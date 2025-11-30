@@ -94,10 +94,25 @@ public final class PerformanceReporter {
         }
         metrics.put("cpu_usage", measureCpuUsage(cpu));
 
-        double cpuTemp = sensors.getCpuTemperature();
-        if (cpuTemp > 0) {
+        Double cpuTemp = readCpuTemperature(sensors);
+        if (cpuTemp != null) {
             metrics.put("cpu_temperature", cpuTemp);
         }
+    }
+
+    private static Double readCpuTemperature(Sensors sensors) {
+        if (sensors == null) {
+            return null;
+        }
+        try {
+            double value = sensors.getCpuTemperature();
+            if (Double.isFinite(value) && value > 0) {
+                return value;
+            }
+        } catch (Exception exception) {
+            AgentLogger.log(LogCategory.WARNING, "Primary CPU temperature read failed: " + exception.getMessage());
+        }
+        return null;
     }
 
     private static double measureCpuUsage(CentralProcessor cpu) {
