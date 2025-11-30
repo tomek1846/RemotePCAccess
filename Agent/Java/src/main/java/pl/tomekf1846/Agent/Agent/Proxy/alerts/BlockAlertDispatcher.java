@@ -52,7 +52,7 @@ public final class BlockAlertDispatcher implements AutoCloseable {
                 payload.put("application_path", event.processPath());
             }
             String json = MAPPER.writeValueAsString(payload);
-            HttpUtil.postJson(baseUrl + "/alerts", json);
+            HttpUtil.postJson(baseUrl + "/alerts.php", json);
             AgentLogger.log(LogCategory.INFO, "Zgłoszono blokadę: " + json);
         } catch (Exception e) {
             if (attempt >= 5) {
