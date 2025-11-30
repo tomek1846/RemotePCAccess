@@ -124,25 +124,6 @@ try {
     $latestSnapshot = null;
 }
 
-$history = [];
-try {
-    $historyStmt = $pdo->prepare('SELECT cpu_usage, cpu_temperature, collected_at FROM agent_performance_snapshots WHERE agent_id = :id ORDER BY collected_at DESC, id DESC LIMIT 50');
-    $historyStmt->execute([':id' => $agentId]);
-    $historyRows = $historyStmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
-    foreach (array_reverse($historyRows) as $row) {
-        if (empty($row['collected_at'])) {
-            continue;
-        }
-        $history[] = [
-            'collected_at' => $row['collected_at'],
-            'cpu_usage' => isset($row['cpu_usage']) ? (float) $row['cpu_usage'] : null,
-            'cpu_temperature' => isset($row['cpu_temperature']) ? (float) $row['cpu_temperature'] : null,
-        ];
-    }
-} catch (Throwable $exception) {
-    $history = [];
-}
-
 if ($latestSnapshot) {
     $latestSnapshot['disks'] = [];
     $latestSnapshot['monitors'] = [];
@@ -192,8 +173,6 @@ $response = [
         'application_id' => $computer['application_id'] ?? $applicationId,
         'name' => $computer['custom_display_name'] ?? ($computer['computer_name'] ?? $computer['hostname'] ?? 'Nieznany komputer'),
         'hostname' => $computer['hostname'] ?? null,
-        'base_name' => $computer['computer_name'] ?? ($computer['hostname'] ?? null),
-        'custom_display_name' => $computer['custom_display_name'] ?? null,
         'status' => [
             'state' => $status['state'] ?? 'unknown',
             'label' => $status['label'] ?? 'Brak danych',
@@ -201,7 +180,6 @@ $response = [
     ],
     'snapshot' => $latestSnapshot,
     'fallback' => $hardwareFallback,
-    'history' => $history,
     'refreshed_at' => gmdate('Y-m-d\TH:i:s\Z'),
 ];
 
