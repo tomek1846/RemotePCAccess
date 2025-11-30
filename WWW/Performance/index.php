@@ -106,8 +106,8 @@ $now = new DateTimeImmutable('now');
         <div>
             <h1 data-display-name><?= htmlspecialchars($displayName) ?></h1>
             <p class="topbar__alias">ID: <?= htmlspecialchars($applicationId) ?></p>
-            <p class="topbar__alias" data-system-name>
-                Nazwa systemowa: <?= htmlspecialchars($baseName) ?>
+            <p class="topbar__alias<?= $customName ? '' : ' is-hidden' ?>" data-system-name>
+                <?= $customName ? 'Nazwa systemowa: ' . htmlspecialchars($baseName) : '' ?>
             </p>
         </div>
     </div>
