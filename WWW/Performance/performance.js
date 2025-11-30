@@ -2,6 +2,9 @@
     const root = document.body;
     const refreshUrl = root?.dataset?.refreshUrl || '';
     const refreshInterval = Number.parseInt(root?.dataset?.refreshInterval || '2000', 10) || 2000;
+    const applicationId = root?.dataset?.applicationId || '';
+    const baseUrl = root?.dataset?.baseUrl || '';
+    const storageKey = applicationId ? `performance-cache:${applicationId}` : null;
 
     const pad = (value) => value.toString().padStart(2, '0');
     const toNumber = (value) => {
@@ -20,19 +23,6 @@
             return null;
         }
         return `${pad(date.getDate())}.${pad(date.getMonth() + 1)}.${date.getFullYear()} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
-    };
-
-    const history = new Map();
-    const maxHistory = 180;
-
-    const chartMeta = {
-        'cpu-temperature': { label: 'Temperatura CPU', unit: '°C', color: '#f59e0b' },
-        'gpu-temperature': { label: 'Temperatura GPU', unit: '°C', color: '#a855f7' },
-        'board-temperature': { label: 'Temperatura płyty', unit: '°C', color: '#06b6d4' },
-        'cpu-usage': { label: 'Obciążenie CPU', unit: '%', color: '#22c55e' },
-        'gpu-usage': { label: 'Obciążenie GPU', unit: '%', color: '#6366f1' },
-        'ram-usage': { label: 'Wykorzystanie RAM', unit: '%', color: '#f97316' },
-        'disk-usage': { label: 'Obciążenie dysku', unit: '%', color: '#0ea5e9' },
     };
 
     const updateClock = () => {
@@ -79,95 +69,16 @@
         }
     };
 
-    const pushHistory = (metric, value, timestamp) => {
+    const dialColor = (value) => {
         if (typeof value !== 'number' || Number.isNaN(value)) {
-            return;
+            return 'rgba(148, 163, 184, 0.35)';
         }
-        if (!history.has(metric)) {
-            history.set(metric, []);
-        }
-        const series = history.get(metric);
-        series.push({ ts: timestamp || Date.now(), value });
-        while (series.length > maxHistory) {
-            series.shift();
-        }
+        const clamped = Math.max(0, Math.min(100, value));
+        const hue = 120 - (clamped * 1.2);
+        return `hsl(${hue}, 75%, 55%)`;
     };
 
-    const formatValue = (value, unit) => {
-        if (typeof value !== 'number' || Number.isNaN(value)) {
-            return 'Brak danych';
-        }
-        const clamped = unit === '%' ? Math.max(0, Math.min(999, value)) : value;
-        return `${clamped.toFixed(1)}${unit}`;
-    };
-
-    const renderChart = (metric) => {
-        const meta = chartMeta[metric];
-        const modal = document.querySelector('[data-chart-modal]');
-        const canvas = modal?.querySelector('[data-chart-canvas]');
-        const title = modal?.querySelector('[data-chart-title]');
-        const empty = modal?.querySelector('[data-chart-empty]');
-        const current = modal?.querySelector('[data-chart-current]');
-        const series = history.get(metric) || [];
-
-        if (!modal || !canvas || !title || !current || !empty || !meta) {
-            return;
-        }
-
-        title.textContent = meta.label;
-        modal.hidden = false;
-
-        const ctx = canvas.getContext('2d');
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-        if (!series.length) {
-            empty.hidden = false;
-            current.textContent = 'Aktualna wartość: Brak danych';
-            return;
-        }
-
-        empty.hidden = true;
-        const padding = 32;
-        const width = canvas.width - padding * 2;
-        const height = canvas.height - padding * 2;
-        const values = series.map((p) => p.value);
-        const min = Math.min(...values);
-        const max = Math.max(...values);
-        const unit = meta.unit;
-        const yMin = Math.min(min, unit === '%' ? 0 : min - 5);
-        const yMax = unit === '%' ? Math.min(100, Math.max(max, 100)) : Math.max(max, min + 1);
-        const firstTs = series[0].ts;
-        const lastTs = series[series.length - 1].ts || firstTs + 1;
-
-        ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(padding, padding);
-        ctx.lineTo(padding, padding + height);
-        ctx.lineTo(padding + width, padding + height);
-        ctx.stroke();
-
-        ctx.strokeStyle = meta.color;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        series.forEach((point, index) => {
-            const xRatio = lastTs === firstTs ? 1 : (point.ts - firstTs) / (lastTs - firstTs);
-            const yRatio = (point.value - yMin) / (yMax - yMin);
-            const x = padding + xRatio * width;
-            const y = padding + height - yRatio * height;
-            if (index === 0) {
-                ctx.moveTo(x, y);
-            } else {
-                ctx.lineTo(x, y);
-            }
-        });
-        ctx.stroke();
-
-        const latest = series[series.length - 1];
-        current.textContent = `Aktualna wartość: ${formatValue(latest.value, meta.unit)}`;
-    };
-
-    const setDialValue = (name, value, unit = '%') => {
+    const setDialValue = (name, value, unit = '%', maxValue = 100) => {
         const dial = document.querySelector(`[data-meter="${name}"]`);
         if (!dial) {
             return;
@@ -175,13 +86,19 @@
         const display = dial.querySelector('[data-value]');
         if (typeof value !== 'number' || Number.isNaN(value)) {
             dial.style.setProperty('--value', '0%');
+            dial.classList.add('dial--empty');
+            dial.style.background = '';
             if (display) {
                 display.textContent = 'Brak danych';
             }
             return;
         }
-        const clamped = Math.max(0, Math.min(100, value));
-        dial.style.setProperty('--value', `${clamped}%`);
+        const clamped = Math.max(0, Math.min(maxValue, value));
+        const normalized = Math.min(100, (clamped / maxValue) * 100);
+        const activeColor = dialColor(normalized);
+        dial.classList.remove('dial--empty');
+        dial.style.setProperty('--value', `${normalized}%`);
+        dial.style.background = `conic-gradient(${activeColor} ${normalized}%, var(--dial-track) 0)`;
         if (display) {
             display.textContent = `${clamped.toFixed(1)}${unit}`;
         }
@@ -247,11 +164,21 @@
         });
     };
 
-    const applySnapshot = (payload) => {
+    const updateOfflineIndicator = (visible, dateText = '') => {
+        const indicator = document.querySelector('[data-offline-indicator]');
+        const dateLabel = document.querySelector('[data-offline-date]');
+        if (!indicator || !dateLabel) {
+            return;
+        }
+        indicator.hidden = !visible;
+        dateLabel.textContent = dateText || 'Brak daty';
+    };
+
+    const applySnapshot = (payload, options = {}) => {
+        const { fromCache = false } = options;
         const snapshot = payload?.snapshot || null;
         const fallback = payload?.fallback || {};
         const hasSnapshotData = snapshot && Object.keys(snapshot).length > 0;
-        const timestamp = snapshot?.collected_at ? Date.parse(snapshot.collected_at) : Date.now();
         const hasFallbackData = fallback && Object.keys(fallback).length > 0;
         toggleEmptyState(hasSnapshotData || hasFallbackData);
         const cpuModel = snapshot?.cpu_model || fallback.cpu_model || 'Brak danych';
@@ -269,9 +196,7 @@
         const cpuUsage = toNumber(snapshot?.cpu_usage);
         const cpuTemp = toNumber(snapshot?.cpu_temperature);
         setDialValue('cpu-usage', cpuUsage);
-        setDialValue('cpu-temperature', cpuTemp, '°C');
-        pushHistory('cpu-usage', cpuUsage, timestamp);
-        pushHistory('cpu-temperature', cpuTemp, timestamp);
+        setDialValue('cpu-temperature', cpuTemp, '°C', 100);
 
         setText('[data-gpu-model]', gpuModel);
         setText('[data-gpu-label]', gpuModel);
@@ -280,9 +205,7 @@
         const gpuUsage = toNumber(snapshot?.gpu_usage);
         const gpuTemp = toNumber(snapshot?.gpu_temperature);
         setDialValue('gpu-usage', gpuUsage);
-        setDialValue('gpu-temperature', gpuTemp, '°C');
-        pushHistory('gpu-usage', gpuUsage, timestamp);
-        pushHistory('gpu-temperature', gpuTemp, timestamp);
+        setDialValue('gpu-temperature', gpuTemp, '°C', 100);
 
         setText('[data-board-model]', snapshot?.motherboard_model || 'Brak danych');
         setText('[data-board-label]', snapshot?.motherboard_model || 'Brak danych');
@@ -291,8 +214,7 @@
         setText('[data-board-version]', snapshot?.motherboard_version || 'Brak danych');
         setText('[data-board-serial]', snapshot?.motherboard_serial || 'Brak danych');
         const boardTemp = toNumber(snapshot?.motherboard_temperature);
-        setDialValue('board-temperature', boardTemp, '°C');
-        pushHistory('board-temperature', boardTemp, timestamp);
+        setDialValue('board-temperature', boardTemp, '°C', 100);
 
         setText('[data-ram-model]', snapshot?.ram_model || 'Brak danych');
         setText('[data-ram-type]', snapshot?.ram_type || 'Brak danych');
@@ -304,7 +226,6 @@
         setText('[data-ram-cl]', snapshot?.ram_cl || 'Brak danych');
         const ramUsage = toNumber(snapshot?.ram_usage);
         setDialValue('ram-usage', ramUsage);
-        pushHistory('ram-usage', ramUsage, timestamp);
 
         const diskUsage = toNumber(snapshot?.disk_usage)
             ?? (Array.isArray(disks) && disks.length
@@ -316,7 +237,6 @@
 
         const diskLoad = typeof diskUsage === 'number' ? diskUsage : null;
         setDialValue('disk-usage', diskLoad);
-        pushHistory('disk-usage', diskLoad, timestamp);
         setText('[data-disk-count]', (snapshot?.disk_count ?? disks.length ?? 0).toString());
         renderDisks(disks);
 
@@ -326,6 +246,7 @@
         const updatedAt = snapshot?.collected_at || payload?.refreshed_at || null;
         const formattedUpdatedAt = formatDateTime(updatedAt) || 'Brak danych';
         setText('[data-last-updated]', formattedUpdatedAt);
+        updateOfflineIndicator(fromCache, formattedUpdatedAt);
 
         if (payload?.computer?.status) {
             const label = payload.computer.status.label || 'Brak danych';
@@ -359,50 +280,92 @@
         }
     };
 
-    const loadData = async () => {
-        if (!refreshUrl) {
+    const persistSnapshot = (data) => {
+        if (!storageKey) {
             return;
         }
         try {
-            const response = await fetch(refreshUrl, { credentials: 'same-origin' });
+            localStorage.setItem(storageKey, JSON.stringify({ payload: data, storedAt: Date.now() }));
+        } catch (error) {
+            console.warn('Nie udało się zapisać kopii danych:', error);
+        }
+    };
+
+    const loadCachedSnapshot = () => {
+        if (!storageKey) {
+            return null;
+        }
+        try {
+            const raw = localStorage.getItem(storageKey);
+            if (!raw) {
+                return null;
+            }
+            const parsed = JSON.parse(raw);
+            if (parsed?.payload) {
+                return parsed.payload;
+            }
+        } catch (error) {
+            console.warn('Nie udało się odczytać kopii danych:', error);
+        }
+        return null;
+    };
+
+    const fetchWithTimeout = async (url, options = {}, timeoutMs = 6000) => {
+        const controller = new AbortController();
+        const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+        try {
+            return await fetch(url, { ...options, signal: controller.signal });
+        } finally {
+            window.clearTimeout(timer);
+        }
+    };
+
+    const requestAgentRefresh = async () => {
+        if (!applicationId || !baseUrl) {
+            return;
+        }
+        try {
+            await fetch(`${baseUrl}/API/agent_refresh.php`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                body: JSON.stringify({
+                    application_id: applicationId,
+                    kind: 'performance',
+                    persist: true,
+                }),
+            });
+        } catch (error) {
+            console.warn('Nie udało się poprosić agenta o nowy pomiar:', error);
+        }
+    };
+
+    const loadData = async (manual = false) => {
+        if (!refreshUrl) {
+            return;
+        }
+        if (manual) {
+            requestAgentRefresh();
+        }
+
+        try {
+            const response = await fetchWithTimeout(refreshUrl, { credentials: 'same-origin' }, 6500);
             if (!response.ok) {
                 throw new Error(`Żądanie nie powiodło się (${response.status})`);
             }
             const data = await response.json();
             if (data?.success) {
-                applySnapshot(data);
-            }
-        } catch (error) {
-            console.error('Nie udało się odświeżyć danych o obciążeniu:', error);
-        }
-    };
-
-    const attachChartHandlers = () => {
-        document.querySelectorAll('.dial').forEach((dial) => {
-            const metric = dial.dataset?.meter;
-            if (!chartMeta[metric]) {
+                applySnapshot(data, { fromCache: false });
+                persistSnapshot(data);
                 return;
             }
-            dial.style.cursor = 'pointer';
-            dial.addEventListener('click', () => renderChart(metric));
-        });
-
-        const modal = document.querySelector('[data-chart-modal]');
-        const close = modal?.querySelector('[data-chart-close]');
-        const closeModal = () => {
-            if (modal) {
-                modal.hidden = true;
+            throw new Error('Niepoprawna odpowiedź serwera.');
+        } catch (error) {
+            console.error('Nie udało się odświeżyć danych o obciążeniu:', error);
+            const cached = loadCachedSnapshot();
+            if (cached?.success) {
+                applySnapshot(cached, { fromCache: true });
             }
-        };
-        if (close) {
-            close.addEventListener('click', closeModal);
-        }
-        if (modal) {
-            modal.addEventListener('click', (event) => {
-                if (event.target === modal) {
-                    closeModal();
-                }
-            });
         }
     };
 
@@ -412,9 +375,8 @@
         loadData();
         const button = document.querySelector('[data-refresh-button]');
         if (button) {
-            button.addEventListener('click', () => loadData());
+            button.addEventListener('click', () => loadData(true));
         }
-        attachChartHandlers();
         if (refreshInterval > 500) {
             window.setInterval(loadData, refreshInterval);
         }

@@ -98,7 +98,7 @@ $now = new DateTimeImmutable('now');
     <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_url('Performance/styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $pageStylesVersion) ?>">
     <script defer src="<?= htmlspecialchars(remoteaccesor_url('Performance/performance.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $pageScriptsVersion) ?>" data-refresh-url="<?= htmlspecialchars($refreshUrl, ENT_QUOTES) ?>" data-application="<?= htmlspecialchars($applicationId, ENT_QUOTES) ?>" data-status="<?= htmlspecialchars($status['state'] ?? 'unknown', ENT_QUOTES) ?>"></script>
 </head>
-<body class="layout layout--performance<?= $isPanelApp ? ' layout--panel-app' : ' layout--browser' ?>" data-refresh-url="<?= htmlspecialchars($refreshUrl, ENT_QUOTES) ?>" data-application-id="<?= htmlspecialchars($applicationId, ENT_QUOTES) ?>" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>" data-refresh-interval="2000">
+<body class="layout layout--performance<?= $isPanelApp ? ' layout--panel-app' : ' layout--browser' ?>" data-refresh-url="<?= htmlspecialchars($refreshUrl, ENT_QUOTES) ?>" data-application-id="<?= htmlspecialchars($applicationId, ENT_QUOTES) ?>" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>" data-refresh-interval="1500">
 <header class="topbar">
     <div class="topbar__brand">
         <div class="topbar__logo topbar__logo--image">
@@ -125,7 +125,8 @@ $now = new DateTimeImmutable('now');
         <div>
             <p class="muted">Podgląd w czasie rzeczywistym</p>
             <h2>Obciążenie i kondycja sprzętu</h2>
-            <p class="muted">Widok odświeża się automatycznie co 2 sekundy. Możesz też wymusić aktualizację ręcznie.</p>
+            <p class="muted">Widok odświeża się automatycznie częściej i działa offline, wyświetlając ostatnio zapisane dane.</p>
+            <p class="muted" data-offline-indicator hidden>Wyświetlane są ostatnie dostępne dane z <strong data-offline-date>–</strong>.</p>
         </div>
         <div class="performance-intro__actions">
             <button type="button" class="btn" data-refresh-button>Odśwież</button>
@@ -254,24 +255,8 @@ $now = new DateTimeImmutable('now');
         </section>
     </section>
 </main>
-<div class="chart-modal" data-chart-modal hidden>
-    <div class="chart-modal__dialog">
-        <header class="chart-modal__header">
-            <div>
-                <p class="muted">Szczegóły historii</p>
-                <h4 data-chart-title>Historia</h4>
-            </div>
-            <button type="button" class="btn btn--ghost" data-chart-close>Zamknij</button>
-        </header>
-        <div class="chart-modal__body">
-            <canvas width="900" height="360" data-chart-canvas></canvas>
-            <p class="muted" data-chart-empty hidden>Brak danych do wyświetlenia.</p>
-        </div>
-        <footer class="chart-modal__footer">
-            <span data-chart-current>Aktualna wartość: –</span>
-        </footer>
-    </div>
-</div>
-<footer class="performance-footer">© <?= htmlspecialchars((string) date('Y')) ?> RemoteAccesor. Wszelkie prawa zastrzeżone.</footer>
+<footer class="footer">
+    <small>© 2025 RemoteAccesor. Wszelkie prawa zastrzeżone.</small>
+</footer>
 </body>
 </html>
