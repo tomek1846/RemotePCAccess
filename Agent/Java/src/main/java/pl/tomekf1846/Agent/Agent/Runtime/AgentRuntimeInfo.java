@@ -47,7 +47,7 @@ public final class AgentRuntimeInfo {
             return whoami;
         }
 
-        return null;
+        return "Żaden użytkownik nie jest zalogowany";
     }
 
     public static Path findAgentBinary() {

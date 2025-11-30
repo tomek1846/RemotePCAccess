@@ -31,6 +31,9 @@ public final class AutostartManager {
 
     public static Status detect() {
         try {
+            if (hasAdminScheduledTask()) {
+                return new Status(true, Mode.ADMIN);
+            }
             if (hasStartupShortcut()) {
                 return new Status(true, Mode.USER);
             }
@@ -45,16 +48,12 @@ public final class AutostartManager {
             return new Result(false, "Nie wybrano trybu autostartu.");
         }
 
-        if (mode == Mode.ADMIN) {
-            if (!AgentRuntimeInfo.isRunningAsAdmin()) {
-                return new Result(false, "Agent nie posiada uprawnień administratora.");
-            }
-            return new Result(false, "Autostart z uprawnieniami administratora będzie dostępny w przyszłości.");
-        }
-
         try {
             if (mode == Mode.DISABLED) {
                 return disableAutostart();
+            }
+            if (mode == Mode.ADMIN) {
+                return enableAdminMode();
             }
             return enableUserMode();
         } catch (IOException e) {
@@ -109,11 +108,51 @@ public final class AutostartManager {
         return new Result(false, "Nie udało się potwierdzić konfiguracji autostartu.");
     }
 
+    private static Result enableAdminMode() throws IOException, InterruptedException {
+        if (!AgentRuntimeInfo.isRunningAsAdmin()) {
+            return new Result(false, "Agent nie posiada uprawnień administratora.");
+        }
+
+        Path javaExecutable = AgentRuntimeInfo.findJavaExecutable();
+        if (javaExecutable == null) {
+            return new Result(false, "Nie odnaleziono środowiska Java.");
+        }
+
+        Path agentJar = AgentRuntimeInfo.findAgentBinary();
+        if (agentJar == null) {
+            return new Result(false, "Nie odnaleziono pliku agenta.");
+        }
+
+        cleanupScheduledTask();
+        removeStartupShortcuts();
+
+        String script = buildAdminTaskScript(javaExecutable, agentJar);
+        PowershellRunner.Result result = PowershellRunner.runCommand(script);
+        if (!result.isSuccess()) {
+            return new Result(false, extractMessage(result.output()));
+        }
+
+        Status status = detect();
+        if (status.enabled() && status.mode() == Mode.ADMIN) {
+            return new Result(true, "Autostart administratora został skonfigurowany jako usługa systemowa.");
+        }
+        return new Result(false, "Nie udało się potwierdzić konfiguracji autostartu administratora.");
+    }
+
     private static void cleanupScheduledTask() {
         String script = String.format(Locale.ROOT,
                 "try { Unregister-ScheduledTask -TaskName '%s' -Confirm:$false -ErrorAction SilentlyContinue } catch { }",
                 escape(TASK_NAME));
         runSilently(script);
+    }
+
+    private static boolean hasAdminScheduledTask() throws IOException, InterruptedException {
+        String script = String.format(Locale.ROOT,
+                "$task = Get-ScheduledTask -TaskName '%s' -ErrorAction SilentlyContinue; " +
+                        "if ($task -and $task.Principal -and $task.Principal.UserId -eq 'SYSTEM') { exit 0 } else { exit 1 }",
+                escape(TASK_NAME));
+        PowershellRunner.Result result = PowershellRunner.runCommand(script);
+        return result.isSuccess();
     }
 
     private static void removeStartupShortcuts() {
@@ -177,6 +216,27 @@ public final class AutostartManager {
                 escape("-jar \"" + agentJar + "\""),
                 escape(workingDir),
                 escape(iconLocation));
+    }
+
+    private static String buildAdminTaskScript(Path javaExecutable, Path agentJar) {
+        String workingDir = agentJar.getParent() != null ? agentJar.getParent().toString() : agentJar.toString();
+        return String.format(Locale.ROOT,
+                "$name='%s';" +
+                        "$exe='%s';" +
+                        "$args='-jar ""%s""';" +
+                        "$work='%s';" +
+                        "$action = New-ScheduledTaskAction -Execute $exe -Argument $args -WorkingDirectory $work;" +
+                        "$trigger = New-ScheduledTaskTrigger -AtStartup;" +
+                        "$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries " +
+                        "-MultipleInstances Parallel -RestartCount 10 -RestartInterval (New-TimeSpan -Minutes 1) " +
+                        "-ExecutionTimeLimit (New-TimeSpan -Hours 12);" +
+                        "$principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest;" +
+                        "Register-ScheduledTask -TaskName $name -Action $action -Trigger $trigger -Settings $settings " +
+                        "-Principal $principal -Force;",
+                escape(TASK_NAME),
+                escape(javaExecutable.toString()),
+                escape(agentJar.toString()),
+                escape(workingDir));
     }
 
     private static void runSilently(String script) {
