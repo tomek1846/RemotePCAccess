@@ -14,6 +14,7 @@ import org.littleshoot.proxy.HttpFiltersSourceAdapter;
 import org.littleshoot.proxy.impl.ProxyUtils;
 import pl.tomekf1846.Agent.Agent.Logging.AgentLogger;
 import pl.tomekf1846.Agent.Agent.Logging.LogCategory;
+import pl.tomekf1846.Agent.Agent.Runtime.AgentRuntimeInfo;
 import pl.tomekf1846.Agent.Main;
 import pl.tomekf1846.Agent.Agent.Proxy.FilterMode;
 import pl.tomekf1846.Agent.Agent.Proxy.alerts.BlockAlertDispatcher;
@@ -26,8 +27,6 @@ import pl.tomekf1846.Agent.Agent.Proxy.network.ClientIpResolver;
 import pl.tomekf1846.Agent.Agent.Proxy.rules.RuleEngine;
 import pl.tomekf1846.Agent.Agent.Proxy.rules.RuleMatch;
 import pl.tomekf1846.Agent.Agent.Proxy.rules.RuleSynchronizer;
-import pl.tomekf1846.Agent.Agent.Proxy.tls.RemoteAccesorMitmManager;
-import pl.tomekf1846.Agent.Agent.Proxy.tls.RootCertificateAuthority;
 import pl.tomekf1846.Agent.Agent.Proxy.web.BlockTemplateEngine;
 
 import java.net.InetAddress;
@@ -56,7 +55,6 @@ public final class FilteringProxyServer implements AutoCloseable {
     private final String applicationId;
     private final int port;
     private BrowserUpProxyServer server;
-    private RemoteAccesorMitmManager mitmManager;
 
     public FilteringProxyServer(RuleEngine ruleEngine, BlockAlertDispatcher alertDispatcher,
             NavigationEventDispatcher navigationDispatcher, FilteringAuditLog auditLog, BlockTemplateEngine templates,
@@ -76,8 +74,6 @@ public final class FilteringProxyServer implements AutoCloseable {
         if (server != null) {
             return;
         }
-        RootCertificateAuthority authority = new RootCertificateAuthority();
-        mitmManager = new RemoteAccesorMitmManager(authority, ruleEngine::isHostWhitelisted);
         modeManager.addListener(synchronizer);
         modeManager.start();
         synchronizer.bootstrap(modeManager.currentMode());
@@ -90,7 +86,6 @@ public final class FilteringProxyServer implements AutoCloseable {
 
     private BrowserUpProxyServer buildProxyServer() {
         BrowserUpProxyServer proxyServer = new BrowserUpProxyServer();
-        proxyServer.setMitmManager(mitmManager);
         proxyServer.setTrustAllServers(true);
         proxyServer.addFirstHttpFilterFactory(new Source());
         proxyServer.setUseEcc(false);
@@ -131,86 +126,64 @@ public final class FilteringProxyServer implements AutoCloseable {
     private final class Filters extends HttpFiltersAdapter {
         private final String clientIp = ClientIpResolver.resolveLocalIp();
         private boolean offlineResponseActive;
-        private final ChannelHandlerContext channelContext;
         private final boolean httpsTunnel;
 
         Filters(HttpRequest originalRequest, ChannelHandlerContext ctx) {
             super(originalRequest, ctx);
-            this.channelContext = ctx;
             this.httpsTunnel = originalRequest != null && HttpMethod.CONNECT.equals(originalRequest.getMethod());
         }
 
         @Override
         public HttpResponse clientToProxyRequest(@NotNull HttpObject httpObject) {
             if (httpObject instanceof HttpRequest request) {
-                handleMitmPassthrough(request);
                 offlineResponseActive = false;
                 if (HttpMethod.CONNECT.equals(request.getMethod())) {
-                    return null;
+                    return evaluateConnectRequest(request);
                 }
                 return evaluateStandardRequest(request);
             }
             return null;
         }
 
-        private void handleMitmPassthrough(HttpRequest request) {
-            if (mitmManager == null) {
-                return;
-            }
-            if (HttpMethod.CONNECT.equals(request.getMethod())) {
-                String host = hostFromRequest(request);
-                if (ruleEngine.isHostWhitelisted(host)) {
-                    mitmManager.markHostAsPassthrough(host);
-                }
-            }
-        }
-
-        @Override
-        public void proxyToServerConnectionFailed() {
-            handleProxyToServerFailure();
-            super.proxyToServerConnectionFailed();
-        }
-
-        private void handleProxyToServerFailure() {
-            if (!httpsTunnel || mitmManager == null) {
-                return;
-            }
-            assert originalRequest != null;
-            String host = hostFromRequest(originalRequest);
-            if (host == null || host.isBlank()) {
-                return;
-            }
-            var failure = mitmManager.consumeCertificateFailure(host);
-            if (failure.isEmpty()) {
-                return;
-            }
-            mitmManager.markHostAsPassthrough(host);
-            AgentLogger.log(LogCategory.WARNING,
-                    "Błąd weryfikacji certyfikatu TLS z " + host
-                            + ". Włączono tryb passthrough dla tego hosta.",
-                    failure.get());
-            if (channelContext != null && channelContext.channel().isOpen()) {
-                channelContext.channel().close();
-            }
-        }
-
         private HttpResponse evaluateStandardRequest(HttpRequest request) {
             String host = hostFromRequest(request);
             String url = buildDisplayUrl(request, host);
+            String userName = resolveActiveUser();
             Optional<RuleMatch> match = ruleEngine.shouldBlock(url, host);
             FilterMode mode = modeManager.currentMode();
             if (match.isPresent()) {
                 RuleMatch rule = match.get();
-                auditLog.log(applicationId, mode != null ? mode.displayName() : "nieznany", url, "blocked");
+                auditLog.log(applicationId, mode != null ? mode.displayName() : "nieznany", url, "blocked", userName);
                 AgentLogger.log(LogCategory.INFO, "Zablokowano " + url + " przez regułę " + rule.rule());
                 alertDispatcher.dispatch(new BlockEvent(applicationId,
                         mode != null ? mode.displayName() : "", url,
-                        host != null ? host : "", Instant.now(), clientIp, rule.reason()));
+                        host != null ? host : "", Instant.now(), clientIp, rule.reason(), userName));
                 return buildBlockResponse(request, url, host, rule.reason(), mode);
             }
-            auditLog.log(applicationId, mode != null ? mode.displayName() : "nieznany", url, "allowed");
+            auditLog.log(applicationId, mode != null ? mode.displayName() : "nieznany", url, "allowed", userName);
             AgentLogger.log(LogCategory.INFO, "Przepuszczono " + url);
-            reportNavigation(mode, url, host);
+            reportNavigation(mode, url, host, userName);
+            return null;
+        }
+
+        private HttpResponse evaluateConnectRequest(HttpRequest request) {
+            String host = hostFromRequest(request);
+            String url = buildUrlFromHost(host);
+            String userName = resolveActiveUser();
+            FilterMode mode = modeManager.currentMode();
+            Optional<RuleMatch> match = ruleEngine.shouldBlock(url, host);
+            if (match.isPresent()) {
+                RuleMatch rule = match.get();
+                auditLog.log(applicationId, mode != null ? mode.displayName() : "nieznany", url, "blocked", userName);
+                AgentLogger.log(LogCategory.INFO, "Zablokowano " + url + " przez regułę " + rule.rule());
+                alertDispatcher.dispatch(new BlockEvent(applicationId,
+                        mode != null ? mode.displayName() : "", url,
+                        host != null ? host : "", Instant.now(), clientIp, rule.reason(), userName));
+                return buildBlockResponse(request, url, host, rule.reason(), mode);
+            }
+            auditLog.log(applicationId, mode != null ? mode.displayName() : "nieznany", url, "allowed", userName);
+            AgentLogger.log(LogCategory.INFO, "Przepuszczono tunel CONNECT do " + url);
+            reportNavigation(mode, url, host, userName);
             return null;
         }
 
@@ -244,7 +217,7 @@ public final class FilteringProxyServer implements AutoCloseable {
             return originalRequest != null && HttpMethod.CONNECT.equals(originalRequest.getMethod());
         }
 
-        private void reportNavigation(FilterMode mode, String url, String host) {
+        private void reportNavigation(FilterMode mode, String url, String host, String userName) {
             if (navigationDispatcher == null) {
                 return;
             }
@@ -260,7 +233,8 @@ public final class FilteringProxyServer implements AutoCloseable {
                     destination,
                     url != null ? url : destination,
                     Instant.now(),
-                    clientIp));
+                    clientIp,
+                    userName));
         }
 
         private String hostFromRequest(HttpRequest request) {
@@ -408,6 +382,10 @@ public final class FilteringProxyServer implements AutoCloseable {
 
         private String safeValue(String value) {
             return value != null ? value : "";
+        }
+
+        private String resolveActiveUser() {
+            return AgentRuntimeInfo.detectActiveUser();
         }
 
         private enum BlockResponseFormat {

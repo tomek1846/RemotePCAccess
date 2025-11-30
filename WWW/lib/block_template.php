@@ -1206,6 +1206,19 @@ function block_template_default_html(): string
 HTML;
 }
 
+function block_template_safe_add_column(PDO $pdo, string $table, string $definition): void
+{
+    try {
+        $pdo->exec('ALTER TABLE ' . $table . ' ADD COLUMN ' . $definition);
+    } catch (Throwable $exception) {
+        $code = $exception instanceof PDOException ? $exception->getCode() : null;
+        $message = $exception->getMessage();
+        if ($code !== '42S21' && !str_contains((string) $message, 'Duplicate column')) {
+            throw $exception;
+        }
+    }
+}
+
 function block_template_ensure_tables(PDO $pdo): void
 {
     static $ensured = false;
@@ -1321,6 +1334,7 @@ function block_template_ensure_tables(PDO $pdo): void
             mode VARCHAR(191) DEFAULT NULL,
             original_url LONGTEXT DEFAULT NULL,
             original_host VARCHAR(255) DEFAULT NULL,
+            user_name VARCHAR(191) DEFAULT NULL,
             payload_json LONGTEXT DEFAULT NULL,
             reported_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
@@ -1334,11 +1348,14 @@ function block_template_ensure_tables(PDO $pdo): void
             mode VARCHAR(191) DEFAULT NULL,
             original_url LONGTEXT DEFAULT NULL,
             original_host VARCHAR(255) DEFAULT NULL,
+            user_name VARCHAR(191) DEFAULT NULL,
             payload_json LONGTEXT DEFAULT NULL,
             reported_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
     }
 
+    block_template_safe_add_column($pdo, 'lock_alerts', 'user_name VARCHAR(191) DEFAULT NULL');
+
     try {
         $pdo->exec('CREATE TABLE IF NOT EXISTS lock_unblock_requests (
             id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -1370,6 +1387,7 @@ function block_template_ensure_tables(PDO $pdo): void
             application_id VARCHAR(191) DEFAULT NULL,
             destination LONGTEXT DEFAULT NULL,
             original_url LONGTEXT DEFAULT NULL,
+            user_name VARCHAR(191) DEFAULT NULL,
             created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
     } catch (Throwable $exception) {
@@ -1381,9 +1399,12 @@ function block_template_ensure_tables(PDO $pdo): void
             application_id VARCHAR(191) DEFAULT NULL,
             destination LONGTEXT DEFAULT NULL,
             original_url LONGTEXT DEFAULT NULL,
+            user_name VARCHAR(191) DEFAULT NULL,
             created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
     }
+
+    block_template_safe_add_column($pdo, 'lock_navigation_events', 'user_name VARCHAR(191) DEFAULT NULL');
 
     try {
         $pdo->exec('CREATE TABLE IF NOT EXISTS lock_device_blocks (
@@ -2008,9 +2029,9 @@ function block_template_fetch_navigation_history(PDO $pdo, string $applicationId
     $limit = min($limit, 500);
     $search = isset($filters['search']) ? trim((string) $filters['search']) : '';
 
-    $sql = 'SELECT destination, original_url, created_at FROM lock_navigation_events WHERE application_id = :app';
+    $sql = 'SELECT destination, original_url, user_name, created_at FROM lock_navigation_events WHERE application_id = :app';
     if ($search !== '') {
-        $sql .= ' AND (destination LIKE :term_destination OR original_url LIKE :term_original)';
+        $sql .= ' AND (destination LIKE :term_destination OR original_url LIKE :term_original OR user_name LIKE :term_user)';
     }
     $sql .= ' ORDER BY id DESC LIMIT :limit';
 
@@ -2020,6 +2041,7 @@ function block_template_fetch_navigation_history(PDO $pdo, string $applicationId
         $term = '%' . $search . '%';
         $stmt->bindValue(':term_destination', $term, PDO::PARAM_STR);
         $stmt->bindValue(':term_original', $term, PDO::PARAM_STR);
+        $stmt->bindValue(':term_user', $term, PDO::PARAM_STR);
     }
     $stmt->bindValue(':limit', $limit, PDO::PARAM_INT);
     $stmt->execute();
@@ -2029,6 +2051,7 @@ function block_template_fetch_navigation_history(PDO $pdo, string $applicationId
         $entries[] = [
             'destination' => $row['destination'] ?? null,
             'original_url' => $row['original_url'] ?? null,
+            'user_name' => $row['user_name'] ?? null,
             'created_at' => $row['created_at'] ?? null,
         ];
     }
@@ -2046,9 +2069,9 @@ function block_template_fetch_block_alerts(PDO $pdo, string $applicationId, arra
     $limit = min($limit, 500);
     $search = isset($filters['search']) ? trim((string) $filters['search']) : '';
 
-    $sql = 'SELECT original_url, original_host, mode, payload_json, reported_at FROM lock_alerts WHERE application_id = :app';
+    $sql = 'SELECT original_url, original_host, mode, user_name, payload_json, reported_at FROM lock_alerts WHERE application_id = :app';
     if ($search !== '') {
-        $sql .= ' AND (original_url LIKE :term_url OR original_host LIKE :term_host)';
+        $sql .= ' AND (original_url LIKE :term_url OR original_host LIKE :term_host OR user_name LIKE :term_user)';
     }
     $sql .= ' ORDER BY id DESC LIMIT :limit';
 
@@ -2058,6 +2081,7 @@ function block_template_fetch_block_alerts(PDO $pdo, string $applicationId, arra
         $term = '%' . $search . '%';
         $stmt->bindValue(':term_url', $term, PDO::PARAM_STR);
         $stmt->bindValue(':term_host', $term, PDO::PARAM_STR);
+        $stmt->bindValue(':term_user', $term, PDO::PARAM_STR);
     }
     $stmt->bindValue(':limit', $limit, PDO::PARAM_INT);
     $stmt->execute();
@@ -2085,6 +2109,11 @@ function block_template_fetch_block_alerts(PDO $pdo, string $applicationId, arra
             'payload' => $payload,
             'reason' => isset($payload['reason']) ? (string) $payload['reason'] : null,
             'client_ip' => isset($payload['client_ip']) ? (string) $payload['client_ip'] : null,
+            'user_name' => isset($row['user_name']) && $row['user_name'] !== null
+                ? (string) $row['user_name']
+                : (isset($payload['user_name'])
+                    ? (string) $payload['user_name']
+                    : (isset($payload['user']) ? (string) $payload['user'] : null)),
         ];
     }
 
@@ -2098,12 +2127,15 @@ function block_template_log_alert(PDO $pdo, array $payload): void
     if ($host === null && isset($payload['host'])) {
         $host = (string) $payload['host'];
     }
-    $stmt = $pdo->prepare('INSERT INTO lock_alerts (application_id, mode, original_url, original_host, payload_json) VALUES (:app, :mode, :url, :host, :payload)');
+    $stmt = $pdo->prepare('INSERT INTO lock_alerts (application_id, mode, original_url, original_host, user_name, payload_json) VALUES (:app, :mode, :url, :host, :user_name, :payload)');
     $stmt->execute([
         ':app' => isset($payload['application_id']) ? (string) $payload['application_id'] : null,
         ':mode' => isset($payload['mode']) ? (string) $payload['mode'] : null,
         ':url' => isset($payload['original_url']) ? (string) $payload['original_url'] : null,
         ':host' => $host,
+        ':user_name' => isset($payload['user_name'])
+            ? (string) $payload['user_name']
+            : (isset($payload['user']) ? (string) $payload['user'] : null),
         ':payload' => json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
     ]);
 }
@@ -2139,19 +2171,25 @@ function block_template_log_navigation(PDO $pdo, array $payload): void
     }
 
     if ($created !== null) {
-        $stmt = $pdo->prepare('INSERT INTO lock_navigation_events (application_id, destination, original_url, created_at) VALUES (:app, :destination, :original, :created)');
+        $stmt = $pdo->prepare('INSERT INTO lock_navigation_events (application_id, destination, original_url, user_name, created_at) VALUES (:app, :destination, :original, :user_name, :created)');
         $stmt->execute([
             ':app' => isset($payload['application_id']) ? (string) $payload['application_id'] : null,
             ':destination' => isset($payload['destination']) ? (string) $payload['destination'] : null,
             ':original' => isset($payload['original_url']) ? (string) $payload['original_url'] : null,
+            ':user_name' => isset($payload['user_name'])
+                ? (string) $payload['user_name']
+                : (isset($payload['user']) ? (string) $payload['user'] : null),
             ':created' => $created,
         ]);
     } else {
-        $stmt = $pdo->prepare('INSERT INTO lock_navigation_events (application_id, destination, original_url) VALUES (:app, :destination, :original)');
+        $stmt = $pdo->prepare('INSERT INTO lock_navigation_events (application_id, destination, original_url, user_name) VALUES (:app, :destination, :original, :user_name)');
         $stmt->execute([
             ':app' => isset($payload['application_id']) ? (string) $payload['application_id'] : null,
             ':destination' => isset($payload['destination']) ? (string) $payload['destination'] : null,
             ':original' => isset($payload['original_url']) ? (string) $payload['original_url'] : null,
+            ':user_name' => isset($payload['user_name'])
+                ? (string) $payload['user_name']
+                : (isset($payload['user']) ? (string) $payload['user'] : null),
         ]);
     }
 }

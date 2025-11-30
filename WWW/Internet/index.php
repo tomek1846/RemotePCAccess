@@ -689,6 +689,7 @@ $mandatoryWhitelistText = implode(', ', $mandatoryWhitelist);
                                 <tr>
                                     <th scope="col">Adres docelowy</th>
                                     <th scope="col">Oryginalny adres</th>
+                                    <th scope="col">Użytkownik</th>
                                     <th scope="col">Czas</th>
                                 </tr>
                             </thead>
@@ -701,6 +702,7 @@ $mandatoryWhitelistText = implode(', ', $mandatoryWhitelist);
                                     <tr>
                                         <td><?= htmlspecialchars((string) ($entry['destination'] ?? '—')) ?></td>
                                         <td><?= htmlspecialchars((string) ($entry['original_url'] ?? '—')) ?></td>
+                                        <td><?= htmlspecialchars((string) ($entry['user_name'] ?? '—')) ?></td>
                                         <td><?= $createdLabel ? htmlspecialchars($createdLabel) : '—' ?></td>
                                     </tr>
                                 <?php endforeach; ?>
@@ -721,6 +723,7 @@ $mandatoryWhitelistText = implode(', ', $mandatoryWhitelist);
                                     <th scope="col">Adres URL</th>
                                     <th scope="col">Tryb</th>
                                     <th scope="col">Powód</th>
+                                    <th scope="col">Użytkownik</th>
                                     <th scope="col">Czas</th>
                                 </tr>
                             </thead>
@@ -737,6 +740,7 @@ $mandatoryWhitelistText = implode(', ', $mandatoryWhitelist);
                                         <td><?= htmlspecialchars((string) ($entry['original_url'] ?? '—')) ?></td>
                                         <td><?= htmlspecialchars((string) ($entry['mode'] ?? '—')) ?></td>
                                         <td><?= $reasonLabel !== '' ? htmlspecialchars($reasonLabel) : '—' ?></td>
+                                        <td><?= htmlspecialchars((string) ($entry['user_name'] ?? '—')) ?></td>
                                         <td><?= $reportedLabel ? htmlspecialchars($reportedLabel) : '—' ?></td>
                                     </tr>
                                 <?php endforeach; ?>
