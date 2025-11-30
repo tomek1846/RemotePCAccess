@@ -4,9 +4,9 @@ import java.time.Instant;
 import java.util.Objects;
 
 public record BlockEvent(String applicationId, String mode, String originalUrl, String host, Instant timestamp,
-                         String clientIp, String reason, String userName) {
+                         String clientIp, String reason, String userName, String processName, String processPath) {
     public BlockEvent(String applicationId, String mode, String originalUrl, String host, Instant timestamp,
-                      String clientIp, String reason, String userName) {
+                      String clientIp, String reason, String userName, String processName, String processPath) {
         this.applicationId = Objects.requireNonNull(applicationId, "applicationId");
         this.mode = Objects.requireNonNull(mode, "mode");
         this.originalUrl = Objects.requireNonNull(originalUrl, "originalUrl");
@@ -15,5 +15,7 @@ public record BlockEvent(String applicationId, String mode, String originalUrl, 
         this.clientIp = Objects.requireNonNull(clientIp, "clientIp");
         this.reason = reason;
         this.userName = userName != null ? userName : "";
+        this.processName = processName != null ? processName : "";
+        this.processPath = processPath != null ? processPath : "";
     }
 }

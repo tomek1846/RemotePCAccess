@@ -24,6 +24,7 @@ import pl.tomekf1846.Agent.Agent.Proxy.events.NavigationEventDispatcher;
 import pl.tomekf1846.Agent.Agent.Proxy.logging.FilteringAuditLog;
 import pl.tomekf1846.Agent.Agent.Proxy.mode.ModeManager;
 import pl.tomekf1846.Agent.Agent.Proxy.network.ClientIpResolver;
+import pl.tomekf1846.Agent.Agent.Proxy.network.TcpProcessInspector;
 import pl.tomekf1846.Agent.Agent.Proxy.rules.RuleEngine;
 import pl.tomekf1846.Agent.Agent.Proxy.rules.RuleMatch;
 import pl.tomekf1846.Agent.Agent.Proxy.rules.RuleSynchronizer;
@@ -55,6 +56,7 @@ public final class FilteringProxyServer implements AutoCloseable {
     private final String applicationId;
     private final int port;
     private BrowserUpProxyServer server;
+    private final TcpProcessInspector processInspector = new TcpProcessInspector();
 
     public FilteringProxyServer(RuleEngine ruleEngine, BlockAlertDispatcher alertDispatcher,
             NavigationEventDispatcher navigationDispatcher, FilteringAuditLog auditLog, BlockTemplateEngine templates,
@@ -86,7 +88,7 @@ public final class FilteringProxyServer implements AutoCloseable {
 
     private BrowserUpProxyServer buildProxyServer() {
         BrowserUpProxyServer proxyServer = new BrowserUpProxyServer();
-        proxyServer.setTrustAllServers(true);
+        proxyServer.setMitmDisabled(true);
         proxyServer.addFirstHttpFilterFactory(new Source());
         proxyServer.setUseEcc(false);
         return proxyServer;
@@ -127,9 +129,11 @@ public final class FilteringProxyServer implements AutoCloseable {
         private final String clientIp = ClientIpResolver.resolveLocalIp();
         private boolean offlineResponseActive;
         private final boolean httpsTunnel;
+        private final ChannelHandlerContext context;
 
         Filters(HttpRequest originalRequest, ChannelHandlerContext ctx) {
             super(originalRequest, ctx);
+            this.context = ctx;
             this.httpsTunnel = originalRequest != null && HttpMethod.CONNECT.equals(originalRequest.getMethod());
         }
 
@@ -153,12 +157,14 @@ public final class FilteringProxyServer implements AutoCloseable {
             FilterMode mode = modeManager.currentMode();
             if (match.isPresent()) {
                 RuleMatch rule = match.get();
+                TcpProcessInspector.ProcessDetails processDetails = resolveProcessDetails();
                 auditLog.log(applicationId, mode != null ? mode.displayName() : "nieznany", url, "blocked", userName);
                 AgentLogger.log(LogCategory.INFO, "Zablokowano " + url + " przez regułę " + rule.rule());
                 alertDispatcher.dispatch(new BlockEvent(applicationId,
                         mode != null ? mode.displayName() : "", url,
-                        host != null ? host : "", Instant.now(), clientIp, rule.reason(), userName));
-                return buildBlockResponse(request, url, host, rule.reason(), mode);
+                        host != null ? host : "", Instant.now(), clientIp, rule.reason(), userName,
+                        processDetails.name(), processDetails.path()));
+                return buildBlockResponse(request, url, host, rule.reason(), mode, processDetails);
             }
             auditLog.log(applicationId, mode != null ? mode.displayName() : "nieznany", url, "allowed", userName);
             AgentLogger.log(LogCategory.INFO, "Przepuszczono " + url);
@@ -174,12 +180,14 @@ public final class FilteringProxyServer implements AutoCloseable {
             Optional<RuleMatch> match = ruleEngine.shouldBlock(url, host);
             if (match.isPresent()) {
                 RuleMatch rule = match.get();
+                TcpProcessInspector.ProcessDetails processDetails = resolveProcessDetails();
                 auditLog.log(applicationId, mode != null ? mode.displayName() : "nieznany", url, "blocked", userName);
                 AgentLogger.log(LogCategory.INFO, "Zablokowano " + url + " przez regułę " + rule.rule());
                 alertDispatcher.dispatch(new BlockEvent(applicationId,
                         mode != null ? mode.displayName() : "", url,
-                        host != null ? host : "", Instant.now(), clientIp, rule.reason(), userName));
-                return buildBlockResponse(request, url, host, rule.reason(), mode);
+                        host != null ? host : "", Instant.now(), clientIp, rule.reason(), userName,
+                        processDetails.name(), processDetails.path()));
+                return buildBlockResponse(request, url, host, rule.reason(), mode, processDetails);
             }
             auditLog.log(applicationId, mode != null ? mode.displayName() : "nieznany", url, "allowed", userName);
             AgentLogger.log(LogCategory.INFO, "Przepuszczono tunel CONNECT do " + url);
@@ -265,7 +273,8 @@ public final class FilteringProxyServer implements AutoCloseable {
             return null;
         }
 
-        private HttpResponse buildBlockResponse(HttpRequest request, String url, String host, String reason, FilterMode mode) {
+        private HttpResponse buildBlockResponse(HttpRequest request, String url, String host, String reason, FilterMode mode,
+                TcpProcessInspector.ProcessDetails processDetails) {
             Map<String, String> placeholders = new HashMap<>();
             String sanitizedReason = safeValue(reason);
             placeholders.put("mode", safeValue(mode != null ? mode.displayName() : ""));
@@ -273,6 +282,10 @@ public final class FilteringProxyServer implements AutoCloseable {
             placeholders.put("original_host", safeValue(host));
             placeholders.put("reason", sanitizedReason);
             placeholders.put("application_id", applicationId);
+            String processName = valueOrFallback(processDetails.name(), "Nieznana aplikacja");
+            String processPath = valueOrFallback(processDetails.path(), processDetails.isEmpty() ? "" : "Nieznana ścieżka");
+            placeholders.put("application_name", processName);
+            placeholders.put("application_path", processPath);
             placeholders.put("year", String.valueOf(Year.now().getValue()));
             placeholders.put("version", Main.AGENT_VERSION);
 
@@ -329,6 +342,8 @@ public final class FilteringProxyServer implements AutoCloseable {
             payload.put("reason", reason);
             payload.put("original_url", placeholders.getOrDefault("original_url", ""));
             payload.put("original_host", placeholders.getOrDefault("original_host", ""));
+            payload.put("application_name", placeholders.getOrDefault("application_name", ""));
+            payload.put("application_path", placeholders.getOrDefault("application_path", ""));
             payload.put("timestamp", Instant.now().toString());
             try {
                 byte[] jsonBytes = JSON_MAPPER.writeValueAsBytes(payload);
@@ -362,6 +377,14 @@ public final class FilteringProxyServer implements AutoCloseable {
             if (!reason.isBlank()) {
                 builder.append('\n').append("Powód: ").append(reason);
             }
+            String applicationName = placeholders.getOrDefault("application_name", "");
+            if (!applicationName.isBlank()) {
+                builder.append('\n').append("Aplikacja: ").append(applicationName);
+            }
+            String applicationPath = placeholders.getOrDefault("application_path", "");
+            if (!applicationPath.isBlank()) {
+                builder.append('\n').append("Ścieżka: ").append(applicationPath);
+            }
             String mode = placeholders.getOrDefault("mode", "");
             if (!mode.isBlank()) {
                 builder.append('\n').append("Tryb: ").append(mode);
@@ -382,6 +405,21 @@ public final class FilteringProxyServer implements AutoCloseable {
 
         private String safeValue(String value) {
             return value != null ? value : "";
+        }
+
+        private String valueOrFallback(String value, String fallback) {
+            if (value == null || value.isBlank()) {
+                return fallback;
+            }
+            return value;
+        }
+
+        private TcpProcessInspector.ProcessDetails resolveProcessDetails() {
+            if (context == null) {
+                return TcpProcessInspector.ProcessDetails.empty();
+            }
+            return processInspector.findProcess(context.channel())
+                    .orElse(TcpProcessInspector.ProcessDetails.empty());
         }
 
         private String resolveActiveUser() {
