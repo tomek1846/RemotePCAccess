@@ -1432,6 +1432,7 @@ $pageCsrf = auth_generate_csrf();
             <span class="btn is-disabled" aria-disabled="true">Menedżer plików</span>
             <span class="btn is-disabled" aria-disabled="true">Internet</span>
             <span class="btn is-disabled" aria-disabled="true">Logi/Błędy</span>
+            <span class="btn is-disabled" aria-disabled="true">Obciążenie</span>
         <?php else: ?>
             <a class="btn" href="<?= htmlspecialchars($notificationsUrl, ENT_QUOTES) ?>">Panel komunikatów</a>
             <?php if ($canUseTerminal): ?>
@@ -1450,6 +1451,7 @@ $pageCsrf = auth_generate_csrf();
                 <span class="btn is-disabled" aria-disabled="true">Internet</span>
             <?php endif; ?>
             <a class="btn" href="<?= htmlspecialchars($logErrorsUrl, ENT_QUOTES) ?>">Logi/Błędy</a>
+            <a class="btn" href="<?= htmlspecialchars($performanceUrl, ENT_QUOTES) ?>">Obciążenie</a>
         <?php endif; ?>
     </nav>
 </header>

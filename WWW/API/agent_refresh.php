@@ -52,6 +52,7 @@ $kindMap = [
     'status' => 'REFRESH_STATUS',
     'location' => 'REFRESH_LOCATION',
     'hardware' => 'REFRESH_HARDWARE',
+    'performance' => 'REFRESH_PERFORMANCE',
 ];
 
 if (!isset($kindMap[$kind])) {
