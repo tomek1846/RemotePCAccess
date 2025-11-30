@@ -223,7 +223,7 @@ public final class AutostartManager {
         return String.format(Locale.ROOT,
                 "$name='%s';" +
                         "$exe='%s';" +
-                        "$args='-jar ""%s""';" +
+                        "$args='-jar \"%s\"';" +
                         "$work='%s';" +
                         "$action = New-ScheduledTaskAction -Execute $exe -Argument $args -WorkingDirectory $work;" +
                         "$trigger = New-ScheduledTaskTrigger -AtStartup;" +
