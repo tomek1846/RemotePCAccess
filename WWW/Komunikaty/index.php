@@ -1040,13 +1040,18 @@ $activeMonitorLabel = $monitorLabelsById[$formState['screen_target']] ?? $defaul
                                 <button type="button" class="location__message<?= $i === 1 ? ' is-active' : '' ?>" data-message-target="<?= $i ?>">Komunikat <?= $i ?></button>
                             <?php endfor; ?>
                         </div>
+                        <?php
+                        $messageLimit = notifications_monitor_message_limit(
+                            $monitorLayouts[$formState['screen_target']] ?? ['rows' => 5, 'cols' => 7]
+                        );
+                        ?>
                         <div class="location__count field field--counter" data-custom-only>
                             <label for="message-count">
                                 Ilość komunikatów
                                 <span class="field__badge" data-monitor-hint><?= htmlspecialchars($activeMonitorLabel) ?></span>
                             </label>
                             <div class="counter-input">
-                                <input type="number" id="message-count" name="message_count" min="0" max="8" step="1" value="<?= (int) $formState['message_count'] ?>" data-message-count>
+                                <input type="number" id="message-count" name="message_count" min="0" max="<?= (int) $messageLimit ?>" step="1" value="<?= (int) $formState['message_count'] ?>" data-message-count>
                                 <div class="counter-input__buttons" aria-hidden="true">
                                     <button type="button" data-counter-down aria-label="Zmniejsz liczbę komunikatów"><span aria-hidden="true">−</span></button>
                                     <button type="button" data-counter-up aria-label="Zwiększ liczbę komunikatów"><span aria-hidden="true">+</span></button>
