@@ -80,6 +80,9 @@ $tableSql = "CREATE TABLE IF NOT EXISTS agent_performance_snapshots (
     gpu_usage DECIMAL(6,2) NULL,
     gpu_temperature DECIMAL(6,2) NULL,
     motherboard_model VARCHAR(255) NULL,
+    motherboard_manufacturer VARCHAR(255) NULL,
+    motherboard_version VARCHAR(255) NULL,
+    motherboard_serial VARCHAR(255) NULL,
     motherboard_bios VARCHAR(255) NULL,
     motherboard_temperature DECIMAL(6,2) NULL,
     ram_type VARCHAR(64) NULL,
@@ -105,6 +108,9 @@ $tableSql = "CREATE TABLE IF NOT EXISTS agent_performance_snapshots (
 
 try {
     $pdo->exec($tableSql);
+    $pdo->exec('ALTER TABLE agent_performance_snapshots ADD COLUMN IF NOT EXISTS motherboard_manufacturer VARCHAR(255) NULL AFTER motherboard_model');
+    $pdo->exec('ALTER TABLE agent_performance_snapshots ADD COLUMN IF NOT EXISTS motherboard_version VARCHAR(255) NULL AFTER motherboard_manufacturer');
+    $pdo->exec('ALTER TABLE agent_performance_snapshots ADD COLUMN IF NOT EXISTS motherboard_serial VARCHAR(255) NULL AFTER motherboard_version');
 } catch (Throwable $exception) {
     http_response_code(500);
     echo json_encode([
@@ -141,7 +147,7 @@ if ($latestSnapshot) {
     $allowedKeys = [
         'cpu_model', 'cpu_frequency_mhz', 'cpu_threads', 'cpu_cores', 'cpu_tdp_w', 'cpu_usage', 'cpu_temperature',
         'gpu_model', 'gpu_frequency_mhz', 'gpu_vram_mb', 'gpu_usage', 'gpu_temperature',
-        'motherboard_model', 'motherboard_bios', 'motherboard_temperature',
+        'motherboard_model', 'motherboard_manufacturer', 'motherboard_version', 'motherboard_serial', 'motherboard_bios', 'motherboard_temperature',
         'ram_type', 'ram_model', 'ram_modules', 'ram_module_capacity_mb', 'ram_total_mb', 'ram_clock_mhz', 'ram_is_ecc', 'ram_cl', 'ram_usage',
         'disk_count', 'disk_usage', 'monitor_count', 'collected_at'
     ];
@@ -150,6 +156,18 @@ if ($latestSnapshot) {
     foreach ($allowedKeys as $key) {
         if (array_key_exists($key, $latestSnapshot)) {
             $sanitized[$key] = $latestSnapshot[$key];
+        }
+    }
+    $ints = ['cpu_frequency_mhz', 'cpu_threads', 'cpu_cores', 'cpu_tdp_w', 'gpu_frequency_mhz', 'gpu_vram_mb', 'ram_modules', 'ram_module_capacity_mb', 'ram_total_mb', 'ram_clock_mhz', 'ram_is_ecc', 'disk_count', 'monitor_count'];
+    $floats = ['cpu_usage', 'cpu_temperature', 'gpu_usage', 'gpu_temperature', 'motherboard_temperature', 'ram_usage', 'disk_usage'];
+    foreach ($ints as $field) {
+        if (isset($sanitized[$field]) && is_numeric($sanitized[$field])) {
+            $sanitized[$field] = (int) round((float) $sanitized[$field]);
+        }
+    }
+    foreach ($floats as $field) {
+        if (isset($sanitized[$field]) && is_numeric($sanitized[$field])) {
+            $sanitized[$field] = (float) $sanitized[$field];
         }
     }
     $sanitized['disks'] = $latestSnapshot['disks'];
@@ -172,6 +190,9 @@ $response = [
     'computer' => [
         'application_id' => $computer['application_id'] ?? $applicationId,
         'name' => $computer['custom_display_name'] ?? ($computer['computer_name'] ?? $computer['hostname'] ?? 'Nieznany komputer'),
+        'display_name' => $computer['custom_display_name'] ?? null,
+        'custom_display_name' => $computer['custom_display_name'] ?? null,
+        'base_name' => $computer['computer_name'] ?? $computer['hostname'] ?? null,
         'hostname' => $computer['hostname'] ?? null,
         'status' => [
             'state' => $status['state'] ?? 'unknown',

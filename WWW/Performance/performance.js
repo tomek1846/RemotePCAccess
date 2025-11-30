@@ -4,6 +4,16 @@
     const refreshInterval = Number.parseInt(root?.dataset?.refreshInterval || '2000', 10) || 2000;
 
     const pad = (value) => value.toString().padStart(2, '0');
+    const toNumber = (value) => {
+        if (typeof value === 'number') {
+            return Number.isFinite(value) ? value : null;
+        }
+        if (typeof value === 'string') {
+            const parsed = Number.parseFloat(value);
+            return Number.isFinite(parsed) ? parsed : null;
+        }
+        return null;
+    };
     const formatDateTime = (iso) => {
         const date = iso ? new Date(iso) : null;
         if (!date || Number.isNaN(date.getTime())) {
@@ -247,7 +257,7 @@
         const cpuModel = snapshot?.cpu_model || fallback.cpu_model || 'Brak danych';
         const gpuModel = snapshot?.gpu_model || fallback.gpu_model || 'Brak danych';
         const ramTotalMb = snapshot?.ram_total_mb || fallback.ram_total_mb || null;
-        const monitorCount = snapshot?.monitor_count || fallback.monitor_count || 0;
+        const monitorCount = snapshot?.monitor_count ?? fallback.monitor_count ?? 0;
         const disks = snapshot?.disks || [];
         const displays = snapshot?.monitors || fallback.monitors || [];
 
@@ -256,8 +266,8 @@
         setText('[data-cpu-threads]', snapshot?.cpu_threads ?? 'Brak danych');
         setText('[data-cpu-cores]', snapshot?.cpu_cores ?? 'Brak danych');
         setText('[data-cpu-tdp]', snapshot?.cpu_tdp_w ? `${snapshot.cpu_tdp_w} W` : 'Brak danych');
-        const cpuUsage = typeof snapshot?.cpu_usage === 'number' ? snapshot.cpu_usage : null;
-        const cpuTemp = typeof snapshot?.cpu_temperature === 'number' ? snapshot.cpu_temperature : null;
+        const cpuUsage = toNumber(snapshot?.cpu_usage);
+        const cpuTemp = toNumber(snapshot?.cpu_temperature);
         setDialValue('cpu-usage', cpuUsage);
         setDialValue('cpu-temperature', cpuTemp, '°C');
         pushHistory('cpu-usage', cpuUsage, timestamp);
@@ -267,8 +277,8 @@
         setText('[data-gpu-label]', gpuModel);
         setText('[data-gpu-frequency]', snapshot?.gpu_frequency_mhz ? `${(snapshot.gpu_frequency_mhz / 1000).toFixed(2)} GHz` : 'Brak danych');
         setText('[data-gpu-vram]', snapshot?.gpu_vram_mb ? formatBytesMb(snapshot.gpu_vram_mb) : 'Brak danych');
-        const gpuUsage = typeof snapshot?.gpu_usage === 'number' ? snapshot.gpu_usage : null;
-        const gpuTemp = typeof snapshot?.gpu_temperature === 'number' ? snapshot.gpu_temperature : null;
+        const gpuUsage = toNumber(snapshot?.gpu_usage);
+        const gpuTemp = toNumber(snapshot?.gpu_temperature);
         setDialValue('gpu-usage', gpuUsage);
         setDialValue('gpu-temperature', gpuTemp, '°C');
         pushHistory('gpu-usage', gpuUsage, timestamp);
@@ -277,7 +287,10 @@
         setText('[data-board-model]', snapshot?.motherboard_model || 'Brak danych');
         setText('[data-board-label]', snapshot?.motherboard_model || 'Brak danych');
         setText('[data-board-bios]', snapshot?.motherboard_bios || 'Brak danych');
-        const boardTemp = typeof snapshot?.motherboard_temperature === 'number' ? snapshot.motherboard_temperature : null;
+        setText('[data-board-vendor]', snapshot?.motherboard_manufacturer || 'Brak danych');
+        setText('[data-board-version]', snapshot?.motherboard_version || 'Brak danych');
+        setText('[data-board-serial]', snapshot?.motherboard_serial || 'Brak danych');
+        const boardTemp = toNumber(snapshot?.motherboard_temperature);
         setDialValue('board-temperature', boardTemp, '°C');
         pushHistory('board-temperature', boardTemp, timestamp);
 
@@ -289,17 +302,16 @@
         setText('[data-ram-clock]', snapshot?.ram_clock_mhz ? `${snapshot.ram_clock_mhz} MHz` : 'Brak danych');
         setText('[data-ram-ecc]', snapshot?.ram_is_ecc === null || typeof snapshot?.ram_is_ecc === 'undefined' ? 'Brak danych' : (snapshot.ram_is_ecc ? 'Tak' : 'Nie'));
         setText('[data-ram-cl]', snapshot?.ram_cl || 'Brak danych');
-        const ramUsage = typeof snapshot?.ram_usage === 'number' ? snapshot.ram_usage : null;
+        const ramUsage = toNumber(snapshot?.ram_usage);
         setDialValue('ram-usage', ramUsage);
         pushHistory('ram-usage', ramUsage, timestamp);
 
-        const diskUsage = typeof snapshot?.disk_usage === 'number'
-            ? snapshot.disk_usage
-            : (Array.isArray(disks) && disks.length
+        const diskUsage = toNumber(snapshot?.disk_usage)
+            ?? (Array.isArray(disks) && disks.length
                 ? disks.reduce((acc, disk) => {
-                    const val = typeof disk.usage === 'number' ? disk.usage : null;
+                    const val = toNumber(disk.usage);
                     return val !== null ? acc + val : acc;
-                }, 0) / Math.max(1, disks.filter((d) => typeof d.usage === 'number').length)
+                }, 0) / Math.max(1, disks.filter((d) => toNumber(d.usage) !== null).length)
                 : null);
 
         const diskLoad = typeof diskUsage === 'number' ? diskUsage : null;
@@ -335,8 +347,14 @@
             }
 
             const systemName = document.querySelector('[data-system-name]');
-            if (systemName && baseName) {
-                systemName.textContent = `Nazwa systemowa: ${baseName}`;
+            if (systemName) {
+                if (baseName && displayName && displayName !== baseName) {
+                    systemName.textContent = `Nazwa systemowa: ${baseName}`;
+                    systemName.hidden = false;
+                } else {
+                    systemName.textContent = '';
+                    systemName.hidden = true;
+                }
             }
         }
     };
