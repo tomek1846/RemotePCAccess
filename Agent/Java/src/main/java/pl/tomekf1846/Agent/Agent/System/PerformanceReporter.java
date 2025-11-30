@@ -195,6 +195,9 @@ public final class PerformanceReporter {
         }
         if (system.getBaseboard() != null) {
             metrics.put("motherboard_model", system.getBaseboard().getModel());
+            metrics.put("motherboard_manufacturer", system.getBaseboard().getManufacturer());
+            metrics.put("motherboard_version", system.getBaseboard().getVersion());
+            metrics.put("motherboard_serial", system.getBaseboard().getSerialNumber());
         }
         Firmware firmware = system.getFirmware();
         if (firmware != null) {

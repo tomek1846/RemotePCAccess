@@ -76,6 +76,7 @@ $statusLabel = (string) ($status['label'] ?? 'Brak danych');
 $customName = $computer['custom_display_name'] ?? null;
 $baseName = $computer['computer_name'] ?? $computer['hostname'] ?? 'Komputer';
 $displayName = $customName ? $customName . ' (' . $baseName . ')' : $baseName;
+$showSystemName = $customName && $customName !== $baseName;
 $stylesVersion = @filemtime(__DIR__ . '/../assets/styles.css') ?: time();
 $pageStylesVersion = @filemtime(__DIR__ . '/styles.css') ?: time();
 $pageScriptsVersion = @filemtime(__DIR__ . '/performance.js') ?: time();
@@ -106,7 +107,7 @@ $now = new DateTimeImmutable('now');
         <div class="topbar__brand-text">
             <h1 data-display-name><?= htmlspecialchars($displayName) ?></h1>
             <p class="topbar__alias">ID: <?= htmlspecialchars($applicationId) ?></p>
-            <p class="topbar__alias" data-system-name>
+            <p class="topbar__alias" data-system-name <?= $showSystemName ? '' : 'hidden' ?>>
                 Nazwa systemowa: <?= htmlspecialchars($baseName) ?>
             </p>
         </div>
@@ -185,8 +186,11 @@ $now = new DateTimeImmutable('now');
             </header>
             <div class="metric-content">
                 <dl class="metric-list">
-                    <div><dt>Wersja BIOS</dt><dd data-board-bios>–</dd></div>
+                    <div><dt>Producent</dt><dd data-board-vendor>–</dd></div>
                     <div><dt>Model</dt><dd data-board-label>–</dd></div>
+                    <div><dt>Wersja BIOS</dt><dd data-board-bios>–</dd></div>
+                    <div><dt>Wersja płyty</dt><dd data-board-version>–</dd></div>
+                    <div><dt>Numer seryjny</dt><dd data-board-serial>–</dd></div>
                 </dl>
                 <div class="metric-gauges">
                     <div class="dial" data-meter="board-temperature"><div class="dial__inner"><p>Temperatura</p><strong data-value>–</strong></div></div>

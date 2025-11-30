@@ -84,6 +84,9 @@ $tableSql = "CREATE TABLE IF NOT EXISTS agent_performance_snapshots (
     gpu_usage DECIMAL(6,2) NULL,
     gpu_temperature DECIMAL(6,2) NULL,
     motherboard_model VARCHAR(255) NULL,
+    motherboard_manufacturer VARCHAR(255) NULL,
+    motherboard_version VARCHAR(255) NULL,
+    motherboard_serial VARCHAR(255) NULL,
     motherboard_bios VARCHAR(255) NULL,
     motherboard_temperature DECIMAL(6,2) NULL,
     ram_type VARCHAR(64) NULL,
@@ -111,6 +114,9 @@ $tableSql = "CREATE TABLE IF NOT EXISTS agent_performance_snapshots (
 
 try {
     $pdo->exec($tableSql);
+    $pdo->exec('ALTER TABLE agent_performance_snapshots ADD COLUMN IF NOT EXISTS motherboard_manufacturer VARCHAR(255) NULL AFTER motherboard_model');
+    $pdo->exec('ALTER TABLE agent_performance_snapshots ADD COLUMN IF NOT EXISTS motherboard_version VARCHAR(255) NULL AFTER motherboard_manufacturer');
+    $pdo->exec('ALTER TABLE agent_performance_snapshots ADD COLUMN IF NOT EXISTS motherboard_serial VARCHAR(255) NULL AFTER motherboard_version');
 } catch (Throwable $exception) {
     http_response_code(500);
     echo json_encode([
@@ -199,13 +205,13 @@ $monitors = $metrics['displays'] ?? ($metrics['monitors'] ?? []);
 $insert = $pdo->prepare('INSERT INTO agent_performance_snapshots (
     agent_id, cpu_model, cpu_frequency_mhz, cpu_threads, cpu_cores, cpu_tdp_w, cpu_usage, cpu_temperature,
     gpu_model, gpu_frequency_mhz, gpu_vram_mb, gpu_usage, gpu_temperature,
-    motherboard_model, motherboard_bios, motherboard_temperature,
+    motherboard_model, motherboard_manufacturer, motherboard_version, motherboard_serial, motherboard_bios, motherboard_temperature,
     ram_type, ram_model, ram_modules, ram_module_capacity_mb, ram_total_mb, ram_clock_mhz, ram_is_ecc, ram_cl, ram_usage,
     disk_count, disk_usage, disks_json, monitor_count, monitors_json, collected_at
 ) VALUES (
     :agent_id, :cpu_model, :cpu_frequency_mhz, :cpu_threads, :cpu_cores, :cpu_tdp_w, :cpu_usage, :cpu_temperature,
     :gpu_model, :gpu_frequency_mhz, :gpu_vram_mb, :gpu_usage, :gpu_temperature,
-    :motherboard_model, :motherboard_bios, :motherboard_temperature,
+    :motherboard_model, :motherboard_manufacturer, :motherboard_version, :motherboard_serial, :motherboard_bios, :motherboard_temperature,
     :ram_type, :ram_model, :ram_modules, :ram_module_capacity_mb, :ram_total_mb, :ram_clock_mhz, :ram_is_ecc, :ram_cl, :ram_usage,
     :disk_count, :disk_usage, :disks_json, :monitor_count, :monitors_json, :collected_at
 )');
@@ -226,6 +232,9 @@ try {
         ':gpu_usage' => $numberOrNull($metrics['gpu_usage'] ?? null),
         ':gpu_temperature' => $numberOrNull($metrics['gpu_temperature'] ?? null),
         ':motherboard_model' => $normalizeString($metrics['motherboard_model'] ?? null),
+        ':motherboard_manufacturer' => $normalizeString($metrics['motherboard_manufacturer'] ?? null),
+        ':motherboard_version' => $normalizeString($metrics['motherboard_version'] ?? null),
+        ':motherboard_serial' => $normalizeString($metrics['motherboard_serial'] ?? null),
         ':motherboard_bios' => $normalizeString($metrics['motherboard_bios'] ?? null),
         ':motherboard_temperature' => $numberOrNull($metrics['motherboard_temperature'] ?? null),
         ':ram_type' => $normalizeString($metrics['ram_type'] ?? null),
