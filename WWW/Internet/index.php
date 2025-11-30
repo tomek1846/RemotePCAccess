@@ -689,6 +689,7 @@ $mandatoryWhitelistText = implode(', ', $mandatoryWhitelist);
                                 <tr>
                                     <th scope="col">Adres docelowy</th>
                                     <th scope="col">Oryginalny adres</th>
+                                    <th scope="col">Aplikacja</th>
                                     <th scope="col">Użytkownik</th>
                                     <th scope="col">Czas</th>
                                 </tr>
@@ -698,10 +699,22 @@ $mandatoryWhitelistText = implode(', ', $mandatoryWhitelist);
                                     <?php
                                     $created = isset($entry['created_at']) ? parse_datetime((string) $entry['created_at']) : null;
                                     $createdLabel = $created ? format_datetime($created, $preferredTimezone) : null;
+                                    $appName = trim((string) ($entry['application_name'] ?? ''));
+                                    $appPath = trim((string) ($entry['application_path'] ?? ''));
                                     ?>
                                     <tr>
                                         <td><?= htmlspecialchars((string) ($entry['destination'] ?? '—')) ?></td>
                                         <td><?= htmlspecialchars((string) ($entry['original_url'] ?? '—')) ?></td>
+                                        <td>
+                                            <?php if ($appName !== '' || $appPath !== ''): ?>
+                                                <div><?= htmlspecialchars($appName !== '' ? $appName : 'Nieznana aplikacja') ?></div>
+                                                <?php if ($appPath !== ''): ?>
+                                                    <div class="muted"><?= htmlspecialchars($appPath) ?></div>
+                                                <?php endif; ?>
+                                            <?php else: ?>
+                                                —
+                                            <?php endif; ?>
+                                        </td>
                                         <td><?= htmlspecialchars((string) ($entry['user_name'] ?? '—')) ?></td>
                                         <td><?= $createdLabel ? htmlspecialchars($createdLabel) : '—' ?></td>
                                     </tr>
@@ -723,6 +736,7 @@ $mandatoryWhitelistText = implode(', ', $mandatoryWhitelist);
                                     <th scope="col">Adres URL</th>
                                     <th scope="col">Tryb</th>
                                     <th scope="col">Powód</th>
+                                    <th scope="col">Aplikacja</th>
                                     <th scope="col">Użytkownik</th>
                                     <th scope="col">Czas</th>
                                 </tr>
@@ -735,11 +749,23 @@ $mandatoryWhitelistText = implode(', ', $mandatoryWhitelist);
                                     $reasonLabel = isset($entry['reason']) && $entry['reason'] !== ''
                                         ? (string) $entry['reason']
                                         : (isset($entry['payload']['reason']) ? (string) $entry['payload']['reason'] : '');
+                                    $appName = trim((string) ($entry['application_name'] ?? ''));
+                                    $appPath = trim((string) ($entry['application_path'] ?? ''));
                                     ?>
                                     <tr>
                                         <td><?= htmlspecialchars((string) ($entry['original_url'] ?? '—')) ?></td>
                                         <td><?= htmlspecialchars((string) ($entry['mode'] ?? '—')) ?></td>
                                         <td><?= $reasonLabel !== '' ? htmlspecialchars($reasonLabel) : '—' ?></td>
+                                        <td>
+                                            <?php if ($appName !== '' || $appPath !== ''): ?>
+                                                <div><?= htmlspecialchars($appName !== '' ? $appName : 'Nieznana aplikacja') ?></div>
+                                                <?php if ($appPath !== ''): ?>
+                                                    <div class="muted"><?= htmlspecialchars($appPath) ?></div>
+                                                <?php endif; ?>
+                                            <?php else: ?>
+                                                —
+                                            <?php endif; ?>
+                                        </td>
                                         <td><?= htmlspecialchars((string) ($entry['user_name'] ?? '—')) ?></td>
                                         <td><?= $reportedLabel ? htmlspecialchars($reportedLabel) : '—' ?></td>
                                     </tr>

@@ -63,6 +63,8 @@ $payload = [
     'clicked_at' => $sanitize($data['clicked_at'] ?? null) ?: gmdate('c'),
     'ip' => $sanitize($_SERVER['REMOTE_ADDR'] ?? null),
     'user_name' => $sanitize($data['user_name'] ?? ($data['user'] ?? null)),
+    'application_name' => $sanitize($data['application_name'] ?? null),
+    'application_path' => $sanitize($data['application_path'] ?? null),
 ];
 
 try {

@@ -42,7 +42,7 @@ public final class ModeManager implements AutoCloseable {
 
     public synchronized void start() {
         refreshMode();
-        scheduler.scheduleAtFixedRate(this::refreshMode, 60, 60, TimeUnit.SECONDS);
+        scheduler.scheduleAtFixedRate(this::refreshMode, 15, 15, TimeUnit.SECONDS);
     }
 
     public void addListener(ModeChangeListener listener) {

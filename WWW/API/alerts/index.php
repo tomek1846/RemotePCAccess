@@ -68,6 +68,8 @@ $payload = [
     'user_agent' => $sanitize($_SERVER['HTTP_USER_AGENT'] ?? null),
     'ip' => $sanitize($_SERVER['REMOTE_ADDR'] ?? null),
     'user_name' => $sanitize($data['user_name'] ?? ($data['user'] ?? null)),
+    'application_name' => $sanitize($data['application_name'] ?? null),
+    'application_path' => $sanitize($data['application_path'] ?? null),
 ];
 
 try {

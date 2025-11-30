@@ -4,9 +4,11 @@ import java.time.Instant;
 import java.util.Objects;
 
 public record NavigationEvent(String applicationId, String mode, String destination, String originalUrl,
-                              Instant timestamp, String clientIp, String userName) {
+                              Instant timestamp, String clientIp, String userName, String processName,
+                              String processPath) {
     public NavigationEvent(String applicationId, String mode, String destination, String originalUrl,
-                           Instant timestamp, String clientIp, String userName) {
+                           Instant timestamp, String clientIp, String userName, String processName,
+                           String processPath) {
         this.applicationId = Objects.requireNonNull(applicationId, "applicationId");
         this.mode = mode;
         this.destination = destination != null ? destination : "";
@@ -14,5 +16,7 @@ public record NavigationEvent(String applicationId, String mode, String destinat
         this.timestamp = Objects.requireNonNull(timestamp, "timestamp");
         this.clientIp = clientIp;
         this.userName = userName != null ? userName : "";
+        this.processName = processName != null ? processName : "";
+        this.processPath = processPath != null ? processPath : "";
     }
 }
