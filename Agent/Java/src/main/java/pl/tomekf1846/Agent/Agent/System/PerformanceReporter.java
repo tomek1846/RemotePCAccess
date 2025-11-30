@@ -23,7 +23,12 @@ import java.awt.DisplayMode;
 import java.awt.GraphicsDevice;
 import java.awt.GraphicsEnvironment;
 import java.awt.HeadlessException;
+import java.io.IOException;
 import java.lang.reflect.Method;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.Comparator;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -94,8 +99,8 @@ public final class PerformanceReporter {
         }
         metrics.put("cpu_usage", measureCpuUsage(cpu));
 
-        double cpuTemp = sensors.getCpuTemperature();
-        if (cpuTemp > 0) {
+        Double cpuTemp = readCpuTemperature(sensors);
+        if (cpuTemp != null) {
             metrics.put("cpu_temperature", cpuTemp);
         }
     }
@@ -118,6 +123,58 @@ public final class PerformanceReporter {
             return 0.0;
         }
         return Math.max(0.0, Math.min(100.0, load * 100.0));
+    }
+
+    private static Double readCpuTemperature(Sensors sensors) {
+        try {
+            double value = sensors.getCpuTemperature();
+            if (!Double.isNaN(value) && value > 0.0) {
+                return value;
+            }
+        } catch (Exception e) {
+            AgentLogger.log(LogCategory.WARNING, "Nie udało się odczytać temperatury CPU przez OSHI: " + e.getMessage());
+        }
+
+        Double fallback = readLinuxThermal();
+        if (fallback != null) {
+            return fallback;
+        }
+
+        return null;
+    }
+
+    private static Double readLinuxThermal() {
+        try {
+            return Files.list(Paths.get("/sys/class/thermal"))
+                .filter(path -> path.getFileName().toString().startsWith("thermal_zone"))
+                .sorted(Comparator.naturalOrder())
+                .map(PerformanceReporter::readThermalValue)
+                .filter(val -> val != null && val > 0.0)
+                .findFirst()
+                .orElse(null);
+        } catch (IOException ignored) {
+            return null;
+        }
+    }
+
+    private static Double readThermalValue(Path zonePath) {
+        Path tempPath = zonePath.resolve("temp");
+        try {
+            if (!Files.exists(tempPath)) {
+                return null;
+            }
+            String raw = Files.readString(tempPath).trim();
+            if (raw.isEmpty()) {
+                return null;
+            }
+            double value = Double.parseDouble(raw);
+            if (value > 1000) {
+                return value / 1000.0;
+            }
+            return value;
+        } catch (IOException | NumberFormatException ignored) {
+            return null;
+        }
     }
 
     private static void collectGpu(Map<String, Object> metrics, List<GraphicsCard> gpus) {

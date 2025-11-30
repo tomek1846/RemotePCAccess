@@ -12,6 +12,19 @@
         return `${pad(date.getDate())}.${pad(date.getMonth() + 1)}.${date.getFullYear()} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
     };
 
+    const history = new Map();
+    const maxHistory = 180;
+
+    const chartMeta = {
+        'cpu-temperature': { label: 'Temperatura CPU', unit: '°C', color: '#f59e0b' },
+        'gpu-temperature': { label: 'Temperatura GPU', unit: '°C', color: '#a855f7' },
+        'board-temperature': { label: 'Temperatura płyty', unit: '°C', color: '#06b6d4' },
+        'cpu-usage': { label: 'Obciążenie CPU', unit: '%', color: '#22c55e' },
+        'gpu-usage': { label: 'Obciążenie GPU', unit: '%', color: '#6366f1' },
+        'ram-usage': { label: 'Wykorzystanie RAM', unit: '%', color: '#f97316' },
+        'disk-usage': { label: 'Obciążenie dysku', unit: '%', color: '#0ea5e9' },
+    };
+
     const updateClock = () => {
         const now = new Date();
         const formatted = `${pad(now.getDate())}.${pad(now.getMonth() + 1)}.${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
@@ -54,6 +67,94 @@
         if (grid) {
             grid.classList.toggle('metrics-grid--dimmed', !hasData);
         }
+    };
+
+    const pushHistory = (metric, value, timestamp) => {
+        if (typeof value !== 'number' || Number.isNaN(value)) {
+            return;
+        }
+        if (!history.has(metric)) {
+            history.set(metric, []);
+        }
+        const series = history.get(metric);
+        series.push({ ts: timestamp || Date.now(), value });
+        while (series.length > maxHistory) {
+            series.shift();
+        }
+    };
+
+    const formatValue = (value, unit) => {
+        if (typeof value !== 'number' || Number.isNaN(value)) {
+            return 'Brak danych';
+        }
+        const clamped = unit === '%' ? Math.max(0, Math.min(999, value)) : value;
+        return `${clamped.toFixed(1)}${unit}`;
+    };
+
+    const renderChart = (metric) => {
+        const meta = chartMeta[metric];
+        const modal = document.querySelector('[data-chart-modal]');
+        const canvas = modal?.querySelector('[data-chart-canvas]');
+        const title = modal?.querySelector('[data-chart-title]');
+        const empty = modal?.querySelector('[data-chart-empty]');
+        const current = modal?.querySelector('[data-chart-current]');
+        const series = history.get(metric) || [];
+
+        if (!modal || !canvas || !title || !current || !empty || !meta) {
+            return;
+        }
+
+        title.textContent = meta.label;
+        modal.hidden = false;
+
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        if (!series.length) {
+            empty.hidden = false;
+            current.textContent = 'Aktualna wartość: Brak danych';
+            return;
+        }
+
+        empty.hidden = true;
+        const padding = 32;
+        const width = canvas.width - padding * 2;
+        const height = canvas.height - padding * 2;
+        const values = series.map((p) => p.value);
+        const min = Math.min(...values);
+        const max = Math.max(...values);
+        const unit = meta.unit;
+        const yMin = Math.min(min, unit === '%' ? 0 : min - 5);
+        const yMax = unit === '%' ? Math.min(100, Math.max(max, 100)) : Math.max(max, min + 1);
+        const firstTs = series[0].ts;
+        const lastTs = series[series.length - 1].ts || firstTs + 1;
+
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(padding, padding);
+        ctx.lineTo(padding, padding + height);
+        ctx.lineTo(padding + width, padding + height);
+        ctx.stroke();
+
+        ctx.strokeStyle = meta.color;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        series.forEach((point, index) => {
+            const xRatio = lastTs === firstTs ? 1 : (point.ts - firstTs) / (lastTs - firstTs);
+            const yRatio = (point.value - yMin) / (yMax - yMin);
+            const x = padding + xRatio * width;
+            const y = padding + height - yRatio * height;
+            if (index === 0) {
+                ctx.moveTo(x, y);
+            } else {
+                ctx.lineTo(x, y);
+            }
+        });
+        ctx.stroke();
+
+        const latest = series[series.length - 1];
+        current.textContent = `Aktualna wartość: ${formatValue(latest.value, meta.unit)}`;
     };
 
     const setDialValue = (name, value, unit = '%') => {
@@ -140,6 +241,7 @@
         const snapshot = payload?.snapshot || null;
         const fallback = payload?.fallback || {};
         const hasSnapshotData = snapshot && Object.keys(snapshot).length > 0;
+        const timestamp = snapshot?.collected_at ? Date.parse(snapshot.collected_at) : Date.now();
         const hasFallbackData = fallback && Object.keys(fallback).length > 0;
         toggleEmptyState(hasSnapshotData || hasFallbackData);
         const cpuModel = snapshot?.cpu_model || fallback.cpu_model || 'Brak danych';
@@ -154,20 +256,30 @@
         setText('[data-cpu-threads]', snapshot?.cpu_threads ?? 'Brak danych');
         setText('[data-cpu-cores]', snapshot?.cpu_cores ?? 'Brak danych');
         setText('[data-cpu-tdp]', snapshot?.cpu_tdp_w ? `${snapshot.cpu_tdp_w} W` : 'Brak danych');
-        setDialValue('cpu-usage', typeof snapshot?.cpu_usage === 'number' ? snapshot.cpu_usage : null);
-        setDialValue('cpu-temperature', typeof snapshot?.cpu_temperature === 'number' ? snapshot.cpu_temperature : null, '°C');
+        const cpuUsage = typeof snapshot?.cpu_usage === 'number' ? snapshot.cpu_usage : null;
+        const cpuTemp = typeof snapshot?.cpu_temperature === 'number' ? snapshot.cpu_temperature : null;
+        setDialValue('cpu-usage', cpuUsage);
+        setDialValue('cpu-temperature', cpuTemp, '°C');
+        pushHistory('cpu-usage', cpuUsage, timestamp);
+        pushHistory('cpu-temperature', cpuTemp, timestamp);
 
         setText('[data-gpu-model]', gpuModel);
         setText('[data-gpu-label]', gpuModel);
         setText('[data-gpu-frequency]', snapshot?.gpu_frequency_mhz ? `${(snapshot.gpu_frequency_mhz / 1000).toFixed(2)} GHz` : 'Brak danych');
         setText('[data-gpu-vram]', snapshot?.gpu_vram_mb ? formatBytesMb(snapshot.gpu_vram_mb) : 'Brak danych');
-        setDialValue('gpu-usage', typeof snapshot?.gpu_usage === 'number' ? snapshot.gpu_usage : null);
-        setDialValue('gpu-temperature', typeof snapshot?.gpu_temperature === 'number' ? snapshot.gpu_temperature : null, '°C');
+        const gpuUsage = typeof snapshot?.gpu_usage === 'number' ? snapshot.gpu_usage : null;
+        const gpuTemp = typeof snapshot?.gpu_temperature === 'number' ? snapshot.gpu_temperature : null;
+        setDialValue('gpu-usage', gpuUsage);
+        setDialValue('gpu-temperature', gpuTemp, '°C');
+        pushHistory('gpu-usage', gpuUsage, timestamp);
+        pushHistory('gpu-temperature', gpuTemp, timestamp);
 
         setText('[data-board-model]', snapshot?.motherboard_model || 'Brak danych');
         setText('[data-board-label]', snapshot?.motherboard_model || 'Brak danych');
         setText('[data-board-bios]', snapshot?.motherboard_bios || 'Brak danych');
-        setDialValue('board-temperature', typeof snapshot?.motherboard_temperature === 'number' ? snapshot.motherboard_temperature : null, '°C');
+        const boardTemp = typeof snapshot?.motherboard_temperature === 'number' ? snapshot.motherboard_temperature : null;
+        setDialValue('board-temperature', boardTemp, '°C');
+        pushHistory('board-temperature', boardTemp, timestamp);
 
         setText('[data-ram-model]', snapshot?.ram_model || 'Brak danych');
         setText('[data-ram-type]', snapshot?.ram_type || 'Brak danych');
@@ -177,7 +289,9 @@
         setText('[data-ram-clock]', snapshot?.ram_clock_mhz ? `${snapshot.ram_clock_mhz} MHz` : 'Brak danych');
         setText('[data-ram-ecc]', snapshot?.ram_is_ecc === null || typeof snapshot?.ram_is_ecc === 'undefined' ? 'Brak danych' : (snapshot.ram_is_ecc ? 'Tak' : 'Nie'));
         setText('[data-ram-cl]', snapshot?.ram_cl || 'Brak danych');
-        setDialValue('ram-usage', typeof snapshot?.ram_usage === 'number' ? snapshot.ram_usage : null);
+        const ramUsage = typeof snapshot?.ram_usage === 'number' ? snapshot.ram_usage : null;
+        setDialValue('ram-usage', ramUsage);
+        pushHistory('ram-usage', ramUsage, timestamp);
 
         const diskUsage = typeof snapshot?.disk_usage === 'number'
             ? snapshot.disk_usage
@@ -188,7 +302,9 @@
                 }, 0) / Math.max(1, disks.filter((d) => typeof d.usage === 'number').length)
                 : null);
 
-        setDialValue('disk-usage', typeof diskUsage === 'number' ? diskUsage : null);
+        const diskLoad = typeof diskUsage === 'number' ? diskUsage : null;
+        setDialValue('disk-usage', diskLoad);
+        pushHistory('disk-usage', diskLoad, timestamp);
         setText('[data-disk-count]', (snapshot?.disk_count ?? disks.length ?? 0).toString());
         renderDisks(disks);
 
@@ -219,14 +335,8 @@
             }
 
             const systemName = document.querySelector('[data-system-name]');
-            if (systemName) {
-                if (payload.computer.custom_display_name && baseName) {
-                    systemName.textContent = `Nazwa systemowa: ${baseName}`;
-                    systemName.classList.remove('is-hidden');
-                } else {
-                    systemName.textContent = '';
-                    systemName.classList.add('is-hidden');
-                }
+            if (systemName && baseName) {
+                systemName.textContent = `Nazwa systemowa: ${baseName}`;
             }
         }
     };
@@ -249,6 +359,35 @@
         }
     };
 
+    const attachChartHandlers = () => {
+        document.querySelectorAll('.dial').forEach((dial) => {
+            const metric = dial.dataset?.meter;
+            if (!chartMeta[metric]) {
+                return;
+            }
+            dial.style.cursor = 'pointer';
+            dial.addEventListener('click', () => renderChart(metric));
+        });
+
+        const modal = document.querySelector('[data-chart-modal]');
+        const close = modal?.querySelector('[data-chart-close]');
+        const closeModal = () => {
+            if (modal) {
+                modal.hidden = true;
+            }
+        };
+        if (close) {
+            close.addEventListener('click', closeModal);
+        }
+        if (modal) {
+            modal.addEventListener('click', (event) => {
+                if (event.target === modal) {
+                    closeModal();
+                }
+            });
+        }
+    };
+
     document.addEventListener('DOMContentLoaded', () => {
         updateClock();
         window.setInterval(updateClock, 1000);
@@ -257,6 +396,7 @@
         if (button) {
             button.addEventListener('click', () => loadData());
         }
+        attachChartHandlers();
         if (refreshInterval > 500) {
             window.setInterval(loadData, refreshInterval);
         }
