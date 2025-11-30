@@ -69,8 +69,8 @@ if (!$agent || !hash_equals((string) $agent['token'], $token)) {
 $agentId = (int) $agent['id'];
 
 $tableSql = "CREATE TABLE IF NOT EXISTS agent_performance_snapshots (
-    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    agent_id INT NOT NULL,
+    id BIGINT(20) UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    agent_id BIGINT(20) UNSIGNED NOT NULL,
     cpu_model VARCHAR(255) NULL,
     cpu_frequency_mhz INT NULL,
     cpu_threads INT NULL,
@@ -104,8 +104,10 @@ $tableSql = "CREATE TABLE IF NOT EXISTS agent_performance_snapshots (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     INDEX idx_agent_time(agent_id, collected_at),
-    CONSTRAINT fk_agent_perf_agent FOREIGN KEY (agent_id) REFERENCES agents(id) ON DELETE CASCADE
+    CONSTRAINT fk_agent_perf_agent
+        FOREIGN KEY (agent_id) REFERENCES agents(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci";
+
 
 try {
     $pdo->exec($tableSql);
