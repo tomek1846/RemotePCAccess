@@ -28,6 +28,8 @@ import pl.tomekf1846.Agent.Agent.Proxy.ui.BlockNotificationWindow;
 import pl.tomekf1846.Agent.Agent.Proxy.ui.BlockNotificationWindow.ActionResult;
 import pl.tomekf1846.Agent.Agent.Proxy.ui.BlockNotificationWindow.AdminActionHandler;
 
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.time.Instant;
@@ -136,30 +138,29 @@ public final class FilteringProxyServer implements AutoCloseable {
             return null;
         }
 
+        @Override
+        public HttpObject proxyToClientResponse(@NotNull HttpObject httpObject) {
+            if (httpObject instanceof HttpResponse response) {
+                HttpResponse blockResponse = evaluateRedirectResponse(response);
+                if (blockResponse != null) {
+                    return blockResponse;
+                }
+            }
+            return super.proxyToClientResponse(httpObject);
+        }
+
         private HttpResponse evaluateStandardRequest(HttpRequest request) {
             String host = hostFromRequest(request);
             String url = buildDisplayUrl(request, host);
             String userName = resolveActiveUser();
             TcpProcessInspector.ProcessDetails processDetails = resolveProcessDetails();
-            String processName = safeProcessName(processDetails);
-            String processPath = safeProcessPath(processDetails);
             Optional<RuleMatch> match = ruleEngine.shouldBlock(url, host);
             FilterMode mode = modeManager.currentMode();
             if (match.isPresent()) {
-                RuleMatch rule = match.get();
-                auditLog.log(applicationId, mode != null ? mode.displayName() : "nieznany", url, "blocked", userName,
-                        processName, processPath);
-                AgentLogger.log(LogCategory.INFO, "Zablokowano " + url + " przez regułę " + rule.rule()
-                        + describeProcessDetails(processDetails));
-                logProcessAttempt(processDetails, url);
-                alertDispatcher.dispatch(new BlockEvent(applicationId,
-                        mode != null ? mode.displayName() : "", url,
-                        host != null ? host : "", Instant.now(), clientIp, rule.reason(), userName,
-                        processDetails.name(), processDetails.path()));
-                return interruptConnection(request, url, host, rule.reason(), mode, processDetails, userName);
+                return blockRequest(request, url, host, match.get(), mode, processDetails, userName);
             }
             auditLog.log(applicationId, mode != null ? mode.displayName() : "nieznany", url, "allowed", userName,
-                    processName, processPath);
+                    safeProcessName(processDetails), safeProcessPath(processDetails));
             AgentLogger.log(LogCategory.INFO, "Przepuszczono " + url);
             reportNavigation(mode, url, host, userName, processDetails);
             return null;
@@ -170,28 +171,110 @@ public final class FilteringProxyServer implements AutoCloseable {
             String url = buildUrlFromHost(host);
             String userName = resolveActiveUser();
             TcpProcessInspector.ProcessDetails processDetails = resolveProcessDetails();
-            String processName = safeProcessName(processDetails);
-            String processPath = safeProcessPath(processDetails);
             FilterMode mode = modeManager.currentMode();
             Optional<RuleMatch> match = ruleEngine.shouldBlock(url, host);
             if (match.isPresent()) {
-                RuleMatch rule = match.get();
-                auditLog.log(applicationId, mode != null ? mode.displayName() : "nieznany", url, "blocked", userName,
-                        processName, processPath);
-                AgentLogger.log(LogCategory.INFO, "Zablokowano " + url + " przez regułę " + rule.rule()
-                        + describeProcessDetails(processDetails));
-                logProcessAttempt(processDetails, url);
-                alertDispatcher.dispatch(new BlockEvent(applicationId,
-                        mode != null ? mode.displayName() : "", url,
-                        host != null ? host : "", Instant.now(), clientIp, rule.reason(), userName,
-                        processDetails.name(), processDetails.path()));
-                return interruptConnection(request, url, host, rule.reason(), mode, processDetails, userName);
+                return blockRequest(request, url, host, match.get(), mode, processDetails, userName);
             }
             auditLog.log(applicationId, mode != null ? mode.displayName() : "nieznany", url, "allowed", userName,
-                    processName, processPath);
+                    safeProcessName(processDetails), safeProcessPath(processDetails));
             AgentLogger.log(LogCategory.INFO, "Przepuszczono tunel CONNECT do " + url);
             reportNavigation(mode, url, host, userName, processDetails);
             return null;
+        }
+
+        private HttpResponse evaluateRedirectResponse(HttpResponse response) {
+            if (!isRedirectResponse(response)) {
+                return null;
+            }
+            String location = response.headers().get(HttpHeaderNames.LOCATION);
+            RedirectTarget target = resolveRedirectTarget(location);
+            if (target == null) {
+                return null;
+            }
+            Optional<RuleMatch> match = ruleEngine.shouldBlock(target.url(), target.host());
+            if (match.isEmpty()) {
+                return null;
+            }
+            FilterMode mode = modeManager.currentMode();
+            TcpProcessInspector.ProcessDetails processDetails = resolveProcessDetails();
+            String userName = resolveActiveUser();
+            return blockRequest(originalRequest, target.url(), target.host(), match.get(), mode, processDetails,
+                    userName);
+        }
+
+        private RedirectTarget resolveRedirectTarget(String locationHeader) {
+            if (locationHeader == null || locationHeader.isBlank()) {
+                return null;
+            }
+            String trimmed = locationHeader.trim();
+            try {
+                URI uri = new URI(trimmed);
+                String host = uri.getHost();
+                if (host != null) {
+                    String scheme = uri.getScheme();
+                    String url = scheme != null ? trimmed : (defaultScheme() + "://" + trimmed);
+                    return new RedirectTarget(url, host.split(":")[0]);
+                }
+            } catch (URISyntaxException ignored) {
+            }
+
+            if (trimmed.startsWith("//")) {
+                String target = trimmed.substring(2);
+                String host = extractHostFromAuthority(target);
+                if (host != null) {
+                    String url = defaultScheme() + ":" + trimmed;
+                    return new RedirectTarget(url, host);
+                }
+            }
+
+            String requestHost = originalRequest != null ? hostFromRequest(originalRequest) : null;
+            if (requestHost == null || requestHost.isBlank()) {
+                return null;
+            }
+            String path = trimmed.startsWith("/") ? trimmed : "/" + trimmed;
+            String url = defaultScheme() + "://" + requestHost + path;
+            return new RedirectTarget(url, requestHost);
+        }
+
+        private String extractHostFromAuthority(String authority) {
+            String target = authority;
+            int slash = target.indexOf('/');
+            if (slash >= 0) {
+                target = target.substring(0, slash);
+            }
+            return target.split(":")[0];
+        }
+
+        private boolean isRedirectResponse(HttpResponse response) {
+            int statusCode = response.status().code();
+            if (statusCode < 300 || statusCode >= 400) {
+                return false;
+            }
+            return response.headers().contains(HttpHeaderNames.LOCATION);
+        }
+
+        private HttpResponse blockRequest(HttpRequest request, String url, String host, RuleMatch rule, FilterMode mode,
+                TcpProcessInspector.ProcessDetails processDetails, String userName) {
+            String processName = safeProcessName(processDetails);
+            String processPath = safeProcessPath(processDetails);
+            auditLog.log(applicationId, mode != null ? mode.displayName() : "nieznany", url, "blocked", userName,
+                    processName, processPath);
+            AgentLogger.log(LogCategory.INFO, "Zablokowano " + url + " przez regułę " + rule.rule()
+                    + describeProcessDetails(processDetails));
+            logProcessAttempt(processDetails, url);
+            alertDispatcher.dispatch(new BlockEvent(applicationId,
+                    mode != null ? mode.displayName() : "", url,
+                    host != null ? host : "", Instant.now(), clientIp, rule.reason(), userName,
+                    processDetails.name(), processDetails.path()));
+            return interruptConnection(request, url, host, rule.reason(), mode, processDetails, userName);
+        }
+
+        private String defaultScheme() {
+            return isHttpsTunnel() ? "https" : "http";
+        }
+
+        private record RedirectTarget(String url, String host) {
         }
 
         private String buildDisplayUrl(HttpRequest request, String host) {
