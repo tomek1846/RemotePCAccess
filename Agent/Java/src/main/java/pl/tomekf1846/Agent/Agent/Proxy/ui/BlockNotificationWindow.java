@@ -1,9 +1,5 @@
 package pl.tomekf1846.Agent.Agent.Proxy.ui;
 
-import com.sun.jna.platform.win32.Advapi32;
-import com.sun.jna.platform.win32.Kernel32;
-import com.sun.jna.platform.win32.WinBase;
-import com.sun.jna.platform.win32.WinNT;
 import pl.tomekf1846.Agent.Agent.Proxy.FilterMode;
 import pl.tomekf1846.Agent.Agent.Proxy.network.TcpProcessInspector;
 
@@ -34,12 +30,13 @@ import java.awt.GraphicsEnvironment;
 import java.awt.Image;
 import java.awt.RenderingHints;
 import java.awt.geom.Ellipse2D;
+import java.awt.Desktop;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URI;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -52,9 +49,10 @@ public final class BlockNotificationWindow {
     public record ActionResult(boolean success, String message) { }
 
     public interface AdminActionHandler {
-        ActionResult allowOnce(String host, String url);
-        ActionResult whitelist(String host);
-        ActionResult changeMode(FilterMode mode);
+        ActionResult validatePassword(String password);
+        ActionResult allowOnce(String host, String url, String password);
+        ActionResult whitelist(String host, String password);
+        ActionResult changeMode(FilterMode mode, String password);
     }
 
     private static final AtomicReference<BlockNotificationWindow> INSTANCE = new AtomicReference<>();
@@ -79,6 +77,7 @@ public final class BlockNotificationWindow {
     private String currentUrl;
     private FilterMode currentMode;
     private AdminActionHandler actionHandler;
+    private char[] adminPassword;
 
     private BlockNotificationWindow() {
         frame = new JFrame();
@@ -261,17 +260,20 @@ public final class BlockNotificationWindow {
         if (actionHandler == null) {
             return;
         }
-        if (!requestAdminPassword()) {
+        char[] password = requestAdminPassword();
+        if (password == null) {
             return;
         }
+        clearAdminPassword();
+        adminPassword = password;
         showActionDialog();
     }
 
-    private boolean requestAdminPassword() {
+    private char[] requestAdminPassword() {
         JDialog dialog = new JDialog(frame, "Dostęp administratorski", true);
         dialog.setLayout(new BorderLayout());
         dialog.setResizable(false);
-        final boolean[] accepted = {false};
+        final char[][] accepted = {null};
 
         JPanel panel = new JPanel();
         panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
@@ -298,18 +300,21 @@ public final class BlockNotificationWindow {
         JButton confirm = buildButton("Kontynuuj", true);
 
         cancel.addActionListener(e -> {
-            accepted[0] = false;
+            accepted[0] = null;
             dialog.dispose();
         });
         confirm.addActionListener(e -> {
             char[] raw = passwordField.getPassword();
-            boolean granted = validateSystemPassword(new String(raw));
+            String password = new String(raw);
+            ActionResult validation = actionHandler.validatePassword(password);
             Arrays.fill(raw, '\0');
-            if (granted) {
-                accepted[0] = true;
+            if (validation != null && validation.success) {
+                accepted[0] = password.toCharArray();
                 dialog.dispose();
             } else {
-                errorLabel.setText("Błędne hasło lub brak uprawnień.");
+                errorLabel.setText(validation != null && validation.message != null
+                        ? validation.message
+                        : "Błędne hasło lub brak uprawnień.");
                 passwordField.setText("");
             }
         });
@@ -343,6 +348,17 @@ public final class BlockNotificationWindow {
         JDialog dialog = new JDialog(frame, "Akcje administratora", true);
         dialog.setLayout(new BorderLayout());
         dialog.setResizable(false);
+        dialog.addWindowListener(new java.awt.event.WindowAdapter() {
+            @Override
+            public void windowClosed(java.awt.event.WindowEvent e) {
+                clearAdminPassword();
+            }
+
+            @Override
+            public void windowClosing(java.awt.event.WindowEvent e) {
+                clearAdminPassword();
+            }
+        });
 
         JPanel panel = new JPanel();
         panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
@@ -362,8 +378,15 @@ public final class BlockNotificationWindow {
 
         JButton allowOnce = buildButton("Jednorazowe otwarcie", true);
         allowOnce.addActionListener(e -> {
-            ActionResult result = actionHandler.allowOnce(currentHost, currentUrl);
+            ActionResult result = actionHandler.allowOnce(currentHost, currentUrl, passwordAsString());
             updateStatus(status, result);
+            if (result != null && result.success) {
+                boolean reopened = reopenBlockedUrl();
+                if (!reopened) {
+                    status.setForeground(new Color(255, 230, 180));
+                    status.setText("Strona odblokowana. Otwórz ponownie w przeglądarce.");
+                }
+            }
         });
 
         JTextField whitelistField = new JTextField(currentHost != null ? currentHost : "");
@@ -372,7 +395,7 @@ public final class BlockNotificationWindow {
                 BorderFactory.createEmptyBorder(8, 10, 8, 10)));
         JButton whitelistButton = buildButton("Dodaj do białej listy", false);
         whitelistButton.addActionListener(e -> {
-            ActionResult result = actionHandler.whitelist(whitelistField.getText());
+            ActionResult result = actionHandler.whitelist(whitelistField.getText(), passwordAsString());
             updateStatus(status, result);
         });
 
@@ -383,7 +406,7 @@ public final class BlockNotificationWindow {
         JButton modeButton = buildButton("Zmień tryb", false);
         modeButton.addActionListener(e -> {
             FilterMode selected = (FilterMode) modeSelect.getSelectedItem();
-            ActionResult result = actionHandler.changeMode(selected);
+            ActionResult result = actionHandler.changeMode(selected, passwordAsString());
             updateStatus(status, result);
         });
 
@@ -484,24 +507,33 @@ public final class BlockNotificationWindow {
         target.setText(result.message != null ? result.message : "");
     }
 
-    private static boolean validateSystemPassword(String password) {
-        if (password == null || password.isBlank()) {
+    private String passwordAsString() {
+        if (adminPassword == null || adminPassword.length == 0) {
+            return null;
+        }
+        return new String(adminPassword);
+    }
+
+    private void clearAdminPassword() {
+        if (adminPassword != null) {
+            Arrays.fill(adminPassword, '\0');
+            adminPassword = null;
+        }
+    }
+
+    private boolean reopenBlockedUrl() {
+        if (currentUrl == null || currentUrl.isBlank()) {
             return false;
         }
-        String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
-        if (!os.contains("windows")) {
+        if (!Desktop.isDesktopSupported()) {
             return false;
         }
-        String username = System.getProperty("user.name", "");
-        String domain = System.getenv("USERDOMAIN");
-        WinNT.HANDLEByReference userHandle = new WinNT.HANDLEByReference();
-        boolean success = Advapi32.INSTANCE.LogonUser(username, domain, password,
-                WinBase.LOGON32_LOGON_INTERACTIVE, WinBase.LOGON32_PROVIDER_DEFAULT, userHandle);
-        if (success && userHandle.getValue() != null) {
-            Kernel32.INSTANCE.CloseHandle(userHandle.getValue());
+        try {
+            Desktop.getDesktop().browse(new URI(currentUrl));
             return true;
+        } catch (Exception ignored) {
+            return false;
         }
-        return false;
     }
 
     private Image loadLogo() {
