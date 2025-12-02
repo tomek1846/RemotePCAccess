@@ -20,10 +20,13 @@ public final class FilteringAuditLog {
         }
     }
 
-    public synchronized void log(String applicationId, String mode, String url, String action, String user) {
+    public synchronized void log(String applicationId, String mode, String url, String action, String user,
+            String applicationName, String applicationPath) {
         String sanitizedUser = user != null ? user : "";
+        String sanitizedApp = applicationName != null ? applicationName : "";
+        String sanitizedPath = applicationPath != null ? applicationPath : "";
         String line = Instant.now() + "\t" + applicationId + "\t" + mode + "\t" + action + "\t" + sanitizedUser
-                + "\t" + url + System.lineSeparator();
+                + "\t" + sanitizedApp + "\t" + sanitizedPath + "\t" + url + System.lineSeparator();
         try {
             Files.writeString(logFile, line, StandardCharsets.UTF_8, StandardOpenOption.APPEND);
         } catch (IOException ignored) {
