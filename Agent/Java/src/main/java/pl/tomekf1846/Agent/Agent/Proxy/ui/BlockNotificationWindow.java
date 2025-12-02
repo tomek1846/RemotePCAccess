@@ -34,10 +34,15 @@ import java.awt.Desktop;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
@@ -65,11 +70,15 @@ public final class BlockNotificationWindow {
     private static final Font LABEL_FONT = new Font("Segoe UI", Font.PLAIN, 14);
     private static final Font VALUE_FONT = new Font("Segoe UI", Font.BOLD, 16);
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+    private static final Map<String, Instant> LAST_NOTIFICATIONS = new ConcurrentHashMap<>();
+    private static final Duration NOTIFICATION_COOLDOWN = Duration.ofMinutes(3);
 
     private final JFrame frame;
     private final JLabel urlValue;
     private final JLabel appValue;
     private final JLabel reasonValue;
+    private final JLabel processPathValue;
+    private final JLabel hostValue;
     private final JLabel modeValue;
     private final JLabel userValue;
     private final JLabel timeValue;
@@ -126,7 +135,9 @@ public final class BlockNotificationWindow {
 
         urlValue = createValueLabel();
         reasonValue = createValueLabel();
+        hostValue = createValueLabel();
         appValue = createValueLabel();
+        processPathValue = createValueLabel();
         modeValue = createValueLabel();
         userValue = createValueLabel();
         timeValue = createValueLabel();
@@ -135,7 +146,11 @@ public final class BlockNotificationWindow {
         infoCard.add(Box.createVerticalStrut(12));
         infoCard.add(createRow("Powód blokady", reasonValue));
         infoCard.add(Box.createVerticalStrut(12));
+        infoCard.add(createRow("Host docelowy", hostValue));
+        infoCard.add(Box.createVerticalStrut(12));
         infoCard.add(createRow("Aplikacja", appValue));
+        infoCard.add(Box.createVerticalStrut(12));
+        infoCard.add(createRow("Ścieżka procesu", processPathValue));
         infoCard.add(Box.createVerticalStrut(12));
         infoCard.add(createRow("Tryb", modeValue));
         infoCard.add(Box.createVerticalStrut(12));
@@ -170,7 +185,8 @@ public final class BlockNotificationWindow {
         wrapper.add(backdrop, BorderLayout.CENTER);
 
         frame.add(wrapper, BorderLayout.CENTER);
-        frame.setSize(960, 420);
+        frame.setMinimumSize(new Dimension(880, 460));
+        frame.pack();
         frame.setLocationRelativeTo(null);
         frame.setIconImage(loadLogo());
     }
@@ -180,6 +196,10 @@ public final class BlockNotificationWindow {
         if (GraphicsEnvironment.isHeadless()) {
             return;
         }
+        String normalizedHost = normalizeForCooldown(host);
+        if (shouldSkipNotification(normalizedHost)) {
+            return;
+        }
         SwingUtilities.invokeLater(() -> {
             BlockNotificationWindow window = INSTANCE.get();
             if (window == null || !window.frame.isDisplayable()) {
@@ -187,6 +207,9 @@ public final class BlockNotificationWindow {
                 INSTANCE.set(window);
             }
             window.updateContent(url, host, reason, mode, processDetails, userName, actions);
+            if (normalizedHost != null) {
+                LAST_NOTIFICATIONS.put(normalizedHost, Instant.now());
+            }
             window.frame.setVisible(true);
             window.frame.toFront();
         });
@@ -205,19 +228,49 @@ public final class BlockNotificationWindow {
                 : reason;
         reasonValue.setText(normalizedReason);
 
+        hostValue.setText(host != null && !host.isBlank() ? host : "(brak hosta)");
+
         String applicationName = processDetails != null && processDetails.name() != null && !processDetails.name().isBlank()
                 ? processDetails.name()
                 : "Nieznana aplikacja";
         String applicationPath = processDetails != null ? processDetails.path() : "";
         if (applicationPath == null || applicationPath.isBlank()) {
-            appValue.setText(applicationName);
-        } else {
-            appValue.setText(applicationName + " (" + applicationPath + ")");
+            applicationPath = "Ścieżka procesu nieznana";
         }
+        appValue.setText(applicationName);
+        processPathValue.setText(applicationPath);
 
         modeValue.setText(mode != null ? mode.displayName() : "Tryb nieznany");
         userValue.setText(userName != null && !userName.isBlank() ? userName : "(nieznany użytkownik)");
         timeValue.setText(LocalDateTime.now().format(DATE_FORMATTER));
+    }
+
+    private static boolean shouldSkipNotification(String normalizedHost) {
+        if (normalizedHost == null) {
+            return false;
+        }
+        Instant lastShown = LAST_NOTIFICATIONS.get(normalizedHost);
+        if (lastShown == null) {
+            return false;
+        }
+        return Duration.between(lastShown, Instant.now()).compareTo(NOTIFICATION_COOLDOWN) < 0;
+    }
+
+    private static String normalizeForCooldown(String host) {
+        if (host == null || host.isBlank()) {
+            return null;
+        }
+        String sanitized = host.split(":")[0].toLowerCase(Locale.ROOT).trim();
+        if (sanitized.isBlank()) {
+            return null;
+        }
+        String[] parts = sanitized.split("\\.");
+        if (parts.length < 2) {
+            return sanitized;
+        }
+        String secondLevel = parts[parts.length - 2];
+        String topLevel = parts[parts.length - 1];
+        return secondLevel + "." + topLevel;
     }
 
     private JPanel createRow(String labelText, JLabel valueLabel) {
