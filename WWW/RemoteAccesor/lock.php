@@ -86,6 +86,7 @@ $theme = $template['theme'] ?? block_template_default_theme();
 $alertsEndpoint = remoteaccesor_url('API/alerts/');
 $unblockEndpoint = remoteaccesor_url('API/unblock-request/');
 $navigationEndpoint = remoteaccesor_url('API/navigation/');
+$adminUnlockEndpoint = remoteaccesor_url('API/admin_access.php');
 $logoUrl = remoteaccesor_asset('img/logo.png');
 
 $context = [
@@ -97,6 +98,7 @@ $context = [
     'alerts_endpoint' => $escape($alertsEndpoint),
     'unblock_endpoint' => $escape($unblockEndpoint),
     'navigation_endpoint' => $escape($navigationEndpoint),
+    'admin_unlock_endpoint' => $escape($adminUnlockEndpoint),
     'logo_url' => $escape($logoUrl),
     'theme_primary_color' => $escape((string) ($theme['primary_color'] ?? '#0ea5e9')),
     'theme_primary_color_dark' => $escape((string) ($theme['primary_color_dark'] ?? '#60a5fa')),

@@ -12,6 +12,7 @@ require_once __DIR__ . '/lib/RemoteCommand.php';
 require_once __DIR__ . '/lib/locks.php';
 require_once __DIR__ . '/lib/lockscreen.php';
 require_once __DIR__ . '/lib/agent_updates.php';
+require_once __DIR__ . '/lib/computer_onboarding.php';
 
 if (!function_exists('redirect_to_computer')) {
     function redirect_to_computer(string $applicationId, array $params = []): void
@@ -271,6 +272,12 @@ try {
             null,
             remoteaccesor_url()
     );
+}
+
+computer_onboarding_ensure_schema($pdo);
+if (!computer_onboarding_is_configured($pdo, $applicationId)) {
+    header('Location: ' . remoteaccesor_url('computer_setup.php') . '?application_id=' . urlencode($applicationId));
+    exit;
 }
 
 $remoteCommands = RemoteCommand::defaultDashboardCommands();
