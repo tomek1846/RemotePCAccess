@@ -318,7 +318,7 @@
                         <configuration>
                             <outfile>${project.build.directory}/RemoteAccesor-Agent-${agent.version}.exe</outfile>
                             <jar>RemoteAccesor-Agent-${agent.version}.jar</jar>
-                            <dontWrapJar>true</dontWrapJar>
+                            <dontWrapJar>false</dontWrapJar>
                             <headerType>gui</headerType>
                             <classPath>
                                 <mainClass>pl.tomekf1846.Agent.Main</mainClass>
@@ -339,7 +339,7 @@
                         <configuration>
                             <outfile>${project.build.directory}/RemoteAccesor-Panel-${panel.version}.exe</outfile>
                             <jar>RemoteAccesor-Panel-${panel.version}.jar</jar>
-                            <dontWrapJar>true</dontWrapJar>
+                            <dontWrapJar>false</dontWrapJar>
                             <headerType>gui</headerType>
                             <classPath>
                                 <mainClass>pl.tomekf1846.Agent.Panel.APP.PanelEntryPoint</mainClass>
