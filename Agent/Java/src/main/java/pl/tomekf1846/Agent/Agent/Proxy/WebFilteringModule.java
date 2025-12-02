@@ -26,7 +26,7 @@ public final class WebFilteringModule implements AutoCloseable {
         RuleSynchronizer synchronizer = new RuleSynchronizer(ruleService, engine);
         this.proxyManager = new SystemProxyManager(3128);
         this.proxyServer = new FilteringProxyServer(engine, dispatcher, navigationDispatcher, auditLog, modeManager,
-                synchronizer, applicationId, 3128);
+                synchronizer, baseApiUrl, applicationId, 3128);
     }
 
     public void start() {

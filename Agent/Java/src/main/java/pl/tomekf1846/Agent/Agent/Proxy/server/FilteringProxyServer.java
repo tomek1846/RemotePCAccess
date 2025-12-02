@@ -20,6 +20,7 @@ import pl.tomekf1846.Agent.Agent.Proxy.logging.FilteringAuditLog;
 import pl.tomekf1846.Agent.Agent.Proxy.mode.ModeManager;
 import pl.tomekf1846.Agent.Agent.Proxy.network.ClientIpResolver;
 import pl.tomekf1846.Agent.Agent.Proxy.network.TcpProcessInspector;
+import pl.tomekf1846.Agent.Agent.Proxy.admin.AdminActionClient;
 import pl.tomekf1846.Agent.Agent.Proxy.rules.RuleEngine;
 import pl.tomekf1846.Agent.Agent.Proxy.rules.RuleMatch;
 import pl.tomekf1846.Agent.Agent.Proxy.rules.RuleSynchronizer;
@@ -41,13 +42,14 @@ public final class FilteringProxyServer implements AutoCloseable {
     private final ModeManager modeManager;
     private final RuleSynchronizer synchronizer;
     private final String applicationId;
+    private final AdminActionClient adminActionClient;
     private final int port;
     private BrowserUpProxyServer server;
     private final TcpProcessInspector processInspector = new TcpProcessInspector();
 
     public FilteringProxyServer(RuleEngine ruleEngine, BlockAlertDispatcher alertDispatcher,
             NavigationEventDispatcher navigationDispatcher, FilteringAuditLog auditLog, ModeManager modeManager,
-            RuleSynchronizer synchronizer, String applicationId, int port) {
+            RuleSynchronizer synchronizer, String baseUrl, String applicationId, int port) {
         this.ruleEngine = ruleEngine;
         this.alertDispatcher = alertDispatcher;
         this.navigationDispatcher = navigationDispatcher;
@@ -55,6 +57,7 @@ public final class FilteringProxyServer implements AutoCloseable {
         this.modeManager = modeManager;
         this.synchronizer = synchronizer;
         this.applicationId = applicationId;
+        this.adminActionClient = new AdminActionClient(baseUrl, applicationId);
         this.port = port;
     }
 
@@ -324,32 +327,62 @@ public final class FilteringProxyServer implements AutoCloseable {
         private AdminActionHandler buildAdminActions(String host, String url) {
             return new AdminActionHandler() {
                 @Override
-                public ActionResult allowOnce(String targetHost, String targetUrl) {
+                public ActionResult validatePassword(String password) {
+                    ActionResult server = adminActionClient.verifyPassword(password);
+                    if (server == null) {
+                        return new ActionResult(false, "Nie udało się zweryfikować hasła administratora.");
+                    }
+                    return server;
+                }
+
+                @Override
+                public ActionResult allowOnce(String targetHost, String targetUrl, String password) {
                     String effectiveHost = targetHost == null || targetHost.isBlank() ? host : targetHost;
                     if (effectiveHost == null || effectiveHost.isBlank()) {
                         return new ActionResult(false, "Brak hosta do odblokowania.");
                     }
                     ruleEngine.allowOnce(effectiveHost);
-                    return new ActionResult(true, "Następna próba dla " + effectiveHost + " zostanie przepuszczona.");
+                    ActionResult server = adminActionClient.allowOnce(password, effectiveHost, targetUrl);
+                    if (server != null && server.success()) {
+                        return server;
+                    }
+                    String reason = server != null && server.message() != null ? server.message()
+                            : "Nie udało się zapisać obejścia na serwerze.";
+                    return new ActionResult(false,
+                            "Lokalne obejście włączone, ale zapis na serwerze nie powiódł się: " + reason);
                 }
 
                 @Override
-                public ActionResult whitelist(String targetHost) {
+                public ActionResult whitelist(String targetHost, String password) {
                     String effectiveHost = targetHost == null || targetHost.isBlank() ? host : targetHost;
                     if (effectiveHost == null || effectiveHost.isBlank()) {
                         return new ActionResult(false, "Podaj adres do białej listy.");
                     }
                     ruleEngine.addManualWhitelist(effectiveHost);
-                    return new ActionResult(true, "Dodano " + effectiveHost + " do białej listy urządzenia.");
+                    ActionResult server = adminActionClient.whitelist(password, effectiveHost);
+                    if (server != null && server.success()) {
+                        return server;
+                    }
+                    String reason = server != null && server.message() != null ? server.message()
+                            : "Nie udało się zapisać białej listy na serwerze.";
+                    return new ActionResult(false,
+                            "Dodano do wyjątków lokalnie, ale serwer zwrócił błąd: " + reason);
                 }
 
                 @Override
-                public ActionResult changeMode(FilterMode newMode) {
+                public ActionResult changeMode(FilterMode newMode, String password) {
                     if (newMode == null) {
                         return new ActionResult(false, "Wybierz docelowy tryb filtrowania.");
                     }
                     modeManager.overrideMode(newMode);
-                    return new ActionResult(true, "Tryb został ustawiony na " + newMode.displayName() + ".");
+                    ActionResult server = adminActionClient.changeMode(password, newMode);
+                    if (server != null && server.success()) {
+                        return server;
+                    }
+                    String reason = server != null && server.message() != null ? server.message()
+                            : "Nie udało się zapisać trybu na serwerze.";
+                    return new ActionResult(false,
+                            "Tryb zmieniony lokalnie, ale zapis na serwerze nie powiódł się: " + reason);
                 }
             };
         }
