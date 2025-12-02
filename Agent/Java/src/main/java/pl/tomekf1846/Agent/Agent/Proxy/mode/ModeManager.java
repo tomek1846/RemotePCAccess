@@ -31,6 +31,7 @@ public final class ModeManager implements AutoCloseable {
         return t;
     });
     private volatile FilterMode currentMode;
+    private volatile FilterMode manualOverride;
 
     public ModeManager(String baseUrl, String applicationId) {
         this.baseUrl = Objects.requireNonNull(baseUrl, "baseUrl");
@@ -53,7 +54,19 @@ public final class ModeManager implements AutoCloseable {
         return currentMode;
     }
 
+    public synchronized void overrideMode(FilterMode newMode) {
+        if (newMode == null) {
+            return;
+        }
+        this.manualOverride = newMode;
+        updateMode(newMode);
+    }
+
     private void refreshMode() {
+        if (manualOverride != null) {
+            updateMode(manualOverride);
+            return;
+        }
         String url = baseUrl + "/internet-mode.php?application_id=" + urlEncodedApplicationId();
         try {
             HttpRequest request = HttpRequest.newBuilder(URI.create(url))

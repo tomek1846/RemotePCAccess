@@ -7,6 +7,8 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.regex.Pattern;
 
@@ -20,6 +22,8 @@ public final class RuleEngine {
     private volatile List<RuleDefinition> regexDefinitions = List.of();
     private final List<Pattern> whitelistRegex = new CopyOnWriteArrayList<>();
     private volatile BloomFilter bloomFilter;
+    private final Set<String> oneTimeBypassHosts = ConcurrentHashMap.newKeySet();
+    private final Set<String> manualWhitelistHosts = ConcurrentHashMap.newKeySet();
 
     public synchronized void loadRuleSet(RuleSet ruleSet) {
         DomainTrie newBlocked = new DomainTrie();
@@ -81,6 +85,10 @@ public final class RuleEngine {
             return Optional.empty();
         }
 
+        if (consumeOneTimeBypass(host)) {
+            return Optional.empty();
+        }
+
         if (isWhitelisted(host, url)) {
             return Optional.empty();
         }
@@ -108,10 +116,13 @@ public final class RuleEngine {
     }
 
     public boolean isHostWhitelisted(String host) {
-        if (host == null) {
+        String normalizedHost = normalizeHost(host);
+        if (normalizedHost == null) {
             return false;
         }
-        String normalizedHost = host.toLowerCase(Locale.ROOT);
+        if (manualWhitelistHosts.contains(normalizedHost)) {
+            return true;
+        }
         if (whitelistDomains.matches(normalizedHost)) {
             return true;
         }
@@ -121,6 +132,20 @@ public final class RuleEngine {
             }
         }
         return false;
+    }
+
+    public void allowOnce(String host) {
+        String normalized = normalizeHost(host);
+        if (normalized != null) {
+            oneTimeBypassHosts.add(normalized);
+        }
+    }
+
+    public void addManualWhitelist(String host) {
+        String normalized = normalizeHost(host);
+        if (normalized != null) {
+            manualWhitelistHosts.add(normalized);
+        }
     }
 
     private Optional<RuleMatch> matchUrlRegex(String url) {
@@ -158,6 +183,25 @@ public final class RuleEngine {
             }
         }
         return false;
+    }
+
+    private boolean consumeOneTimeBypass(String host) {
+        String normalized = normalizeHost(host);
+        if (normalized == null) {
+            return false;
+        }
+        if (oneTimeBypassHosts.remove(normalized)) {
+            return true;
+        }
+        return false;
+    }
+
+    private String normalizeHost(String host) {
+        if (host == null) {
+            return null;
+        }
+        String normalized = host.trim().toLowerCase(Locale.ROOT);
+        return normalized.isEmpty() ? null : normalized;
     }
 
     private static String extractHost(String url) {

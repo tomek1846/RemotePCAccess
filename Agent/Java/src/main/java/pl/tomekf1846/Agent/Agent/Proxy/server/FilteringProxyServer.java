@@ -24,6 +24,8 @@ import pl.tomekf1846.Agent.Agent.Proxy.rules.RuleEngine;
 import pl.tomekf1846.Agent.Agent.Proxy.rules.RuleMatch;
 import pl.tomekf1846.Agent.Agent.Proxy.rules.RuleSynchronizer;
 import pl.tomekf1846.Agent.Agent.Proxy.ui.BlockNotificationWindow;
+import pl.tomekf1846.Agent.Agent.Proxy.ui.BlockNotificationWindow.ActionResult;
+import pl.tomekf1846.Agent.Agent.Proxy.ui.BlockNotificationWindow.AdminActionHandler;
 
 import java.net.InetAddress;
 import java.net.UnknownHostException;
@@ -35,7 +37,7 @@ public final class FilteringProxyServer implements AutoCloseable {
     private final BlockAlertDispatcher alertDispatcher;
     private final NavigationEventDispatcher navigationDispatcher;
     private final FilteringAuditLog auditLog;
-    private static final HttpResponseStatus BLOCK_HTTP_STATUS = HttpResponseStatus.valueOf(444, "Connection Closed");
+    private static final HttpResponseStatus BLOCK_HTTP_STATUS = HttpResponseStatus.valueOf(444, "Connection Reset");
     private final ModeManager modeManager;
     private final RuleSynchronizer synchronizer;
     private final String applicationId;
@@ -272,7 +274,8 @@ public final class FilteringProxyServer implements AutoCloseable {
 
         private HttpResponse interruptConnection(HttpRequest request, String url, String host, String reason, FilterMode mode,
                 TcpProcessInspector.ProcessDetails processDetails, String userName) {
-            BlockNotificationWindow.showBlockedDialog(url, reason, mode, processDetails, userName);
+            BlockNotificationWindow.showBlockedDialog(url, host, reason, mode, processDetails, userName,
+                    buildAdminActions(host, url));
             HttpResponse response = buildConnectionInterruptedResponse();
             closeClientChannel();
             return response;
@@ -310,8 +313,45 @@ public final class FilteringProxyServer implements AutoCloseable {
 
         private void closeClientChannel() {
             if (context != null && context.channel() != null && context.channel().isOpen()) {
+                try {
+                    context.channel().config().setAutoRead(false);
+                } catch (Exception ignored) {
+                }
                 context.close();
             }
+        }
+
+        private AdminActionHandler buildAdminActions(String host, String url) {
+            return new AdminActionHandler() {
+                @Override
+                public ActionResult allowOnce(String targetHost, String targetUrl) {
+                    String effectiveHost = targetHost == null || targetHost.isBlank() ? host : targetHost;
+                    if (effectiveHost == null || effectiveHost.isBlank()) {
+                        return new ActionResult(false, "Brak hosta do odblokowania.");
+                    }
+                    ruleEngine.allowOnce(effectiveHost);
+                    return new ActionResult(true, "Następna próba dla " + effectiveHost + " zostanie przepuszczona.");
+                }
+
+                @Override
+                public ActionResult whitelist(String targetHost) {
+                    String effectiveHost = targetHost == null || targetHost.isBlank() ? host : targetHost;
+                    if (effectiveHost == null || effectiveHost.isBlank()) {
+                        return new ActionResult(false, "Podaj adres do białej listy.");
+                    }
+                    ruleEngine.addManualWhitelist(effectiveHost);
+                    return new ActionResult(true, "Dodano " + effectiveHost + " do białej listy urządzenia.");
+                }
+
+                @Override
+                public ActionResult changeMode(FilterMode newMode) {
+                    if (newMode == null) {
+                        return new ActionResult(false, "Wybierz docelowy tryb filtrowania.");
+                    }
+                    modeManager.overrideMode(newMode);
+                    return new ActionResult(true, "Tryb został ustawiony na " + newMode.displayName() + ".");
+                }
+            };
         }
 
         private void logProcessAttempt(TcpProcessInspector.ProcessDetails processDetails, String url) {
