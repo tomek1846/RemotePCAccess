@@ -155,11 +155,14 @@ public final class FilteringProxyServer implements AutoCloseable {
             String url = buildDisplayUrl(request, host);
             String userName = resolveActiveUser();
             TcpProcessInspector.ProcessDetails processDetails = resolveProcessDetails();
+            String processName = safeProcessName(processDetails);
+            String processPath = safeProcessPath(processDetails);
             Optional<RuleMatch> match = ruleEngine.shouldBlock(url, host);
             FilterMode mode = modeManager.currentMode();
             if (match.isPresent()) {
                 RuleMatch rule = match.get();
-                auditLog.log(applicationId, mode != null ? mode.displayName() : "nieznany", url, "blocked", userName);
+                auditLog.log(applicationId, mode != null ? mode.displayName() : "nieznany", url, "blocked", userName,
+                        processName, processPath);
                 AgentLogger.log(LogCategory.INFO, "Zablokowano " + url + " przez regułę " + rule.rule()
                         + describeProcessDetails(processDetails));
                 logProcessAttempt(processDetails, url);
@@ -167,9 +170,10 @@ public final class FilteringProxyServer implements AutoCloseable {
                         mode != null ? mode.displayName() : "", url,
                         host != null ? host : "", Instant.now(), clientIp, rule.reason(), userName,
                         processDetails.name(), processDetails.path()));
-                return interruptConnection(request, url, host, rule.reason(), mode, processDetails);
+                return interruptConnection(request, url, host, rule.reason(), mode, processDetails, userName);
             }
-            auditLog.log(applicationId, mode != null ? mode.displayName() : "nieznany", url, "allowed", userName);
+            auditLog.log(applicationId, mode != null ? mode.displayName() : "nieznany", url, "allowed", userName,
+                    processName, processPath);
             AgentLogger.log(LogCategory.INFO, "Przepuszczono " + url);
             reportNavigation(mode, url, host, userName, processDetails);
             return null;
@@ -180,11 +184,14 @@ public final class FilteringProxyServer implements AutoCloseable {
             String url = buildUrlFromHost(host);
             String userName = resolveActiveUser();
             TcpProcessInspector.ProcessDetails processDetails = resolveProcessDetails();
+            String processName = safeProcessName(processDetails);
+            String processPath = safeProcessPath(processDetails);
             FilterMode mode = modeManager.currentMode();
             Optional<RuleMatch> match = ruleEngine.shouldBlock(url, host);
             if (match.isPresent()) {
                 RuleMatch rule = match.get();
-                auditLog.log(applicationId, mode != null ? mode.displayName() : "nieznany", url, "blocked", userName);
+                auditLog.log(applicationId, mode != null ? mode.displayName() : "nieznany", url, "blocked", userName,
+                        processName, processPath);
                 AgentLogger.log(LogCategory.INFO, "Zablokowano " + url + " przez regułę " + rule.rule()
                         + describeProcessDetails(processDetails));
                 logProcessAttempt(processDetails, url);
@@ -192,9 +199,10 @@ public final class FilteringProxyServer implements AutoCloseable {
                         mode != null ? mode.displayName() : "", url,
                         host != null ? host : "", Instant.now(), clientIp, rule.reason(), userName,
                         processDetails.name(), processDetails.path()));
-                return interruptConnection(request, url, host, rule.reason(), mode, processDetails);
+                return interruptConnection(request, url, host, rule.reason(), mode, processDetails, userName);
             }
-            auditLog.log(applicationId, mode != null ? mode.displayName() : "nieznany", url, "allowed", userName);
+            auditLog.log(applicationId, mode != null ? mode.displayName() : "nieznany", url, "allowed", userName,
+                    processName, processPath);
             AgentLogger.log(LogCategory.INFO, "Przepuszczono tunel CONNECT do " + url);
             reportNavigation(mode, url, host, userName, processDetails);
             return null;
@@ -282,11 +290,25 @@ public final class FilteringProxyServer implements AutoCloseable {
         }
 
         private HttpResponse interruptConnection(HttpRequest request, String url, String host, String reason, FilterMode mode,
-                TcpProcessInspector.ProcessDetails processDetails) {
-            BlockNotificationWindow.showBlockedDialog(url, reason, processDetails);
+                TcpProcessInspector.ProcessDetails processDetails, String userName) {
+            BlockNotificationWindow.showBlockedDialog(url, reason, mode, processDetails, userName);
             HttpResponse response = buildConnectionInterruptedResponse();
             closeClientChannel();
             return response;
+        }
+
+        private String safeProcessName(TcpProcessInspector.ProcessDetails processDetails) {
+            if (processDetails == null || processDetails.name() == null) {
+                return "";
+            }
+            return processDetails.name();
+        }
+
+        private String safeProcessPath(TcpProcessInspector.ProcessDetails processDetails) {
+            if (processDetails == null || processDetails.path() == null) {
+                return "";
+            }
+            return processDetails.path();
         }
 
         private HttpResponse buildBlockResponse(HttpRequest request, String url, String host, String reason, FilterMode mode,
