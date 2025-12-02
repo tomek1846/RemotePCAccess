@@ -61,12 +61,14 @@ public final class BlockNotificationWindow {
     }
 
     private static final AtomicReference<BlockNotificationWindow> INSTANCE = new AtomicReference<>();
-    private static final Color CARD = new Color(17, 24, 39, 235);
-    private static final Color FOREGROUND = new Color(236, 240, 244);
-    private static final Color MUTED = new Color(190, 196, 210);
-    private static final Color ACCENT = new Color(248, 113, 113);
-    private static final Color ACCENT_DARK = new Color(220, 38, 38);
-    private static final Font TITLE_FONT = new Font("Segoe UI", Font.BOLD, 26);
+    private static final Color CARD = new Color(15, 23, 42, 238);
+    private static final Color CARD_MUTED = new Color(30, 41, 59, 245);
+    private static final Color FOREGROUND = new Color(240, 244, 248);
+    private static final Color MUTED = new Color(178, 190, 204);
+    private static final Color ACCENT = new Color(94, 234, 212);
+    private static final Color ACCENT_DARK = new Color(16, 185, 129);
+    private static final Color ACCENT_MUTED = new Color(94, 234, 212, 40);
+    private static final Font TITLE_FONT = new Font("Segoe UI", Font.BOLD, 28);
     private static final Font LABEL_FONT = new Font("Segoe UI", Font.PLAIN, 14);
     private static final Font VALUE_FONT = new Font("Segoe UI", Font.BOLD, 16);
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
@@ -102,15 +104,16 @@ public final class BlockNotificationWindow {
 
         GradientPanel backdrop = new GradientPanel();
         backdrop.setLayout(new BorderLayout());
-        backdrop.setBorder(BorderFactory.createEmptyBorder(24, 24, 24, 24));
+        backdrop.setBorder(BorderFactory.createEmptyBorder(18, 18, 18, 18));
 
         JPanel content = new JPanel(new BorderLayout(28, 0));
         content.setBackground(CARD);
         content.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(new Color(255, 255, 255, 25), 1, true),
-                BorderFactory.createEmptyBorder(26, 26, 26, 26)));
+                BorderFactory.createLineBorder(new Color(255, 255, 255, 22), 1, true),
+                BorderFactory.createEmptyBorder(22, 22, 22, 22)));
 
         StopSignPanel stopSignPanel = new StopSignPanel();
+        stopSignPanel.setBorder(BorderFactory.createEmptyBorder(8, 6, 8, 6));
         content.add(stopSignPanel, BorderLayout.WEST);
 
         JPanel details = new JPanel();
@@ -118,20 +121,28 @@ public final class BlockNotificationWindow {
         details.setLayout(new BoxLayout(details, BoxLayout.Y_AXIS));
         details.setBorder(BorderFactory.createEmptyBorder(4, 18, 4, 4));
 
-        JLabel title = new JLabel("Połączenie zostało zablokowane");
+        JLabel title = new JLabel("Dostęp do witryny został zablokowany");
         title.setFont(TITLE_FONT);
         title.setForeground(FOREGROUND);
 
-        JLabel subtitle = new JLabel("Próba otwarcia witryny została przerwana przez politykę bezpieczeństwa.");
+        JLabel subtitle = new JLabel("Połączenie zatrzymano przez ochronę Internetu. Sprawdź szczegóły lub zarządzaj blokadą.");
         subtitle.setFont(LABEL_FONT);
         subtitle.setForeground(MUTED);
 
+        JPanel badges = new JPanel();
+        badges.setOpaque(false);
+        badges.setLayout(new BoxLayout(badges, BoxLayout.X_AXIS));
+        badges.add(createBadge("Filtr aktywny", ACCENT_MUTED, ACCENT_DARK));
+        badges.add(Box.createHorizontalStrut(8));
+        badges.add(createBadge("Bezpieczne połączenie", new Color(59, 130, 246, 30), new Color(125, 196, 255)));
+        badges.add(Box.createHorizontalGlue());
+
         JPanel infoCard = new JPanel();
         infoCard.setLayout(new BoxLayout(infoCard, BoxLayout.Y_AXIS));
-        infoCard.setBackground(new Color(22, 30, 47));
+        infoCard.setBackground(CARD_MUTED);
         infoCard.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(new Color(72, 82, 104), 1, true),
-                BorderFactory.createEmptyBorder(16, 16, 16, 16)));
+                BorderFactory.createLineBorder(new Color(255, 255, 255, 28), 1, true),
+                BorderFactory.createEmptyBorder(18, 18, 18, 18)));
 
         urlValue = createValueLabel();
         reasonValue = createValueLabel();
@@ -152,11 +163,11 @@ public final class BlockNotificationWindow {
         infoCard.add(Box.createVerticalStrut(12));
         infoCard.add(createRow("Ścieżka procesu", processPathValue));
         infoCard.add(Box.createVerticalStrut(12));
-        infoCard.add(createRow("Tryb", modeValue));
+        infoCard.add(createRow("Tryb filtrowania", modeValue));
         infoCard.add(Box.createVerticalStrut(12));
         infoCard.add(createRow("Użytkownik", userValue));
         infoCard.add(Box.createVerticalStrut(12));
-        infoCard.add(createRow("Czas", timeValue));
+        infoCard.add(createRow("Czas zdarzenia", timeValue));
 
         JPanel buttonRow = new JPanel();
         buttonRow.setOpaque(false);
@@ -165,7 +176,7 @@ public final class BlockNotificationWindow {
 
         JButton closeButton = buildButton("Zamknij", false);
         closeButton.addActionListener(e -> frame.dispose());
-        JButton adminButton = buildButton("Dostęp administracyjny", true);
+        JButton adminButton = buildButton("Zarządzanie administratorskie", true);
         adminButton.addActionListener(e -> openAdminFlow());
 
         buttonRow.add(adminButton);
@@ -176,8 +187,11 @@ public final class BlockNotificationWindow {
         details.add(title);
         details.add(Box.createVerticalStrut(6));
         details.add(subtitle);
-        details.add(Box.createVerticalStrut(14));
+        details.add(Box.createVerticalStrut(8));
+        details.add(badges);
+        details.add(Box.createVerticalStrut(12));
         details.add(infoCard);
+        details.add(Box.createVerticalStrut(10));
         details.add(buttonRow);
 
         content.add(details, BorderLayout.CENTER);
@@ -286,6 +300,20 @@ public final class BlockNotificationWindow {
         return row;
     }
 
+    private JPanel createBadge(String text, Color background, Color foreground) {
+        JPanel badge = new JPanel();
+        badge.setOpaque(true);
+        badge.setBackground(background);
+        badge.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(new Color(foreground.getRed(), foreground.getGreen(), foreground.getBlue(), 120), 1, true),
+                BorderFactory.createEmptyBorder(6, 12, 6, 12)));
+        JLabel label = new JLabel(text);
+        label.setFont(LABEL_FONT);
+        label.setForeground(foreground);
+        badge.add(label);
+        return badge;
+    }
+
     private JLabel createValueLabel() {
         JLabel label = new JLabel();
         label.setFont(VALUE_FONT);
@@ -298,7 +326,9 @@ public final class BlockNotificationWindow {
         JButton button = new JButton(text);
         button.setFont(VALUE_FONT);
         button.setFocusPainted(false);
-        button.setBorder(BorderFactory.createEmptyBorder(12, 18, 12, 18));
+        button.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(primary ? ACCENT_DARK : new Color(99, 115, 139), 1, true),
+                BorderFactory.createEmptyBorder(12, 18, 12, 18)));
         if (primary) {
             button.setBackground(ACCENT);
             button.setForeground(Color.WHITE);
@@ -333,7 +363,7 @@ public final class BlockNotificationWindow {
         panel.setBorder(BorderFactory.createEmptyBorder(16, 18, 16, 18));
         panel.setBackground(CARD);
 
-        JLabel title = new JLabel("Podaj hasło do zarządzania filtrem internetu");
+        JLabel title = new JLabel("Podaj hasło do panelu administratorskiego");
         title.setFont(VALUE_FONT);
         title.setForeground(FOREGROUND);
         JLabel info = new JLabel("Hasło administratora jest wymagane, aby wykonać akcje specjalne.");
