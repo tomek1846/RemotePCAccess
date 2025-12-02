@@ -542,8 +542,8 @@ function block_template_default_html(): string
             margin: 0;
             min-height: 100vh;
             font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
-            background: radial-gradient(circle at 10% -10%, rgba(248, 113, 113, 0.35), rgba(185, 28, 28, 0)) ,
-                radial-gradient(circle at 90% -15%, rgba(251, 191, 36, 0.3), rgba(161, 98, 7, 0)) ,
+            background: radial-gradient(circle at 12% -8%, rgba(14, 165, 233, 0.18), transparent 30%),
+                radial-gradient(circle at 85% -10%, rgba(251, 146, 60, 0.18), transparent 28%),
                 linear-gradient(180deg, #0f172a 0%, #020617 100%);
             color: #f8fafc;
             display: flex;
@@ -560,12 +560,12 @@ function block_template_default_html(): string
         }
 
         .lock-card {
-            max-width: 900px;
+            max-width: 1040px;
             width: 100%;
-            background: rgba(15, 23, 42, 0.78);
-            border-radius: 32px;
-            box-shadow: 0 32px 120px rgba(15, 23, 42, 0.6);
-            padding: clamp(32px, 5vw, 56px);
+            background: rgba(15, 23, 42, 0.84);
+            border-radius: 36px;
+            box-shadow: 0 36px 160px rgba(15, 23, 42, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.02) inset;
+            padding: clamp(32px, 5vw, 60px);
             display: grid;
             gap: clamp(24px, 4vw, 40px);
             animation: cardEnter 420ms ease-out both;
@@ -576,11 +576,11 @@ function block_template_default_html(): string
         .lock-card::before {
             content: '';
             position: absolute;
-            inset: 16px;
-            border-radius: 24px;
-            background: linear-gradient(135deg, rgba(248, 113, 113, 0.12), rgba(251, 191, 36, 0.08));
+            inset: 18px;
+            border-radius: 28px;
+            background: linear-gradient(135deg, rgba(248, 113, 113, 0.16), rgba(14, 165, 233, 0.12));
             opacity: 0.65;
-            filter: blur(18px);
+            filter: blur(20px);
             z-index: 0;
         }
 
@@ -596,22 +596,22 @@ function block_template_default_html(): string
             align-items: center;
         }
 
-        @media (min-width: 840px) {
+        @media (min-width: 940px) {
             .lock-card__grid {
-                grid-template-columns: minmax(260px, 1fr) minmax(320px, 1.2fr);
+                grid-template-columns: minmax(320px, 1fr) minmax(360px, 1.2fr);
             }
         }
 
         .lock-stop {
             position: relative;
-            width: min(320px, 60vw);
+            width: min(360px, 70vw);
             aspect-ratio: 1;
             margin: 0 auto;
             display: grid;
             place-items: center;
-            background: radial-gradient(circle at 45% 45%, #fb923c, #ea580c 35%, #b91c1c 78%);
-            border-radius: 24px;
-            box-shadow: 0 0 60px rgba(234, 88, 12, 0.45), inset 0 0 40px rgba(248, 250, 252, 0.2);
+            background: radial-gradient(circle at 50% 40%, #f97316, #dc2626 40%, #7f1d1d 90%);
+            border-radius: 32px;
+            box-shadow: 0 0 70px rgba(248, 113, 113, 0.6), inset 0 0 52px rgba(248, 250, 252, 0.16);
             overflow: hidden;
         }
 
@@ -619,37 +619,45 @@ function block_template_default_html(): string
         .lock-stop::after {
             content: '';
             position: absolute;
-            inset: -18px;
-            border-radius: 32px;
-            background: radial-gradient(circle, rgba(252, 211, 77, 0.4), rgba(249, 115, 22, 0));
-            animation: stopPulse 2.8s ease-in-out infinite;
+            inset: -20px;
+            border-radius: 38px;
+            background: radial-gradient(circle, rgba(249, 115, 22, 0.65), rgba(248, 113, 113, 0));
+            animation: stopPulse 2.6s ease-in-out infinite;
             z-index: -1;
         }
 
         .lock-stop::after {
-            animation-delay: 1.2s;
+            animation-delay: 1s;
         }
 
         .lock-stop__label {
-            font-size: clamp(60px, 16vw, 104px);
-            font-weight: 800;
-            letter-spacing: 0.18em;
+            font-size: clamp(72px, 18vw, 118px);
+            font-weight: 900;
+            letter-spacing: 0.22em;
             color: #f8fafc;
-            text-shadow: 0 8px 20px rgba(15, 23, 42, 0.45);
+            text-shadow: 0 12px 28px rgba(15, 23, 42, 0.5);
         }
 
         .lock-stop__glow {
             position: absolute;
             inset: 18px;
-            border-radius: 20px;
-            background: radial-gradient(circle at 50% 35%, rgba(254, 240, 138, 0.6), rgba(248, 113, 113, 0.1));
+            border-radius: 24px;
+            background: radial-gradient(circle at 50% 35%, rgba(254, 240, 138, 0.65), rgba(248, 113, 113, 0.18));
             filter: blur(4px);
             opacity: 0.9;
         }
 
+        .lock-stop__meta {
+            margin-top: 14px;
+            text-align: center;
+            color: rgba(226, 232, 240, 0.85);
+            font-weight: 700;
+            letter-spacing: 0.08em;
+        }
+
         .lock-title {
-            margin: 0;
-            font-size: clamp(28px, 5vw, 44px);
+            margin: 0 0 4px;
+            font-size: clamp(30px, 5vw, 46px);
             line-height: 1.1;
             font-weight: 800;
             color: #f1f5f9;
@@ -663,21 +671,31 @@ function block_template_default_html(): string
         }
 
         .lock-url {
-            display: block;
-            margin-top: clamp(8px, 1.5vw, 16px);
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            margin-top: clamp(10px, 1.8vw, 18px);
             padding: clamp(12px, 2vw, 18px);
             border-radius: 18px;
-            background: rgba(15, 23, 42, 0.65);
+            background: rgba(15, 23, 42, 0.7);
             border: 1px solid rgba(148, 163, 184, 0.35);
             font-family: 'JetBrains Mono', 'Fira Code', monospace;
             font-size: clamp(14px, 2.2vw, 18px);
             color: #fef3c7;
             word-break: break-all;
+            text-decoration: none;
+        }
+
+        .lock-url:hover,
+        .lock-url:focus-visible {
+            border-color: rgba(14, 165, 233, 0.9);
+            outline: none;
+            box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.18);
         }
 
         .lock-details {
             display: grid;
-            gap: 12px;
+            gap: 10px;
             margin: clamp(16px, 3vw, 24px) 0;
         }
 
@@ -705,52 +723,49 @@ function block_template_default_html(): string
         .lock-actions {
             display: flex;
             flex-wrap: wrap;
-            gap: 14px;
+            gap: 12px;
+            margin-top: 6px;
         }
 
-        .lock-back {
+        .lock-button {
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            gap: 10px;
-            padding: 14px 28px;
-            border-radius: 999px;
-            border: none;
-            background: linear-gradient(135deg, #fb923c, #dc2626);
-            color: #0f172a;
+            gap: 8px;
+            padding: 14px 22px;
+            border-radius: 14px;
+            border: 1px solid transparent;
             font-size: clamp(15px, 2.4vw, 18px);
             font-weight: 700;
             cursor: pointer;
-            transition: transform 160ms ease, box-shadow 160ms ease;
+            transition: transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease;
             text-decoration: none;
-            box-shadow: 0 18px 38px rgba(251, 146, 60, 0.35);
+            min-width: 140px;
         }
 
-        .lock-back:hover,
-        .lock-back:focus-visible {
-            transform: translateY(-2px);
-            box-shadow: 0 22px 52px rgba(248, 113, 113, 0.45);
+        .lock-button--primary {
+            background: linear-gradient(135deg, #0ea5e9, #6366f1);
+            color: #0b1120;
+            box-shadow: 0 18px 44px rgba(99, 102, 241, 0.42);
         }
 
-        .lock-back:focus-visible {
-            outline: 2px solid rgba(254, 249, 195, 0.9);
-            outline-offset: 3px;
+        .lock-button--ghost {
+            background: rgba(148, 163, 184, 0.12);
+            color: #e2e8f0;
+            border-color: rgba(148, 163, 184, 0.35);
         }
 
-        .lock-unblock {
-            color: rgba(248, 250, 252, 0.85);
-            font-size: clamp(15px, 2.4vw, 18px);
-            font-weight: 600;
-            text-decoration: none;
-            border-bottom: 2px solid rgba(248, 113, 113, 0.55);
-            padding-bottom: 4px;
-            transition: color 160ms ease, border-color 160ms ease;
+        .lock-button:hover,
+        .lock-button:focus-visible {
+            transform: translateY(-1px);
+            box-shadow: 0 20px 50px rgba(14, 165, 233, 0.25);
+            outline: none;
         }
 
-        .lock-unblock:hover,
-        .lock-unblock:focus-visible {
-            color: #fde68a;
-            border-color: #fde68a;
+        .lock-hint {
+            margin: 8px 0 0;
+            color: rgba(226, 232, 240, 0.7);
+            font-size: 14px;
         }
 
         .lock-meta {
@@ -758,81 +773,138 @@ function block_template_default_html(): string
             flex-wrap: wrap;
             gap: 12px;
             color: rgba(226, 232, 240, 0.65);
-            font-size: clamp(13px, 1.8vw, 15px);
+            font-size: 14px;
+        }
+
+        .lock-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 10px 14px;
+            background: rgba(14, 165, 233, 0.14);
+            border: 1px solid rgba(14, 165, 233, 0.25);
+            color: #e0f2fe;
+            border-radius: 999px;
+            font-weight: 700;
+            font-size: 13px;
+            letter-spacing: 0.2px;
         }
 
         .lock-meta__item {
             display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            padding: 6px 12px;
-            border-radius: 999px;
-            background: rgba(15, 23, 42, 0.6);
-            border: 1px solid rgba(148, 163, 184, 0.2);
+            flex-direction: column;
+            gap: 2px;
+            padding: 10px 12px;
+            border-radius: 12px;
+            background: rgba(15, 23, 42, 0.7);
+            border: 1px solid rgba(148, 163, 184, 0.25);
+        }
+
+        .lock-meta__item span {
+            color: rgba(226, 232, 240, 0.6);
+            text-transform: uppercase;
+            font-size: 12px;
+            letter-spacing: 0.12em;
+        }
+
+        .lock-meta__item strong {
+            font-size: 15px;
+            color: #f8fafc;
         }
 
         .lock-modal {
             position: fixed;
             inset: 0;
-            background: rgba(15, 23, 42, 0.55);
+            background: rgba(15, 23, 42, 0.78);
             display: grid;
             place-items: center;
-            padding: clamp(24px, 4vw, 48px);
-            z-index: 30;
+            padding: clamp(16px, 5vw, 48px);
+            z-index: 20;
+            backdrop-filter: blur(10px);
+        }
+
+        .lock-modal[hidden] {
+            display: none;
         }
 
         .lock-modal__dialog {
-            width: min(520px, 100%);
-            background: #0f172a;
-            border-radius: 28px;
-            box-shadow: 0 24px 64px rgba(15, 23, 42, 0.35);
-            padding: clamp(24px, 4vw, 32px);
-            display: grid;
-            gap: 16px;
+            max-width: 620px;
+            width: min(620px, 100%);
+            background: linear-gradient(135deg, rgba(15, 23, 42, 0.92), rgba(15, 23, 42, 0.98));
+            border-radius: 22px;
+            padding: clamp(20px, 4vw, 30px);
+            box-shadow: 0 26px 90px rgba(15, 23, 42, 0.7);
             border: 1px solid rgba(148, 163, 184, 0.25);
+            color: #e2e8f0;
         }
 
         .lock-modal__dialog h2 {
-            margin: 0;
-            font-size: 24px;
-            color: #f8fafc;
+            margin: 6px 0 8px;
+            font-size: clamp(22px, 3vw, 26px);
         }
 
-        .lock-modal__dialog textarea {
-            min-height: 160px;
-            resize: vertical;
-            padding: 14px;
-            border: 1px solid rgba(148, 163, 184, 0.3);
-            border-radius: 18px;
-            font-family: inherit;
+        .lock-modal__dialog p {
+            margin: 0 0 14px;
+            color: rgba(226, 232, 240, 0.85);
+        }
+
+        .lock-field {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            margin: 10px 0 4px;
+        }
+
+        .lock-field label,
+        .lock-field span {
+            font-weight: 700;
+            font-size: 14px;
+            letter-spacing: 0.2px;
+        }
+
+        .lock-input {
+            width: 100%;
+            border-radius: 14px;
+            border: 1px solid rgba(148, 163, 184, 0.4);
+            background: rgba(15, 23, 42, 0.75);
+            color: #e2e8f0;
+            padding: 12px 14px;
             font-size: 16px;
-            background: rgba(15, 23, 42, 0.8);
-            color: #f8fafc;
+        }
+
+        .lock-input:focus {
+            outline: none;
+            border-color: rgba(14, 165, 233, 0.9);
+            box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.2);
         }
 
         .lock-modal__actions {
+            margin-top: 18px;
             display: flex;
+            gap: 10px;
             justify-content: flex-end;
-            gap: 12px;
+            flex-wrap: wrap;
         }
 
         .lock-modal__button {
             border: none;
-            border-radius: 999px;
-            padding: 12px 22px;
-            font-size: 16px;
+            border-radius: 12px;
+            padding: 12px 18px;
+            font-weight: 700;
             cursor: pointer;
-            font-weight: 600;
-        }
-
-        .lock-modal__button--submit {
-            background: linear-gradient(135deg, #fb923c, #ef4444);
-            color: #0f172a;
+            font-size: 15px;
         }
 
         .lock-modal__button--cancel {
-            background: rgba(148, 163, 184, 0.18);
-            color: #f8fafc;
+            background: rgba(148, 163, 184, 0.14);
+            color: #e2e8f0;
+            border: 1px solid rgba(148, 163, 184, 0.35);
+        }
+
+        .lock-modal__button--submit {
+            background: linear-gradient(135deg, #0ea5e9, #22d3ee);
+            color: #0f172a;
+            box-shadow: 0 12px 32px rgba(14, 165, 233, 0.35);
         }
 
         .lock-toast {
@@ -869,7 +941,7 @@ function block_template_default_html(): string
             }
             50% {
                 transform: scale(1.12);
-                opacity: 0.4;
+                opacity: 0.42;
             }
         }
 
@@ -891,7 +963,7 @@ function block_template_default_html(): string
         }
     </style>
 </head>
-<body class="lock-template" data-device-id="{{application_id}}" data-mode="{{mode}}" data-original-url="{{original_url}}" data-original-host="{{original_host}}" data-alerts-endpoint="{{alerts_endpoint}}" data-unblock-endpoint="{{unblock_endpoint}}" data-navigation-endpoint="{{navigation_endpoint}}" data-safe-home="{{safe_home}}">
+<body class="lock-template" data-device-id="{{application_id}}" data-mode="{{mode}}" data-original-url="{{original_url}}" data-original-host="{{original_host}}" data-alerts-endpoint="{{alerts_endpoint}}" data-unblock-endpoint="{{unblock_endpoint}}" data-navigation-endpoint="{{navigation_endpoint}}" data-safe-home="{{safe_home}}" data-admin-endpoint="{{admin_unlock_endpoint}}">
     <main class="lock-main">
         <section class="lock-card" data-lock-card>
             <div class="lock-card__grid">
@@ -899,6 +971,9 @@ function block_template_default_html(): string
                     <div class="lock-stop">
                         <span class="lock-stop__glow"></span>
                         <span class="lock-stop__label">STOP</span>
+                    </div>
+                    <div class="lock-stop__meta">
+                        <span>RemoteAccesor zablokował tę stronę</span>
                     </div>
                 </div>
                 <div class="lock-card__content">
@@ -913,9 +988,13 @@ function block_template_default_html(): string
                         </span>
                     </div>
                     <h1 class="lock-title">RemoteAccesor zablokował stronę</h1>
-                    <p class="lock-subtitle">Dostęp do tej witryny został zatrzymany przez aktywną politykę bezpieczeństwa.</p>
-                    <span class="lock-url">{{original_url}}</span>
+                    <p class="lock-subtitle">Dostęp wstrzymano przez aktywną politykę bezpieczeństwa. Poniżej znajdziesz szczegóły blokady oraz opcje dla administratora.</p>
+                    <a class="lock-url" href="{{original_url}}" rel="noopener noreferrer" target="_blank">{{original_url}}</a>
                     <dl class="lock-details">
+                        <div class="lock-details__item">
+                            <dt>Adres</dt>
+                            <dd>{{original_host}}</dd>
+                        </div>
                         <div class="lock-details__item">
                             <dt>Tryb uruchomiony</dt>
                             <dd>{{mode}}</dd>
@@ -926,11 +1005,10 @@ function block_template_default_html(): string
                         </div>
                     </dl>
                     <div class="lock-actions">
-                        <a href="{{safe_home}}" class="lock-back" data-safe-home rel="noopener noreferrer">
-                            Powrót do bezpiecznej strony
-                        </a>
-                        <a href="#" class="lock-unblock" data-open-modal>Zgłoś błąd lub poproś o odblokowanie</a>
+                        <button class="lock-button lock-button--ghost" type="button" data-safe-home>Zamknij</button>
+                        <button class="lock-button lock-button--primary" type="button" data-open-admin>Dostęp administratora</button>
                     </div>
+                    <p class="lock-hint">Użyj hasła awaryjnego skonfigurowanego dla tego komputera, aby otworzyć blokowaną stronę.</p>
                 </div>
             </div>
         </section>
@@ -940,16 +1018,18 @@ function block_template_default_html(): string
     </footer>
     <div class="lock-modal" data-modal hidden>
         <div class="lock-modal__dialog" role="dialog" aria-modal="true" aria-labelledby="modal-title">
-            <h2 id="modal-title">Zgłoszenie odblokowania</h2>
-            <p>Opisz, dlaczego ta strona powinna zostać odblokowana lub zgłoś błąd blokady.</p>
-            <label>
-                <span class="sr-only">Powód zgłoszenia</span>
-                <textarea data-modal-reason placeholder="Twoja wiadomość dla administratora"></textarea>
-            </label>
+            <div class="lock-pill">Tryb awaryjny</div>
+            <h2 id="modal-title">Otwórz blokadę jako administrator</h2>
+            <p>Podaj hasło awaryjne, aby odblokować stronę i przejść dalej.</p>
+            <div class="lock-field">
+                <span>Hasło awaryjne</span>
+                <input class="lock-input" type="password" data-admin-password autocomplete="current-password" placeholder="Wpisz hasło" />
+            </div>
             <div class="lock-modal__actions">
                 <button type="button" class="lock-modal__button lock-modal__button--cancel" data-modal-close>Zamknij</button>
-                <button type="button" class="lock-modal__button lock-modal__button--submit" data-modal-submit>Wyślij zgłoszenie</button>
+                <button type="button" class="lock-modal__button lock-modal__button--submit" data-admin-submit>Przyznaj dostęp</button>
             </div>
+            <p class="lock-hint">Ta operacja jest dostępna tylko dla osób znających hasło awaryjne ustawione podczas konfiguracji komputera.</p>
         </div>
     </div>
     <div class="lock-toast" data-toast hidden></div>
@@ -964,11 +1044,11 @@ function block_template_default_html(): string
             const liveClock = document.querySelector('[data-live-clock]');
             const modal = document.querySelector('[data-modal]');
             const toast = document.querySelector('[data-toast]');
-            const reasonField = modal ? modal.querySelector('[data-modal-reason]') : null;
+            const adminPassword = modal ? modal.querySelector('[data-admin-password]') : null;
             const safeHomeLink = document.querySelector('[data-safe-home]');
-            const unblockLink = document.querySelector('[data-open-modal]');
+            const adminLink = document.querySelector('[data-open-admin]');
             const closeButton = modal ? modal.querySelector('[data-modal-close]') : null;
-            const submitButton = modal ? modal.querySelector('[data-modal-submit]') : null;
+            const submitButton = modal ? modal.querySelector('[data-admin-submit]') : null;
             const queueKey = 'remoteaccesor.lock.alerts.queue';
 
             const deviceId = body.dataset.deviceId || '';
@@ -976,7 +1056,7 @@ function block_template_default_html(): string
             const originalUrl = body.dataset.originalUrl || '';
             const originalHost = body.dataset.originalHost || '';
             const alertsEndpoint = body.dataset.alertsEndpoint || '/API/alerts.php';
-            const unblockEndpoint = body.dataset.unblockEndpoint || '/API/unblock_request.php';
+            const adminEndpoint = body.dataset.adminEndpoint || '/API/admin_access.php';
             const navigationEndpoint = body.dataset.navigationEndpoint || '/API/navigation.php';
             const safeHome = body.dataset.safeHome || '';
 
@@ -1038,31 +1118,14 @@ function block_template_default_html(): string
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(payload),
                     credentials: 'omit',
-                }).then((response) => {
-                    if (!response.ok) {
-                        throw new Error('HTTP ' + response.status);
-                    }
                 }).catch((error) => {
-                    if (attempt < maxAttempts) {
-                        return new Promise((resolve) => {
-                            setTimeout(() => resolve(sendAlert(payload, attempt + 1)), 1000 * (attempt + 1));
-                        });
+                    if (attempt >= maxAttempts) {
+                        return Promise.reject(error);
                     }
-                    const queue = readQueue();
-                    queue.push(payload);
-                    writeQueue(queue);
+                    return new Promise((resolve) => setTimeout(resolve, 600 * (attempt + 1)))
+                        .then(() => sendAlert(payload, attempt + 1));
                 });
             };
-
-            sendAlert({
-                application_id: deviceId || null,
-                mode: mode || null,
-                original_url: originalUrl || null,
-                original_host: originalHost || null,
-                ts: new Date().toISOString(),
-            }).finally(() => {
-                flushQueue();
-            });
 
             const showToast = (message) => {
                 if (!toast) {
@@ -1070,76 +1133,13 @@ function block_template_default_html(): string
                 }
                 toast.textContent = message;
                 toast.hidden = false;
-                toast.classList.add('is-visible');
-                setTimeout(() => {
-                    toast.classList.remove('is-visible');
-                    setTimeout(() => {
-                        toast.hidden = true;
-                    }, 220);
-                }, 3600);
-            };
-
-            const openModal = () => {
-                if (!modal) {
-                    return;
-                }
-                modal.hidden = false;
-                modal.style.opacity = '0';
                 requestAnimationFrame(() => {
-                    modal.style.transition = 'opacity 160ms ease';
-                    modal.style.opacity = '1';
-                });
-                if (reasonField) {
-                    reasonField.focus();
-                }
-            };
-
-            const closeModal = () => {
-                if (!modal) {
-                    return;
-                }
-                modal.style.opacity = '0';
-                setTimeout(() => {
-                    modal.hidden = true;
-                    modal.style.transition = '';
-                }, 160);
-            };
-
-            const submitModal = () => {
-                if (!modal || !reasonField) {
-                    return;
-                }
-                const reason = reasonField.value.trim();
-                if (reason.length < 5) {
-                    showToast('Opisz powód blokady (minimum 5 znaków).');
-                    reasonField.focus();
-                    return;
-                }
-                const payload = {
-                    application_id: deviceId || null,
-                    original_url: originalUrl || null,
-                    original_host: originalHost || null,
-                    reason,
-                    submitted_at: new Date().toISOString(),
-                };
-                fetch(unblockEndpoint, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(payload),
-                    credentials: 'omit',
-                }).then((response) => {
-                    if (!response.ok) {
-                        throw new Error('HTTP ' + response.status);
-                    }
-                    return response.json().catch(() => ({}));
-                }).then(() => {
-                    showToast('Zgłoszenie zostało wysłane do administratora.');
-                    reasonField.value = '';
-                    closeModal();
-                }).catch(() => {
-                    showToast('Brak połączenia – spróbuj ponownie później.');
+                    toast.classList.add('is-visible');
+                    setTimeout(() => toast.classList.remove('is-visible'), 3200);
                 });
             };
+
+            flushQueue();
 
             const goSafe = (event) => {
                 event.preventDefault();
@@ -1168,34 +1168,107 @@ function block_template_default_html(): string
                 });
             };
 
+            const openAdmin = () => {
+                if (!modal) {
+                    return;
+                }
+                modal.hidden = false;
+                modal.style.opacity = '0';
+                requestAnimationFrame(() => {
+                    modal.style.transition = 'opacity 160ms ease';
+                    modal.style.opacity = '1';
+                });
+                if (adminPassword) {
+                    adminPassword.focus();
+                }
+            };
+
+            const closeAdmin = () => {
+                if (!modal) {
+                    return;
+                }
+                modal.style.opacity = '0';
+                setTimeout(() => {
+                    modal.hidden = true;
+                    modal.style.transition = '';
+                }, 160);
+            };
+
+            const submitAdmin = () => {
+                if (!adminPassword) {
+                    return;
+                }
+                const value = adminPassword.value.trim();
+                if (value.length < 4) {
+                    showToast('Podaj hasło awaryjne, aby otworzyć stronę.');
+                    adminPassword.focus();
+                    return;
+                }
+                if (submitButton) {
+                    submitButton.disabled = true;
+                    submitButton.textContent = 'Sprawdzanie...';
+                }
+                fetch(adminEndpoint, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        application_id: deviceId || null,
+                        password: value,
+                        original_url: originalUrl || null,
+                        original_host: originalHost || null,
+                    }),
+                    credentials: 'omit',
+                })
+                    .then((response) => response.json().catch(() => ({ success: false })))
+                    .then((data) => {
+                        if (!data || data.success !== true) {
+                            throw new Error(data && data.message ? data.message : 'Nie udało się potwierdzić hasła.');
+                        }
+                        showToast('Dostęp administratora został odblokowany.');
+                        setTimeout(() => {
+                            const target = data.redirect_url || originalUrl || safeHome || 'about:blank';
+                            window.location.assign(target);
+                        }, 500);
+                    })
+                    .catch((error) => {
+                        showToast(error && error.message ? error.message : 'Nie udało się przyznać dostępu.');
+                    })
+                    .finally(() => {
+                        if (submitButton) {
+                            submitButton.disabled = false;
+                            submitButton.textContent = 'Przyznaj dostęp';
+                        }
+                    });
+            };
+
             if (safeHomeLink) {
                 safeHomeLink.addEventListener('click', goSafe);
             }
 
-            if (unblockLink) {
-                unblockLink.addEventListener('click', (event) => {
+            if (adminLink) {
+                adminLink.addEventListener('click', (event) => {
                     event.preventDefault();
-                    openModal();
+                    openAdmin();
                 });
             }
 
             if (closeButton) {
-                closeButton.addEventListener('click', () => closeModal());
+                closeButton.addEventListener('click', () => closeAdmin());
             }
 
             if (submitButton) {
-                submitButton.addEventListener('click', () => submitModal());
+                submitButton.addEventListener('click', () => submitAdmin());
             }
 
             if (modal) {
                 modal.addEventListener('click', (event) => {
                     if (event.target === modal) {
-                        closeModal();
+                        closeAdmin();
                     }
                 });
                 document.addEventListener('keydown', (event) => {
                     if (event.key === 'Escape' && !modal.hidden) {
-                        closeModal();
+                        closeAdmin();
                     }
                 });
             }
