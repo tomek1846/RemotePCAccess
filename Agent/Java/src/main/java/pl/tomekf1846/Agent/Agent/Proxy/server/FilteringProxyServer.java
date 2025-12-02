@@ -474,12 +474,8 @@ public final class FilteringProxyServer implements AutoCloseable {
             String readableUrl = (url == null || url.isBlank()) ? "nieznany adres" : url;
             String applicationName = valueOrFallback(processDetails != null ? processDetails.name() : null,
                     "Nieznana aplikacja");
-            String applicationPath = valueOrFallback(processDetails != null ? processDetails.path() : null, "");
-            if (applicationPath.isBlank()) {
-                AgentLogger.log(LogCategory.INFO,
-                        "Aplikacja próbująca otworzyć zablokowaną stronę (" + readableUrl + "): " + applicationName);
-                return;
-            }
+            String applicationPath = valueOrFallback(processDetails != null ? processDetails.path() : null,
+                    "Ścieżka procesu nieznana");
             AgentLogger.log(LogCategory.INFO,
                     "Aplikacja próbująca otworzyć zablokowaną stronę (" + readableUrl + "): " + applicationName
                             + " - " + applicationPath);
@@ -487,13 +483,10 @@ public final class FilteringProxyServer implements AutoCloseable {
 
         private String describeProcessDetails(TcpProcessInspector.ProcessDetails processDetails) {
             if (processDetails == null || processDetails.isEmpty()) {
-                return " (aplikacja: Nieznana aplikacja)";
+                return " (aplikacja: Nieznana aplikacja - Ścieżka procesu nieznana)";
             }
             String name = valueOrFallback(processDetails.name(), "Nieznana aplikacja");
-            String path = valueOrFallback(processDetails.path(), "");
-            if (path.isBlank()) {
-                return " (aplikacja: " + name + ")";
-            }
+            String path = valueOrFallback(processDetails.path(), "Ścieżka procesu nieznana");
             return " (aplikacja: " + name + " - " + path + ")";
         }
 
