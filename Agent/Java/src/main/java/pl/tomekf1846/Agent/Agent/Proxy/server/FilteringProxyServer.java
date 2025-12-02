@@ -28,6 +28,7 @@ import pl.tomekf1846.Agent.Agent.Proxy.network.TcpProcessInspector;
 import pl.tomekf1846.Agent.Agent.Proxy.rules.RuleEngine;
 import pl.tomekf1846.Agent.Agent.Proxy.rules.RuleMatch;
 import pl.tomekf1846.Agent.Agent.Proxy.rules.RuleSynchronizer;
+import pl.tomekf1846.Agent.Agent.Proxy.ui.BlockNotificationWindow;
 import pl.tomekf1846.Agent.Agent.Proxy.web.BlockTemplateEngine;
 
 import java.net.InetAddress;
@@ -159,12 +160,14 @@ public final class FilteringProxyServer implements AutoCloseable {
             if (match.isPresent()) {
                 RuleMatch rule = match.get();
                 auditLog.log(applicationId, mode != null ? mode.displayName() : "nieznany", url, "blocked", userName);
-                AgentLogger.log(LogCategory.INFO, "Zablokowano " + url + " przez regułę " + rule.rule());
+                AgentLogger.log(LogCategory.INFO, "Zablokowano " + url + " przez regułę " + rule.rule()
+                        + describeProcessDetails(processDetails));
+                logProcessAttempt(processDetails, url);
                 alertDispatcher.dispatch(new BlockEvent(applicationId,
                         mode != null ? mode.displayName() : "", url,
                         host != null ? host : "", Instant.now(), clientIp, rule.reason(), userName,
                         processDetails.name(), processDetails.path()));
-                return buildBlockResponse(request, url, host, rule.reason(), mode, processDetails);
+                return interruptConnection(request, url, host, rule.reason(), mode, processDetails);
             }
             auditLog.log(applicationId, mode != null ? mode.displayName() : "nieznany", url, "allowed", userName);
             AgentLogger.log(LogCategory.INFO, "Przepuszczono " + url);
@@ -182,12 +185,14 @@ public final class FilteringProxyServer implements AutoCloseable {
             if (match.isPresent()) {
                 RuleMatch rule = match.get();
                 auditLog.log(applicationId, mode != null ? mode.displayName() : "nieznany", url, "blocked", userName);
-                AgentLogger.log(LogCategory.INFO, "Zablokowano " + url + " przez regułę " + rule.rule());
+                AgentLogger.log(LogCategory.INFO, "Zablokowano " + url + " przez regułę " + rule.rule()
+                        + describeProcessDetails(processDetails));
+                logProcessAttempt(processDetails, url);
                 alertDispatcher.dispatch(new BlockEvent(applicationId,
                         mode != null ? mode.displayName() : "", url,
                         host != null ? host : "", Instant.now(), clientIp, rule.reason(), userName,
                         processDetails.name(), processDetails.path()));
-                return buildBlockResponse(request, url, host, rule.reason(), mode, processDetails);
+                return interruptConnection(request, url, host, rule.reason(), mode, processDetails);
             }
             auditLog.log(applicationId, mode != null ? mode.displayName() : "nieznany", url, "allowed", userName);
             AgentLogger.log(LogCategory.INFO, "Przepuszczono tunel CONNECT do " + url);
@@ -276,6 +281,14 @@ public final class FilteringProxyServer implements AutoCloseable {
             return null;
         }
 
+        private HttpResponse interruptConnection(HttpRequest request, String url, String host, String reason, FilterMode mode,
+                TcpProcessInspector.ProcessDetails processDetails) {
+            BlockNotificationWindow.showBlockedDialog(url, reason, processDetails);
+            HttpResponse response = buildConnectionInterruptedResponse();
+            closeClientChannel();
+            return response;
+        }
+
         private HttpResponse buildBlockResponse(HttpRequest request, String url, String host, String reason, FilterMode mode,
                 TcpProcessInspector.ProcessDetails processDetails) {
             Map<String, String> placeholders = new HashMap<>();
@@ -301,6 +314,16 @@ public final class FilteringProxyServer implements AutoCloseable {
                 case TEXT -> buildTextBlockResponse(placeholders, sanitizedReason);
                 case HTML -> buildHtmlBlockResponse(placeholders);
             };
+        }
+
+        private HttpResponse buildConnectionInterruptedResponse() {
+            DefaultFullHttpResponse response = new DefaultFullHttpResponse(HttpVersion.HTTP_1_1, BLOCK_HTTP_STATUS,
+                    Unpooled.buffer(0));
+            response.headers().setInt(HttpHeaderNames.CONTENT_LENGTH, 0);
+            response.headers().set(HttpHeaderNames.CONNECTION, HttpHeaderValues.CLOSE);
+            response.headers().set(HttpHeaderNames.PROXY_CONNECTION, HttpHeaderValues.CLOSE);
+            response.headers().set("X-RemoteAccesor-Blocked", "1");
+            return response;
         }
 
         private BlockResponseFormat determineBlockResponseFormat(HttpRequest request) {
@@ -432,6 +455,39 @@ public final class FilteringProxyServer implements AutoCloseable {
                 return fallback;
             }
             return value;
+        }
+
+        private void closeClientChannel() {
+            if (context != null && context.channel() != null && context.channel().isOpen()) {
+                context.close();
+            }
+        }
+
+        private void logProcessAttempt(TcpProcessInspector.ProcessDetails processDetails, String url) {
+            String readableUrl = (url == null || url.isBlank()) ? "nieznany adres" : url;
+            String applicationName = valueOrFallback(processDetails != null ? processDetails.name() : null,
+                    "Nieznana aplikacja");
+            String applicationPath = valueOrFallback(processDetails != null ? processDetails.path() : null, "");
+            if (applicationPath.isBlank()) {
+                AgentLogger.log(LogCategory.INFO,
+                        "Aplikacja próbująca otworzyć zablokowaną stronę (" + readableUrl + "): " + applicationName);
+                return;
+            }
+            AgentLogger.log(LogCategory.INFO,
+                    "Aplikacja próbująca otworzyć zablokowaną stronę (" + readableUrl + "): " + applicationName
+                            + " - " + applicationPath);
+        }
+
+        private String describeProcessDetails(TcpProcessInspector.ProcessDetails processDetails) {
+            if (processDetails == null || processDetails.isEmpty()) {
+                return " (aplikacja: Nieznana aplikacja)";
+            }
+            String name = valueOrFallback(processDetails.name(), "Nieznana aplikacja");
+            String path = valueOrFallback(processDetails.path(), "");
+            if (path.isBlank()) {
+                return " (aplikacja: " + name + ")";
+            }
+            return " (aplikacja: " + name + " - " + path + ")";
         }
 
         private TcpProcessInspector.ProcessDetails resolveProcessDetails() {
