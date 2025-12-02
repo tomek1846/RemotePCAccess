@@ -16,6 +16,7 @@ import pl.tomekf1846.Agent.Agent.Runtime.AgentRuntimeInfo;
 import pl.tomekf1846.Agent.Agent.Runtime.AutostartManager;
 import pl.tomekf1846.Agent.Agent.Shell.CmdRunner;
 import pl.tomekf1846.Agent.Agent.Shell.PowershellRunner;
+import pl.tomekf1846.Agent.Agent.Proxy.WebFilteringModule;
 import pl.tomekf1846.Agent.Agent.Update.UpdateNotificationManager;
 
 import java.io.InputStream;
@@ -51,6 +52,7 @@ public final class MessagePoller implements Runnable, AutoCloseable {
     private final Map<Integer, NotificationPayload> persistentNotifications = new ConcurrentHashMap<>();
     private final Map<Integer, String> persistentNotificationKeys = new ConcurrentHashMap<>();
     private final Map<String, Integer> persistentIdsByKey = new ConcurrentHashMap<>();
+    private WebFilteringModule webFilteringModule;
     private final UpdateNotificationManager updateNotificationManager = new UpdateNotificationManager();
 
     public MessagePoller(Path stateDir, String baseUrl) {
@@ -107,6 +109,10 @@ public final class MessagePoller implements Runnable, AutoCloseable {
         if (screenManager != null) {
             screenManager.close();
             screenManager = null;
+        }
+        if (webFilteringModule != null) {
+            webFilteringModule.close();
+            webFilteringModule = null;
         }
         updateNotificationManager.close();
     }
@@ -193,6 +199,9 @@ public final class MessagePoller implements Runnable, AutoCloseable {
     }
 
     private void startWebFiltering() {
+        if (webFilteringModule != null) {
+            return;
+        }
         if (!AgentFeatureToggles.isEnabled(AgentFeatureToggles.Flag.WEB_FILTERING)) {
             AgentLogger.log(LogCategory.INFO,
                     "Moduł filtrowania stron jest wyłączony w konfiguracji. Pomijam inicjalizację.");
@@ -201,8 +210,12 @@ public final class MessagePoller implements Runnable, AutoCloseable {
         if (!hasCredentials()) {
             return;
         }
-        AgentLogger.log(LogCategory.INFO,
-                "Moduł filtrowania stron został usunięty i proxy nie jest już uruchamiane.");
+        try {
+            webFilteringModule = new WebFilteringModule(baseUrl, applicationId);
+            webFilteringModule.start();
+        } catch (Exception e) {
+            AgentLogger.log(LogCategory.ERROR, "Nie udało się uruchomić modułu filtrowania: " + e.getMessage(), e);
+        }
     }
 
     private void restorePersistentNotifications() {
