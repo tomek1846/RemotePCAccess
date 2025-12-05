@@ -6,6 +6,7 @@ require_once __DIR__ . '/../lib/utils.php';
 require_once __DIR__ . '/../lib/computers.php';
 require_once __DIR__ . '/../lib/auth.php';
 require_once __DIR__ . '/../lib/stream_config.php';
+require_once __DIR__ . '/../lib/screen_history.php';
 
 auth_start_session();
 
@@ -24,6 +25,8 @@ const MANIFEST_FILE_NAME = 'manifest.json';
 const INIT_SEGMENT_NAME = 'init.m4s';
 const SEGMENT_DIRECTORY = 'segments';
 const MAX_SEGMENTS_PER_MONITOR = 60;
+const RECORDING_STATE_FILE = 'recording_state.json';
+const RECORDING_MAX_DURATION_MS = 15 * 60 * 1000;
 
 function respond_json(array $payload, int $status = 200): void
 {
@@ -68,9 +71,14 @@ function monitor_dir(string $applicationId, string $monitorId, bool $create = fa
     return $dir;
 }
 
-function legacy_stream_dir(string $monitorId, bool $create = false): string
+function legacy_stream_dir(string $applicationId, string $monitorId, bool $create = false): string
 {
-    $dir = LEGACY_STREAM_BASE . '/monitor-' . normalize_monitor_id($monitorId);
+    $dir =
+        LEGACY_STREAM_BASE .
+        '/' .
+        remoteaccesor_stream_sanitize_application_id($applicationId) .
+        '/monitor-' .
+        normalize_monitor_id($monitorId);
     if ($create && !is_dir($dir) && !mkdir($dir, 0775, true) && !is_dir($dir)) {
         throw new RuntimeException('Nie można przygotować katalogu strumienia HLS.');
     }
@@ -118,7 +126,7 @@ function write_legacy_playlist(string $legacyDir, array $manifest): void
 function synchronize_legacy_stream(string $applicationId, string $monitorId, array $manifest): void
 {
     $monitorDir = monitor_dir($applicationId, $monitorId, true);
-    $legacyDir = legacy_stream_dir($monitorId, true);
+    $legacyDir = legacy_stream_dir($applicationId, $monitorId, true);
 
     if (!empty($manifest['init_segment'])) {
         $sourceInit = $monitorDir . '/' . $manifest['init_segment'];
@@ -250,6 +258,301 @@ function cleanup_old_segments(string $monitorDir, array &$manifest): void
             }
         }
     }
+}
+
+function recording_state_path(string $monitorDir): string
+{
+    return rtrim($monitorDir, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . RECORDING_STATE_FILE;
+}
+
+function load_recording_state(string $monitorDir): array
+{
+    $path = recording_state_path($monitorDir);
+    if (!is_file($path)) {
+        return [];
+    }
+    try {
+        $json = file_get_contents($path);
+        if ($json === false || $json === '') {
+            return [];
+        }
+        $decoded = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
+        return is_array($decoded) ? $decoded : [];
+    } catch (Throwable $exception) {
+        error_log('RemoteAccesor: load_recording_state failed: ' . $exception->getMessage());
+        return [];
+    }
+}
+
+function save_recording_state(string $monitorDir, array $state): void
+{
+    $path = recording_state_path($monitorDir);
+    file_put_contents($path, json_encode($state, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT), LOCK_EX);
+}
+
+function clear_recording_state(string $monitorDir): void
+{
+    $path = recording_state_path($monitorDir);
+    if (is_file($path)) {
+        @unlink($path);
+    }
+}
+
+function recording_archive_dir(string $applicationId, string $sessionId, string $monitorId, bool $create = false): string
+{
+    $root = screen_history_archive_root();
+    $dir =
+        rtrim($root, DIRECTORY_SEPARATOR) .
+        DIRECTORY_SEPARATOR .
+        remoteaccesor_stream_sanitize_application_id($applicationId) .
+        DIRECTORY_SEPARATOR .
+        $sessionId .
+        DIRECTORY_SEPARATOR .
+        'monitor-' .
+        normalize_monitor_id($monitorId);
+    if ($create && !is_dir($dir) && !mkdir($dir, 0775, true) && !is_dir($dir)) {
+        throw new RuntimeException('Nie można przygotować katalogu na nagranie.');
+    }
+
+    return $dir;
+}
+
+function prune_history_entries(string $applicationId): void
+{
+    $metadataPath = screen_history_metadata_path($applicationId);
+    if (!is_file($metadataPath)) {
+        return;
+    }
+    try {
+        $decoded = json_decode((string) file_get_contents($metadataPath), true, 512, JSON_THROW_ON_ERROR);
+        if (!is_array($decoded)) {
+            return;
+        }
+        $entries = $decoded['sessions'] ?? ($decoded['records'] ?? []);
+        $filtered = [];
+        foreach (is_array($entries) ? $entries : [] as $entry) {
+            if (!is_array($entry) || empty($entry['playlist_path'])) {
+                continue;
+            }
+            if (is_file((string) $entry['playlist_path'])) {
+                $filtered[] = $entry;
+            }
+        }
+        $decoded['sessions'] = $filtered;
+        file_put_contents($metadataPath, json_encode($decoded, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT), LOCK_EX);
+    } catch (Throwable $exception) {
+        error_log('RemoteAccesor: prune_history_entries failed: ' . $exception->getMessage());
+    }
+}
+
+function register_recording_session(
+    string $applicationId,
+    string $sessionId,
+    string $monitorId,
+    string $archiveDir,
+    int $startedAtMs,
+    int $endedAtMs,
+    array $manifest
+): void {
+    $metadataPath = screen_history_metadata_path($applicationId);
+    $payload = ['sessions' => []];
+    if (is_file($metadataPath)) {
+        try {
+            $decoded = json_decode((string) file_get_contents($metadataPath), true, 512, JSON_THROW_ON_ERROR);
+            if (is_array($decoded)) {
+                $payload = $decoded;
+            }
+        } catch (Throwable $exception) {
+            error_log('RemoteAccesor: register_recording_session read failed: ' . $exception->getMessage());
+        }
+    }
+
+    $sessions = $payload['sessions'] ?? [];
+    if (!is_array($sessions)) {
+        $sessions = [];
+    }
+
+    $durationSeconds = max(0, (int) floor(($endedAtMs - $startedAtMs) / 1000));
+    $entry = [
+        'id' => $sessionId,
+        'monitor' => (int) $monitorId,
+        'monitor_label' => 'Ekran ' . $monitorId,
+        'playlist_path' => rtrim($archiveDir, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'playlist.m3u8',
+        'segments_path' => rtrim($archiveDir, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . SEGMENT_DIRECTORY,
+        'started_at' => (int) floor($startedAtMs / 1000),
+        'ended_at' => (int) floor($endedAtMs / 1000),
+        'duration_seconds' => $durationSeconds,
+        'codec' => $manifest['codec'] ?? 'h264',
+    ];
+
+    $sessions = array_filter(
+        $sessions,
+        static fn($existing) => !is_array($existing)
+            || ($existing['id'] ?? '') !== $sessionId
+            || (int) ($existing['monitor'] ?? -1) !== (int) $monitorId
+    );
+    $sessions[] = $entry;
+    $payload['sessions'] = array_values($sessions);
+
+    file_put_contents($metadataPath, json_encode($payload, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT), LOCK_EX);
+}
+
+function ensure_recording_manifest(
+    string $applicationId,
+    string $sessionId,
+    string $monitorId,
+    array $liveManifest
+): array {
+    $archiveDir = recording_archive_dir($applicationId, $sessionId, $monitorId, true);
+    $manifest = read_manifest($archiveDir);
+    $manifest['monitor'] = $monitorId;
+    $manifest['width'] = $liveManifest['width'] ?? $manifest['width'] ?? null;
+    $manifest['height'] = $liveManifest['height'] ?? $manifest['height'] ?? null;
+    $manifest['fps'] = $liveManifest['fps'] ?? $manifest['fps'] ?? null;
+    $manifest['bitrate'] = $liveManifest['bitrate'] ?? $manifest['bitrate'] ?? null;
+    $manifest['segment_duration_ms'] = $liveManifest['segment_duration_ms'] ?? ($manifest['segment_duration_ms'] ?? null);
+    $manifest['codec'] = $liveManifest['codec'] ?? 'h264';
+
+    return [$archiveDir, $manifest];
+}
+
+function record_segment(
+    string $applicationId,
+    string $monitorId,
+    string $monitorDir,
+    array $liveManifest,
+    bool $isInit,
+    int $sequence,
+    int $timestampMs
+): void {
+    $state = load_recording_state($monitorDir);
+    $startedAt = isset($state['started_at']) ? (int) $state['started_at'] : 0;
+    $expiresAt = isset($state['expires_at']) ? (int) $state['expires_at'] : 0;
+    if ($startedAt <= 0 || $expiresAt <= 0 || $expiresAt < (int) floor(microtime(true) * 1000)) {
+        if ($state) {
+            clear_recording_state($monitorDir);
+        }
+        return;
+    }
+
+    $sessionId = (string) ($state['session_id'] ?? '');
+    if ($sessionId === '') {
+        clear_recording_state($monitorDir);
+        return;
+    }
+
+    [$archiveDir, $recordManifest] = ensure_recording_manifest($applicationId, $sessionId, $monitorId, $liveManifest);
+
+    if ($isInit && !empty($liveManifest['init_segment'])) {
+        $sourceInit = $monitorDir . '/' . $liveManifest['init_segment'];
+        if (is_file($sourceInit)) {
+            @copy($sourceInit, $archiveDir . '/' . INIT_SEGMENT_NAME);
+            $recordManifest['init_segment'] = INIT_SEGMENT_NAME;
+        }
+    }
+
+    if (!$isInit && $sequence > 0) {
+        $segmentsDir = ensure_segments_dir($archiveDir);
+        $source = $monitorDir . '/' . SEGMENT_DIRECTORY . '/' . sprintf('segment-%05d.m4s', $sequence);
+        $target = $segmentsDir . '/' . sprintf('segment-%05d.m4s', $sequence);
+        if (is_file($source)) {
+            @copy($source, $target);
+            $recordManifest['last_sequence'] = $sequence;
+            if (!isset($recordManifest['segments']) || !is_array($recordManifest['segments'])) {
+                $recordManifest['segments'] = [];
+            }
+            $recordManifest['segments'][] = [
+                'sequence' => $sequence,
+                'filename' => sprintf('segment-%05d.m4s', $sequence),
+                'timestamp' => gmdate(DateTimeInterface::ATOM, (int) floor($timestampMs / 1000)),
+            ];
+        }
+    }
+
+    write_manifest($archiveDir, $recordManifest);
+    try {
+        write_legacy_playlist($archiveDir, $recordManifest);
+    } catch (Throwable $exception) {
+        error_log('RemoteAccesor: write_legacy_playlist(recording) failed: ' . $exception->getMessage());
+    }
+
+    $nowMs = (int) floor(microtime(true) * 1000);
+    if ($nowMs >= $expiresAt) {
+        clear_recording_state($monitorDir);
+        register_recording_session($applicationId, $sessionId, $monitorId, $archiveDir, $startedAt, $expiresAt, $recordManifest);
+    } else {
+        $state['last_sequence'] = $sequence;
+        save_recording_state($monitorDir, $state);
+    }
+}
+
+function handle_start_recording(PDO $pdo, ?array $user, string $applicationId, ?int $monitorId): void
+{
+    if (!ensure_user_can_access($pdo, $user, $applicationId)) {
+        respond_json([
+            'success' => false,
+            'error' => 'unauthorized',
+            'message' => 'Brak uprawnień do uruchomienia nagrywania.',
+        ], 403);
+        return;
+    }
+
+    if ($monitorId === null || $monitorId < 0) {
+        respond_json([
+            'success' => false,
+            'error' => 'invalid_monitor',
+            'message' => 'Niepoprawny monitor do nagrywania.',
+        ], 422);
+        return;
+    }
+
+    $monitorDir = monitor_dir($applicationId, (string) $monitorId, true);
+    $state = load_recording_state($monitorDir);
+    $nowMs = (int) floor(microtime(true) * 1000);
+    $expiresAt = isset($state['expires_at']) ? (int) $state['expires_at'] : 0;
+    if ($expiresAt > $nowMs && !empty($state['session_id'])) {
+        respond_json([
+            'success' => true,
+            'session' => $state['session_id'],
+            'monitor' => $monitorId,
+            'expires_at' => gmdate(DateTimeInterface::ATOM, (int) floor($expiresAt / 1000)),
+            'duration_ms' => $expiresAt - $nowMs,
+            'message' => 'Nagrywanie jest już aktywne.',
+        ]);
+        return;
+    }
+
+    $sessionId = 'recording-' . gmdate('Ymd-His');
+    $expiresAt = $nowMs + RECORDING_MAX_DURATION_MS;
+
+    try {
+        recording_archive_dir($applicationId, $sessionId, (string) $monitorId, true);
+    } catch (Throwable $exception) {
+        respond_json([
+            'success' => false,
+            'error' => 'storage_unavailable',
+            'message' => 'Nie udało się przygotować katalogu na nagranie.',
+        ], 500);
+        return;
+    }
+
+    $state = [
+        'session_id' => $sessionId,
+        'monitor' => $monitorId,
+        'started_at' => $nowMs,
+        'expires_at' => $expiresAt,
+    ];
+
+    save_recording_state($monitorDir, $state);
+
+    respond_json([
+        'success' => true,
+        'session' => $sessionId,
+        'monitor' => $monitorId,
+        'expires_at' => gmdate(DateTimeInterface::ATOM, (int) floor($expiresAt / 1000)),
+        'duration_ms' => RECORDING_MAX_DURATION_MS,
+        'message' => 'Nagrywanie rozpoczęte. Maksymalny czas to 15 minut.',
+    ]);
 }
 
 function handle_configuration(PDO $pdo, string $applicationId, string $token): void
@@ -486,6 +789,12 @@ function handle_push_segment(PDO $pdo, string $applicationId, string $token, str
         error_log('RemoteAccesor: synchronize_legacy_stream failed: ' . $exception->getMessage());
     }
 
+    try {
+        record_segment($applicationId, $monitorId, $monitorDir, $manifest, $isInit, $sequence, $timestamp);
+    } catch (Throwable $exception) {
+        error_log('RemoteAccesor: record_segment failed: ' . $exception->getMessage());
+    }
+
     respond_json(['success' => true]);
 }
 
@@ -549,6 +858,8 @@ function handle_describe(PDO $pdo, ?array $user, string $applicationId): void
         ], 403);
         return;
     }
+
+    prune_history_entries($applicationId);
 
     $config = load_configuration($applicationId);
     $monitors = describe_monitors($applicationId);
@@ -676,6 +987,18 @@ switch ($action) {
             break;
         }
         handle_push_segment($pdo, $applicationId, $token, $monitorId);
+        break;
+    case 'start_recording':
+        if ($method !== 'POST') {
+            respond_json([
+                'success' => false,
+                'error' => 'method_not_allowed',
+                'message' => 'Oczekiwano żądania POST.',
+            ], 405);
+            break;
+        }
+        $monitorNumeric = isset($body['monitor']) ? (int) $body['monitor'] : (isset($query['monitor']) ? (int) $query['monitor'] : null);
+        handle_start_recording($pdo, $currentUser, $applicationId, $monitorNumeric);
         break;
     case 'describe':
         handle_describe($pdo, $currentUser, $applicationId);
