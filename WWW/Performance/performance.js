@@ -48,6 +48,16 @@
         return `${Math.max(0, Math.min(999, value)).toFixed(1)}${suffix}`;
     };
 
+    const formatBoolean = (value, positive = 'Tak', negative = 'Nie') => {
+        if (value === true) {
+            return positive;
+        }
+        if (value === false) {
+            return negative;
+        }
+        return 'Brak danych';
+    };
+
     const formatBytesMb = (value) => {
         if (typeof value !== 'number' || Number.isNaN(value)) {
             return null;
@@ -187,6 +197,28 @@
         const monitorCount = snapshot?.monitor_count ?? fallback.monitor_count ?? 0;
         const disks = snapshot?.disks || [];
         const displays = snapshot?.monitors || fallback.monitors || [];
+
+        const computerInfo = payload?.computer || {};
+        const osName = computerInfo.os_name || fallback.os_name || 'Brak danych';
+        const osVersion = computerInfo.os_version || fallback.os_version || 'Brak danych';
+        const osArch = computerInfo.os_arch || fallback.os_arch || 'Brak danych';
+        const osSummary = computerInfo.os || fallback.os || [osName, osVersion].filter(Boolean).join(' ').trim() || 'Brak danych';
+
+        setText('[data-os-summary]', osSummary);
+        setText('[data-os-name]', osName);
+        setText('[data-os-version]', osVersion);
+        setText('[data-os-arch]', osArch);
+        setText('[data-os-agent]', computerInfo.agent_version || fallback.agent_version || 'Brak danych');
+        setText('[data-os-admin]', formatBoolean(computerInfo.agent_is_admin ?? fallback.agent_is_admin));
+        setText('[data-os-autostart]', formatBoolean(computerInfo.agent_autostart_enabled ?? fallback.agent_autostart_enabled, 'Włączony', 'Wyłączony'));
+        setText('[data-os-user]', computerInfo.current_user || fallback.current_user || 'Brak danych');
+        setText('[data-os-ip-local]', computerInfo.local_ip || fallback.local_ip || 'Brak danych');
+        setText('[data-os-ip-public]', computerInfo.public_ip || fallback.public_ip || 'Brak danych');
+        const osStatus = computerInfo.status?.label || 'Brak danych';
+        const osStatusTarget = document.querySelector('[data-os-status]');
+        if (osStatusTarget) {
+            osStatusTarget.textContent = osStatus;
+        }
 
         setText('[data-cpu-model]', cpuModel);
         setText('[data-cpu-frequency]', snapshot?.cpu_frequency_mhz ? `${(snapshot.cpu_frequency_mhz / 1000).toFixed(2)} GHz` : 'Brak danych');

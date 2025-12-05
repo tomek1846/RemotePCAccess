@@ -160,6 +160,7 @@ body.layout--performance {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
     gap: 0.55rem 0.85rem;
+    text-align: center;
 }
 
 .metric-list dt {
