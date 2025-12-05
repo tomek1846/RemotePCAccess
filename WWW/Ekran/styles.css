@@ -1103,3 +1103,15 @@ body.screen-embed {
         transition-duration: 0.01ms !important;
     }
 }
+
+.screen-player__recording {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 8px 0 0;
+}
+
+.screen-player__recording-status {
+    font-weight: 700;
+    color: #b21f1f;
+}

@@ -330,6 +330,12 @@ $assetBase = remoteaccesor_asset('styles.css') . '?v=' . urlencode((string) $bas
                     <span class="screen-player__label" data-monitor-label>Ekran 0</span>
                     <button type="button" class="screen-player__button" data-monitor-next aria-label="Następny ekran">▶</button>
                 </div>
+                <div class="screen-player__recording" data-screen-recording>
+                    <button type="button" class="btn" data-screen-record>
+                        Rozpocznij nagrywanie (max 15 min)
+                    </button>
+                    <span class="screen-player__recording-status" data-record-status hidden></span>
+                </div>
                 <div class="screen-player__meta">
                     <div class="screen-player__view-toggle" data-view-toggle hidden>
                         <button type="button" class="screen-player__toggle is-active" data-view-mode="single" aria-pressed="true">

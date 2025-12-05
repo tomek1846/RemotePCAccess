@@ -341,6 +341,7 @@
 
         const monitorsEndpoint = new URL(monitorsUrl, window.location.origin);
         const mediaStreamEndpoint = new URL('media_stream.php', monitorsEndpoint);
+        const recordingLimitMs = 15 * 60 * 1000;
 
         const video = root.querySelector('[data-screen-video]');
         const stage = root.querySelector('[data-screen-stage]');
@@ -355,6 +356,8 @@
         const spinner = overlay ? overlay.querySelector('[data-screen-spinner]') : null;
         const offlineNotice = root.querySelector('[data-screen-offline]');
         const offlineNoticeTextEl = offlineNotice ? offlineNotice.querySelector('[data-screen-offline-text]') : null;
+        const recordButton = root.querySelector('[data-screen-record]');
+        const recordStatus = root.querySelector('[data-record-status]');
 
         const emptyEl = root.querySelector('[data-screen-empty]');
         const monitorLabel = root.querySelector('[data-monitor-label]');
@@ -660,6 +663,10 @@
 
         let latencyTimer = null;
         let streamRecoveryTimer = null;
+        let bufferingOverlayTimer = null;
+        let recordingTimer = null;
+        let recordingEndAt = null;
+        let recordingSession = null;
         let refreshPromise = null;
         let pendingRefresh = false;
 
@@ -751,7 +758,7 @@
             }
         };
 
-        const scheduleStreamRecovery = (delayMs = 1500) => {
+        const scheduleStreamRecovery = (delayMs = 2200) => {
             if (streamRecoveryTimer || state.viewMode !== 'single') {
                 return;
             }
@@ -876,14 +883,36 @@
             }
         };
 
-        const hideOverlay = () => setOverlayState({ visible: false });
+        const clearBufferingOverlayTimer = () => {
+            if (bufferingOverlayTimer) {
+                window.clearTimeout(bufferingOverlayTimer);
+                bufferingOverlayTimer = null;
+            }
+        };
 
-        const showBufferingOverlay = (message) => {
+        const hideOverlay = () => {
+            clearBufferingOverlayTimer();
+            setOverlayState({ visible: false });
+        };
+
+        const showBufferingOverlay = (message, forceImmediate = false) => {
             const normalizedMessage =
                 typeof message === 'string' && message.trim() !== ''
                     ? message
                     : 'Buforowanie strumienia…';
-            setOverlayState({ visible: true, message: normalizedMessage, offline: false });
+            const displayOverlay = () => {
+                bufferingOverlayTimer = null;
+                setOverlayState({ visible: true, message: normalizedMessage, offline: false });
+            };
+
+            clearBufferingOverlayTimer();
+            if (forceImmediate) {
+                displayOverlay();
+                return;
+            }
+            const latencyMs = getLatencyPreferenceMs(state.selectedId);
+            const delayMs = Math.max(1200, Math.min(4000, latencyMs + 1400));
+            bufferingOverlayTimer = window.setTimeout(displayOverlay, delayMs);
         };
 
         const showWaitingOverlay = (message) => {
@@ -898,7 +927,7 @@
 
         const showOfflineOverlay = () => {
             if (!isAgentOffline()) {
-                showBufferingOverlay('Buforowanie strumienia…');
+                showBufferingOverlay('Buforowanie strumienia…', true);
                 return;
             }
             const noticeMessage =
@@ -910,6 +939,96 @@
                 offlineTitleText: 'Agent jest Offline',
                 offlineNoticeMessage: noticeMessage,
             });
+        };
+
+        const stopRecordingTimer = () => {
+            if (recordingTimer) {
+                window.clearInterval(recordingTimer);
+                recordingTimer = null;
+            }
+        };
+
+        const updateRecordingUi = (message = null) => {
+            const now = Date.now();
+            const active = recordingEndAt !== null && recordingEndAt > now;
+            if (recordButton) {
+                const shouldDisable = active || isAgentOffline();
+                recordButton.disabled = shouldDisable;
+                recordButton.classList.toggle('is-disabled', shouldDisable);
+            }
+            if (!recordStatus) {
+                return;
+            }
+            if (typeof message === 'string' && message.trim() !== '') {
+                recordStatus.textContent = message.trim();
+                recordStatus.hidden = false;
+                return;
+            }
+            if (active) {
+                const remainingMs = recordingEndAt - now;
+                const remainingMinutes = Math.max(1, Math.ceil(remainingMs / 60000));
+                recordStatus.textContent = `Nagrywanie… pozostało ok. ${remainingMinutes} min`;
+                recordStatus.hidden = false;
+            } else if (recordingSession) {
+                recordStatus.textContent = 'Nagranie zakończone. Znajdziesz je w historii ekranu.';
+                recordStatus.hidden = false;
+            } else {
+                recordStatus.textContent = '';
+                recordStatus.hidden = true;
+            }
+        };
+
+        const refreshRecordingCountdown = (message = null) => {
+            const now = Date.now();
+            if (recordingEndAt !== null && recordingEndAt <= now) {
+                recordingEndAt = null;
+                stopRecordingTimer();
+                updateRecordingUi('Nagranie zakończone. Zapis w toku…');
+                return;
+            }
+            updateRecordingUi(message);
+        };
+
+        const startRecording = async () => {
+            if (!recordButton) {
+                return;
+            }
+            recordButton.disabled = true;
+            updateRecordingUi('Uruchamianie nagrywania…');
+            try {
+                const response = await fetch(mediaStreamEndpoint.toString(), {
+                    method: 'POST',
+                    credentials: 'include',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Accept: 'application/json',
+                    },
+                    body: JSON.stringify({
+                        action: 'start_recording',
+                        application_id: applicationId,
+                        monitor: state.selectedId,
+                    }),
+                });
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}`);
+                }
+                const payload = await response.json();
+                if (!payload || payload.success !== true) {
+                    throw new Error(payload && payload.message ? payload.message : 'Nie udało się rozpocząć nagrywania.');
+                }
+                recordingSession = payload.session || null;
+                const durationMs = Number(payload.duration_ms);
+                const effectiveDuration = Number.isFinite(durationMs) && durationMs > 0 ? durationMs : recordingLimitMs;
+                recordingEndAt = Date.now() + effectiveDuration;
+                stopRecordingTimer();
+                recordingTimer = window.setInterval(() => refreshRecordingCountdown(), 1000);
+                refreshRecordingCountdown(payload.message || 'Nagrywanie włączone.');
+            } catch (error) {
+                recordingEndAt = null;
+                recordingSession = null;
+                stopRecordingTimer();
+                updateRecordingUi('Nie udało się rozpocząć nagrywania. Spróbuj ponownie.');
+            }
         };
 
         const updateEmptyState = () => {
@@ -941,6 +1060,8 @@
             const hasAnyMonitors = state.monitors.length > 0;
             const agentStatusOffline = isAgentStateOffline();
             const hasOnline = hasOnlineMonitor() && !agentStatusOffline;
+
+            updateRecordingUi();
 
             if (monitorLabel) {
                 if (activeMonitor) {
@@ -1871,6 +1992,12 @@
             video.addEventListener('emptied', () => showBuffering());
             video.addEventListener('error', () => showBuffering('Ponowne łączenie ze strumieniem…'));
         }
+
+        if (recordButton) {
+            recordButton.addEventListener('click', () => startRecording());
+        }
+
+        updateRecordingUi();
 
         updateControls(null);
         root.dataset.playerView = state.viewMode;
