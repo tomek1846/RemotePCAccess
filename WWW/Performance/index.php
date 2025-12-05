@@ -149,12 +149,7 @@ $now = new DateTimeImmutable('now');
                         <div><dt>Nazwa</dt><dd data-os-name>–</dd></div>
                         <div><dt>Wersja / kompilacja</dt><dd data-os-version>–</dd></div>
                         <div><dt>Architektura</dt><dd data-os-arch>–</dd></div>
-                        <div><dt>Agent</dt><dd data-os-agent>–</dd></div>
-                        <div><dt>Uprawnienia agenta</dt><dd data-os-admin>–</dd></div>
-                        <div><dt>Autostart</dt><dd data-os-autostart>–</dd></div>
                         <div><dt>Aktualny użytkownik</dt><dd data-os-user>–</dd></div>
-                        <div><dt>Adres lokalny</dt><dd data-os-ip-local>–</dd></div>
-                        <div><dt>Adres publiczny</dt><dd data-os-ip-public>–</dd></div>
                     </dl>
                     <div class="metric-gauges">
                         <div class="dial dial--empty"><div class="dial__inner"><p>System</p><strong data-os-status>–</strong></div></div>
