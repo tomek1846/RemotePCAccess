@@ -198,6 +198,246 @@
     background: rgba(15, 23, 42, 0.35);
 }
 
+.internet__network-map {
+    display: grid;
+    gap: 1.5rem;
+    padding: 2rem;
+    background: var(--bg-panel);
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) * 1.2);
+    box-shadow: var(--shadow);
+}
+
+.internet__network-map__header {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+.internet__network-map__actions {
+    display: flex;
+    gap: 0.75rem;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+.internet__network-map__refresh span.muted {
+    display: block;
+    margin-top: 0.35rem;
+    font-size: 0.9rem;
+}
+
+.internet__network-map__body {
+    display: grid;
+    gap: 1.25rem;
+}
+
+.network-map__placeholder,
+.network-map__message {
+    padding: 1rem 1.25rem;
+    border-radius: calc(var(--radius) * 1.1);
+    background: rgba(15, 23, 42, 0.55);
+    border: 1px dashed rgba(148, 163, 184, 0.3);
+    color: var(--text-muted);
+}
+
+.network-map__message--error {
+    color: #fca5a5;
+    border-color: rgba(248, 113, 113, 0.35);
+}
+
+.network-map__summary {
+    display: grid;
+    gap: 1rem;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+}
+
+.network-map__summary-card {
+    padding: 1rem 1.1rem;
+    border-radius: calc(var(--radius) * 1.1);
+    background: rgba(15, 23, 42, 0.7);
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    display: grid;
+    gap: 0.25rem;
+}
+
+.network-map__summary-label {
+    margin: 0;
+    font-size: 0.95rem;
+    color: var(--text-muted);
+}
+
+.network-map__summary-value {
+    font-size: 1.5rem;
+}
+
+.network-map__summary-note {
+    margin: 0;
+    font-size: 0.85rem;
+    color: var(--text-muted);
+}
+
+.network-map__interfaces {
+    display: grid;
+    gap: 0.75rem;
+}
+
+.network-map__interfaces h3 {
+    margin: 0;
+}
+
+.network-map__interface-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 0.65rem;
+}
+
+.network-map__interface-item {
+    padding: 0.85rem 1rem;
+    border-radius: calc(var(--radius) * 1.05);
+    background: rgba(15, 23, 42, 0.55);
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    display: grid;
+    gap: 0.35rem;
+}
+
+.network-map__interface-title {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.5rem;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+.network-map__interface-name {
+    font-weight: 600;
+}
+
+.network-map__interface-gateway {
+    font-size: 0.9rem;
+    color: var(--text-muted);
+}
+
+.network-map__interface-meta {
+    display: flex;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+}
+
+.chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.25rem 0.65rem;
+    border-radius: 999px;
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    background: rgba(148, 163, 184, 0.15);
+    font-size: 0.9rem;
+}
+
+.chip--soft {
+    background: rgba(148, 163, 184, 0.08);
+}
+
+.network-map__grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 1rem;
+}
+
+.network-map__device {
+    padding: 1rem 1.1rem;
+    border-radius: calc(var(--radius) * 1.1);
+    background: rgba(15, 23, 42, 0.7);
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    display: grid;
+    gap: 0.85rem;
+}
+
+.network-map__device-header {
+    display: flex;
+    gap: 0.75rem;
+    align-items: center;
+}
+
+.network-map__avatar {
+    width: 48px;
+    height: 48px;
+    border-radius: 14px;
+    display: grid;
+    place-items: center;
+    background: rgba(148, 163, 184, 0.15);
+    font-size: 1.4rem;
+}
+
+.network-map__device-name {
+    margin: 0;
+}
+
+.network-map__device-meta {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.9rem;
+}
+
+.network-map__details {
+    margin: 0;
+    display: grid;
+    gap: 0.35rem;
+}
+
+.network-map__detail {
+    display: grid;
+    grid-template-columns: 1fr 1.2fr;
+    gap: 0.25rem;
+    align-items: center;
+}
+
+.network-map__detail dt {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.9rem;
+}
+
+.network-map__detail dd {
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: 0.95rem;
+}
+
+.network-map__label-form {
+    display: grid;
+    gap: 0.5rem;
+}
+
+.network-map__label-field {
+    display: grid;
+    gap: 0.35rem;
+}
+
+.network-map__label-field input {
+    width: 100%;
+    padding: 0.55rem 0.75rem;
+    border-radius: var(--radius);
+    border: 1px solid rgba(148, 163, 184, 0.3);
+    background: rgba(15, 23, 42, 0.6);
+    color: var(--text);
+}
+
+.network-map__label-actions {
+    display: flex;
+    justify-content: flex-start;
+}
+
+.network-map__label-feedback {
+    margin: 0;
+    font-size: 0.9rem;
+}
+
 .internet__quick-blocks-field {
     display: grid;
     gap: 0.4rem;

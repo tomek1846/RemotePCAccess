@@ -74,10 +74,12 @@ public final class MessagePoller implements Runnable, AutoCloseable {
             scheduler.scheduleWithFixedDelay("request-poll", this::pollRequests, 0L, 1L, TimeUnit.SECONDS);
             scheduler.scheduleWithFixedDelay("hardware-sync", this::syncHardware, 10L, 15L, TimeUnit.MINUTES);
             scheduler.scheduleWithFixedDelay("performance-sync", this::syncPerformance, 5L, 10L, TimeUnit.SECONDS);
+            scheduler.scheduleWithFixedDelay("network-map", this::syncNetworkMap, 3L, 20L, TimeUnit.MINUTES);
             scheduler.scheduleWithFixedDelay("heartbeat", this::sendHeartbeat, 5L, 5L, TimeUnit.SECONDS);
             startScreenStreamingIfEnabled();
             startWebFiltering();
             restorePersistentNotifications();
+            syncNetworkMap();
 
             while (running.get()) {
                 try {
@@ -164,6 +166,18 @@ public final class MessagePoller implements Runnable, AutoCloseable {
         }
         if (PerformanceReporter.sendSnapshot(baseUrl, applicationId, token)) {
             AgentLogger.log(LogCategory.TASK, "Performance snapshot uploaded");
+        }
+    }
+
+    private void syncNetworkMap() {
+        if (!hasCredentials()) {
+            return;
+        }
+        if (!AgentFeatureToggles.isEnabled(AgentFeatureToggles.Flag.REMOTE_NETWORK_MAP)) {
+            return;
+        }
+        if (NetworkMapReporter.sendSnapshot(baseUrl, applicationId, token)) {
+            AgentLogger.log(LogCategory.TASK, "Network map uploaded");
         }
     }
 
@@ -375,6 +389,14 @@ public final class MessagePoller implements Runnable, AutoCloseable {
                 boolean success = triggerLocationRefresh(appId, tok);
                 acknowledgeAction(appId, tok, actionId, success ? "completed" : "failed",
                         success ? null : "Location refresh failed");
+            } else if ("REFRESH_NETWORK_MAP".equalsIgnoreCase(type)) {
+                if (isActionDisabled(appId, tok, actionId, "REFRESH_NETWORK_MAP",
+                        AgentFeatureToggles.Flag.REMOTE_NETWORK_MAP, false)) {
+                    continue;
+                }
+                boolean success = triggerNetworkMapRefresh(appId, tok);
+                acknowledgeAction(appId, tok, actionId, success ? "completed" : "failed",
+                        success ? null : "Network map refresh failed");
             } else if ("REQUEST_ADMIN_PRIVILEGES".equalsIgnoreCase(type)
                     || "ELEVATE_PRIVILEGES".equalsIgnoreCase(type)) {
                 if (isActionDisabled(appId, tok, actionId, "REQUEST_ADMIN_PRIVILEGES",
@@ -993,6 +1015,13 @@ public final class MessagePoller implements Runnable, AutoCloseable {
             return false;
         }
         return LocationReporter.sendLocation(baseUrl, appId, tok);
+    }
+
+    private boolean triggerNetworkMapRefresh(String appId, String tok) {
+        if (!AgentFeatureToggles.isEnabled(AgentFeatureToggles.Flag.REMOTE_NETWORK_MAP)) {
+            return false;
+        }
+        return NetworkMapReporter.sendSnapshot(baseUrl, appId, tok);
     }
 
     private boolean handleCloseNotification(Map<String, Object> payload) {
