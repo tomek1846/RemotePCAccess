@@ -7,24 +7,31 @@ require_once __DIR__ . '/utils.php';
 function network_map_ensure_tables(PDO $pdo): void
 {
     $pdo->exec('CREATE TABLE IF NOT EXISTS agent_network_maps (
-        agent_id INT NOT NULL PRIMARY KEY,
+        agent_id BIGINT(20) UNSIGNED NOT NULL PRIMARY KEY,
         map_json LONGTEXT NULL,
         collected_at DATETIME NULL,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-        CONSTRAINT fk_agent_network_map_agent FOREIGN KEY (agent_id) REFERENCES agents(id) ON DELETE CASCADE
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        CONSTRAINT fk_agent_network_map_agent
+            FOREIGN KEY (agent_id) REFERENCES agents(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB
+      DEFAULT CHARSET=utf8mb4
+      COLLATE=utf8mb4_general_ci');
 
     $pdo->exec('CREATE TABLE IF NOT EXISTS agent_network_device_labels (
-        id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-        agent_id INT NOT NULL,
+        id BIGINT(20) UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        agent_id BIGINT(20) UNSIGNED NOT NULL,
         device_key VARCHAR(255) NOT NULL,
         custom_name VARCHAR(255) NOT NULL,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         UNIQUE KEY uniq_agent_device_label (agent_id, device_key),
-        CONSTRAINT fk_agent_network_device_label_agent FOREIGN KEY (agent_id) REFERENCES agents(id) ON DELETE CASCADE
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
+        KEY idx_agent_id (agent_id),
+        CONSTRAINT fk_agent_network_device_label_agent
+            FOREIGN KEY (agent_id) REFERENCES agents(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB
+      DEFAULT CHARSET=utf8mb4
+      COLLATE=utf8mb4_general_ci');
 }
 
 function network_map_save(PDO $pdo, int $agentId, array $map, ?string $collectedAt): void
