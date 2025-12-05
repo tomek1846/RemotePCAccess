@@ -280,6 +280,11 @@ if (!computer_onboarding_is_configured($pdo, $applicationId)) {
     exit;
 }
 
+$onboardingData = computer_onboarding_fetch($pdo, $applicationId);
+$onboardingMode = $onboardingData['mode'] ?? null;
+$onboardingModeLabel = $onboardingMode === 'cichy' ? 'Cichy' : 'Normalny';
+$emergencyPasswordInfo = $onboardingData ? 'Ustawione (nie przechowujemy jawnie)' : 'Nie ustawiono';
+
 $remoteCommands = RemoteCommand::defaultDashboardCommands();
 $remoteCommandIndex = RemoteCommand::indexByFormValue($remoteCommands);
 
@@ -1374,6 +1379,19 @@ $appScriptsVersion = @filemtime(__DIR__ . '/assets/app.js') ?: time();
 $detailsVersion = @filemtime(__DIR__ . '/assets/details.js') ?: time();
 $generatedAt = new DateTimeImmutable('now');
 $basePath = remoteaccesor_base_path();
+$defaultIconPng = remoteaccesor_asset('img/logo.png');
+$defaultIconIco = remoteaccesor_asset('img/logo.ico');
+$computerIconUrl = $defaultIconPng;
+$computerIconIco = $defaultIconIco;
+if ($onboardingData) {
+    if (!empty($onboardingData['icon_path'])) {
+        $computerIconUrl = remoteaccesor_asset((string) $onboardingData['icon_path']);
+        $computerIconIco = $computerIconUrl;
+    } elseif (!empty($onboardingData['icon_link'])) {
+        $computerIconUrl = (string) $onboardingData['icon_link'];
+        $computerIconIco = $computerIconUrl;
+    }
+}
 $applicationIdQuery = urlencode($computer['application_id']);
 $panelUrl = remoteaccesor_url('index.php');
 $notificationsUrl = remoteaccesor_url('Komunikaty/index.php') . '?application_id=' . $applicationIdQuery;
@@ -1390,8 +1408,8 @@ $pageCsrf = auth_generate_csrf();
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="author" content="tomekf1846" />
-    <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.ico'), ENT_QUOTES) ?>">
-    <link rel="icon" type="image/png" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.png'), ENT_QUOTES) ?>">
+    <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars($computerIconIco, ENT_QUOTES) ?>">
+    <link rel="icon" type="image/png" href="<?= htmlspecialchars($computerIconUrl, ENT_QUOTES) ?>">
     <title><?= htmlspecialchars($displayName) ?> – RemoteAccesor</title>
     <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_asset('styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
     <script defer src="<?= htmlspecialchars(remoteaccesor_asset('app.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $appScriptsVersion) ?>"></script>
@@ -1418,7 +1436,7 @@ $pageCsrf = auth_generate_csrf();
 <header class="topbar">
     <div class="topbar__brand">
         <div class="topbar__logo topbar__logo--image">
-            <img src="<?= htmlspecialchars(remoteaccesor_asset('img/logo.png'), ENT_QUOTES) ?>" alt="RemoteAccesor" loading="lazy" />
+            <img src="<?= htmlspecialchars($computerIconUrl, ENT_QUOTES) ?>" alt="RemoteAccesor" loading="lazy" />
         </div>
         <div>
             <h1 data-display-name><?= htmlspecialchars($displayName) ?></h1>
@@ -1945,6 +1963,16 @@ $pageCsrf = auth_generate_csrf();
                                                             <span class="muted" data-agent-last-heartbeat-ago><?= htmlspecialchars($lastHeartbeatAgo) ?></span>
                                                         <?php endif; ?>
                                                     </p>
+                                                </div>
+                                                <div class="drawer__row">
+                                                    <span class="panel__label">Tryb działania</span>
+                                                    <p class="panel__value">
+                                                        <?= htmlspecialchars($onboardingModeLabel) ?>
+                                                    </p>
+                                                </div>
+                                                <div class="drawer__row">
+                                                    <span class="panel__label">Hasło awaryjne</span>
+                                                    <p class="panel__value"><?= htmlspecialchars($emergencyPasswordInfo) ?></p>
                                                 </div>
                                                 <div class="drawer__row">
                                                     <span class="panel__label">Uprawnienia agenta</span>
