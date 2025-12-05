@@ -511,8 +511,219 @@
         align-items: stretch;
     }
 
-    .internet__history-filter {
-        flex-direction: column;
-        align-items: stretch;
+.internet__history-filter {
+    flex-direction: column;
+    align-items: stretch;
+}
+}
+
+.internet__network-map {
+    display: grid;
+    gap: 1.25rem;
+    padding: 2rem;
+    background: var(--bg-panel);
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) * 1.2);
+    box-shadow: var(--shadow);
+}
+
+.network-map__actions {
+    display: grid;
+    gap: 0.35rem;
+    justify-items: end;
+    text-align: right;
+}
+
+.network-map__actions .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+    position: relative;
+}
+
+.network-map__hint {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.9rem;
+}
+
+.network-map__spinner {
+    width: 1rem;
+    height: 1rem;
+    border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.5);
+    border-right-color: transparent;
+    display: inline-block;
+    animation: spin 1s linear infinite;
+    opacity: 0;
+}
+
+@keyframes spin {
+    from {
+        transform: rotate(0deg);
+    }
+
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.network-map__status {
+    padding: 1rem 1.25rem;
+    background: rgba(15, 23, 42, 0.55);
+    border: 1px dashed rgba(148, 163, 184, 0.35);
+    border-radius: calc(var(--radius) * 1.1);
+}
+
+.network-map__content {
+    display: grid;
+    gap: 1.25rem;
+}
+
+.network-map__legend {
+    background: rgba(15, 23, 42, 0.55);
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    border-radius: calc(var(--radius) * 1.1);
+    padding: 1.25rem;
+    display: grid;
+    gap: 0.75rem;
+    align-content: start;
+}
+
+.network-map__legend ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 0.45rem;
+}
+
+.network-map__legend-note {
+    margin: 0;
+    color: var(--text-muted);
+}
+
+.network-map__icon {
+    display: inline-flex;
+    width: 1.8rem;
+    height: 1.8rem;
+    align-items: center;
+    justify-content: center;
+    border-radius: 0.6rem;
+    background: rgba(148, 163, 184, 0.2);
+    box-shadow: inset 0 0 0 1px rgba(148, 163, 184, 0.35);
+}
+
+.network-map__list {
+    display: grid;
+    gap: 1rem;
+}
+
+.network-map__device {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 1rem;
+    padding: 1rem 1.25rem;
+    border-radius: calc(var(--radius) * 1.1);
+    background: rgba(15, 23, 42, 0.55);
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    align-items: center;
+}
+
+.network-map__device-icon {
+    width: 3rem;
+    height: 3rem;
+    display: grid;
+    place-items: center;
+    font-size: 1.5rem;
+    border-radius: 1rem;
+    background: rgba(148, 163, 184, 0.16);
+    box-shadow: inset 0 0 0 1px rgba(148, 163, 184, 0.35);
+}
+
+.network-map__device-meta {
+    display: grid;
+    gap: 0.35rem;
+}
+
+.network-map__row {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+.network-map__badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    border-radius: 999px;
+    padding: 0.1rem 0.65rem;
+    background: rgba(59, 130, 246, 0.2);
+    color: var(--accent-strong);
+    font-size: 0.85rem;
+}
+
+.network-map__line {
+    margin: 0;
+    color: var(--text-muted);
+}
+
+.network-map__note {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.9rem;
+}
+
+.network-map__device-actions {
+    justify-self: end;
+    display: grid;
+    gap: 0.35rem;
+    min-width: 220px;
+}
+
+.network-map__device-actions label {
+    display: grid;
+    gap: 0.25rem;
+    font-size: 0.9rem;
+}
+
+.network-map__device-actions input {
+    background: rgba(15, 23, 42, 0.45);
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    color: var(--text);
+    padding: 0.55rem 0.7rem;
+    border-radius: var(--radius);
+}
+
+.network-map__device-actions input:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+.network-map__device .btn {
+    justify-self: start;
+}
+
+.network-map__device .btn.btn--ghost {
+    border-color: rgba(148, 163, 184, 0.35);
+}
+
+.network-map__list .muted {
+    margin: 0;
+}
+
+.network-map__device input::placeholder {
+    color: rgba(148, 163, 184, 0.8);
+}
+
+.is-loading .network-map__spinner {
+    opacity: 1;
+}
+
+@media (min-width: 900px) {
+    .network-map__content {
+        grid-template-columns: 280px 1fr;
+        align-items: start;
     }
 }
