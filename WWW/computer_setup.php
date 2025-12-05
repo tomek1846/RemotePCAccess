@@ -7,6 +7,7 @@ require_once __DIR__ . '/auth_guard.php';
 require_once __DIR__ . '/lib/utils.php';
 require_once __DIR__ . '/lib/computers.php';
 require_once __DIR__ . '/lib/computer_onboarding.php';
+require_once __DIR__ . '/lib/computer_categories.php';
 require_once __DIR__ . '/lib/auth.php';
 
 $applicationId = isset($_GET['application_id']) ? trim((string) $_GET['application_id']) : '';
@@ -55,15 +56,26 @@ try {
 
 computer_onboarding_ensure_schema($pdo);
 
-if (computer_onboarding_is_configured($pdo, $applicationId)) {
+$isAlreadyConfigured = computer_onboarding_is_configured($pdo, $applicationId);
+if ($isAlreadyConfigured) {
     header('Location: ' . remoteaccesor_url('computer.php') . '?application_id=' . urlencode($applicationId));
     exit;
 }
 
 $errors = [];
 $csrfToken = auth_generate_csrf();
+$accountId = isset($currentUser['id']) ? (int) $currentUser['id'] : 0;
+$availableCategories = $accountId > 0 ? account_categories_fetch_all($pdo, $accountId) : [];
+$selectedCategoryId = null;
+$mode = 'normalny';
+$computerName = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (computer_onboarding_is_configured($pdo, $applicationId)) {
+        header('Location: ' . remoteaccesor_url('computer.php') . '?application_id=' . urlencode($applicationId));
+        exit;
+    }
+
     $csrf = isset($_POST['csrf']) ? trim((string) $_POST['csrf']) : '';
     if (!auth_validate_csrf($csrf)) {
         $errors[] = 'Nieprawidłowy token bezpieczeństwa. Odśwież stronę i spróbuj ponownie.';
@@ -72,16 +84,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $password = isset($_POST['emergency_password']) ? trim((string) $_POST['emergency_password']) : '';
     $mode = isset($_POST['mode']) ? trim((string) $_POST['mode']) : 'normalny';
     $computerName = isset($_POST['computer_name']) ? trim((string) $_POST['computer_name']) : null;
-    $category = isset($_POST['category']) ? trim((string) $_POST['category']) : null;
-    $iconLink = isset($_POST['icon_link']) ? trim((string) $_POST['icon_link']) : null;
+    $category = isset($_POST['category']) ? (string) ($_POST['category'] ?? '') : '';
+    $iconLink = null;
     $iconPath = null;
+    $categoryIds = array_column($availableCategories, 'id');
+    $selectedCategoryId = null;
+    if ($category !== '' && ctype_digit($category)) {
+        $candidate = (int) $category;
+        if (in_array($candidate, $categoryIds, true)) {
+            $selectedCategoryId = $candidate;
+        } else {
+            $errors[] = 'Wybrano nieprawidłową kategorię komputera.';
+        }
+    }
 
     if ($password === '' || strlen($password) < 6) {
         $errors[] = 'Hasło awaryjne jest wymagane (minimum 6 znaków).';
     }
 
     $allowedModes = ['cichy', 'normalny'];
-    if (!in_array(strtolower($mode), $allowedModes, true)) {
+    $mode = strtolower($mode);
+    if (!in_array($mode, $allowedModes, true)) {
         $errors[] = 'Wybierz tryb Cichy lub Normalny.';
     }
 
@@ -128,11 +151,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $password,
                 $mode,
                 $computerName,
-                $category,
-                $iconLink,
+                null,
+                null,
                 $iconPath,
-                isset($currentUser['id']) ? (int) $currentUser['id'] : null
+                $accountId ?: null
             );
+
+            $agentId = resolve_agent_id($pdo, $applicationId);
+            if ($agentId !== null) {
+                if ($accountId > 0) {
+                    if ($selectedCategoryId !== null) {
+                        account_categories_assign($pdo, $accountId, $agentId, $selectedCategoryId);
+                    } else {
+                        account_categories_assign($pdo, $accountId, $agentId, null);
+                    }
+                }
+
+                if ($computerName !== null && $computerName !== '') {
+                    save_custom_display_name($pdo, $applicationId, $computerName, true);
+                }
+            }
 
             header('Location: ' . remoteaccesor_url('computer.php') . '?application_id=' . urlencode($applicationId));
             exit;
@@ -146,7 +184,7 @@ $logoUrl = remoteaccesor_asset('img/logo.png');
 $background = remoteaccesor_asset('img/background.webp');
 $copyright = '© ' . date('Y') . ' RemoteAccesor. Wszelkie prawa zastrzeżone.';
 $setupTitle = 'Konfiguracja komputera';
-$appUrl = remoteaccesor_url('computer.php') . '?application_id=' . urlencode($applicationId);
+$appUrl = remoteaccesor_url('index.php');
 ?>
 <!DOCTYPE html>
 <html lang="pl">
@@ -407,30 +445,32 @@ $appUrl = remoteaccesor_url('computer.php') . '?application_id=' . urlencode($ap
             <label>
                 Tryb działania
                 <select class="setup-select" name="mode" required>
-                    <option value="cichy">Cichy</option>
-                    <option value="normalny" selected>Normalny</option>
+                    <option value="cichy" <?= $mode === 'cichy' ? 'selected' : '' ?>>Cichy</option>
+                    <option value="normalny" <?= $mode === 'normalny' ? 'selected' : '' ?>>Normalny</option>
                 </select>
                 <small>Ustaw, czy komputer pracuje dyskretnie, czy w trybie standardowym.</small>
             </label>
             <label>
                 Nazwa komputera (opcjonalne)
-                <input class="setup-input" type="text" name="computer_name" maxlength="190" placeholder="np. Laptop recepcji">
+                <input class="setup-input" type="text" name="computer_name" maxlength="190" placeholder="np. Laptop recepcji" value="<?= htmlspecialchars($computerName ?? '') ?>">
                 <small>Pomoże szybciej zidentyfikować urządzenie.</small>
             </label>
             <label>
                 Kategoria komputera (opcjonalne)
-                <input class="setup-input" type="text" name="category" maxlength="190" placeholder="np. Front office">
-                <small>Dodaj kategorię lub dział.</small>
+                <select class="setup-select" name="category">
+                    <option value="">Brak kategorii</option>
+                    <?php foreach ($availableCategories as $availableCategory): ?>
+                        <option value="<?= (int) $availableCategory['id'] ?>" <?= $selectedCategoryId === (int) $availableCategory['id'] ? 'selected' : '' ?>>
+                            <?= htmlspecialchars($availableCategory['name']) ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+                <small>Wybierz jedną z istniejących kategorii.</small>
             </label>
             <label>
                 Ikonka (opcjonalne)
                 <input class="setup-file" type="file" name="icon_file" accept="image/png,image/jpeg,image/webp,image/svg+xml">
-                <small>Plik zostanie zapisany lokalnie. Możesz też wprowadzić link do ikonki.</small>
-            </label>
-            <label>
-                Link do ikonki w bazie (opcjonalne)
-                <input class="setup-input" type="url" name="icon_link" placeholder="https://.../ikona.png">
-                <small>Zapisujemy w bazie link referencyjny do grafiki.</small>
+                <small>Plik zostanie zapisany lokalnie i użyty jako ikonka komputera.</small>
             </label>
             <div class="setup-actions">
                 <a class="btn-secondary" href="<?= htmlspecialchars($appUrl, ENT_QUOTES) ?>">Anuluj</a>
