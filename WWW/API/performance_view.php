@@ -181,6 +181,16 @@ $hardwareFallback = [
     'ram_total_mb' => isset($computer['ram_mb']) ? (int) $computer['ram_mb'] : null,
     'monitor_count' => $computer['monitor_count'] ?? null,
     'monitors' => $computer['monitors'] ?? [],
+    'os_name' => $computer['os_name'] ?? null,
+    'os_version' => $computer['os_version'] ?? null,
+    'os_arch' => $computer['os_arch'] ?? null,
+    'os' => $computer['os'] ?? null,
+    'agent_version' => $computer['agent_version'] ?? null,
+    'agent_is_admin' => $computer['agent_is_admin'] ?? null,
+    'agent_autostart_enabled' => $computer['agent_autostart_enabled'] ?? null,
+    'local_ip' => $computer['local_ip'] ?? null,
+    'public_ip' => $computer['public_ip'] ?? null,
+    'current_user' => $computer['current_user'] ?? null,
 ];
 
 $status = $computer['status_summary'] ?? ['state' => 'unknown', 'label' => 'Brak danych'];
@@ -194,6 +204,16 @@ $response = [
         'custom_display_name' => $computer['custom_display_name'] ?? null,
         'base_name' => $computer['computer_name'] ?? $computer['hostname'] ?? null,
         'hostname' => $computer['hostname'] ?? null,
+        'os' => $computer['os'] ?? null,
+        'os_name' => $computer['os_name'] ?? null,
+        'os_version' => $computer['os_version'] ?? null,
+        'os_arch' => $computer['os_arch'] ?? null,
+        'agent_version' => $computer['agent_version'] ?? null,
+        'agent_is_admin' => $computer['agent_is_admin'] ?? null,
+        'agent_autostart_enabled' => $computer['agent_autostart_enabled'] ?? null,
+        'local_ip' => $computer['local_ip'] ?? null,
+        'public_ip' => $computer['public_ip'] ?? null,
+        'current_user' => $computer['current_user'] ?? null,
         'status' => [
             'state' => $status['state'] ?? 'unknown',
             'label' => $status['label'] ?? 'Brak danych',
