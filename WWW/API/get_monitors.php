@@ -127,9 +127,9 @@ foreach ($statusData as $entry) {
     }
 }
 
-$segmentsRoot = realpath(__DIR__ . '/../RemoteAccesor/StreamSegments/' . $sanitizedId);
+$segmentsRoot = realpath(__DIR__ . '/../RemoteAccesor/StreamSegments');
 if ($segmentsRoot === false) {
-    $segmentsRoot = __DIR__ . '/../RemoteAccesor/StreamSegments/' . $sanitizedId;
+    $segmentsRoot = __DIR__ . '/../RemoteAccesor/StreamSegments';
 }
 
 $playlistById = [];
@@ -145,7 +145,7 @@ if (is_dir($segmentsRoot)) {
             continue;
         }
         $monitorId = (int) $matches[1];
-        $relative = '/RemoteAccesor/StreamSegments/' . $sanitizedId . '/monitor-' . $monitorId . '/playlist.m3u8';
+        $relative = '/RemoteAccesor/StreamSegments/monitor-' . $monitorId . '/playlist.m3u8';
         $playlistById[$monitorId] = $relative;
         if ($monitorId > $maxPlaylistId) {
             $maxPlaylistId = $monitorId;
