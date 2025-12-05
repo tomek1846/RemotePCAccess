@@ -469,169 +469,223 @@ $mandatoryWhitelistText = implode(', ', $mandatoryWhitelist);
         </div>
     <?php endif; ?>
 
-    <section class="internet__overview">
-        <div class="internet__overview-main">
-            <div class="internet__mode-icon" aria-hidden="true"><?= htmlspecialchars($currentIcon ?: '🟢') ?></div>
-            <div>
-                <h2>Aktualny tryb</h2>
-                <p class="internet__mode-name">
-                    <strong><?= htmlspecialchars($currentModeLabel) ?></strong>
-                    <?php if ($currentBaseMode && $currentBaseMode !== $currentMode): ?>
-                        <span class="internet__mode-badge">Bazowy: <?= htmlspecialchars($currentBaseMode) ?></span>
-                    <?php endif; ?>
-                </p>
-                <?php if ($ruleSet['note'] ?? null): ?>
-                    <p class="internet__mode-note"><?= htmlspecialchars($ruleSet['note']) ?></p>
+    <section class="internet__hero-grid">
+        <article class="panel panel--accent">
+            <header class="panel__header">
+                <div class="badge badge--soft" aria-hidden="true">Tryb</div>
+                <div class="panel__icon" aria-hidden="true"><?= htmlspecialchars($currentIcon ?: '🟢') ?></div>
+            </header>
+            <div class="panel__body">
+                <p class="eyebrow">Aktualny tryb dostępu</p>
+                <h2 class="panel__title"><?= htmlspecialchars($currentModeLabel) ?></h2>
+                <?php if ($currentBaseMode && $currentBaseMode !== $currentMode): ?>
+                    <p class="tag">Bazowy: <?= htmlspecialchars($currentBaseMode) ?></p>
                 <?php endif; ?>
-                <ul class="internet__summary">
-                    <li><span>Zablokowane wpisy</span><strong><?= (int) $blockedCount ?></strong></li>
-                    <li><span>Dozwolone wpisy</span><strong><?= (int) $allowedCount ?></strong></li>
-                    <li><span>Dodatkowe blokady</span><strong><?= (int) $quickBlockCount ?></strong></li>
-                    <li><span>Odblokowane strony</span><strong><?= (int) $quickUnblockCount ?></strong></li>
-                    <li><span>Ostatnia zmiana</span><strong><?= $modeUpdatedLabel ? htmlspecialchars($modeUpdatedLabel) : 'brak danych' ?></strong></li>
+                <?php if ($ruleSet['note'] ?? null): ?>
+                    <p class="panel__note"><?= htmlspecialchars($ruleSet['note']) ?></p>
+                <?php endif; ?>
+                <dl class="stat-list">
+                    <div class="stat-list__item">
+                        <dt>Zablokowane wpisy</dt>
+                        <dd><?= (int) $blockedCount ?></dd>
+                    </div>
+                    <div class="stat-list__item">
+                        <dt>Dozwolone wpisy</dt>
+                        <dd><?= (int) $allowedCount ?></dd>
+                    </div>
+                    <div class="stat-list__item">
+                        <dt>Dodatkowe blokady</dt>
+                        <dd><?= (int) $quickBlockCount ?></dd>
+                    </div>
+                    <div class="stat-list__item">
+                        <dt>Odblokowane strony</dt>
+                        <dd><?= (int) $quickUnblockCount ?></dd>
+                    </div>
+                    <div class="stat-list__item">
+                        <dt>Ostatnia zmiana</dt>
+                        <dd><?= $modeUpdatedLabel ? htmlspecialchars($modeUpdatedLabel) : 'brak danych' ?></dd>
+                    </div>
+                </dl>
+            </div>
+        </article>
+
+        <article class="panel">
+            <header class="panel__header">
+                <p class="eyebrow">Ustawienia dostępu</p>
+                <h2 class="panel__title">Strona domowa i wymagane domeny</h2>
+            </header>
+            <div class="panel__body panel__body--spaced">
+                <div class="data-row">
+                    <div>
+                        <p class="muted">Strona domowa</p>
+                        <?php if ($currentSafeHome): ?>
+                            <a href="<?= htmlspecialchars($currentSafeHome, ENT_QUOTES) ?>" target="_blank" rel="noopener" class="data-row__value"><?= htmlspecialchars($currentSafeHome) ?></a>
+                        <?php else: ?>
+                            <span class="data-row__value muted">Nie ustawiono</span>
+                        <?php endif; ?>
+                    </div>
+                    <div>
+                        <p class="muted">Wymagane domeny</p>
+                        <p class="data-row__value"><?= htmlspecialchars($mandatoryWhitelistText) ?></p>
+                    </div>
+                </div>
+                <?php if ($canManageInternet): ?>
+                    <form method="post" class="internet__safe-home-form">
+                        <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken) ?>">
+                        <input type="hidden" name="action" value="set_mode">
+                        <input type="hidden" name="application_id" value="<?= htmlspecialchars($applicationId) ?>">
+                        <label class="field">
+                            <span>Strona domowa (bezpieczny start)</span>
+                            <input type="url" name="safe_home" value="<?= htmlspecialchars((string) ($currentSafeHome ?? '')) ?>" placeholder="https://twoja-strona.pl" />
+                        </label>
+                        <div class="form-actions">
+                            <button type="submit" name="mode" value="<?= htmlspecialchars($currentMode, ENT_QUOTES) ?>" class="btn">Zapisz stronę domową</button>
+                            <p class="muted">Adres zostanie zapisany razem z trybem filtrowania.</p>
+                        </div>
+                    </form>
+                <?php else: ?>
+                    <p class="muted">Brak uprawnień do zmiany strony domowej dla tego komputera.</p>
+                <?php endif; ?>
+            </div>
+        </article>
+
+        <article class="panel panel--info">
+            <header class="panel__header">
+                <p class="eyebrow">Status agenta</p>
+                <h2 class="panel__title"><?= htmlspecialchars($statusLabel) ?></h2>
+            </header>
+            <div class="panel__body">
+                <p class="muted"><?= $isOnline ? 'Agent online – zmiany stosowane są natychmiast.' : 'Agent offline – zmiany czekają na połączenie.' ?></p>
+                <ul class="status-list">
+                    <li><span>ID agenta</span><strong><?= htmlspecialchars($applicationId) ?></strong></li>
+                    <li><span>Nazwa komputera</span><strong><?= htmlspecialchars($displayName) ?></strong></li>
+                    <li><span>Panel</span><strong><?= $isPanelApp ? 'Aplikacja' : 'Przeglądarka' ?></strong></li>
                 </ul>
             </div>
-        </div>
-        <div class="internet__overview-meta">
-            <dl>
-                <div>
-                    <dt>Strona domowa</dt>
-                    <dd>
-                        <?php if ($currentSafeHome): ?>
-                            <a href="<?= htmlspecialchars($currentSafeHome, ENT_QUOTES) ?>" target="_blank" rel="noopener"><?= htmlspecialchars($currentSafeHome) ?></a>
-                        <?php else: ?>
-                            <span class="muted">Nie ustawiono</span>
-                        <?php endif; ?>
-                    </dd>
-                </div>
-                <div>
-                    <dt>Wymagane domeny</dt>
-                    <dd><?= htmlspecialchars($mandatoryWhitelistText) ?></dd>
-                </div>
-            </dl>
-            <?php if ($canManageInternet): ?>
-                <form method="post" class="internet__safe-home-form">
-                    <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken) ?>">
-                    <input type="hidden" name="action" value="set_mode">
-                    <input type="hidden" name="application_id" value="<?= htmlspecialchars($applicationId) ?>">
-                    <input type="hidden" name="mode" value="<?= htmlspecialchars($currentMode) ?>">
-                    <label class="internet__safe-home-field">
-                        <span>Aktualizuj stronę startową</span>
-                        <input type="url" name="safe_home" value="<?= htmlspecialchars((string) ($currentSafeHome ?? ''), ENT_QUOTES) ?>" placeholder="https://bezpieczna-strona.pl" />
-                    </label>
-                    <button type="submit" class="btn">Zapisz adres</button>
-                </form>
-            <?php else: ?>
-                <p class="muted">Zmiana ustawień jest niedostępna dla tego komputera.</p>
-            <?php endif; ?>
-        </div>
+        </article>
     </section>
 
     <section class="internet__quick-blocks" id="quick-blocks">
-        <header class="internet__section-header">
-            <div>
-                <h2>Dodatkowe blokady i odblokowania</h2>
-                <p>Zarządzaj wyjątkami niezależnie od wybranego trybu filtrowania.</p>
-            </div>
-        </header>
-        <div class="internet__quick-blocks-grid">
-            <?php if ($canManageInternet): ?>
-                <div class="internet__quick-blocks-forms">
-                    <form method="post" class="internet__quick-blocks-form">
-                        <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken) ?>">
-                        <input type="hidden" name="action" value="add_quick_blocks">
-                        <input type="hidden" name="application_id" value="<?= htmlspecialchars($applicationId) ?>">
-                        <label class="internet__quick-blocks-field">
-                            <span>Dodaj blokowane strony</span>
-                            <textarea name="quick_blocks" rows="4" placeholder="np. youtube.com&#10;*.example.org"></textarea>
-                        </label>
-                        <p class="internet__quick-blocks-hint">Wpisz po jednym adresie w wierszu. Wzorzec z gwiazdką obejmie wszystkie pasujące subdomeny.</p>
-                        <button type="submit" class="btn btn--ghost">Dodaj blokady</button>
-                    </form>
-                    <form method="post" class="internet__quick-blocks-form">
-                        <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken) ?>">
-                        <input type="hidden" name="action" value="add_quick_unblocks">
-                        <input type="hidden" name="application_id" value="<?= htmlspecialchars($applicationId) ?>">
-                        <label class="internet__quick-blocks-field">
-                            <span>Dodaj odblokowane strony</span>
-                            <textarea name="quick_unblocks" rows="4" placeholder="np. wikipedia.org&#10;*.mojadomena.pl"></textarea>
-                        </label>
-                        <p class="internet__quick-blocks-hint">Adresy dodane w tej sekcji będą miały najwyższy priorytet i pozostaną dostępne w każdym trybie.</p>
-                        <button type="submit" class="btn btn--ghost">Dodaj odblokowania</button>
-                    </form>
+        <div class="panel">
+            <header class="internet__section-header">
+                <div>
+                    <p class="eyebrow">Wyjątki</p>
+                    <h2>Dodatkowe blokady i odblokowania</h2>
+                    <p class="muted">Zarządzaj wyjątkami niezależnie od wybranego trybu filtrowania.</p>
                 </div>
-            <?php else: ?>
-                <div class="internet__quick-blocks-form is-disabled">
-                    <p class="muted">Nie masz uprawnień do zarządzania wyjątkami dla tego komputera.</p>
-                </div>
-            <?php endif; ?>
-            <div class="internet__quick-blocks-lists">
-                <div class="internet__quick-blocks-list">
-                    <h3>Aktywne blokady</h3>
-                    <?php if ($deviceBlocks): ?>
-                        <ul class="quick-blocks__list">
-                            <?php foreach ($deviceBlocks as $block): ?>
-                                <?php if (!isset($block['id'])) { continue; }
-                                $typeLabel = 'domena';
-                                if (($block['type'] ?? 'domain') === 'wildcard') {
-                                    $typeLabel = 'wzorzec';
-                                } elseif (($block['type'] ?? 'domain') === 'url_regex') {
-                                    $typeLabel = 'regex';
-                                }
-                                ?>
-                                <li class="quick-blocks__item">
-                                    <code><?= htmlspecialchars((string) $block['pattern']) ?></code>
-                                    <span class="quick-blocks__tag"><?= htmlspecialchars($typeLabel) ?></span>
-                                    <?php if ($canManageInternet): ?>
-                                        <form method="post" class="quick-blocks__remove-form">
-                                            <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken) ?>">
-                                            <input type="hidden" name="action" value="remove_quick_block">
-                                            <input type="hidden" name="application_id" value="<?= htmlspecialchars($applicationId) ?>">
-                                            <input type="hidden" name="block_id" value="<?= (int) $block['id'] ?>">
-                                            <button type="submit" class="quick-blocks__remove" aria-label="Usuń blokadę <?= htmlspecialchars((string) $block['pattern']) ?>">×</button>
-                                        </form>
-                                    <?php endif; ?>
-                                </li>
-                            <?php endforeach; ?>
-                        </ul>
-                    <?php else: ?>
-                        <p class="muted">Brak dodatkowych blokad dla tego komputera.</p>
-                    <?php endif; ?>
-                </div>
-                <div class="internet__quick-blocks-list">
-                    <h3>Odblokowane strony</h3>
-                    <?php if ($deviceUnblocks): ?>
-                        <ul class="quick-blocks__list">
-                            <?php foreach ($deviceUnblocks as $entry): ?>
-                                <?php if (!isset($entry['id'])) { continue; }
-                                $typeLabel = 'domena';
-                                if (($entry['type'] ?? 'domain') === 'wildcard') {
-                                    $typeLabel = 'wzorzec';
-                                }
-                                ?>
-                                <li class="quick-blocks__item">
-                                    <code><?= htmlspecialchars((string) $entry['pattern']) ?></code>
-                                    <span class="quick-blocks__tag"><?= htmlspecialchars($typeLabel) ?></span>
-                                    <?php if ($canManageInternet): ?>
-                                        <form method="post" class="quick-blocks__remove-form">
-                                            <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken) ?>">
-                                            <input type="hidden" name="action" value="remove_quick_unblock">
-                                            <input type="hidden" name="application_id" value="<?= htmlspecialchars($applicationId) ?>">
-                                            <input type="hidden" name="unblock_id" value="<?= (int) $entry['id'] ?>">
-                                            <button type="submit" class="quick-blocks__remove" aria-label="Usuń odblokowanie <?= htmlspecialchars((string) $entry['pattern']) ?>">×</button>
-                                        </form>
-                                    <?php endif; ?>
-                                </li>
-                            <?php endforeach; ?>
-                        </ul>
-                    <?php else: ?>
-                        <p class="muted">Brak zdefiniowanych wyjątków od blokad.</p>
-                    <?php endif; ?>
+            </header>
+            <div class="internet__quick-blocks-grid">
+                <?php if ($canManageInternet): ?>
+                    <div class="internet__quick-blocks-forms">
+                        <form method="post" class="internet__quick-blocks-form">
+                            <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken) ?>">
+                            <input type="hidden" name="application_id" value="<?= htmlspecialchars($applicationId) ?>">
+                            <input type="hidden" name="action" value="add_quick_blocks">
+                            <div>
+                                <h3>Dodaj blokady</h3>
+                                <p class="muted">Wpisz domeny lub adresy URL rozdzielone przecinkami lub nową linią.</p>
+                            </div>
+                            <textarea name="quick_blocks" placeholder="np. tiktok.com, youtube.com"></textarea>
+                            <button class="btn" type="submit">Dodaj blokady</button>
+                        </form>
+
+                        <form method="post" class="internet__quick-blocks-form">
+                            <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken) ?>">
+                            <input type="hidden" name="application_id" value="<?= htmlspecialchars($applicationId) ?>">
+                            <input type="hidden" name="action" value="add_quick_unblocks">
+                            <div>
+                                <h3>Dodaj odblokowane strony</h3>
+                                <p class="muted">Adresy podane tutaj będą dozwolone niezależnie od trybu.</p>
+                            </div>
+                            <textarea name="quick_unblocks" placeholder="np. dziennik.edu.pl"></textarea>
+                            <button class="btn" type="submit">Dodaj wyjątki</button>
+                        </form>
+                    </div>
+                <?php else: ?>
+                    <div class="internet__quick-blocks-forms">
+                        <form class="internet__quick-blocks-form is-disabled">
+                            <div>
+                                <h3>Dodaj blokady</h3>
+                                <p class="muted">Brak uprawnień do zmiany blokad dla tego komputera.</p>
+                            </div>
+                        </form>
+                        <form class="internet__quick-blocks-form is-disabled">
+                            <div>
+                                <h3>Dodaj odblokowane strony</h3>
+                                <p class="muted">Brak uprawnień do modyfikacji wyjątków.</p>
+                            </div>
+                        </form>
+                    </div>
+                <?php endif; ?>
+
+                <div class="internet__quick-blocks-lists">
+                    <article class="internet__quick-blocks-list">
+                        <header class="internet__section-header">
+                            <div>
+                                <h3>Lista dodatkowych blokad (<?= (int) $quickBlockCount ?>)</h3>
+                                <p class="muted">Najczęściej używane blokady dodane ręcznie.</p>
+                            </div>
+                        </header>
+                        <?php if ($deviceBlocks): ?>
+                            <ul>
+                                <?php foreach ($deviceBlocks as $block): ?>
+                                    <li>
+                                        <div>
+                                            <strong><?= htmlspecialchars((string) ($block['value'] ?? '')) ?></strong>
+                                            <p class="muted">Dodano: <?= htmlspecialchars(format_datetime(parse_datetime((string) $block['created_at']), $preferredTimezone)) ?></p>
+                                        </div>
+                                        <?php if ($canManageInternet): ?>
+                                            <form method="post">
+                                                <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken) ?>">
+                                                <input type="hidden" name="application_id" value="<?= htmlspecialchars($applicationId) ?>">
+                                                <input type="hidden" name="action" value="remove_quick_block">
+                                                <input type="hidden" name="block_id" value="<?= (int) ($block['id'] ?? 0) ?>">
+                                                <button class="btn btn--ghost" type="submit">Usuń</button>
+                                            </form>
+                                        <?php endif; ?>
+                                    </li>
+                                <?php endforeach; ?>
+                            </ul>
+                        <?php else: ?>
+                            <p class="muted">Brak dodatkowych blokad.</p>
+                        <?php endif; ?>
+                    </article>
+
+                    <article class="internet__quick-blocks-list">
+                        <header class="internet__section-header">
+                            <div>
+                                <h3>Lista odblokowanych stron (<?= (int) $quickUnblockCount ?>)</h3>
+                                <p class="muted">Wyjątki stosowane ponad aktualnym trybem.</p>
+                            </div>
+                        </header>
+                        <?php if ($deviceUnblocks): ?>
+                            <ul>
+                                <?php foreach ($deviceUnblocks as $entry): ?>
+                                    <li>
+                                        <div>
+                                            <strong><?= htmlspecialchars((string) ($entry['value'] ?? '')) ?></strong>
+                                            <p class="muted">Dodano: <?= htmlspecialchars(format_datetime(parse_datetime((string) $entry['created_at']), $preferredTimezone)) ?></p>
+                                        </div>
+                                        <?php if ($canManageInternet): ?>
+                                            <form method="post">
+                                                <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken) ?>">
+                                                <input type="hidden" name="application_id" value="<?= htmlspecialchars($applicationId) ?>">
+                                                <input type="hidden" name="action" value="remove_quick_unblock">
+                                                <input type="hidden" name="unblock_id" value="<?= (int) ($entry['id'] ?? 0) ?>">
+                                                <button class="btn btn--ghost" type="submit">Usuń</button>
+                                            </form>
+                                        <?php endif; ?>
+                                    </li>
+                                <?php endforeach; ?>
+                            </ul>
+                        <?php else: ?>
+                            <p class="muted">Brak odblokowanych stron.</p>
+                        <?php endif; ?>
+                    </article>
                 </div>
             </div>
         </div>
     </section>
-
     <section class="internet__modes">
         <header class="internet__section-header">
             <div>
