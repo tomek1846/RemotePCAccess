@@ -208,12 +208,7 @@
         setText('[data-os-name]', osName);
         setText('[data-os-version]', osVersion);
         setText('[data-os-arch]', osArch);
-        setText('[data-os-agent]', computerInfo.agent_version || fallback.agent_version || 'Brak danych');
-        setText('[data-os-admin]', formatBoolean(computerInfo.agent_is_admin ?? fallback.agent_is_admin));
-        setText('[data-os-autostart]', formatBoolean(computerInfo.agent_autostart_enabled ?? fallback.agent_autostart_enabled, 'Włączony', 'Wyłączony'));
         setText('[data-os-user]', computerInfo.current_user || fallback.current_user || 'Brak danych');
-        setText('[data-os-ip-local]', computerInfo.local_ip || fallback.local_ip || 'Brak danych');
-        setText('[data-os-ip-public]', computerInfo.public_ip || fallback.public_ip || 'Brak danych');
         const osStatus = computerInfo.status?.label || 'Brak danych';
         const osStatusTarget = document.querySelector('[data-os-status]');
         if (osStatusTarget) {
