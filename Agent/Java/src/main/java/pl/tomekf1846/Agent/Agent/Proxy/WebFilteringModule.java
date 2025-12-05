@@ -38,6 +38,9 @@ public final class WebFilteringModule implements AutoCloseable {
         }
         try {
             proxyServer.start();
+        } catch (IllegalStateException e) {
+            AgentLogger.log(LogCategory.INFO,
+                    "Pominięto uruchomienie modułu filtrowania podczas zamykania aplikacji: " + e.getMessage());
         } catch (Exception e) {
             AgentLogger.log(LogCategory.ERROR, "Nie udało się uruchomić modułu filtrowania: " + e.getMessage(), e);
         }

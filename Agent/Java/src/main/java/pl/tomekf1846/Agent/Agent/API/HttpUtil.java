@@ -18,6 +18,7 @@ public final class HttpUtil {
     private static volatile HttpClient client = createClient();
 
     private static final X509TrustManager TRUST_ALL_MANAGER = new TrustAllManager();
+    private static final boolean HTTP_DEBUG_LOGS = Boolean.getBoolean("remoteaccesor.http.debug");
 
     private static HttpClient createClient() {
         return configureInsecure(HttpClient.newBuilder())
@@ -58,7 +59,9 @@ public final class HttpUtil {
     }
 
     private static void resetClient(IOException cause) {
-        System.err.println("[HTTP] Resetting client after transport error: " + cause);
+        if (HTTP_DEBUG_LOGS) {
+            System.err.println("[HTTP] Resetting client after transport error: " + cause);
+        }
         synchronized (CLIENT_LOCK) {
             client = createClient();
         }
