@@ -1038,13 +1038,15 @@ function resolve_action_permission_keys(string $actionType, array $payload = [])
                 $required[] = 'file_manager_open_media';
             } else {
                 $required[] = 'file_manager_open_text';
-                $required[] = 'file_manager_open_media';
+            $required[] = 'file_manager_open_media';
             }
             break;
         case 'CONFIGURE_AUTOSTART':
             $required[] = 'can_manage_autostart';
             break;
         case 'APPLY_AGENT_UPDATE':
+            break;
+        case 'REFRESH_NETWORK_MAP':
             break;
         default:
             break;

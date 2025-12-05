@@ -258,6 +258,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $errors[] = 'Nie udało się usunąć odblokowania: ' . $exception->getMessage();
                 }
             }
+        } elseif ($action === 'refresh_network_map') {
+            if (!$canManageInternet) {
+                $errors[] = 'Nie masz uprawnień do odświeżenia mapy sieci.';
+            }
+
+            if (!$errors) {
+                try {
+                    queue_remote_action(
+                        $pdo,
+                        $applicationId,
+                        'REFRESH_NETWORK_MAP',
+                        ['source' => 'internet-page', 'queued_at' => gmdate(DATE_ATOM)],
+                        $currentUser['nickname'] ?? null
+                    );
+                    redirect_to_internet_page($applicationId, ['status' => 'network-map-queued']);
+                } catch (ComputerPermissionException $exception) {
+                    $errors[] = $exception->getMessage();
+                } catch (Throwable $exception) {
+                    $errors[] = 'Nie udało się zlecić odświeżenia mapy: ' . $exception->getMessage();
+                }
+            }
         }
     }
 }
@@ -348,6 +369,7 @@ $basePath = remoteaccesor_base_path();
 $applicationIdQuery = urlencode($applicationId);
 $backUrl = remoteaccesor_url('computer.php') . '?application_id=' . $applicationIdQuery;
 $historyClearUrl = remoteaccesor_url('Internet/index.php') . '?application_id=' . $applicationIdQuery;
+$networkMapUrl = remoteaccesor_url('API/network_map_view.php') . '?application_id=' . $applicationIdQuery;
 
 $statusParam = isset($_GET['status']) ? trim((string) $_GET['status']) : '';
 $flash = null;
@@ -367,6 +389,9 @@ if ($statusParam !== '') {
             break;
         case 'quick-unblock-removed':
             $flash = ['type' => 'success', 'message' => 'Usunięto odblokowanie strony.'];
+            break;
+        case 'network-map-queued':
+            $flash = ['type' => 'success', 'message' => 'Zlecono ponowne wygenerowanie mapy sieci.'];
             break;
     }
 }
@@ -419,7 +444,11 @@ $mandatoryWhitelistText = implode(', ', $mandatoryWhitelist);
 <main class="internet"
       data-internet-root
       data-safe-home="<?= htmlspecialchars((string) ($currentSafeHome ?? ''), ENT_QUOTES) ?>"
-      data-current-mode="<?= htmlspecialchars($currentMode, ENT_QUOTES) ?>">
+      data-current-mode="<?= htmlspecialchars($currentMode, ENT_QUOTES) ?>"
+      data-network-map-url="<?= htmlspecialchars($networkMapUrl, ENT_QUOTES) ?>"
+      data-application-id="<?= htmlspecialchars($applicationId, ENT_QUOTES) ?>"
+      data-network-map-can-label="<?= $canManageInternet ? '1' : '0' ?>"
+      data-csrf="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>">
     <?php if ($flash): ?>
         <div class="alert alert--<?= htmlspecialchars($flash['type']) ?>" role="status" data-auto-dismiss="6000">
             <?= htmlspecialchars($flash['message']) ?>
@@ -650,6 +679,36 @@ $mandatoryWhitelistText = implode(', ', $mandatoryWhitelist);
                     </footer>
                 </article>
             <?php endforeach; ?>
+        </div>
+    </section>
+
+    <section class="internet__network-map" data-network-map>
+        <header class="internet__section-header internet__network-map__header">
+            <div>
+                <h2>Mapa sieci agenta</h2>
+                <p>Ostatnia mapa urządzeń w sieci lokalnej wraz z kategoriami.</p>
+                <p class="muted" data-network-map-updated>Ostatnia aktualizacja: trwa wczytywanie…</p>
+            </div>
+            <div class="internet__network-map__actions">
+                <?php if ($canManageInternet): ?>
+                    <form method="post" class="internet__network-map__refresh">
+                        <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken) ?>">
+                        <input type="hidden" name="action" value="refresh_network_map">
+                        <input type="hidden" name="application_id" value="<?= htmlspecialchars($applicationId) ?>">
+                        <button type="submit" class="btn btn--ghost" data-network-map-refresh<?= $isOnline ? '' : ' disabled' ?>>
+                            Generuj nową mapę
+                        </button>
+                        <?php if (!$isOnline): ?>
+                            <span class="muted">Agent offline – zlecenie zostanie wykonane po połączeniu.</span>
+                        <?php endif; ?>
+                    </form>
+                <?php else: ?>
+                    <p class="muted">Brak uprawnień do odświeżania mapy dla tego komputera.</p>
+                <?php endif; ?>
+            </div>
+        </header>
+        <div class="internet__network-map__body" data-network-map-body>
+            <div class="network-map__placeholder">Ładowanie mapy sieci…</div>
         </div>
     </section>
 
