@@ -418,6 +418,7 @@ $mandatoryWhitelistText = implode(', ', $mandatoryWhitelist);
 </header>
 <main class="internet"
       data-internet-root
+      data-application-id="<?= htmlspecialchars($applicationId, ENT_QUOTES) ?>"
       data-safe-home="<?= htmlspecialchars((string) ($currentSafeHome ?? ''), ENT_QUOTES) ?>"
       data-current-mode="<?= htmlspecialchars($currentMode, ENT_QUOTES) ?>">
     <?php if ($flash): ?>
@@ -495,6 +496,43 @@ $mandatoryWhitelistText = implode(', ', $mandatoryWhitelist);
             <?php else: ?>
                 <p class="muted">Zmiana ustawień jest niedostępna dla tego komputera.</p>
             <?php endif; ?>
+        </div>
+    </section>
+
+    <section class="internet__network-map" id="network-map">
+        <header class="internet__section-header">
+            <div>
+                <h2>Mapa sieci agenta</h2>
+                <p>Agent zbiera topologię sieci przy starcie i przesyła ją do serwera. Ostatnia mapa jest zawsze dostępna poniżej.</p>
+            </div>
+            <div class="network-map__actions">
+                <button type="button" class="btn" data-network-refresh>
+                    <span class="network-map__spinner" aria-hidden="true"></span>
+                    <span data-network-refresh-label>Generuj mapę teraz</span>
+                </button>
+                <p class="network-map__hint">Możesz wymusić nowy skan sieci lokalnej i odświeżyć urządzenia.</p>
+            </div>
+        </header>
+
+        <div class="network-map__status" data-network-status>
+            Ostatnia mapa: brak danych. Agent wygeneruje ją automatycznie przy uruchomieniu.
+        </div>
+
+        <div class="network-map__content">
+            <aside class="network-map__legend">
+                <h3>Legenda</h3>
+                <ul>
+                    <li><span class="network-map__icon network-map__icon--router">🌐</span> Router / brama</li>
+                    <li><span class="network-map__icon network-map__icon--desktop">🖥️</span> Komputer</li>
+                    <li><span class="network-map__icon network-map__icon--mobile">📱</span> Telefon / tablet</li>
+                    <li><span class="network-map__icon network-map__icon--printer">🖨️</span> Drukarka / IoT</li>
+                </ul>
+                <p class="network-map__legend-note">Nadaj własną nazwę, aby łatwiej identyfikować urządzenia w sieci.</p>
+            </aside>
+
+            <div class="network-map__list" data-network-list>
+                <p class="muted">Mapa załaduje się automatycznie po otrzymaniu danych od agenta.</p>
+            </div>
         </div>
     </section>
 
