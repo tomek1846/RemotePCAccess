@@ -177,13 +177,12 @@ $basePath = remoteaccesor_base_path();
             <img src="<?= htmlspecialchars(remoteaccesor_asset('img/logo.png'), ENT_QUOTES) ?>" alt="RemoteAccesor" loading="lazy" />
         </div>
         <div>
-            <p class="eyebrow">Panel kontrolny</p>
             <h1>RemoteAccesor</h1>
+            <p>Strona Główna</p>
         </div>
     </div>
     <div class="topbar__meta topbar__meta--center">
-        <span class="pill pill--soft"><?= htmlspecialchars($isAdmin ? 'Administrator' : 'Użytkownik') ?></span>
-        <span class="topbar__clock">Aktualny czas: <strong data-live-clock><?= $now->format('d.m.Y H:i:s') ?></strong></span>
+        <span>Godzina i Data: <strong data-live-clock><?= $now->format('d.m.Y H:i:s') ?></strong></span>
     </div>
     <div class="topbar__actions">
         <div class="topbar__account" data-account>
@@ -212,142 +211,41 @@ $basePath = remoteaccesor_base_path();
         </div>
     </div>
 </header>
-<main class="page">
-    <section class="hero">
-        <div class="hero__content">
-            <p class="eyebrow">Nowy układ</p>
-            <h2>Przejrzysty podgląd wszystkich urządzeń</h2>
-            <p class="hero__lead">Szybsze filtrowanie, klarowne karty oraz uporządkowane sekcje dla interfejsów, bram i historii przeglądania.</p>
-            <div class="hero__actions">
-                <button type="button" class="btn btn--primary" data-token-modal-open>Dodaj komputer</button>
-                <a class="btn btn--ghost" href="https://remoteaccesor.tomekf1846.pl/Download" target="_blank" rel="noopener">Pobierz agenta</a>
-            </div>
-        </div>
-        <div class="hero__widgets">
-            <article class="widget">
-                <p class="widget__label">Konto</p>
-                <h3 class="widget__value"><?= htmlspecialchars($currentUser['nickname'] ?? 'Użytkownik') ?></h3>
-                <p class="widget__note"><?= htmlspecialchars($isAdmin ? 'Pełny dostęp administracyjny' : 'Standardowy dostęp do Twoich maszyn') ?></p>
-            </article>
-            <article class="widget">
-                <p class="widget__label">Czas serwera</p>
-                <h3 class="widget__value" data-live-clock><?= $now->format('d.m.Y H:i:s') ?></h3>
-                <p class="widget__note">Aktualizowany w czasie rzeczywistym</p>
-            </article>
-        </div>
-    </section>
-
-    <section class="stat-grid" aria-label="Podsumowanie statusów">
-        <article class="stat-card">
-            <div class="stat-card__icon stat-card__icon--all" aria-hidden="true"></div>
-            <div>
-                <p class="stat-card__label">Wszystkie urządzenia</p>
-                <p class="stat-card__value" data-summary="total"><?= $summary['total'] ?></p>
-            </div>
+<main class="container">
+    <section class="summary">
+        <article class="summary__card">
+            <span class="summary__label">Wszystkie</span>
+            <span class="summary__value" data-summary="total"><?= $summary['total'] ?></span>
         </article>
-        <article class="stat-card stat-card--online">
-            <div class="stat-card__icon stat-card__icon--online" aria-hidden="true"></div>
-            <div>
-                <p class="stat-card__label">Online</p>
-                <p class="stat-card__value" data-summary="online"><?= $summary['online'] ?></p>
-            </div>
+        <article class="summary__card summary__card--online">
+            <span class="summary__label">Online</span>
+            <span class="summary__value" data-summary="online"><?= $summary['online'] ?></span>
         </article>
-        <article class="stat-card stat-card--offline">
-            <div class="stat-card__icon stat-card__icon--offline" aria-hidden="true"></div>
-            <div>
-                <p class="stat-card__label">Offline</p>
-                <p class="stat-card__value" data-summary="offline"><?= $summary['offline'] ?></p>
-            </div>
+        <article class="summary__card summary__card--offline">
+            <span class="summary__label">Offline</span>
+            <span class="summary__value" data-summary="offline"><?= $summary['offline'] ?></span>
         </article>
-        <article class="stat-card stat-card--neutral">
-            <div class="stat-card__icon stat-card__icon--preview" aria-hidden="true"></div>
-            <div>
-                <p class="stat-card__label">Widok</p>
-                <p class="stat-card__value"><?= $viewMode === 'preview' ? 'Podgląd' : 'Lista' ?></p>
-            </div>
-        </article>
-    </section>
-
-    <section class="control-panel">
-        <div class="control-panel__row">
-            <div class="panel-card">
-                <div class="panel-card__header">
-                    <p class="eyebrow">Tryb wyświetlania</p>
-                    <span class="pill">Live</span>
-                </div>
-                <div class="pill-switch" role="group" aria-label="Tryb wyświetlania">
-                    <button type="button" data-view-mode="list" class="<?= $viewMode === 'list' ? 'is-active' : '' ?>" aria-pressed="<?= $viewMode === 'list' ? 'true' : 'false' ?>">Lista</button>
-                    <button type="button" data-view-mode="preview" class="<?= $viewMode === 'preview' ? 'is-active' : '' ?>" aria-pressed="<?= $viewMode === 'preview' ? 'true' : 'false' ?>">Podgląd</button>
-                </div>
-                <p class="panel-card__note">Przełącz pomiędzy kompaktowym widokiem listy a bogatym podglądem.</p>
-            </div>
-            <div class="panel-card">
-                <div class="panel-card__header">
-                    <p class="eyebrow">Filtry</p>
-                    <span class="pill pill--soft">Status</span>
-                </div>
-                <div class="chip-group" role="group" aria-label="Filtr statusu">
-                    <button type="button" class="chip is-active" data-filter="all">Wszystkie</button>
-                    <button type="button" class="chip" data-filter="online">Online</button>
-                    <button type="button" class="chip" data-filter="offline">Offline</button>
-                </div>
-                <p class="panel-card__note">Odfiltruj szum, aby szybko znaleźć właściwą maszynę.</p>
-            </div>
-            <div class="panel-card">
-                <div class="panel-card__header">
-                    <p class="eyebrow">Kategorie</p>
-                    <span class="pill pill--soft">Sekcje</span>
-                </div>
-                <p class="panel-card__note">Grupuj i ukrywaj interfejsy, bramy oraz odwiedzane strony w uporządkowanych okienkach.</p>
-                <div class="panel-card__actions">
-                    <button type="button" class="btn btn--ghost" data-category-modal-open>Zarządzaj kategoriami</button>
-                </div>
-            </div>
-        </div>
-        <div class="panel-card panel-card--wide">
-            <div class="panel-card__header">
-                <p class="eyebrow">Wyszukiwarka</p>
-                <span class="pill">Natychmiastowe filtrowanie</span>
-            </div>
-            <div class="control-panel__search">
-                <label for="search" class="sr-only">Wyszukaj komputer</label>
-                <input type="search" id="search" name="search" placeholder="Szukaj po nazwie, hoście, lokalizacji..." data-search-input />
-            </div>
-        </div>
-        <div class="tool-grid">
-            <article class="tool-card">
-                <div class="tool-card__icon" aria-hidden="true"></div>
-                <div>
-                    <h3>Interfejsy i bramy</h3>
-                    <p>Większe panele z pełną listą interfejsów i bram, zebrane w jednym miejscu.</p>
-                </div>
-            </article>
-            <article class="tool-card">
-                <div class="tool-card__icon tool-card__icon--history" aria-hidden="true"></div>
-                <div>
-                    <h3>Odwiedzane strony</h3>
-                    <p>Historia przeglądania jest dostępna w osobnym okienku, aby nie zagracać pulpitu.</p>
-                </div>
-            </article>
-            <article class="tool-card">
-                <div class="tool-card__icon tool-card__icon--shield" aria-hidden="true"></div>
-                <div>
-                    <h3>Zablokowane adresy</h3>
-                    <p>Lista blokad trzymana jest w oddzielnej sekcji, dzięki czemu łatwo ją przeglądać i edytować.</p>
-                </div>
-            </article>
-        </div>
     </section>
 
     <section class="board">
-        <div class="board__header">
-            <div>
-                <p class="eyebrow">Twoje urządzenia</p>
-                <h3>Przejrzysta tablica komputerów</h3>
+        <div class="board__controls">
+            <div class="board__controls-left">
+                <div class="board__view-toggle" role="group" aria-label="Tryb wyświetlania">
+                    <button type="button" data-view-mode="list" class="<?= $viewMode === 'list' ? 'is-active' : '' ?>" aria-pressed="<?= $viewMode === 'list' ? 'true' : 'false' ?>">Lista</button>
+                    <button type="button" data-view-mode="preview" class="<?= $viewMode === 'preview' ? 'is-active' : '' ?>" aria-pressed="<?= $viewMode === 'preview' ? 'true' : 'false' ?>">Podgląd</button>
+                </div>
+                <div class="board__search">
+                    <label for="search" class="sr-only">Wyszukaj komputer</label>
+                    <input type="search" id="search" name="search" placeholder="Szukaj po nazwie, hoście, lokalizacji..." data-search-input />
+                </div>
+            </div>
+            <div class="board__filters" role="group" aria-label="Filtr statusu">
+                <button type="button" class="is-active" data-filter="all">Wszystkie</button>
+                <button type="button" data-filter="online">Online</button>
+                <button type="button" data-filter="offline">Offline</button>
             </div>
             <div class="board__actions">
-                <button type="button" class="btn btn--ghost" data-token-modal-open>Dodaj komputer</button>
-                <button type="button" class="btn btn--primary" data-category-modal-open>Przypisz do kategorii</button>
+                <button type="button" class="btn btn--ghost board__manage-categories" data-category-modal-open>Zarządzaj kategoriami</button>
             </div>
         </div>
         <div class="board__grid" data-grid>
