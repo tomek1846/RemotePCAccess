@@ -2,8 +2,8 @@
 /* db.php – centralny plik połączenia z bazą */
 
 define('DB_HOST', '127.0.0.1');
-define('DB_NAME', 'tomekfpl_remoteaccesor_db');
-define('DB_USER', 'tomekfpl_remoteaccesor_db');
+define('DB_NAME', 'tomekfpl_remoteaccessor_db');
+define('DB_USER', 'tomekfpl_remoteaccessor_db');
 define('DB_PASS', 'xanGchaDBnbPkyQzqD9b');
 define('DB_CHARSET', 'utf8mb4');
 

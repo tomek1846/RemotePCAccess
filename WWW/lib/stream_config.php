@@ -59,22 +59,22 @@ if (!defined('REMOTEACCESOR_STREAM_PREFERENCES_TABLE')) {
     define('REMOTEACCESOR_STREAM_PREFERENCES_TABLE', 'screen_stream_preferences');
 }
 
-function remoteaccesor_stream_configuration_defaults(): array
+function remoteaccessor_stream_configuration_defaults(): array
 {
     return REMOTEACCESOR_STREAM_DEFAULTS;
 }
 
-function remoteaccesor_stream_allowed_resolutions(): array
+function remoteaccessor_stream_allowed_resolutions(): array
 {
     return REMOTEACCESOR_STREAM_ALLOWED_RESOLUTIONS;
 }
 
-function remoteaccesor_stream_allowed_fps(): array
+function remoteaccessor_stream_allowed_fps(): array
 {
     return REMOTEACCESOR_STREAM_ALLOWED_FPS;
 }
 
-function remoteaccesor_stream_allowed_latencies(): array
+function remoteaccessor_stream_allowed_latencies(): array
 {
     $allowed = [];
     foreach (REMOTEACCESOR_STREAM_ALLOWED_LATENCIES as $milliseconds => $label) {
@@ -84,10 +84,10 @@ function remoteaccesor_stream_allowed_latencies(): array
     return $allowed;
 }
 
-function remoteaccesor_stream_latency_options(): array
+function remoteaccessor_stream_latency_options(): array
 {
     $options = [];
-    foreach (remoteaccesor_stream_allowed_latencies() as $milliseconds => $label) {
+    foreach (remoteaccessor_stream_allowed_latencies() as $milliseconds => $label) {
         $options[] = [
             'latency_ms' => (int) $milliseconds,
             'label' => $label,
@@ -100,25 +100,25 @@ function remoteaccesor_stream_latency_options(): array
     return $options;
 }
 
-function remoteaccesor_stream_sanitize_application_id(string $applicationId): string
+function remoteaccessor_stream_sanitize_application_id(string $applicationId): string
 {
     $clean = preg_replace('/[^a-zA-Z0-9_.-]+/', '_', $applicationId) ?? '';
     $clean = trim($clean, '._-');
     return $clean !== '' ? $clean : 'agent';
 }
 
-function remoteaccesor_stream_storage_dir(string $applicationId): string
+function remoteaccessor_stream_storage_dir(string $applicationId): string
 {
-    return REMOTEACCESOR_STREAM_STORAGE_BASE . '/' . remoteaccesor_stream_sanitize_application_id($applicationId);
+    return REMOTEACCESOR_STREAM_STORAGE_BASE . '/' . remoteaccessor_stream_sanitize_application_id($applicationId);
 }
 
-function remoteaccesor_stream_ensure_storage_dir(string $applicationId): string
+function remoteaccessor_stream_ensure_storage_dir(string $applicationId): string
 {
     $base = REMOTEACCESOR_STREAM_STORAGE_BASE;
     if (!is_dir($base) && !mkdir($base, 0775, true) && !is_dir($base)) {
         throw new RuntimeException('Nie można utworzyć katalogu na strumienie.');
     }
-    $dir = remoteaccesor_stream_storage_dir($applicationId);
+    $dir = remoteaccessor_stream_storage_dir($applicationId);
     if (!is_dir($dir) && !mkdir($dir, 0775, true) && !is_dir($dir)) {
         throw new RuntimeException('Nie można utworzyć katalogu strumienia.');
     }
@@ -126,26 +126,26 @@ function remoteaccesor_stream_ensure_storage_dir(string $applicationId): string
     return realpath($dir) ?: $dir;
 }
 
-function remoteaccesor_stream_configuration_path(string $applicationId): string
+function remoteaccessor_stream_configuration_path(string $applicationId): string
 {
-    return remoteaccesor_stream_storage_dir($applicationId) . '/' . REMOTEACCESOR_STREAM_CONFIG_FILE;
+    return remoteaccessor_stream_storage_dir($applicationId) . '/' . REMOTEACCESOR_STREAM_CONFIG_FILE;
 }
 
-function remoteaccesor_stream_load_configuration(string $applicationId): array
+function remoteaccessor_stream_load_configuration(string $applicationId): array
 {
-    $path = remoteaccesor_stream_configuration_path($applicationId);
+    $path = remoteaccessor_stream_configuration_path($applicationId);
     if (!is_file($path)) {
-        return remoteaccesor_stream_configuration_defaults();
+        return remoteaccessor_stream_configuration_defaults();
     }
 
     try {
         $data = json_decode((string) file_get_contents($path), true, 512, JSON_THROW_ON_ERROR);
         if (!is_array($data)) {
-            return remoteaccesor_stream_configuration_defaults();
+            return remoteaccessor_stream_configuration_defaults();
         }
-        $defaults = remoteaccesor_stream_configuration_defaults();
+        $defaults = remoteaccessor_stream_configuration_defaults();
         $merged = array_merge($defaults, array_intersect_key($data, $defaults));
-        $allowedLatencies = remoteaccesor_stream_allowed_latencies();
+        $allowedLatencies = remoteaccessor_stream_allowed_latencies();
         $latency = isset($merged['latency_ms']) ? (int) $merged['latency_ms'] : 0;
         if (!array_key_exists($latency, $allowedLatencies)) {
             $latency = 0;
@@ -160,23 +160,23 @@ function remoteaccesor_stream_load_configuration(string $applicationId): array
                     continue;
                 }
                 $monitorKey = (string) $key;
-                $normalized[$monitorKey] = remoteaccesor_stream_normalize_preference($value);
+                $normalized[$monitorKey] = remoteaccessor_stream_normalize_preference($value);
             }
             $merged['monitors'] = $normalized;
         }
         return $merged;
     } catch (Throwable $exception) {
-        error_log('RemoteAccesor: stream_load_configuration failed: ' . $exception->getMessage());
-        return remoteaccesor_stream_configuration_defaults();
+        error_log('RemoteAccessor: stream_load_configuration failed: ' . $exception->getMessage());
+        return remoteaccessor_stream_configuration_defaults();
     }
 }
 
-function remoteaccesor_stream_save_configuration(string $applicationId, array $config): void
+function remoteaccessor_stream_save_configuration(string $applicationId, array $config): void
 {
-    $dir = remoteaccesor_stream_ensure_storage_dir($applicationId);
+    $dir = remoteaccessor_stream_ensure_storage_dir($applicationId);
     $path = $dir . '/' . REMOTEACCESOR_STREAM_CONFIG_FILE;
     $payload = $config;
-    $allowedLatencies = remoteaccesor_stream_allowed_latencies();
+    $allowedLatencies = remoteaccessor_stream_allowed_latencies();
     $latency = isset($payload['latency_ms']) ? (int) $payload['latency_ms'] : 0;
     if (!array_key_exists($latency, $allowedLatencies)) {
         $latency = 0;
@@ -190,28 +190,28 @@ function remoteaccesor_stream_save_configuration(string $applicationId, array $c
             if (!is_array($value)) {
                 continue;
             }
-            $normalized[(string) $key] = remoteaccesor_stream_normalize_preference($value);
+            $normalized[(string) $key] = remoteaccessor_stream_normalize_preference($value);
         }
         $payload['monitors'] = $normalized;
     }
     file_put_contents($path, json_encode($payload, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT), LOCK_EX);
 }
 
-function remoteaccesor_stream_detect_resolution_key(array $config): ?string
+function remoteaccessor_stream_detect_resolution_key(array $config): ?string
 {
     $width = isset($config['width']) ? (int) $config['width'] : null;
     $height = isset($config['height']) ? (int) $config['height'] : null;
 
-    return remoteaccesor_stream_detect_resolution_key_from_values($width, $height);
+    return remoteaccessor_stream_detect_resolution_key_from_values($width, $height);
 }
 
-function remoteaccesor_stream_detect_resolution_key_from_values(?int $width, ?int $height): ?string
+function remoteaccessor_stream_detect_resolution_key_from_values(?int $width, ?int $height): ?string
 {
     if (!$width || !$height) {
         return null;
     }
 
-    foreach (remoteaccesor_stream_allowed_resolutions() as $key => $definition) {
+    foreach (remoteaccessor_stream_allowed_resolutions() as $key => $definition) {
         if ((int) $definition['width'] === $width && (int) $definition['height'] === $height) {
             return $key;
         }
@@ -220,7 +220,7 @@ function remoteaccesor_stream_detect_resolution_key_from_values(?int $width, ?in
     return $width . 'x' . $height;
 }
 
-function remoteaccesor_stream_normalize_preference(array $data): array
+function remoteaccessor_stream_normalize_preference(array $data): array
 {
     $width = isset($data['width']) ? (int) $data['width'] : 0;
     $height = isset($data['height']) ? (int) $data['height'] : 0;
@@ -234,7 +234,7 @@ function remoteaccesor_stream_normalize_preference(array $data): array
     if ($latencyMs < 0) {
         $latencyMs = 0;
     }
-    $allowedLatencies = remoteaccesor_stream_allowed_latencies();
+    $allowedLatencies = remoteaccessor_stream_allowed_latencies();
     if (!array_key_exists($latencyMs, $allowedLatencies)) {
         $latencyMs = 0;
     }
@@ -244,12 +244,12 @@ function remoteaccesor_stream_normalize_preference(array $data): array
         'height' => $height > 0 ? $height : 0,
         'fps' => $fps > 0 ? $fps : 0,
         'bitrate' => $bitrate !== '' ? $bitrate : null,
-        'resolution' => remoteaccesor_stream_detect_resolution_key_from_values($width, $height),
+        'resolution' => remoteaccessor_stream_detect_resolution_key_from_values($width, $height),
         'latency_ms' => $latencyMs,
     ];
 }
 
-function remoteaccesor_stream_configuration_monitor_map(array $config): array
+function remoteaccessor_stream_configuration_monitor_map(array $config): array
 {
     $monitors = [];
     $entries = $config['monitors'] ?? [];
@@ -261,13 +261,13 @@ function remoteaccesor_stream_configuration_monitor_map(array $config): array
         if (!is_array($value)) {
             continue;
         }
-        $monitors[(string) $key] = remoteaccesor_stream_normalize_preference($value);
+        $monitors[(string) $key] = remoteaccessor_stream_normalize_preference($value);
     }
 
     return $monitors;
 }
 
-function remoteaccesor_stream_ensure_preferences_table(PDO $pdo): void
+function remoteaccessor_stream_ensure_preferences_table(PDO $pdo): void
 {
     static $ensured = false;
 
@@ -304,19 +304,19 @@ SQL;
             $pdo->exec("ALTER TABLE `{$table}` ADD COLUMN `latency_ms` INT NOT NULL DEFAULT 0 AFTER `fps`");
         }
     } catch (Throwable $exception) {
-        error_log('RemoteAccesor: failed to ensure latency_ms column: ' . $exception->getMessage());
+        error_log('RemoteAccessor: failed to ensure latency_ms column: ' . $exception->getMessage());
     }
     $ensured = true;
 }
 
-function remoteaccesor_stream_save_user_preference(
+function remoteaccessor_stream_save_user_preference(
     PDO $pdo,
     int $accountId,
     string $applicationId,
     int $monitorId,
     array $preference
 ): void {
-    remoteaccesor_stream_ensure_preferences_table($pdo);
+    remoteaccessor_stream_ensure_preferences_table($pdo);
 
     $table = REMOTEACCESOR_STREAM_PREFERENCES_TABLE;
     $sql = <<<SQL
@@ -346,9 +346,9 @@ SQL;
     ]);
 }
 
-function remoteaccesor_stream_fetch_user_preferences(PDO $pdo, int $accountId, string $applicationId): array
+function remoteaccessor_stream_fetch_user_preferences(PDO $pdo, int $accountId, string $applicationId): array
 {
-    remoteaccesor_stream_ensure_preferences_table($pdo);
+    remoteaccessor_stream_ensure_preferences_table($pdo);
 
     $table = REMOTEACCESOR_STREAM_PREFERENCES_TABLE;
     $stmt = $pdo->prepare(<<<SQL
@@ -366,7 +366,7 @@ SQL);
     while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
         $monitorId = (string) ($row['monitor_id'] ?? '0');
         $preferences[$monitorId] = [
-            'resolution' => $row['resolution_key'] ?? remoteaccesor_stream_detect_resolution_key_from_values(
+            'resolution' => $row['resolution_key'] ?? remoteaccessor_stream_detect_resolution_key_from_values(
                 isset($row['width']) ? (int) $row['width'] : null,
                 isset($row['height']) ? (int) $row['height'] : null
             ),
@@ -376,7 +376,7 @@ SQL);
             'bitrate' => isset($row['bitrate']) && $row['bitrate'] !== '' ? (string) $row['bitrate'] : null,
         ];
         $latency = isset($row['latency_ms']) ? max(0, (int) $row['latency_ms']) : 0;
-        if (!array_key_exists($latency, remoteaccesor_stream_allowed_latencies())) {
+        if (!array_key_exists($latency, remoteaccessor_stream_allowed_latencies())) {
             $latency = 0;
         }
         $preferences[$monitorId]['latency_ms'] = $latency;

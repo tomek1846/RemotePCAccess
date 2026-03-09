@@ -178,7 +178,7 @@ public final class PanelSplashScreen {
 
         void setErrorStatus() {
             this.statusText = "Brak połączenia z internetem";
-            this.secondaryStatusText = "RemoteAccesor wymaga aktywnego dostępu do sieci. Sprawdź ustawienia i uruchom ponownie.";
+            this.secondaryStatusText = "RemoteAccessor wymaga aktywnego dostępu do sieci. Sprawdź ustawienia i uruchom ponownie.";
             this.progressValue = -1.0;
             this.errorStatus = true;
             repaint();
@@ -223,7 +223,7 @@ public final class PanelSplashScreen {
 
             g2.setColor(new Color(198, 210, 238));
             g2.setFont(getFont().deriveFont(28f));
-            String title = "RemoteAccesor";
+            String title = "RemoteAccessor";
             int titleWidth = g2.getFontMetrics().stringWidth(title);
             int titleX = (getWidth() - titleWidth) / 2;
             int titleY = getHeight() - 72;

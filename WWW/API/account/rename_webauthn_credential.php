@@ -58,7 +58,7 @@ if ($name !== '' && function_exists('mb_strlen') && mb_strlen($name) > 120) {
 }
 
 try {
-    $pdo = remoteaccesor_pdo();
+    $pdo = remoteaccessor_pdo();
     account_profile_ensure_schema($pdo);
     $stmt = $pdo->prepare('UPDATE account_webauthn_credentials SET name = :name WHERE id = :id AND account_id = :account');
     $stmt->execute([

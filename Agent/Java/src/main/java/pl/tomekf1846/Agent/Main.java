@@ -16,7 +16,7 @@ import pl.tomekf1846.Agent.Agent.Runtime.LibraryBootstrapper;
 import pl.tomekf1846.Agent.Agent.Runtime.ServiceResilience;
 import pl.tomekf1846.Agent.Agent.System.AgentRegistryStore;
 import pl.tomekf1846.Agent.Agent.System.AgentRegistryStore.AgentCredentials;
-import pl.tomekf1846.Agent.Agent.System.RemoteAccesorInfo;
+import pl.tomekf1846.Agent.Agent.System.RemoteAccessorInfo;
 import pl.tomekf1846.Agent.Agent.System.WinAPI;
 import pl.tomekf1846.Agent.Agent.Tasks.MessagePoller;
 
@@ -41,7 +41,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public final class Main {
-    public static final String API_BASE_URL = "https://remoteaccesor.tomekf1846.pl/API";
+    public static final String API_BASE_URL = "https://remoteaccessor.tomekf1846.pl/API";
     private static final String DEFAULT_AGENT_VERSION = "1.0.0";
     private static final String VERSION_RESOURCE = "/Agent-Data.yml";
     private static final Pattern AGENT_VERSION_PATTERN = Pattern.compile("agentVersion\\s*:\\s*(.+)");
@@ -80,8 +80,8 @@ public final class Main {
 
         copyAgentBinary(AgentDirectories.resolveAgentsDir());
 
-        System.setProperty("remoteaccesor.agent.version", AGENT_VERSION);
-        System.setProperty("remoteaccesor.panel.version", PANEL_VERSION);
+        System.setProperty("remoteaccessor.agent.version", AGENT_VERSION);
+        System.setProperty("remoteaccessor.panel.version", PANEL_VERSION);
 
         AgentCredentials stored = AgentRegistryStore.loadCredentials();
         if (stored.isValid()) {
@@ -102,7 +102,7 @@ public final class Main {
 
     private static void performRemoval() {
         RemovalLog log = new RemovalLog();
-        log.info("=== Rozpoczynanie usuwania RemoteAccesor Agent " + AGENT_VERSION + " ===");
+        log.info("=== Rozpoczynanie usuwania RemoteAccessor Agent " + AGENT_VERSION + " ===");
 
         if (!isWindows()) {
             log.warn("Pełne usuwanie jest w pełni obsługiwane wyłącznie w systemie Windows.");
@@ -139,7 +139,7 @@ public final class Main {
         log.info("Proces usuwania został zakończony.");
         Path report = log.flush();
         if (report != null) {
-            System.out.println("[RemoteAccesor] Zapisano raport usuwania: " + report);
+            System.out.println("[RemoteAccessor] Zapisano raport usuwania: " + report);
         }
     }
 
@@ -186,7 +186,7 @@ public final class Main {
     }
 
     private static void registerAndStart() throws Exception {
-        Map<String, Object> local = RemoteAccesorInfo.collect();
+        Map<String, Object> local = RemoteAccessorInfo.collect();
         String ipinfoRaw = HttpUtil.get("https://ipinfo.io/json");
         Map<String, Object> ipinfo = MAPPER.readValue(ipinfoRaw, new TypeReference<>() {});
 
@@ -326,18 +326,18 @@ public final class Main {
             }
 
             synchronizeArtifact(distributionRoot, AgentDirectories.resolveAgentsJarDir(),
-                    "RemoteAccesor-Agent-" + AGENT_VERSION + ".jar");
+                    "RemoteAccessor-Agent-" + AGENT_VERSION + ".jar");
             synchronizeArtifact(distributionRoot, AgentDirectories.resolveAgentsJarDir(),
-                    "RemoteAccesor-Panel-" + AGENT_VERSION + ".jar");
+                    "RemoteAccessor-Panel-" + AGENT_VERSION + ".jar");
             synchronizeArtifact(distributionRoot, AgentDirectories.resolveAgentsJarDir(),
-                    "RemoteAccesor-ALL-" + AGENT_VERSION + ".jar");
+                    "RemoteAccessor-ALL-" + AGENT_VERSION + ".jar");
 
             synchronizeArtifact(distributionRoot, AgentDirectories.resolveAgentsWindowsAllDir(),
-                    "RemoteAccesor-Agent-" + AGENT_VERSION + ".exe");
+                    "RemoteAccessor-Agent-" + AGENT_VERSION + ".exe");
             synchronizeArtifact(distributionRoot, AgentDirectories.resolveAgentsWindowsAllDir(),
-                    "RemoteAccesor-Panel-" + AGENT_VERSION + ".exe");
+                    "RemoteAccessor-Panel-" + AGENT_VERSION + ".exe");
             synchronizeArtifact(distributionRoot, AgentDirectories.resolveAgentsWindowsDir(),
-                    "RemoteAccesor-ALL.msi");
+                    "RemoteAccessor-ALL.msi");
         } catch (Exception e) {
             AgentLogger.log(LogCategory.ERROR, "Nie udało się zsynchronizować plików dystrybucyjnych agenta.", e);
         }
@@ -569,11 +569,11 @@ public final class Main {
 
         Path flush() {
             try {
-                Path target = Files.createTempFile("RemoteAccesor-removal-", ".log");
+                Path target = Files.createTempFile("RemoteAccessor-removal-", ".log");
                 Files.write(target, lines, StandardCharsets.UTF_8);
                 return target;
             } catch (IOException e) {
-                System.err.println("[RemoteAccesor] Nie udało się zapisać raportu usuwania: " + e.getMessage());
+                System.err.println("[RemoteAccessor] Nie udało się zapisać raportu usuwania: " + e.getMessage());
                 return null;
             }
         }

@@ -48,16 +48,16 @@ $onlineAdmins = [];
 $onlineUsers = [];
 
 try {
-    $pdo = remoteaccesor_pdo();
+    $pdo = remoteaccessor_pdo();
 } catch (Throwable $exception) {
-    remoteaccesor_render_error(
+    remoteaccessor_render_error(
         'Błąd bazy danych',
         'Nie udało się połączyć z bazą danych panelu administratora.',
         500,
         $exception,
         null,
         null,
-        remoteaccesor_url('Admin/index.php')
+        remoteaccessor_url('Admin/index.php')
     );
 }
 
@@ -101,14 +101,14 @@ if ($pdo) {
             }
         }
     } catch (Throwable $exception) {
-        remoteaccesor_render_error(
+        remoteaccessor_render_error(
             'Błąd bazy danych',
             'Nie udało się pobrać listy komputerów.',
             500,
             $exception,
             null,
             null,
-            remoteaccesor_url('Admin/index.php')
+            remoteaccessor_url('Admin/index.php')
         );
     }
 
@@ -254,7 +254,7 @@ function admin_external_profile_url($userId): ?string
         return null;
     }
 
-    return 'https://remoteaccesor.tomekf1846.pl/Profile/user.php?userid=' . rawurlencode($userId);
+    return 'https://remoteaccessor.tomekf1846.pl/Profile/user.php?userid=' . rawurlencode($userId);
 }
 
 function admin_dashboard_chart(array $data, int $total): array
@@ -411,32 +411,32 @@ $quickActions = [
     [
         'label' => 'Zarządzanie użytkownikami',
         'description' => 'Wyszukaj konta, edytuj dane i blokuj dostęp.',
-        'href' => remoteaccesor_url('Admin/users.php'),
+        'href' => remoteaccessor_url('Admin/users.php'),
     ],
     [
         'label' => 'Zarządzanie agentami',
         'description' => 'Kontroluj uprawnienia komputerów i tryby blokady.',
-        'href' => remoteaccesor_url('Admin/agents.php'),
+        'href' => remoteaccessor_url('Admin/agents.php'),
     ],
     [
         'label' => 'Terminal zdalny',
         'description' => 'Przeglądaj i wysyłaj polecenia do agentów.',
-        'href' => remoteaccesor_url('Terminal/index.php'),
+        'href' => remoteaccessor_url('Terminal/index.php'),
     ],
     [
         'label' => 'Menedżer plików',
         'description' => 'Zdalnie zarządzaj plikami i katalogami.',
-        'href' => remoteaccesor_url('FileManager/index.php'),
+        'href' => remoteaccessor_url('FileManager/index.php'),
     ],
     [
         'label' => 'Komunikaty',
         'description' => 'Informuj użytkowników o planowanych działaniach.',
-        'href' => remoteaccesor_url('Komunikaty/index.php'),
+        'href' => remoteaccessor_url('Komunikaty/index.php'),
     ],
     [
         'label' => 'Panel logów błędów',
         'description' => 'Szybko reaguj na komunikaty o błędach systemu.',
-        'href' => remoteaccesor_url('LogErrors/index.php'),
+        'href' => remoteaccessor_url('LogErrors/index.php'),
     ],
 ];
 
@@ -444,19 +444,19 @@ $supportModules = [
     [
         'title' => 'Monitorowanie logów',
         'content' => 'Sprawdź szczegółowe logi serwera i eksportuj wpisy do analizy.',
-        'href' => remoteaccesor_url('LogErrors/index.php'),
+        'href' => remoteaccessor_url('LogErrors/index.php'),
         'link_label' => 'Przejdź do logów',
     ],
     [
         'title' => 'Guard API',
         'content' => 'Konfiguruj limity i zabezpieczenia zewnętrznych integracji.',
-        'href' => remoteaccesor_url('api_guard.php'),
+        'href' => remoteaccessor_url('api_guard.php'),
         'link_label' => 'Otwórz Guard API',
     ],
     [
         'title' => 'Profil użytkownika',
         'content' => 'Sprawdź ustawienia i bezpieczeństwo swojego konta.',
-        'href' => remoteaccesor_url('Profile/profile.php'),
+        'href' => remoteaccessor_url('Profile/profile.php'),
         'link_label' => 'Mój profil',
     ],
 ];
@@ -938,7 +938,7 @@ $windowCounter = 0;
                     <?php endforeach; ?>
                 </div>
                 <div class="log-window__actions">
-                    <a class="btn btn--ghost" href="<?= htmlspecialchars(remoteaccesor_url('LogErrors/index.php'), ENT_QUOTES) ?>">Pełny panel logów</a>
+                    <a class="btn btn--ghost" href="<?= htmlspecialchars(remoteaccessor_url('LogErrors/index.php'), ENT_QUOTES) ?>">Pełny panel logów</a>
                 </div>
             <?php endif; ?>
         </div>

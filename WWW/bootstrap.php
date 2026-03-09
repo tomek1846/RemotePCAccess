@@ -2,9 +2,9 @@
 declare(strict_types=1);
 
 /**
- * Resolve shared PDO instance for the RemoteAccesor web layer.
+ * Resolve shared PDO instance for the RemoteAccessor web layer.
  */
-function remoteaccesor_pdo(): PDO
+function remoteaccessor_pdo(): PDO
 {
     static $pdo = null;
 
@@ -86,7 +86,7 @@ function remoteaccesor_pdo(): PDO
     return $pdo;
 }
 
-function remoteaccesor_track_session_activity(): void
+function remoteaccessor_track_session_activity(): void
 {
     static $tracked = false;
 
@@ -110,4 +110,4 @@ function remoteaccesor_track_session_activity(): void
     }
 }
 
-remoteaccesor_track_session_activity();
+remoteaccessor_track_session_activity();

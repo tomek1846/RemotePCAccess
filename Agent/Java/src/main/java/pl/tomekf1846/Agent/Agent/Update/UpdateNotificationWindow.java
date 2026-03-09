@@ -440,7 +440,7 @@ final class UpdateNotificationWindow {
             }
 
             JLabel brandLabel = createLabel(Font.BOLD, 58);
-            setCenteredHtml(brandLabel, "RemoteAccesor");
+            setCenteredHtml(brandLabel, "RemoteAccessor");
             content.add(brandLabel);
             addVerticalSpacing(28);
 

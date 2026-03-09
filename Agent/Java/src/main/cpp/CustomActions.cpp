@@ -21,8 +21,8 @@
 
 namespace
 {
-    constexpr wchar_t kDefaultLoginBase[] = L"https://remoteaccesor.tomekf1846.pl";
-    constexpr wchar_t kDefaultApiBase[] = L"https://remoteaccesor.com/API/Instalator/";
+    constexpr wchar_t kDefaultLoginBase[] = L"https://remoteaccessor.tomekf1846.pl";
+    constexpr wchar_t kDefaultApiBase[] = L"https://remoteaccessor.com/API/Instalator/";
 
     class CustomActionException : public std::runtime_error
     {
@@ -122,7 +122,7 @@ namespace
         }
         if (message.empty())
         {
-            MsiRecordSetStringW(record, 0, L"Wystąpił nieoczekiwany błąd podczas łączenia z kontem RemoteAccesor.");
+            MsiRecordSetStringW(record, 0, L"Wystąpił nieoczekiwany błąd podczas łączenia z kontem RemoteAccessor.");
         }
         else
         {
@@ -134,7 +134,7 @@ namespace
     [[noreturn]] void FailWithUserMessage(MSIHANDLE hInstall, const std::wstring &message)
     {
         ShowError(hInstall, message);
-        throw CustomActionException(message.empty() ? L"RemoteAccesor custom action failure" : message);
+        throw CustomActionException(message.empty() ? L"RemoteAccessor custom action failure" : message);
     }
 
     std::wstring GetProperty(MSIHANDLE hInstall, const std::wstring &name)
@@ -174,19 +174,19 @@ namespace
     {
         try
         {
-            Log(hInstall, std::wstring(L"RemoteAccesor CustomAction: ") + actionName + L" starting");
+            Log(hInstall, std::wstring(L"RemoteAccessor CustomAction: ") + actionName + L" starting");
             callback();
-            Log(hInstall, std::wstring(L"RemoteAccesor CustomAction: ") + actionName + L" completed successfully");
+            Log(hInstall, std::wstring(L"RemoteAccessor CustomAction: ") + actionName + L" completed successfully");
             return ERROR_SUCCESS;
         }
         catch (const CustomActionException &)
         {
-            Log(hInstall, std::wstring(L"RemoteAccesor CustomAction: ") + actionName + L" failed with a handled error");
+            Log(hInstall, std::wstring(L"RemoteAccessor CustomAction: ") + actionName + L" failed with a handled error");
             return ERROR_INSTALL_FAILURE;
         }
         catch (const std::exception &)
         {
-            Log(hInstall, std::wstring(L"RemoteAccesor CustomAction: ") + actionName + L" unexpected error");
+            Log(hInstall, std::wstring(L"RemoteAccessor CustomAction: ") + actionName + L" unexpected error");
             ShowError(hInstall, L"Wystąpił nieoczekiwany błąd instalatora.");
             return ERROR_INSTALL_FAILURE;
         }
@@ -509,7 +509,7 @@ namespace
             resource = L"/";
         }
 
-        HINTERNET session = WinHttpOpen(L"RemoteAccesor-Installer",
+        HINTERNET session = WinHttpOpen(L"RemoteAccessor-Installer",
                                         WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
                                         WINHTTP_NO_PROXY_NAME,
                                         WINHTTP_NO_PROXY_BYPASS,
@@ -553,7 +553,7 @@ namespace
             FailWithUserMessage(hInstall, message);
         }
 
-        const wchar_t *userAgentHeader = L"User-Agent: RemoteAccesor-Installer\r\n";
+        const wchar_t *userAgentHeader = L"User-Agent: RemoteAccessor-Installer\r\n";
         WinHttpAddRequestHeaders(request, userAgentHeader, -1L, WINHTTP_ADDREQ_FLAG_ADD | WINHTTP_ADDREQ_FLAG_REPLACE);
         const wchar_t *contentHeaders = L"Content-Type: application/json\r\nAccept: application/json\r\n";
         WinHttpAddRequestHeaders(request, contentHeaders, -1L, WINHTTP_ADDREQ_FLAG_ADD);
@@ -650,10 +650,10 @@ namespace
         }
 
         response.body = std::move(responseBody);
-        response.appLoginHeader = QueryHeader(request, L"X-RemoteAccesor-App-Login");
-        response.messageHeader = QueryHeader(request, L"X-RemoteAccesor-Message");
-        response.challengeHeader = QueryHeader(request, L"X-RemoteAccesor-Challenge");
-        response.displayHeader = QueryHeader(request, L"X-RemoteAccesor-Display");
+        response.appLoginHeader = QueryHeader(request, L"X-RemoteAccessor-App-Login");
+        response.messageHeader = QueryHeader(request, L"X-RemoteAccessor-Message");
+        response.challengeHeader = QueryHeader(request, L"X-RemoteAccessor-Challenge");
+        response.displayHeader = QueryHeader(request, L"X-RemoteAccessor-Display");
 
         WinHttpCloseHandle(request);
         WinHttpCloseHandle(connection);
@@ -940,8 +940,8 @@ namespace
             {L"LANG_LANGUAGE_TITLE", L"Choose installer language"},
             {L"LANG_LANGUAGE_DESCRIPTION", L"Select the language that will be used during this setup."},
             {L"LANG_LANGUAGE_LABEL", L"Language:"},
-            {L"LANG_ACCOUNT_TITLE", L"Connect to RemoteAccesor"},
-            {L"LANG_ACCOUNT_DESCRIPTION", L"Sign in to your RemoteAccesor account to continue."},
+            {L"LANG_ACCOUNT_TITLE", L"Connect to RemoteAccessor"},
+            {L"LANG_ACCOUNT_DESCRIPTION", L"Sign in to your RemoteAccessor account to continue."},
             {L"LANG_ACCOUNT_CODE_OPTION", L"Use login code"},
             {L"LANG_ACCOUNT_CLASSIC_OPTION", L"Classic sign-in"},
             {L"LANG_ACCOUNT_CLASSIC_NOTE", L"Enter your username or email together with the password."},
@@ -949,7 +949,7 @@ namespace
             {L"LANG_ACCOUNT_PASSWORD_LABEL", L"Password:"},
             {L"LANG_ACCOUNT_IDENTIFIER_ERROR", L"Provide your nickname or email."},
             {L"LANG_ACCOUNT_PASSWORD_ERROR", L"Provide your password."},
-            {L"LANG_ACCOUNT_CODE_NOTE", L"Enter the one-time login code you generated in the RemoteAccesor portal."},
+            {L"LANG_ACCOUNT_CODE_NOTE", L"Enter the one-time login code you generated in the RemoteAccessor portal."},
             {L"LANG_ACCOUNT_CODE_LABEL", L"Login code:"},
             {L"LANG_ACCOUNT_CODE_ERROR", L"Provide a login code to continue."},
             {L"LANG_TWO_FACTOR_TITLE", L"Two-factor verification"},
@@ -958,25 +958,25 @@ namespace
             {L"LANG_TWO_FACTOR_NOTE", L"Enter the code from your authenticator application."},
             {L"LANG_TWO_FACTOR_ERROR", L"Provide the verification code."},
             {L"LANG_PRODUCT_TITLE", L"Select product to install"},
-            {L"LANG_PRODUCT_DESCRIPTION", L"Choose which RemoteAccesor component should be installed on this device."},
-            {L"LANG_PRODUCT_AGENT", L"RemoteAccesor Agent"},
+            {L"LANG_PRODUCT_DESCRIPTION", L"Choose which RemoteAccessor component should be installed on this device."},
+            {L"LANG_PRODUCT_AGENT", L"RemoteAccessor Agent"},
             {L"LANG_PRODUCT_AGENT_DESC", L"Lightweight service that enables secure remote access on managed computers."},
-            {L"LANG_PRODUCT_PANEL", L"RemoteAccesor Panel"},
-            {L"LANG_PRODUCT_PANEL_DESC", L"Administration console used to supervise and control your RemoteAccesor fleet."},
+            {L"LANG_PRODUCT_PANEL", L"RemoteAccessor Panel"},
+            {L"LANG_PRODUCT_PANEL_DESC", L"Administration console used to supervise and control your RemoteAccessor fleet."},
             {L"LANG_INSTALLDIR_TITLE", L"Choose install folder"},
-            {L"LANG_INSTALLDIR_DESCRIPTION", L"Select where RemoteAccesor will be installed."},
+            {L"LANG_INSTALLDIR_DESCRIPTION", L"Select where RemoteAccessor will be installed."},
             {L"LANG_INSTALLDIR_BROWSE", L"Browse..."},
             {L"LANG_VERIFY_TITLE", L"Ready to install"},
             {L"LANG_VERIFY_DESCRIPTION", L"Click Install to begin the installation."},
             {L"LANG_VERIFY_INSTALL", L"Install"},
             {L"LANG_EXIT_TITLE", L"Installation complete"},
-            {L"LANG_EXIT_DESCRIPTION_PANEL", L"RemoteAccesor Panel has been installed successfully."},
-            {L"LANG_EXIT_DESCRIPTION_AGENT", L"RemoteAccesor Agent has been installed successfully."},
-            {L"LANG_EXIT_LAUNCH", L"Launch RemoteAccesor Panel"},
-            {L"LANG_EXIT_STARTMENU", L"Add RemoteAccesor Panel to Start menu"},
+            {L"LANG_EXIT_DESCRIPTION_PANEL", L"RemoteAccessor Panel has been installed successfully."},
+            {L"LANG_EXIT_DESCRIPTION_AGENT", L"RemoteAccessor Agent has been installed successfully."},
+            {L"LANG_EXIT_LAUNCH", L"Launch RemoteAccessor Panel"},
+            {L"LANG_EXIT_STARTMENU", L"Add RemoteAccessor Panel to Start menu"},
             {L"LANG_EXIT_DESKTOP", L"Create desktop shortcut"},
             {L"LANG_COMPAT_TITLE", L"Verify compatibility"},
-            {L"LANG_COMPAT_DESCRIPTION", L"We checked your system configuration to ensure RemoteAccesor runs smoothly."},
+            {L"LANG_COMPAT_DESCRIPTION", L"We checked your system configuration to ensure RemoteAccessor runs smoothly."},
             {L"LANG_COMPAT_NOTE", L"You can continue with the installation, but we recommend meeting the requirements below for the best experience."},
             {L"LANG_COMPAT_JAVA_LABEL", L"Java runtime (version 17 or newer)"},
             {L"LANG_COMPAT_OS_LABEL", L"Windows operating system"},
@@ -1003,8 +1003,8 @@ namespace
             {L"LANG_LANGUAGE_TITLE", L"Wybierz język instalatora"},
             {L"LANG_LANGUAGE_DESCRIPTION", L"Wskaż język, którego chcesz używać podczas instalacji."},
             {L"LANG_LANGUAGE_LABEL", L"Język:"},
-            {L"LANG_ACCOUNT_TITLE", L"Połącz z kontem RemoteAccesor"},
-            {L"LANG_ACCOUNT_DESCRIPTION", L"Zaloguj się do konta RemoteAccesor, aby kontynuować."},
+            {L"LANG_ACCOUNT_TITLE", L"Połącz z kontem RemoteAccessor"},
+            {L"LANG_ACCOUNT_DESCRIPTION", L"Zaloguj się do konta RemoteAccessor, aby kontynuować."},
             {L"LANG_ACCOUNT_CODE_OPTION", L"Użyj kodu logowania"},
             {L"LANG_ACCOUNT_CLASSIC_OPTION", L"Logowanie klasyczne"},
             {L"LANG_ACCOUNT_CLASSIC_NOTE", L"Wpisz login oraz hasło, aby kontynuować."},
@@ -1012,7 +1012,7 @@ namespace
             {L"LANG_ACCOUNT_PASSWORD_LABEL", L"Hasło:"},
             {L"LANG_ACCOUNT_IDENTIFIER_ERROR", L"Podaj nick lub adres e-mail."},
             {L"LANG_ACCOUNT_PASSWORD_ERROR", L"Podaj hasło."},
-            {L"LANG_ACCOUNT_CODE_NOTE", L"Wprowadź jednorazowy kod logowania wygenerowany w portalu RemoteAccesor."},
+            {L"LANG_ACCOUNT_CODE_NOTE", L"Wprowadź jednorazowy kod logowania wygenerowany w portalu RemoteAccessor."},
             {L"LANG_ACCOUNT_CODE_LABEL", L"Kod logowania:"},
             {L"LANG_ACCOUNT_CODE_ERROR", L"Aby kontynuować, podaj kod logowania."},
             {L"LANG_TWO_FACTOR_TITLE", L"Weryfikacja dwuetapowa"},
@@ -1021,25 +1021,25 @@ namespace
             {L"LANG_TWO_FACTOR_NOTE", L"Wpisz kod z aplikacji uwierzytelniającej."},
             {L"LANG_TWO_FACTOR_ERROR", L"Podaj kod weryfikacyjny."},
             {L"LANG_PRODUCT_TITLE", L"Wybierz produkt do instalacji"},
-            {L"LANG_PRODUCT_DESCRIPTION", L"Wybierz, który komponent RemoteAccesor ma zostać zainstalowany na tym urządzeniu."},
-            {L"LANG_PRODUCT_AGENT", L"RemoteAccesor Agent"},
+            {L"LANG_PRODUCT_DESCRIPTION", L"Wybierz, który komponent RemoteAccessor ma zostać zainstalowany na tym urządzeniu."},
+            {L"LANG_PRODUCT_AGENT", L"RemoteAccessor Agent"},
             {L"LANG_PRODUCT_AGENT_DESC", L"Lekki serwis umożliwiający bezpieczny dostęp zdalny na zarządzanych komputerach."},
-            {L"LANG_PRODUCT_PANEL", L"RemoteAccesor Panel"},
-            {L"LANG_PRODUCT_PANEL_DESC", L"Konsola administracyjna do nadzoru i sterowania flotą RemoteAccesor."},
+            {L"LANG_PRODUCT_PANEL", L"RemoteAccessor Panel"},
+            {L"LANG_PRODUCT_PANEL_DESC", L"Konsola administracyjna do nadzoru i sterowania flotą RemoteAccessor."},
             {L"LANG_INSTALLDIR_TITLE", L"Wybierz folder instalacyjny"},
-            {L"LANG_INSTALLDIR_DESCRIPTION", L"Określ, gdzie ma zostać zainstalowany RemoteAccesor."},
+            {L"LANG_INSTALLDIR_DESCRIPTION", L"Określ, gdzie ma zostać zainstalowany RemoteAccessor."},
             {L"LANG_INSTALLDIR_BROWSE", L"Przeglądaj..."},
             {L"LANG_VERIFY_TITLE", L"Gotowe do instalacji"},
             {L"LANG_VERIFY_DESCRIPTION", L"Kliknij Instaluj, aby rozpocząć instalację."},
             {L"LANG_VERIFY_INSTALL", L"Instaluj"},
             {L"LANG_EXIT_TITLE", L"Instalacja zakończona"},
-            {L"LANG_EXIT_DESCRIPTION_PANEL", L"RemoteAccesor Panel został pomyślnie zainstalowany."},
-            {L"LANG_EXIT_DESCRIPTION_AGENT", L"RemoteAccesor Agent został pomyślnie zainstalowany."},
-            {L"LANG_EXIT_LAUNCH", L"Uruchom RemoteAccesor Panel"},
-            {L"LANG_EXIT_STARTMENU", L"Dodaj RemoteAccesor Panel do menu Start"},
+            {L"LANG_EXIT_DESCRIPTION_PANEL", L"RemoteAccessor Panel został pomyślnie zainstalowany."},
+            {L"LANG_EXIT_DESCRIPTION_AGENT", L"RemoteAccessor Agent został pomyślnie zainstalowany."},
+            {L"LANG_EXIT_LAUNCH", L"Uruchom RemoteAccessor Panel"},
+            {L"LANG_EXIT_STARTMENU", L"Dodaj RemoteAccessor Panel do menu Start"},
             {L"LANG_EXIT_DESKTOP", L"Utwórz skrót na pulpicie"},
             {L"LANG_COMPAT_TITLE", L"Zweryfikuj zgodność"},
-            {L"LANG_COMPAT_DESCRIPTION", L"Sprawdziliśmy konfigurację systemu, aby upewnić się, że RemoteAccesor będzie działać płynnie."},
+            {L"LANG_COMPAT_DESCRIPTION", L"Sprawdziliśmy konfigurację systemu, aby upewnić się, że RemoteAccessor będzie działać płynnie."},
             {L"LANG_COMPAT_NOTE", L"Możesz kontynuować instalację, ale zalecamy spełnienie poniższych wymagań dla najlepszego działania."},
             {L"LANG_COMPAT_JAVA_LABEL", L"Środowisko Java (wersja 17 lub nowsza)"},
             {L"LANG_COMPAT_OS_LABEL", L"System operacyjny Windows"},

@@ -29,7 +29,7 @@ if ($accountId <= 0) {
 }
 
 try {
-    $pdo = remoteaccesor_pdo();
+    $pdo = remoteaccessor_pdo();
 } catch (Throwable $exception) {
     http_response_code(500);
     echo 'Brak połączenia z bazą danych.';
@@ -333,7 +333,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         ':id' => $accountId,
                     ]);
                     $displayName = $account['nickname'] ?: ($account['user_id'] ?? ('user-' . $accountId));
-                    $otpauth = totp_build_otpauth_uri($secret, $displayName, 'RemoteAccesor');
+                    $otpauth = totp_build_otpauth_uri($secret, $displayName, 'RemoteAccessor');
                     $_SESSION['admin_user_totp'][$accountId] = [
                         'secret' => $secret,
                         'otpauth' => $otpauth,
@@ -433,7 +433,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         'account_id' => $accountId,
                     ]);
                     $_SESSION['admin_user_alerts_global'] = 'Konto zostało usunięte.';
-                    header('Location: ' . remoteaccesor_url('Admin/users.php'));
+                    header('Location: ' . remoteaccessor_url('Admin/users.php'));
                     exit;
 
                 case 'assign_agent':
@@ -552,7 +552,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!empty($_SESSION['admin_user_totp'][$accountId]) || $totpFlash) {
             /* Keep TOTPs in session. */
         }
-        header('Location: ' . remoteaccesor_url('Admin/user.php') . '?id=' . $accountId);
+        header('Location: ' . remoteaccessor_url('Admin/user.php') . '?id=' . $accountId);
         exit;
     }
 }
@@ -803,7 +803,7 @@ admin_page_start(
                     <?php endforeach; ?>
                 </div>
             <?php endif; ?>
-            <a class="btn btn--ghost user-roles__manage" href="<?= htmlspecialchars(remoteaccesor_url('Admin/user_permissions.php'), ENT_QUOTES) ?>?id=<?= (int) $accountId ?>">
+            <a class="btn btn--ghost user-roles__manage" href="<?= htmlspecialchars(remoteaccessor_url('Admin/user_permissions.php'), ENT_QUOTES) ?>?id=<?= (int) $accountId ?>">
                 Zarządzaj rolami i uprawnieniami
             </a>
         </section>

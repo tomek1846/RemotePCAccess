@@ -34,14 +34,14 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
-public class RemoteAccesorInfo {
+public class RemoteAccessorInfo {
     private static final String UNKNOWN_LABEL = "Nieokreślono";
     private static final long PUBLIC_IP_CACHE_TTL_MS = 5 * 60 * 1000L;
     private static volatile String cachedPublicIp;
     private static volatile long cachedPublicIpAt;
 
     public static Map<String, Object> collect() {
-        System.out.println("[RemoteAccesor] Collecting local hardware information");
+        System.out.println("[RemoteAccessor] Collecting local hardware information");
         Map<String, Object> map = new HashMap<>();
 
         String computerName = System.getenv("COMPUTERNAME");
@@ -88,7 +88,7 @@ public class RemoteAccesorInfo {
         collectNetworkInfo(map);
         collectUserInfo(map);
 
-        System.out.println("[RemoteAccesor] Snapshot -> computer=" + computerName
+        System.out.println("[RemoteAccessor] Snapshot -> computer=" + computerName
                 + ", cpu=" + cpu
                 + ", gpu=" + gpu
                 + ", ram_mb=" + ram
@@ -412,9 +412,9 @@ public class RemoteAccesorInfo {
                 }
             }
         } catch (HeadlessException e) {
-            System.out.println("[RemoteAccesor] Pomijam zbieranie monitorów – środowisko headless: " + e.getMessage());
+            System.out.println("[RemoteAccessor] Pomijam zbieranie monitorów – środowisko headless: " + e.getMessage());
         } catch (Throwable t) {
-            System.out.println("[RemoteAccesor] Nie udało się zebrać informacji o monitorach: " + t.getMessage());
+            System.out.println("[RemoteAccessor] Nie udało się zebrać informacji o monitorach: " + t.getMessage());
         }
 
         map.put("monitor_count", monitorCount);
@@ -422,8 +422,8 @@ public class RemoteAccesorInfo {
             map.put("monitors", monitors);
         }
         if (monitorCount > 0) {
-            System.out.println("[RemoteAccesor] Wykryto monitory: " + monitorCount);
-            System.out.println("[RemoteAccesor] Szczegóły monitorów: " + monitors);
+            System.out.println("[RemoteAccessor] Wykryto monitory: " + monitorCount);
+            System.out.println("[RemoteAccessor] Szczegóły monitorów: " + monitors);
         }
     }
 
@@ -514,14 +514,14 @@ public class RemoteAccesorInfo {
     }
 
     private static String determineAgentVersion() {
-        String configured = System.getProperty("remoteaccesor.agent.version");
+        String configured = System.getProperty("remoteaccessor.agent.version");
         if ((configured == null || configured.isBlank())) {
-            configured = System.getProperty("remoteaccesor.agent.version");
+            configured = System.getProperty("remoteaccessor.agent.version");
         }
         if (configured != null && !configured.isBlank()) {
             return configured.trim();
         }
-        Package pkg = RemoteAccesorInfo.class.getPackage();
+        Package pkg = RemoteAccessorInfo.class.getPackage();
         if (pkg != null && pkg.getImplementationVersion() != null) {
             return pkg.getImplementationVersion();
         }

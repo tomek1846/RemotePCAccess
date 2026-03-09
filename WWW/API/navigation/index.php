@@ -68,7 +68,7 @@ $payload = [
 ];
 
 try {
-    $pdo = remoteaccesor_pdo();
+    $pdo = remoteaccessor_pdo();
     block_template_log_navigation($pdo, $payload);
     echo json_encode(['success' => true], JSON_UNESCAPED_UNICODE);
 } catch (Throwable $exception) {

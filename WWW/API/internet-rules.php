@@ -13,7 +13,7 @@ $applicationId = trim((string) ($_GET['application_id'] ?? ''));
 
 try {
     if ($applicationId !== '') {
-        $pdo = remoteaccesor_pdo();
+        $pdo = remoteaccessor_pdo();
         $ruleSet = block_template_device_rule_set($pdo, $applicationId);
     } else {
         $targetMode = $modeParam !== '' && strtolower($modeParam) !== 'global'

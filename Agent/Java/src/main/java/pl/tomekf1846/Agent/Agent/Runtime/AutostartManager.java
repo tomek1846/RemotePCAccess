@@ -10,9 +10,9 @@ import java.nio.file.Path;
 import java.util.Locale;
 
 public final class AutostartManager {
-    private static final String SHORTCUT_PRIMARY = "RemoteAccesor Agent.lnk";
+    private static final String SHORTCUT_PRIMARY = "RemoteAccessor Agent.lnk";
     private static final String SHORTCUT_FALLBACK = "SysInfo.lnk";
-    private static final String TASK_NAME = "RemoteAccesorAgentAutostart";
+    private static final String TASK_NAME = "RemoteAccessorAgentAutostart";
 
     private AutostartManager() {
     }

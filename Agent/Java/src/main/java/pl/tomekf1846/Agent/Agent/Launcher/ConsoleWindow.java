@@ -16,7 +16,7 @@ final class ConsoleWindow extends JFrame {
     private transient Runnable onClosed;
 
     ConsoleWindow() {
-        super("RemoteAccesor Agent Console");
+        super("RemoteAccessor Agent Console");
         setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
         textArea = new JTextArea();
         textArea.setEditable(false);

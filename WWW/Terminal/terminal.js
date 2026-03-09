@@ -148,8 +148,8 @@
         const placeholderFallback = input ? (input.getAttribute('placeholder') || '') : '';
 
         const STORAGE_KEYS = {
-            lineLimit: 'remoteaccesor.terminal.lineLimit',
-            wideLayout: 'remoteaccesor.terminal.isWide',
+            lineLimit: 'remoteaccessor.terminal.lineLimit',
+            wideLayout: 'remoteaccessor.terminal.isWide',
         };
 
         const ALERT_TONE_MAP = {

@@ -178,7 +178,7 @@ function block_template_mode_catalog(): array
             'blocked_wildcards' => ['*'],
             'blocked_regex' => [],
             'whitelist' => block_template_mandatory_whitelist(),
-            'note' => 'Dostęp ograniczony do witryn systemowych RemoteAccesor.',
+            'note' => 'Dostęp ograniczony do witryn systemowych RemoteAccessor.',
         ],
     ];
 
@@ -320,7 +320,7 @@ function block_template_add_device_blocks(PDO $pdo, string $applicationId, array
 
     foreach ($normalized as $host) {
         if (block_template_is_protected_block_target($host)) {
-            throw new InvalidArgumentException('Nie można zablokować stron systemowych RemoteAccesor.');
+            throw new InvalidArgumentException('Nie można zablokować stron systemowych RemoteAccessor.');
         }
 
         $classification = block_template_classify_block_entry($host);

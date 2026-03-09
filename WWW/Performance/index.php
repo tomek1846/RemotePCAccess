@@ -8,14 +8,14 @@ require_once __DIR__ . '/../lib/utils.php';
 
 $applicationId = isset($_GET['application_id']) ? trim((string) $_GET['application_id']) : '';
 if ($applicationId === '') {
-    remoteaccesor_render_error(
+    remoteaccessor_render_error(
         'Niepoprawne żądanie',
         'Brakuje parametru identyfikującego komputer (application_id).',
         400,
         null,
         null,
         null,
-        remoteaccesor_url('index.php')
+        remoteaccessor_url('index.php')
     );
 }
 
@@ -25,14 +25,14 @@ $accessibleAgents = $currentUser['agents'] ?? [];
 if (!$isAdmin) {
     $allowedSet = array_flip(array_map('strval', $accessibleAgents));
     if (!isset($allowedSet[$applicationId])) {
-        remoteaccesor_render_error(
+        remoteaccessor_render_error(
             'Brak uprawnień',
             'Nie masz dostępu do tego komputera.',
             403,
             null,
             null,
             null,
-            remoteaccesor_url()
+            remoteaccessor_url()
         );
     }
 }
@@ -41,17 +41,17 @@ $pdo = null;
 $computer = null;
 
 try {
-    $pdo = remoteaccesor_pdo();
+    $pdo = remoteaccessor_pdo();
     $computer = fetch_computer($pdo, $applicationId);
 } catch (Throwable $exception) {
-    remoteaccesor_render_error(
+    remoteaccessor_render_error(
         'Błąd bazy danych',
         'Nie udało się pobrać informacji o komputerze.',
         500,
         $exception,
         null,
         null,
-        remoteaccesor_url('computer.php') . '?application_id=' . urlencode($applicationId)
+        remoteaccessor_url('computer.php') . '?application_id=' . urlencode($applicationId)
     );
 }
 
@@ -80,9 +80,9 @@ $showSystemName = $customName && $customName !== $baseName;
 $stylesVersion = @filemtime(__DIR__ . '/../assets/styles.css') ?: time();
 $pageStylesVersion = @filemtime(__DIR__ . '/styles.css') ?: time();
 $pageScriptsVersion = @filemtime(__DIR__ . '/performance.js') ?: time();
-$basePath = remoteaccesor_base_path();
-$refreshUrl = remoteaccesor_url('API/performance_view.php') . '?application_id=' . urlencode($applicationId);
-$backUrl = remoteaccesor_url('computer.php') . '?application_id=' . urlencode($applicationId);
+$basePath = remoteaccessor_base_path();
+$refreshUrl = remoteaccessor_url('API/performance_view.php') . '?application_id=' . urlencode($applicationId);
+$backUrl = remoteaccessor_url('computer.php') . '?application_id=' . urlencode($applicationId);
 $now = new DateTimeImmutable('now');
 ?>
 <!DOCTYPE html>
@@ -91,18 +91,18 @@ $now = new DateTimeImmutable('now');
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="author" content="tomekf1846" />
-    <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.ico'), ENT_QUOTES) ?>">
-    <link rel="icon" type="image/png" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.png'), ENT_QUOTES) ?>">
+    <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(remoteaccessor_asset('img/logo.ico'), ENT_QUOTES) ?>">
+    <link rel="icon" type="image/png" href="<?= htmlspecialchars(remoteaccessor_asset('img/logo.png'), ENT_QUOTES) ?>">
     <title>Obciążenie – <?= htmlspecialchars($displayName) ?></title>
-    <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_asset('styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
-    <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_url('Performance/styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $pageStylesVersion) ?>">
-    <script defer src="<?= htmlspecialchars(remoteaccesor_url('Performance/performance.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $pageScriptsVersion) ?>" data-refresh-url="<?= htmlspecialchars($refreshUrl, ENT_QUOTES) ?>" data-application="<?= htmlspecialchars($applicationId, ENT_QUOTES) ?>" data-status="<?= htmlspecialchars($status['state'] ?? 'unknown', ENT_QUOTES) ?>"></script>
+    <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccessor_asset('styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
+    <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccessor_url('Performance/styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $pageStylesVersion) ?>">
+    <script defer src="<?= htmlspecialchars(remoteaccessor_url('Performance/performance.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $pageScriptsVersion) ?>" data-refresh-url="<?= htmlspecialchars($refreshUrl, ENT_QUOTES) ?>" data-application="<?= htmlspecialchars($applicationId, ENT_QUOTES) ?>" data-status="<?= htmlspecialchars($status['state'] ?? 'unknown', ENT_QUOTES) ?>"></script>
 </head>
 <body class="layout layout--performance<?= $isPanelApp ? ' layout--panel-app' : ' layout--browser' ?>" data-refresh-url="<?= htmlspecialchars($refreshUrl, ENT_QUOTES) ?>" data-application-id="<?= htmlspecialchars($applicationId, ENT_QUOTES) ?>" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>" data-refresh-interval="1500">
 <header class="topbar">
     <div class="topbar__brand">
         <div class="topbar__logo topbar__logo--image">
-            <img src="<?= htmlspecialchars(remoteaccesor_asset('img/logo.png'), ENT_QUOTES) ?>" alt="RemoteAccesor" loading="lazy" />
+            <img src="<?= htmlspecialchars(remoteaccessor_asset('img/logo.png'), ENT_QUOTES) ?>" alt="RemoteAccessor" loading="lazy" />
         </div>
         <div class="topbar__brand-text">
             <h1 data-display-name><?= htmlspecialchars($displayName) ?></h1>
@@ -276,7 +276,7 @@ $now = new DateTimeImmutable('now');
     </section>
 </main>
 <footer class="footer">
-    <small>© 2025 RemoteAccesor. Wszelkie prawa zastrzeżone.</small>
+    <small>© 2025 RemoteAccessor. Wszelkie prawa zastrzeżone.</small>
 </footer>
 </body>
 </html>

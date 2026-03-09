@@ -10,7 +10,7 @@ function admin_asset_url(string $asset): string
 {
     $normalized = ltrim($asset, '/');
     $path = __DIR__ . '/../assets/' . $normalized;
-    $url = remoteaccesor_asset($normalized);
+    $url = remoteaccessor_asset($normalized);
     $mtime = @filemtime($path);
     if ($mtime) {
         $url .= '?v=' . rawurlencode((string) $mtime);
@@ -26,31 +26,31 @@ function admin_nav_items(): array
             'id' => 'dashboard',
             'label' => 'Strona główna',
             'description' => 'Podsumowanie systemu',
-            'href' => remoteaccesor_url('Admin/index.php'),
+            'href' => remoteaccessor_url('Admin/index.php'),
         ],
         [
             'id' => 'users',
             'label' => 'Zarządzanie użytkownikami',
             'description' => 'Konta, bezpieczeństwo, blokady',
-            'href' => remoteaccesor_url('Admin/users.php'),
+            'href' => remoteaccessor_url('Admin/users.php'),
         ],
         [
             'id' => 'roles',
             'label' => 'Zarządzanie rolami',
             'description' => 'Tworzenie, edycja i statystyki ról',
-            'href' => remoteaccesor_url('Admin/roles.php'),
+            'href' => remoteaccessor_url('Admin/roles.php'),
         ],
         [
             'id' => 'agents',
             'label' => 'Zarządzanie agentami',
             'description' => 'Uprawnienia i widoczność komputerów',
-            'href' => remoteaccesor_url('Admin/agents.php'),
+            'href' => remoteaccessor_url('Admin/agents.php'),
         ],
         [
             'id' => 'tools',
             'label' => 'Baza Danych',
             'description' => 'Bezpośredni dostęp do bazy danych',
-            'href' => remoteaccesor_url('Admin/BazaDanych'),
+            'href' => remoteaccessor_url('Admin/BazaDanych'),
         ],
     ];
 }
@@ -58,7 +58,7 @@ function admin_nav_items(): array
 function admin_page_start(string $title, array $currentUser, string $activeNav = 'dashboard', array $options = []): void
 {
     $bodyClass = trim('admin-layout ' . ($options['body_class'] ?? ''));
-    $brandTitle = $options['brand_title'] ?? 'RemoteAccesor';
+    $brandTitle = $options['brand_title'] ?? 'RemoteAccessor';
     $brandTagline = $options['brand'] ?? 'Panel administratora';
     $subtitle = $options['subtitle'] ?? null;
     $styles = array_values(array_unique(array_merge(['styles.css'], $options['styles'] ?? [])));
@@ -88,7 +88,7 @@ function admin_page_start(string $title, array $currentUser, string $activeNav =
         $profileUserIdentifier = (string) $currentUser['id'];
     }
     $profileUserUrl = $profileUserIdentifier !== ''
-        ? remoteaccesor_url('Profile/user.php') . '?userid=' . rawurlencode($profileUserIdentifier)
+        ? remoteaccessor_url('Profile/user.php') . '?userid=' . rawurlencode($profileUserIdentifier)
         : null;
     $hasAdminAccess = !empty($currentUser['is_admin']);
     $isPanelApp = panel_client_is_app();
@@ -99,8 +99,8 @@ function admin_page_start(string $title, array $currentUser, string $activeNav =
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="author" content="tomekf1846">
-        <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.ico'), ENT_QUOTES) ?>">
-        <link rel="icon" type="image/png" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.png'), ENT_QUOTES) ?>">
+        <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(remoteaccessor_asset('img/logo.ico'), ENT_QUOTES) ?>">
+        <link rel="icon" type="image/png" href="<?= htmlspecialchars(remoteaccessor_asset('img/logo.png'), ENT_QUOTES) ?>">
         <title><?= htmlspecialchars($title) ?></title>
         <?php foreach ($styles as $style): ?>
             <link rel="stylesheet" href="<?= htmlspecialchars(admin_asset_url($style), ENT_QUOTES) ?>">
@@ -110,12 +110,12 @@ function admin_page_start(string $title, array $currentUser, string $activeNav =
         <?php endforeach; ?>
     </head>
     <body class="<?= htmlspecialchars($bodyClass) ?>"<?= $dataAttributes ?><?php if ($pageId): ?> data-admin-page="<?= htmlspecialchars($pageId) ?>"<?php endif; ?>>
-        <?php remoteaccesor_render_block_notice(); ?>
+        <?php remoteaccessor_render_block_notice(); ?>
         <header class="topbar topbar--admin">
             <div class="topbar__brand">
-                <a href="https://remoteaccesor.tomekf1846.pl/" class="topbar__brand-link" aria-label="Powrót do strony głównej RemoteAccesor">
+                <a href="https://remoteaccessor.tomekf1846.pl/" class="topbar__brand-link" aria-label="Powrót do strony głównej RemoteAccessor">
                     <div class="topbar__logo topbar__logo--image">
-                        <img src="<?= htmlspecialchars(remoteaccesor_asset('img/logo.png'), ENT_QUOTES) ?>" alt="RemoteAccesor" loading="lazy" />
+                        <img src="<?= htmlspecialchars(remoteaccessor_asset('img/logo.png'), ENT_QUOTES) ?>" alt="RemoteAccessor" loading="lazy" />
                     </div>
                     <div>
                         <h1><?= htmlspecialchars($brandTitle) ?></h1>
@@ -137,16 +137,16 @@ function admin_page_start(string $title, array $currentUser, string $activeNav =
                         <span class="topbar__caret" aria-hidden="true"></span>
                     </button>
                     <div class="topbar__dropdown" data-account-menu>
-                        <a href="<?= htmlspecialchars(remoteaccesor_url('../index.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Panel Główny</a>
+                        <a href="<?= htmlspecialchars(remoteaccessor_url('../index.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Panel Główny</a>
                         <?php if ($profileUserUrl !== null): ?>
                             <a href="<?= htmlspecialchars($profileUserUrl, ENT_QUOTES) ?>" class="topbar__dropdown-item">Mój Profil</a>
                         <?php endif; ?>
-                        <a href="<?= htmlspecialchars(remoteaccesor_url('Profile/profile.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Zarządzanie Profilem</a>
-                        <a href="<?= htmlspecialchars(remoteaccesor_url('Profile/profile.php#security'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Zabezpieczenia</a>
-                        <a href="<?= htmlspecialchars(remoteaccesor_url('Profile/profile.php#computers'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Dodawanie Komputera</a>
-                        <a href="<?= htmlspecialchars(remoteaccesor_url('Profile/profile.php#logincode'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Kod logowania</a>
+                        <a href="<?= htmlspecialchars(remoteaccessor_url('Profile/profile.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Zarządzanie Profilem</a>
+                        <a href="<?= htmlspecialchars(remoteaccessor_url('Profile/profile.php#security'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Zabezpieczenia</a>
+                        <a href="<?= htmlspecialchars(remoteaccessor_url('Profile/profile.php#computers'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Dodawanie Komputera</a>
+                        <a href="<?= htmlspecialchars(remoteaccessor_url('Profile/profile.php#logincode'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Kod logowania</a>
                         <?php if (!$isPanelApp): ?>
-                            <a href="<?= htmlspecialchars(remoteaccesor_url('logout.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Wyloguj się</a>
+                            <a href="<?= htmlspecialchars(remoteaccessor_url('logout.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Wyloguj się</a>
                         <?php endif; ?>
                     </div>
                 </div>

@@ -9,7 +9,7 @@ require_once __DIR__ . '/../lib/auth.php';
 require_once __DIR__ . '/../lib/utils.php';
 require_once __DIR__ . '/../lib/roles.php';
 
-$pdo = remoteaccesor_pdo();
+$pdo = remoteaccessor_pdo();
 auth_ensure_user_id_column($pdo);
 account_profile_ensure_schema($pdo);
 
@@ -18,14 +18,14 @@ $requestedId = $requestedIdParamProvided ? trim((string) $_GET['userid']) : '';
 
 if ($requestedIdParamProvided) {
     if ($requestedId === '' || !ctype_digit($requestedId)) {
-        remoteaccesor_render_error(
+        remoteaccessor_render_error(
             'Nieprawidłowe żądanie',
             'Podano nieprawidłowy identyfikator użytkownika.',
             400,
             null,
             null,
             null,
-            remoteaccesor_url('index.php')
+            remoteaccessor_url('index.php')
         );
     }
 } else {
@@ -35,14 +35,14 @@ if ($requestedIdParamProvided) {
     }
 
     if ($requestedId === '') {
-        remoteaccesor_render_error(
+        remoteaccessor_render_error(
             'Nie znaleziono użytkownika',
             'Nie udało się ustalić profilu bieżącego użytkownika.',
             404,
             null,
             null,
             null,
-            remoteaccesor_url('index.php')
+            remoteaccessor_url('index.php')
         );
     }
 }
@@ -56,14 +56,14 @@ try {
         $account = account_profile_fetch_account($pdo, (int) $foundId);
     }
 } catch (Throwable $exception) {
-    remoteaccesor_render_error(
+    remoteaccessor_render_error(
         'Błąd profilu',
         'Nie udało się pobrać danych profilu użytkownika.',
         500,
         $exception,
         null,
         null,
-        remoteaccesor_url('index.php')
+        remoteaccessor_url('index.php')
     );
 }
 
@@ -72,14 +72,14 @@ if (!$account && ctype_digit($requestedId)) {
 }
 
 if (!$account) {
-    remoteaccesor_render_error(
+    remoteaccessor_render_error(
         'Nie znaleziono użytkownika',
         'Profil użytkownika nie istnieje lub został usunięty.',
         404,
         null,
         null,
         null,
-        remoteaccesor_url('index.php')
+        remoteaccessor_url('index.php')
     );
 }
 
@@ -89,14 +89,14 @@ if ($profileUserIdentifier === '' && isset($currentUser['id'])) {
     $profileUserIdentifier = (string) $currentUser['id'];
 }
 $profileUserUrl = $profileUserIdentifier !== ''
-    ? remoteaccesor_url('Profile/user.php') . '?userid=' . rawurlencode($profileUserIdentifier)
+    ? remoteaccessor_url('Profile/user.php') . '?userid=' . rawurlencode($profileUserIdentifier)
     : null;
 $isOwnProfile = ((int) $account['id']) === ((int) ($currentUser['id'] ?? 0));
 $now = new DateTimeImmutable('now');
 $stylesVersion = @filemtime(__DIR__ . '/../assets/styles.css') ?: time();
 $profileStylesVersion = @filemtime(__DIR__ . '/../assets/user-profile.css') ?: time();
 $scriptsVersion = @filemtime(__DIR__ . '/../assets/app.js') ?: time();
-$basePath = remoteaccesor_base_path();
+$basePath = remoteaccessor_base_path();
 $csrfToken = auth_generate_csrf();
 $isPanelApp = panel_client_is_app();
 
@@ -282,7 +282,7 @@ if (is_string($updatedAtRaw) && $updatedAtRaw !== '') {
 }
 
 $userIdDisplay = (string) ($account['user_id'] ?? $account['id']);
-$profileUrl = remoteaccesor_url('Profile/profile.php');
+$profileUrl = remoteaccessor_url('Profile/profile.php');
 ?>
 <!DOCTYPE html>
 <html lang="pl">
@@ -290,23 +290,23 @@ $profileUrl = remoteaccesor_url('Profile/profile.php');
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="author" content="tomekf1846" />
-    <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.ico'), ENT_QUOTES) ?>">
-    <link rel="icon" type="image/png" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.png'), ENT_QUOTES) ?>">
-    <title>RemoteAccesor – profil <?= htmlspecialchars($displayName, ENT_QUOTES) ?></title>
-    <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_asset('styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
-    <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_asset('user-profile.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $profileStylesVersion) ?>">
-    <script defer src="<?= htmlspecialchars(remoteaccesor_asset('app.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $scriptsVersion) ?>"></script>
+    <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(remoteaccessor_asset('img/logo.ico'), ENT_QUOTES) ?>">
+    <link rel="icon" type="image/png" href="<?= htmlspecialchars(remoteaccessor_asset('img/logo.png'), ENT_QUOTES) ?>">
+    <title>RemoteAccessor – profil <?= htmlspecialchars($displayName, ENT_QUOTES) ?></title>
+    <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccessor_asset('styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
+    <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccessor_asset('user-profile.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $profileStylesVersion) ?>">
+    <script defer src="<?= htmlspecialchars(remoteaccessor_asset('app.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $scriptsVersion) ?>"></script>
 </head>
 <body class="layout layout--user-profile<?= $isPanelApp ? ' layout--panel-app' : '' ?>" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>" data-csrf="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>" data-panel-client="<?= $isPanelApp ? 'app' : 'browser' ?>">
-<?php remoteaccesor_render_block_notice(); ?>
+<?php remoteaccessor_render_block_notice(); ?>
 <header class="topbar">
     <div class="topbar__brand">
-        <a href="<?= htmlspecialchars(remoteaccesor_url('index.php'), ENT_QUOTES) ?>" class="topbar__brand-link">
+        <a href="<?= htmlspecialchars(remoteaccessor_url('index.php'), ENT_QUOTES) ?>" class="topbar__brand-link">
             <div class="topbar__logo topbar__logo--image">
-                <img src="<?= htmlspecialchars(remoteaccesor_asset('img/logo.png'), ENT_QUOTES) ?>" alt="RemoteAccesor" loading="lazy" />
+                <img src="<?= htmlspecialchars(remoteaccessor_asset('img/logo.png'), ENT_QUOTES) ?>" alt="RemoteAccessor" loading="lazy" />
             </div>
             <div>
-                <h1>RemoteAccesor</h1>
+                <h1>RemoteAccessor</h1>
                 <p>Centrum dowodzenia flotą komputerów</p>
             </div>
         </a>
@@ -325,16 +325,16 @@ $profileUrl = remoteaccesor_url('Profile/profile.php');
             </button>
             <div class="topbar__dropdown" data-account-menu>
                 <?php if ($isAdmin): ?>
-                    <a href="<?= htmlspecialchars(remoteaccesor_url('Admin/index.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Panel Admina</a>
+                    <a href="<?= htmlspecialchars(remoteaccessor_url('Admin/index.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Panel Admina</a>
                 <?php endif; ?>
                 <?php if ($profileUserUrl !== null): ?>
                     <a href="<?= htmlspecialchars($profileUserUrl, ENT_QUOTES) ?>" class="topbar__dropdown-item">Mój Profil</a>
                 <?php endif; ?>
-                <a href="<?= htmlspecialchars(remoteaccesor_url('Profile/profile.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Zarządzanie Profilem</a>
-                <a href="<?= htmlspecialchars(remoteaccesor_url('Profile/profile.php#security'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Zabezpieczenia</a>
-                <a href="<?= htmlspecialchars(remoteaccesor_url('Profile/profile.php#computers'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Dodawanie Komputera</a>
+                <a href="<?= htmlspecialchars(remoteaccessor_url('Profile/profile.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Zarządzanie Profilem</a>
+                <a href="<?= htmlspecialchars(remoteaccessor_url('Profile/profile.php#security'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Zabezpieczenia</a>
+                <a href="<?= htmlspecialchars(remoteaccessor_url('Profile/profile.php#computers'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Dodawanie Komputera</a>
                 <?php if (!$isPanelApp): ?>
-                    <a href="<?= htmlspecialchars(remoteaccesor_url('logout.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Wyloguj się</a>
+                    <a href="<?= htmlspecialchars(remoteaccessor_url('logout.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Wyloguj się</a>
                 <?php endif; ?>
             </div>
         </div>

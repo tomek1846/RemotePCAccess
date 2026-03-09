@@ -23,7 +23,7 @@ class StreamTest {
 
     @Test
     void configurationDefaultsAreApplied() {
-        StreamConfiguration configuration = StreamConfiguration.loadOrDefaults("https://remoteaccesor.tomekf1846.pl/API");
+        StreamConfiguration configuration = StreamConfiguration.loadOrDefaults("https://remoteaccessor.tomekf1846.pl/API");
         assertNotNull(configuration);
         assertEquals(1920, configuration.targetResolution().width);
         assertEquals(1080, configuration.targetResolution().height);

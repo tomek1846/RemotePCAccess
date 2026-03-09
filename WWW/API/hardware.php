@@ -42,7 +42,7 @@ if ($applicationId === '' || $token === '' || !$hardware) {
 }
 
 try {
-    $pdo = remoteaccesor_pdo();
+    $pdo = remoteaccessor_pdo();
 } catch (Throwable $e) {
     http_response_code(500);
     echo json_encode([

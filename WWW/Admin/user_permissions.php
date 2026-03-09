@@ -21,17 +21,17 @@ if ($accountId <= 0) {
 }
 
 try {
-    $pdo = remoteaccesor_pdo();
+    $pdo = remoteaccessor_pdo();
     roles_ensure_schema($pdo);
 } catch (Throwable $exception) {
-    remoteaccesor_render_error(
+    remoteaccessor_render_error(
         'Błąd bazy danych',
         'Nie udało się nawiązać połączenia z bazą danych.',
         500,
         $exception,
         null,
         null,
-        remoteaccesor_url('Admin/user_permissions.php')
+        remoteaccessor_url('Admin/user_permissions.php')
     );
 }
 
@@ -58,7 +58,7 @@ $csrfToken = auth_generate_csrf();
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = isset($_POST['action']) ? trim((string) $_POST['action']) : '';
     $token = isset($_POST['csrf']) ? (string) $_POST['csrf'] : '';
-    $redirectUrl = remoteaccesor_url('Admin/user_permissions.php') . '?id=' . $accountId;
+    $redirectUrl = remoteaccessor_url('Admin/user_permissions.php') . '?id=' . $accountId;
 
     try {
         if (!auth_validate_csrf($token)) {
@@ -161,7 +161,7 @@ admin_page_start(
             </div>
             <div class="user-permissions__actions">
                 <button type="submit" class="btn btn--primary">Zapisz role</button>
-                <a class="btn btn--ghost" href="<?= htmlspecialchars(remoteaccesor_url('Admin/user.php'), ENT_QUOTES) ?>?id=<?= $accountId ?>">Powrót do profilu</a>
+                <a class="btn btn--ghost" href="<?= htmlspecialchars(remoteaccessor_url('Admin/user.php'), ENT_QUOTES) ?>?id=<?= $accountId ?>">Powrót do profilu</a>
             </div>
         </form>
     </section>

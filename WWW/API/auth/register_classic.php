@@ -44,7 +44,7 @@ if ($email === '' || $password === '') {
 }
 
 try {
-    $pdo = remoteaccesor_pdo();
+    $pdo = remoteaccessor_pdo();
     $account = auth_register_with_password($pdo, $email, $password);
 
     $needsNickname = empty($account['nickname']);

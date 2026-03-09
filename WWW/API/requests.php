@@ -30,7 +30,7 @@ if ($applicationId === '' || $token === '') {
 }
 
 try {
-    $pdo = remoteaccesor_pdo();
+    $pdo = remoteaccessor_pdo();
 } catch (Throwable $e) {
     http_response_code(500);
     echo json_encode([
@@ -141,7 +141,7 @@ try {
     if ($updatePayload) {
         $targetId = isset($updatePayload['target_id']) ? (int) $updatePayload['target_id'] : 0;
         if ($targetId > 0) {
-            $updatePayload['download_url'] = remoteaccesor_url('API/download_update.php')
+            $updatePayload['download_url'] = remoteaccessor_url('API/download_update.php')
                 . '?application_id=' . rawurlencode($applicationId)
                 . '&token=' . rawurlencode($token)
                 . '&update_id=' . $targetId;

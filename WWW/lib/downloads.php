@@ -161,7 +161,7 @@ function download_sanitize_application_id(?string $raw): ?string
 
 function download_embed_metadata(string $sourcePath, array $entry, array $metadata): string
 {
-    $temporary = tempnam(sys_get_temp_dir(), 'remoteaccesor-download-');
+    $temporary = tempnam(sys_get_temp_dir(), 'remoteaccessor-download-');
     if ($temporary === false) {
         throw new RuntimeException('Nie udało się przygotować pliku do pobrania.');
     }
@@ -179,7 +179,7 @@ function download_embed_metadata(string $sourcePath, array $entry, array $metada
     if ($installerType === 'jar' && class_exists('ZipArchive')) {
         $zip = new ZipArchive();
         if ($zip->open($temporary) === true) {
-            $zip->addFromString('META-INF/remoteaccesor-download.json', $metadataJson);
+            $zip->addFromString('META-INF/remoteaccessor-download.json', $metadataJson);
             $zip->close();
 
             return $temporary;

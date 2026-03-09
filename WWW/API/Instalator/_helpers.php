@@ -22,7 +22,7 @@ if (!function_exists('installer_api_error')) {
             'error' => $error,
             'message' => $message,
         ], [
-            'X-RemoteAccesor-Message' => $message,
+            'X-RemoteAccessor-Message' => $message,
         ]);
         exit;
     }

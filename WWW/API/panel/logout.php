@@ -71,7 +71,7 @@ if (!is_string($token) || $token === '') {
 }
 
 try {
-    $pdo = remoteaccesor_pdo();
+    $pdo = remoteaccessor_pdo();
     $stmt = $pdo->prepare('UPDATE installer_login_tokens SET status = 0 WHERE token = :token');
     $stmt->execute([':token' => $token]);
     panel_info_clear_by_token($pdo, $token);
@@ -89,5 +89,5 @@ try {
 header('Content-Type: application/json; charset=utf-8');
 echo json_encode([
     'success' => true,
-    'command' => 'remoteaccesor://logout',
+    'command' => 'remoteaccessor://logout',
 ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);

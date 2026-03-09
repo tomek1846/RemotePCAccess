@@ -7,7 +7,7 @@ public final class PanelConfig {
     /**
      * Default address of the admin panel application.
      */
-    public static final String DEFAULT_PANEL_URL = "https://remoteaccesor.tomekf1846.pl/";
+    public static final String DEFAULT_PANEL_URL = "https://remoteaccessor.tomekf1846.pl/";
 
     private PanelConfig() {
     }

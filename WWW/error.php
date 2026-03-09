@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/lib/utils.php';
 
-$defaultHomeUrl = 'https://remoteaccesor.tomekf1846.pl/';
+$defaultHomeUrl = 'https://remoteaccessor.tomekf1846.pl/';
 
 if (!isset($errorCode)) {
     $errorCode = isset($_GET['code']) ? (int) $_GET['code'] : 500;
@@ -81,17 +81,17 @@ $errorCodeLabel = htmlspecialchars((string) $errorCode, ENT_QUOTES, 'UTF-8');
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex" />
-    <title><?= $errorTitleEscaped ?> – RemoteAccesor</title>
-    <link rel="icon" type="image/png" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.png'), ENT_QUOTES) ?>">
-    <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.ico'), ENT_QUOTES) ?>">
-    <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_asset('error.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
+    <title><?= $errorTitleEscaped ?> – RemoteAccessor</title>
+    <link rel="icon" type="image/png" href="<?= htmlspecialchars(remoteaccessor_asset('img/logo.png'), ENT_QUOTES) ?>">
+    <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(remoteaccessor_asset('img/logo.ico'), ENT_QUOTES) ?>">
+    <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccessor_asset('error.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
 </head>
 <body>
 <main class="error-shell" role="main">
     <div class="error-shell__content">
         <span class="<?= $badgeClass ?>">
             <span class="error-shell__code">Kod <?= $errorCodeLabel ?></span>
-            <span>RemoteAccesor</span>
+            <span>RemoteAccessor</span>
         </span>
         <h1 class="error-shell__title"><?= $errorTitleEscaped ?></h1>
         <p class="error-shell__subtitle"><?= $errorMessageEscaped ?></p>

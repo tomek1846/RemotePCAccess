@@ -30,7 +30,7 @@ if ($applicationId === '' || $token === '' || $updateId <= 0) {
 }
 
 try {
-    $pdo = remoteaccesor_pdo();
+    $pdo = remoteaccessor_pdo();
 } catch (Throwable $exception) {
     http_response_code(500);
     header('Content-Type: application/json; charset=utf-8');
@@ -83,7 +83,7 @@ if ($version === '') {
     $version = 'aktualizacja';
 }
 $safeVersion = preg_replace('/[^a-zA-Z0-9._-]+/', '-', $version) ?: 'aktualizacja';
-$downloadName = 'RemoteAccesor-Agent-' . $safeVersion . '.zip';
+$downloadName = 'RemoteAccessor-Agent-' . $safeVersion . '.zip';
 $fileSize = filesize($path);
 
 header('Content-Type: application/zip');

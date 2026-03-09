@@ -18,7 +18,7 @@ if (!function_exists('redirect_to_computer')) {
     function redirect_to_computer(string $applicationId, array $params = []): void
     {
         $query = array_merge(['application_id' => $applicationId], $params);
-        header('Location: ' . remoteaccesor_url('computer.php') . '?' . http_build_query($query));
+        header('Location: ' . remoteaccessor_url('computer.php') . '?' . http_build_query($query));
         exit;
     }
 }
@@ -230,14 +230,14 @@ if (!function_exists('summarize_monitors_for_hardware')) {
 
 $applicationId = isset($_GET['application_id']) ? trim((string) $_GET['application_id']) : '';
 if ($applicationId === '') {
-    remoteaccesor_render_error(
+    remoteaccessor_render_error(
             'Niepoprawne żądanie',
             'Brakuje parametru identyfikującego komputer (application_id).',
             400,
             null,
             null,
             null,
-            remoteaccesor_url('index.php')
+            remoteaccessor_url('index.php')
     );
 }
 
@@ -247,36 +247,36 @@ $accessibleAgents = $currentUser['agents'] ?? [];
 if (!$isAdmin) {
     $allowedSet = array_flip(array_map('strval', $accessibleAgents));
     if (!isset($allowedSet[$applicationId])) {
-        remoteaccesor_render_error(
+        remoteaccessor_render_error(
                 'Brak uprawnień',
                 'Nie masz dostępu do tego komputera.',
                 403,
                 null,
                 null,
                 null,
-                remoteaccesor_url()
+                remoteaccessor_url()
         );
     }
 }
 
 $pdo = null;
 try {
-    $pdo = remoteaccesor_pdo();
+    $pdo = remoteaccessor_pdo();
 } catch (Throwable $exception) {
-    remoteaccesor_render_error(
+    remoteaccessor_render_error(
             'Błąd bazy danych',
             'Nie udało się połączyć z bazą danych.',
             500,
             $exception,
             null,
             null,
-            remoteaccesor_url()
+            remoteaccessor_url()
     );
 }
 
 computer_onboarding_ensure_schema($pdo);
 if (!computer_onboarding_is_configured($pdo, $applicationId)) {
-    header('Location: ' . remoteaccesor_url('computer_setup.php') . '?application_id=' . urlencode($applicationId));
+    header('Location: ' . remoteaccessor_url('computer_setup.php') . '?application_id=' . urlencode($applicationId));
     exit;
 }
 
@@ -290,14 +290,14 @@ $remoteCommandIndex = RemoteCommand::indexByFormValue($remoteCommands);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!$pdo) {
-        remoteaccesor_render_error(
+        remoteaccessor_render_error(
                 'Błąd bazy danych',
                 'Nie udało się obsłużyć żądania. Spróbuj ponownie później.',
                 500,
                 null,
                 null,
                 null,
-                remoteaccesor_url('computer.php') . '?application_id=' . urlencode($applicationId)
+                remoteaccessor_url('computer.php') . '?application_id=' . urlencode($applicationId)
         );
     }
 
@@ -688,14 +688,14 @@ if ($pdo) {
     try {
         $computer = fetch_computer($pdo, $applicationId);
     } catch (Throwable $exception) {
-        remoteaccesor_render_error(
+        remoteaccessor_render_error(
                 'Błąd bazy danych',
                 'Nie udało się pobrać informacji o komputerze.',
                 500,
                 $exception,
                 null,
                 null,
-                remoteaccesor_url()
+                remoteaccessor_url()
         );
     }
 }
@@ -1010,7 +1010,7 @@ $agentIsAdmin = array_key_exists('agent_is_admin', $computer) ? (bool) $computer
 $agentAutostart = array_key_exists('agent_autostart_enabled', $computer) ? (bool) $computer['agent_autostart_enabled'] : null;
 $normalizedStatus = strtolower((string) ($status['state'] ?? ''));
 $isOffline = $normalizedStatus === 'offline';
-$offlineReasonLabel = remoteaccesor_format_offline_reason($status['offline_reason'] ?? null);
+$offlineReasonLabel = remoteaccessor_format_offline_reason($status['offline_reason'] ?? null);
 $offlineHeartbeatLabel = $lastHeartbeat ?: null;
 $offlineHeartbeatMessage = $offlineHeartbeatLabel
         ? 'Ostatni heartbeat: ' . $offlineHeartbeatLabel . '.'
@@ -1378,14 +1378,14 @@ $stylesVersion = @filemtime(__DIR__ . '/assets/styles.css') ?: time();
 $appScriptsVersion = @filemtime(__DIR__ . '/assets/app.js') ?: time();
 $detailsVersion = @filemtime(__DIR__ . '/assets/details.js') ?: time();
 $generatedAt = new DateTimeImmutable('now');
-$basePath = remoteaccesor_base_path();
-$defaultIconPng = remoteaccesor_asset('img/logo.png');
-$defaultIconIco = remoteaccesor_asset('img/logo.ico');
+$basePath = remoteaccessor_base_path();
+$defaultIconPng = remoteaccessor_asset('img/logo.png');
+$defaultIconIco = remoteaccessor_asset('img/logo.ico');
 $computerIconUrl = $defaultIconPng;
 $computerIconIco = $defaultIconIco;
 if ($onboardingData) {
     if (!empty($onboardingData['icon_path'])) {
-        $computerIconUrl = remoteaccesor_asset((string) $onboardingData['icon_path']);
+        $computerIconUrl = remoteaccessor_asset((string) $onboardingData['icon_path']);
         $computerIconIco = $computerIconUrl;
     } elseif (!empty($onboardingData['icon_link'])) {
         $computerIconUrl = (string) $onboardingData['icon_link'];
@@ -1393,13 +1393,13 @@ if ($onboardingData) {
     }
 }
 $applicationIdQuery = urlencode($computer['application_id']);
-$panelUrl = remoteaccesor_url('index.php');
-$notificationsUrl = remoteaccesor_url('Komunikaty/index.php') . '?application_id=' . $applicationIdQuery;
-$terminalUrl = remoteaccesor_url('Terminal/index.php') . '?application_id=' . $applicationIdQuery;
-$performanceUrl = remoteaccesor_url('Performance/index.php') . '?application_id=' . $applicationIdQuery;
-$fileManagerUrl = remoteaccesor_url('FileManager/index.php') . '?application_id=' . $applicationIdQuery;
-$internetUrl = remoteaccesor_url('Internet/index.php') . '?application_id=' . $applicationIdQuery;
-$logErrorsUrl = remoteaccesor_url('LogErrors/index.php') . '?application_id=' . $applicationIdQuery;
+$panelUrl = remoteaccessor_url('index.php');
+$notificationsUrl = remoteaccessor_url('Komunikaty/index.php') . '?application_id=' . $applicationIdQuery;
+$terminalUrl = remoteaccessor_url('Terminal/index.php') . '?application_id=' . $applicationIdQuery;
+$performanceUrl = remoteaccessor_url('Performance/index.php') . '?application_id=' . $applicationIdQuery;
+$fileManagerUrl = remoteaccessor_url('FileManager/index.php') . '?application_id=' . $applicationIdQuery;
+$internetUrl = remoteaccessor_url('Internet/index.php') . '?application_id=' . $applicationIdQuery;
+$logErrorsUrl = remoteaccessor_url('LogErrors/index.php') . '?application_id=' . $applicationIdQuery;
 $pageCsrf = auth_generate_csrf();
 ?>
 <!DOCTYPE html>
@@ -1410,19 +1410,19 @@ $pageCsrf = auth_generate_csrf();
     <meta name="author" content="tomekf1846" />
     <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars($computerIconIco, ENT_QUOTES) ?>">
     <link rel="icon" type="image/png" href="<?= htmlspecialchars($computerIconUrl, ENT_QUOTES) ?>">
-    <title><?= htmlspecialchars($displayName) ?> – RemoteAccesor</title>
-    <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_asset('styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
-    <script defer src="<?= htmlspecialchars(remoteaccesor_asset('app.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $appScriptsVersion) ?>"></script>
-    <script defer src="<?= htmlspecialchars(remoteaccesor_asset('details.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $detailsVersion) ?>"></script>
+    <title><?= htmlspecialchars($displayName) ?> – RemoteAccessor</title>
+    <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccessor_asset('styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
+    <script defer src="<?= htmlspecialchars(remoteaccessor_asset('app.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $appScriptsVersion) ?>"></script>
+    <script defer src="<?= htmlspecialchars(remoteaccessor_asset('details.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $detailsVersion) ?>"></script>
 </head>
 <body class="layout layout--details<?= $isPanelApp ? ' layout--panel-app' : '' ?>"
       data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>"
       data-csrf="<?= htmlspecialchars($pageCsrf, ENT_QUOTES) ?>"
       data-application-id="<?= htmlspecialchars($computer['application_id']) ?>"
-      data-refresh-url="<?= htmlspecialchars(remoteaccesor_url('API/inventory.php'), ENT_QUOTES) ?>?application_id=<?= urlencode($computer['application_id']) ?>"
-      data-admin-request-url="<?= htmlspecialchars(remoteaccesor_url('API/request_admin_privileges.php'), ENT_QUOTES) ?>"
-      data-autostart-url="<?= htmlspecialchars(remoteaccesor_url('API/autostart.php'), ENT_QUOTES) ?>"
-      data-agent-update-url="<?= htmlspecialchars(remoteaccesor_url('API/agent_update.php'), ENT_QUOTES) ?>"
+      data-refresh-url="<?= htmlspecialchars(remoteaccessor_url('API/inventory.php'), ENT_QUOTES) ?>?application_id=<?= urlencode($computer['application_id']) ?>"
+      data-admin-request-url="<?= htmlspecialchars(remoteaccessor_url('API/request_admin_privileges.php'), ENT_QUOTES) ?>"
+      data-autostart-url="<?= htmlspecialchars(remoteaccessor_url('API/autostart.php'), ENT_QUOTES) ?>"
+      data-agent-update-url="<?= htmlspecialchars(remoteaccessor_url('API/agent_update.php'), ENT_QUOTES) ?>"
       data-status-state="<?= htmlspecialchars(strtolower((string) ($status['state'] ?? 'unknown'))) ?>"
       data-home-access="<?= $canAccessHome ? 'true' : 'false' ?>"
       data-can-manage="<?= $canManage ? 'true' : 'false' ?>"
@@ -1432,11 +1432,11 @@ $pageCsrf = auth_generate_csrf();
       data-agent-update-required="<?= $agentUpdateRequiresAttention ? 'true' : 'false' ?>"
       data-wol='<?= htmlspecialchars((string) $wakeClientData, ENT_QUOTES) ?>'
       data-panel-client="<?= $isPanelApp ? 'app' : 'browser' ?>">
-<?php remoteaccesor_render_block_notice(); ?>
+<?php remoteaccessor_render_block_notice(); ?>
 <header class="topbar">
     <div class="topbar__brand">
         <div class="topbar__logo topbar__logo--image">
-            <img src="<?= htmlspecialchars($computerIconUrl, ENT_QUOTES) ?>" alt="RemoteAccesor" loading="lazy" />
+            <img src="<?= htmlspecialchars($computerIconUrl, ENT_QUOTES) ?>" alt="RemoteAccessor" loading="lazy" />
         </div>
         <div>
             <h1 data-display-name><?= htmlspecialchars($displayName) ?></h1>
@@ -1847,7 +1847,7 @@ $pageCsrf = auth_generate_csrf();
                     <div class="panel__body panel__body--compact">
                         <?php if ($mediaZoneAllowed && $canAccessHome): ?>
                             <?php
-                            $streamPageUrl = remoteaccesor_url('Ekran/index.php') . '?application_id=' . rawurlencode($computer['application_id']);
+                            $streamPageUrl = remoteaccessor_url('Ekran/index.php') . '?application_id=' . rawurlencode($computer['application_id']);
                             $streamEmbedUrl = $streamPageUrl . '&view=embed';
                             ?>
                             <div class="media-stream media-stream--embed">
@@ -2534,7 +2534,7 @@ $pageCsrf = auth_generate_csrf();
     </div>
 </div>
 <footer class="footer">
-    <small>&copy; <?= date('Y') ?> RemoteAccesor. Wszelkie prawa zastrzeżone.</small>
+    <small>&copy; <?= date('Y') ?> RemoteAccessor. Wszelkie prawa zastrzeżone.</small>
 </footer>
 </body>
 </html>

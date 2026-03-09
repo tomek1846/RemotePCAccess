@@ -8,7 +8,7 @@ require_once __DIR__ . '/computers.php';
 /**
  * Return list of supported log categories.
  */
-function remoteaccesor_log_categories(): array
+function remoteaccessor_log_categories(): array
 {
     return ['ERROR', 'WARNING', 'INFO', 'TASK'];
 }
@@ -16,16 +16,16 @@ function remoteaccesor_log_categories(): array
 /**
  * Ensure the agent_logs table exists.
  */
-function remoteaccesor_ensure_logs_schema(PDO $pdo): void
+function remoteaccessor_ensure_logs_schema(PDO $pdo): void
 {
     static $ensured = false;
     if ($ensured) {
         return;
     }
 
-    $preferredCollation = remoteaccesor_logs_preferred_collation($pdo);
-    $safeCollation = remoteaccesor_logs_safe_collation($preferredCollation);
-    $charset = remoteaccesor_logs_collation_charset($pdo, $safeCollation) ?? 'utf8mb4';
+    $preferredCollation = remoteaccessor_logs_preferred_collation($pdo);
+    $safeCollation = remoteaccessor_logs_safe_collation($preferredCollation);
+    $charset = remoteaccessor_logs_collation_charset($pdo, $safeCollation) ?? 'utf8mb4';
     if (!preg_match('/^[0-9A-Za-z_]+$/', $charset)) {
         $charset = 'utf8mb4';
     }
@@ -51,7 +51,7 @@ function remoteaccesor_ensure_logs_schema(PDO $pdo): void
 
     $pdo->exec($sql);
 
-    $currentCollation = remoteaccesor_logs_table_collation($pdo, 'agent_logs');
+    $currentCollation = remoteaccessor_logs_table_collation($pdo, 'agent_logs');
     if ($currentCollation && strcasecmp($currentCollation, $safeCollation) !== 0) {
         try {
             $pdo->exec(sprintf(
@@ -65,7 +65,7 @@ function remoteaccesor_ensure_logs_schema(PDO $pdo): void
     $ensured = true;
 }
 
-function remoteaccesor_logs_safe_collation(?string $collation): string
+function remoteaccessor_logs_safe_collation(?string $collation): string
 {
     if ($collation && preg_match('/^[0-9A-Za-z_]+$/', $collation)) {
         return $collation;
@@ -74,7 +74,7 @@ function remoteaccesor_logs_safe_collation(?string $collation): string
     return 'utf8mb4_unicode_ci';
 }
 
-function remoteaccesor_logs_collation_charset(PDO $pdo, string $collation): ?string
+function remoteaccessor_logs_collation_charset(PDO $pdo, string $collation): ?string
 {
     static $cache = [];
 
@@ -104,7 +104,7 @@ function remoteaccesor_logs_collation_charset(PDO $pdo, string $collation): ?str
     return $charset;
 }
 
-function remoteaccesor_logs_table_collation(PDO $pdo, string $table): ?string
+function remoteaccessor_logs_table_collation(PDO $pdo, string $table): ?string
 {
     static $cache = [];
 
@@ -132,7 +132,7 @@ function remoteaccesor_logs_table_collation(PDO $pdo, string $table): ?string
     return null;
 }
 
-function remoteaccesor_logs_column_collation(PDO $pdo, string $table, string $column): ?string
+function remoteaccessor_logs_column_collation(PDO $pdo, string $table, string $column): ?string
 {
     static $cache = [];
 
@@ -163,7 +163,7 @@ function remoteaccesor_logs_column_collation(PDO $pdo, string $table, string $co
     return null;
 }
 
-function remoteaccesor_logs_preferred_collation(PDO $pdo): string
+function remoteaccessor_logs_preferred_collation(PDO $pdo): string
 {
     static $cache = null;
     if ($cache !== null) {
@@ -174,13 +174,13 @@ function remoteaccesor_logs_preferred_collation(PDO $pdo): string
         ['agents', 'application_id'],
         ['agent_logs', 'application_id'],
     ] as [$table, $column]) {
-        $collation = remoteaccesor_logs_column_collation($pdo, $table, $column);
+        $collation = remoteaccessor_logs_column_collation($pdo, $table, $column);
         if ($collation) {
             return $cache = $collation;
         }
     }
 
-    $tableCollation = remoteaccesor_logs_table_collation($pdo, 'agents');
+    $tableCollation = remoteaccessor_logs_table_collation($pdo, 'agents');
     if ($tableCollation) {
         return $cache = $tableCollation;
     }
@@ -188,7 +188,7 @@ function remoteaccesor_logs_preferred_collation(PDO $pdo): string
     return $cache = 'utf8mb4_unicode_ci';
 }
 
-function remoteaccesor_logs_table_exists(PDO $pdo, string $table): bool
+function remoteaccessor_logs_table_exists(PDO $pdo, string $table): bool
 {
     static $cache = [];
     $table = strtolower($table);
@@ -209,17 +209,17 @@ function remoteaccesor_logs_table_exists(PDO $pdo, string $table): bool
     return $cache[$table];
 }
 
-function remoteaccesor_normalize_log_category(?string $category): ?string
+function remoteaccessor_normalize_log_category(?string $category): ?string
 {
     if ($category === null) {
         return null;
     }
 
     $normalized = strtoupper(trim($category));
-    return in_array($normalized, remoteaccesor_log_categories(), true) ? $normalized : null;
+    return in_array($normalized, remoteaccessor_log_categories(), true) ? $normalized : null;
 }
 
-function remoteaccesor_parse_log_datetime($value): ?DateTimeImmutable
+function remoteaccessor_parse_log_datetime($value): ?DateTimeImmutable
 {
     if ($value instanceof DateTimeImmutable) {
         return $value;
@@ -245,17 +245,17 @@ function remoteaccesor_parse_log_datetime($value): ?DateTimeImmutable
     }
 }
 
-function remoteaccesor_log_datetime_for_db(?DateTimeImmutable $dt): ?string
+function remoteaccessor_log_datetime_for_db(?DateTimeImmutable $dt): ?string
 {
     return $dt ? $dt->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s') : null;
 }
 
-function remoteaccesor_log_datetime_iso(?DateTimeImmutable $dt): ?string
+function remoteaccessor_log_datetime_iso(?DateTimeImmutable $dt): ?string
 {
     return $dt ? $dt->setTimezone(new DateTimeZone('UTC'))->format(DateTimeInterface::ATOM) : null;
 }
 
-function remoteaccesor_log_priority(string $category, string $state): string
+function remoteaccessor_log_priority(string $category, string $state): string
 {
     $category = strtoupper($category);
     $state = strtolower($state);
@@ -267,7 +267,7 @@ function remoteaccesor_log_priority(string $category, string $state): string
     };
 }
 
-function remoteaccesor_log_insight(string $category, string $state, ?int $ageSeconds): string
+function remoteaccessor_log_insight(string $category, string $state, ?int $ageSeconds): string
 {
     $category = strtoupper($category);
     $state = strtolower($state);
@@ -293,7 +293,7 @@ function remoteaccesor_log_insight(string $category, string $state, ?int $ageSec
     return 'Informacja diagnostyczna – użyj do monitorowania aktywności agenta.';
 }
 
-function remoteaccesor_prepare_log_filters(PDO $pdo, array $filters): array
+function remoteaccessor_prepare_log_filters(PDO $pdo, array $filters): array
 {
     $normalized = [
         'application_id' => isset($filters['application_id']) && $filters['application_id'] !== ''
@@ -313,7 +313,7 @@ function remoteaccesor_prepare_log_filters(PDO $pdo, array $filters): array
     if (!empty($filters['categories'])) {
         $source = is_array($filters['categories']) ? $filters['categories'] : explode(',', (string) $filters['categories']);
         foreach ($source as $item) {
-            $cat = remoteaccesor_normalize_log_category(is_string($item) ? $item : (string) $item);
+            $cat = remoteaccessor_normalize_log_category(is_string($item) ? $item : (string) $item);
             if ($cat) {
                 $normalized['categories'][$cat] = true;
             }
@@ -342,14 +342,14 @@ function remoteaccesor_prepare_log_filters(PDO $pdo, array $filters): array
     }
 
     if (!empty($filters['since'])) {
-        $since = remoteaccesor_parse_log_datetime($filters['since']);
+        $since = remoteaccessor_parse_log_datetime($filters['since']);
         if ($since) {
             $normalized['since'] = $since;
         }
     }
 
     if (!empty($filters['until'])) {
-        $until = remoteaccesor_parse_log_datetime($filters['until']);
+        $until = remoteaccessor_parse_log_datetime($filters['until']);
         if ($until) {
             $normalized['until'] = $until;
         }
@@ -364,11 +364,11 @@ function remoteaccesor_prepare_log_filters(PDO $pdo, array $filters): array
     }
 
     $capabilities = [
-        'labels' => remoteaccesor_logs_table_exists($pdo, 'agent_labels'),
-        'status' => remoteaccesor_logs_table_exists($pdo, 'agent_status'),
+        'labels' => remoteaccessor_logs_table_exists($pdo, 'agent_labels'),
+        'status' => remoteaccessor_logs_table_exists($pdo, 'agent_status'),
     ];
 
-    $applicationCollation = remoteaccesor_logs_safe_collation(remoteaccesor_logs_preferred_collation($pdo));
+    $applicationCollation = remoteaccessor_logs_safe_collation(remoteaccessor_logs_preferred_collation($pdo));
     $collateExpr = ' COLLATE ' . $applicationCollation;
 
     $joins = ['LEFT JOIN agents a ON a.application_id' . $collateExpr . ' = l.application_id' . $collateExpr];
@@ -477,12 +477,12 @@ function remoteaccesor_prepare_log_filters(PDO $pdo, array $filters): array
 
     if ($normalized['since']) {
         $conditions[] = 'l.log_timestamp >= :since';
-        $params[':since'] = remoteaccesor_log_datetime_for_db($normalized['since']);
+        $params[':since'] = remoteaccessor_log_datetime_for_db($normalized['since']);
     }
 
     if ($normalized['until']) {
         $conditions[] = 'l.log_timestamp <= :until';
-        $params[':until'] = remoteaccesor_log_datetime_for_db($normalized['until']);
+        $params[':until'] = remoteaccessor_log_datetime_for_db($normalized['until']);
     }
 
     $where = $conditions ? 'WHERE ' . implode(' AND ', $conditions) : '';
@@ -504,9 +504,9 @@ function remoteaccesor_prepare_log_filters(PDO $pdo, array $filters): array
     ];
 }
 
-function remoteaccesor_execute_log_query(PDO $pdo, array $parts, bool $withLimit = true): array
+function remoteaccessor_execute_log_query(PDO $pdo, array $parts, bool $withLimit = true): array
 {
-    remoteaccesor_ensure_logs_schema($pdo);
+    remoteaccessor_ensure_logs_schema($pdo);
 
     $sql = 'SELECT ' . $parts['select'] . ' FROM agent_logs l ' . $parts['joins'] . ' ' . $parts['where'] . ' ' . $parts['order'];
     if ($withLimit) {
@@ -533,18 +533,18 @@ function remoteaccesor_execute_log_query(PDO $pdo, array $parts, bool $withLimit
     $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
     $items = [];
     foreach ($rows as $row) {
-        $items[] = remoteaccesor_normalize_log_row($row);
+        $items[] = remoteaccessor_normalize_log_row($row);
     }
 
     return $items;
 }
 
-function remoteaccesor_normalize_log_row(array $row): array
+function remoteaccessor_normalize_log_row(array $row): array
 {
-    $logTimestamp = remoteaccesor_parse_log_datetime($row['log_timestamp'] ?? null)
-        ?: remoteaccesor_parse_log_datetime($row['created_at'] ?? null);
-    $createdAt = remoteaccesor_parse_log_datetime($row['created_at'] ?? null);
-    $lastHeartbeat = remoteaccesor_parse_log_datetime($row['last_heartbeat_at'] ?? null);
+    $logTimestamp = remoteaccessor_parse_log_datetime($row['log_timestamp'] ?? null)
+        ?: remoteaccessor_parse_log_datetime($row['created_at'] ?? null);
+    $createdAt = remoteaccessor_parse_log_datetime($row['created_at'] ?? null);
+    $lastHeartbeat = remoteaccessor_parse_log_datetime($row['last_heartbeat_at'] ?? null);
     $displayTimezone = $row['display_timezone'] ?? null;
 
     $statusSummaryRaw = [
@@ -587,8 +587,8 @@ function remoteaccesor_normalize_log_row(array $row): array
     }
 
     $state = $statusSummary['state'] ?? 'unknown';
-    $priority = remoteaccesor_log_priority((string) ($row['category'] ?? 'INFO'), (string) $state);
-    $insight = remoteaccesor_log_insight((string) ($row['category'] ?? 'INFO'), (string) $state, $ageSeconds);
+    $priority = remoteaccessor_log_priority((string) ($row['category'] ?? 'INFO'), (string) $state);
+    $insight = remoteaccessor_log_insight((string) ($row['category'] ?? 'INFO'), (string) $state, $ageSeconds);
 
     return [
         'id' => isset($row['id']) ? (int) $row['id'] : null,
@@ -597,11 +597,11 @@ function remoteaccesor_normalize_log_row(array $row): array
         'category' => $row['category'] ?? 'INFO',
         'message' => $row['message'] ?? '',
         'response_id' => $row['response_id'] ?? null,
-        'last_heartbeat_at' => remoteaccesor_log_datetime_iso($lastHeartbeat),
-        'log_timestamp' => remoteaccesor_log_datetime_iso($logTimestamp),
+        'last_heartbeat_at' => remoteaccessor_log_datetime_iso($lastHeartbeat),
+        'log_timestamp' => remoteaccessor_log_datetime_iso($logTimestamp),
         'log_timestamp_label' => $logTimestamp ? format_datetime($logTimestamp, $displayTimezone) : null,
         'log_timestamp_ago' => $ageLabel,
-        'created_at' => remoteaccesor_log_datetime_iso($createdAt),
+        'created_at' => remoteaccessor_log_datetime_iso($createdAt),
         'created_at_label' => $createdAt ? format_datetime($createdAt, $displayTimezone) : null,
         'age_seconds' => $ageSeconds,
         'agent' => [
@@ -616,7 +616,7 @@ function remoteaccesor_normalize_log_row(array $row): array
             'is_stale' => $statusSummary['is_stale'] ?? false,
             'last_status' => $statusSummary['last_status'] ?? null,
             'last_heartbeat' => $lastHeartbeatSummary instanceof DateTimeImmutable
-                ? remoteaccesor_log_datetime_iso($lastHeartbeatSummary)
+                ? remoteaccessor_log_datetime_iso($lastHeartbeatSummary)
                 : null,
             'last_heartbeat_label' => $lastHeartbeatSummary instanceof DateTimeImmutable
                 ? format_datetime($lastHeartbeatSummary, $displayTimezone)
@@ -625,7 +625,7 @@ function remoteaccesor_normalize_log_row(array $row): array
                 ? diff_for_humans($lastHeartbeatSummary)
                 : null,
             'status_changed_at' => $statusChangedSummary instanceof DateTimeImmutable
-                ? remoteaccesor_log_datetime_iso($statusChangedSummary)
+                ? remoteaccessor_log_datetime_iso($statusChangedSummary)
                 : null,
             'status_changed_label' => $statusChangedSummary instanceof DateTimeImmutable
                 ? format_datetime($statusChangedSummary, $displayTimezone)
@@ -638,10 +638,10 @@ function remoteaccesor_normalize_log_row(array $row): array
     ];
 }
 
-function remoteaccesor_fetch_logs(PDO $pdo, array $filters = [], bool $withSummary = true): array
+function remoteaccessor_fetch_logs(PDO $pdo, array $filters = [], bool $withSummary = true): array
 {
-    $parts = remoteaccesor_prepare_log_filters($pdo, $filters);
-    $items = remoteaccesor_execute_log_query($pdo, $parts, true);
+    $parts = remoteaccessor_prepare_log_filters($pdo, $filters);
+    $items = remoteaccessor_execute_log_query($pdo, $parts, true);
 
     if (!$withSummary) {
         return [
@@ -663,7 +663,7 @@ function remoteaccesor_fetch_logs(PDO $pdo, array $filters = [], bool $withSumma
     $countStmt->execute();
     $total = (int) $countStmt->fetchColumn();
 
-    $counts = array_fill_keys(remoteaccesor_log_categories(), 0);
+    $counts = array_fill_keys(remoteaccessor_log_categories(), 0);
     $countsSql = 'SELECT l.category, COUNT(DISTINCT l.id) AS total FROM agent_logs l '
         . $countParts['joins'] . ' ' . $countParts['where'] . ' GROUP BY l.category';
     $countsStmt = $pdo->prepare($countsSql);
@@ -710,19 +710,19 @@ function remoteaccesor_fetch_logs(PDO $pdo, array $filters = [], bool $withSumma
     ];
 }
 
-function remoteaccesor_store_agent_log(PDO $pdo, array $data): ?array
+function remoteaccessor_store_agent_log(PDO $pdo, array $data): ?array
 {
-    remoteaccesor_ensure_logs_schema($pdo);
+    remoteaccessor_ensure_logs_schema($pdo);
 
     $agentId = $data['agent_id'] ?? null;
     $applicationId = trim((string) ($data['application_id'] ?? ''));
-    $category = remoteaccesor_normalize_log_category($data['category'] ?? null) ?? 'INFO';
+    $category = remoteaccessor_normalize_log_category($data['category'] ?? null) ?? 'INFO';
     $message = trim((string) ($data['message'] ?? ''));
     if ($message === '') {
         $message = '[empty]';
     }
-    $logTimestamp = remoteaccesor_parse_log_datetime($data['log_timestamp'] ?? null) ?: new DateTimeImmutable('now', new DateTimeZone('UTC'));
-    $lastHeartbeat = remoteaccesor_parse_log_datetime($data['last_heartbeat_at'] ?? null);
+    $logTimestamp = remoteaccessor_parse_log_datetime($data['log_timestamp'] ?? null) ?: new DateTimeImmutable('now', new DateTimeZone('UTC'));
+    $lastHeartbeat = remoteaccessor_parse_log_datetime($data['last_heartbeat_at'] ?? null);
     $responseId = isset($data['response_id']) && $data['response_id'] !== '' ? trim((string) $data['response_id']) : null;
     $context = $data['context'] ?? null;
 
@@ -750,8 +750,8 @@ function remoteaccesor_store_agent_log(PDO $pdo, array $data): ?array
         ':category' => $category,
         ':message' => $message,
         ':response_id' => $responseId,
-        ':last_heartbeat_at' => remoteaccesor_log_datetime_for_db($lastHeartbeat),
-        ':log_timestamp' => remoteaccesor_log_datetime_for_db($logTimestamp) ?? date('Y-m-d H:i:s'),
+        ':last_heartbeat_at' => remoteaccessor_log_datetime_for_db($lastHeartbeat),
+        ':log_timestamp' => remoteaccessor_log_datetime_for_db($logTimestamp) ?? date('Y-m-d H:i:s'),
         ':context_json' => $contextJson,
     ]);
 
@@ -760,6 +760,6 @@ function remoteaccesor_store_agent_log(PDO $pdo, array $data): ?array
         return null;
     }
 
-    $result = remoteaccesor_fetch_logs($pdo, ['ids' => [$id], 'limit' => 1], false);
+    $result = remoteaccessor_fetch_logs($pdo, ['ids' => [$id], 'limit' => 1], false);
     return $result['items'][0] ?? null;
 }

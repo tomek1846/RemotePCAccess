@@ -7,12 +7,12 @@ require_once __DIR__ . '/../lib/auth.php';
 auth_start_session();
 $currentAccount = auth_current_user();
 if ($currentAccount !== null) {
-    header('Location: ' . remoteaccesor_url('index.php'));
+    header('Location: ' . remoteaccessor_url('index.php'));
     exit;
 }
 
 $csrfToken = auth_generate_csrf();
-$basePath = remoteaccesor_base_path();
+$basePath = remoteaccessor_base_path();
 $accountStylesVersion = @filemtime(__DIR__ . '/account.css') ?: time();
 $scriptVersion = @filemtime(__DIR__ . '/auth-flow.js') ?: time();
 $isPanelApp = panel_client_is_app();
@@ -23,20 +23,20 @@ $isPanelApp = panel_client_is_app();
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="author" content="tomekf1846" />
-    <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.ico'), ENT_QUOTES) ?>">
-    <link rel="icon" type="image/png" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.png'), ENT_QUOTES) ?>">
-    <title>RemoteAccesor – logowanie PassKey Login</title>
-    <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_url('Account/account.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $accountStylesVersion) ?>">
+    <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(remoteaccessor_asset('img/logo.ico'), ENT_QUOTES) ?>">
+    <link rel="icon" type="image/png" href="<?= htmlspecialchars(remoteaccessor_asset('img/logo.png'), ENT_QUOTES) ?>">
+    <title>RemoteAccessor – logowanie PassKey Login</title>
+    <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccessor_url('Account/account.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $accountStylesVersion) ?>">
 </head>
 <body class="account account--signin<?= $isPanelApp ? ' layout--panel-app' : '' ?>" data-page="signin-webauthn" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>" data-panel-client="<?= $isPanelApp ? 'app' : 'browser' ?>">
     <main class="account-shell">
         <section class="account-card account-card--progress">
             <header class="account-card__header">
                 <div class="account-logo">
-                    <img src="<?= htmlspecialchars(remoteaccesor_asset('img/logo.png'), ENT_QUOTES) ?>" alt="Logo RemoteAccesor" loading="lazy" />
+                    <img src="<?= htmlspecialchars(remoteaccessor_asset('img/logo.png'), ENT_QUOTES) ?>" alt="Logo RemoteAccessor" loading="lazy" />
                 </div>
                 <div>
-                    <h1>RemoteAccesor</h1>
+                    <h1>RemoteAccessor</h1>
                     <p>Trwa logowanie przez PassKey Login</p>
                 </div>
             </header>
@@ -52,10 +52,10 @@ $isPanelApp = panel_client_is_app();
                 <button type="button" class="account-button account-button--primary account-button--block" data-signin-retry>
                     Spróbuj ponownie
                 </button>
-                <a class="account-link" href="<?= htmlspecialchars(remoteaccesor_url('Account/account_entry.php?view=signin'), ENT_QUOTES) ?>">Wróć do ekranu logowania</a>
+                <a class="account-link" href="<?= htmlspecialchars(remoteaccessor_url('Account/account_entry.php?view=signin'), ENT_QUOTES) ?>">Wróć do ekranu logowania</a>
             </footer>
         </section>
     </main>
-    <script defer src="<?= htmlspecialchars(remoteaccesor_url('Account/auth-flow.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $scriptVersion) ?>" data-csrf="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>"></script>
+    <script defer src="<?= htmlspecialchars(remoteaccessor_url('Account/auth-flow.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $scriptVersion) ?>" data-csrf="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>"></script>
 </body>
 </html>

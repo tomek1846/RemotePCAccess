@@ -52,14 +52,14 @@ public final class AgentConsoleLauncher {
                     SwingUtilities.invokeLater(() -> JOptionPane.showMessageDialog(
                             null,
                             "Nie udało się uruchomić agenta: " + exception.getMessage(),
-                            "RemoteAccesor",
+                            "RemoteAccessor",
                             JOptionPane.ERROR_MESSAGE
                     ));
                 } else {
                     exception.printStackTrace(System.err);
                 }
             }
-        }, reportErrors ? "remoteaccesor-agent-console" : "remoteaccesor-agent");
+        }, reportErrors ? "remoteaccessor-agent-console" : "remoteaccessor-agent");
         thread.setDaemon(false);
         thread.start();
     }

@@ -10,7 +10,7 @@ class AgentFeatureTogglesTest {
 
     @AfterEach
     void tearDown() {
-        System.clearProperty("remoteaccesor.agent.flag.EnableRemoteShutdown");
+        System.clearProperty("remoteaccessor.agent.flag.EnableRemoteShutdown");
         AgentFeatureToggles.resetForTests();
     }
 
@@ -25,7 +25,7 @@ class AgentFeatureTogglesTest {
 
     @Test
     void systemPropertyOverrideDisablesFlag() {
-        System.setProperty("remoteaccesor.agent.flag.EnableRemoteShutdown", "0");
+        System.setProperty("remoteaccessor.agent.flag.EnableRemoteShutdown", "0");
         AgentFeatureToggles.resetForTests();
         assertFalse(AgentFeatureToggles.isEnabled(AgentFeatureToggles.Flag.REMOTE_SHUTDOWN));
     }

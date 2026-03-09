@@ -79,7 +79,7 @@ if (!function_exists('profile_format_monitor_details')) {
     }
 }
 
-$pdo = remoteaccesor_pdo();
+$pdo = remoteaccessor_pdo();
 account_profile_ensure_schema($pdo);
 
 $accountId = (int) $currentUser['id'];
@@ -88,7 +88,7 @@ if ($profileUserIdentifier === '' && isset($currentUser['id'])) {
     $profileUserIdentifier = (string) $currentUser['id'];
 }
 $profileUserUrl = $profileUserIdentifier !== ''
-    ? remoteaccesor_url('Profile/user.php') . '?userid=' . rawurlencode($profileUserIdentifier)
+    ? remoteaccessor_url('Profile/user.php') . '?userid=' . rawurlencode($profileUserIdentifier)
     : null;
 $account = account_profile_fetch_account($pdo, $accountId);
 if (!$account) {
@@ -563,7 +563,7 @@ $totpPending = $totpSecret !== '' && !$totpEnabled;
 $totpAutoOpen = $totpPending && $shouldAutoOpenTotp;
 $totpFeedback = $totpPending ? $totpFeedback : null;
 $totpFeedbackTone = $totpFeedback !== null ? $totpFeedbackTone : 'info';
-$totpIssuer = 'RemoteAccesor';
+$totpIssuer = 'RemoteAccessor';
 $identityLabel = $account['email'] ?: ($account['nickname'] ?: ('user-' . $accountId));
 $otpauthUri = $totpSecret !== '' ? totp_build_otpauth_uri($totpSecret, $identityLabel, $totpIssuer) : null;
 
@@ -586,7 +586,7 @@ $appScriptsVersion = @filemtime(__DIR__ . '/assets/app.js') ?: time();
 $profileScriptVersion = @filemtime(__DIR__ . '/assets/profile.js') ?: time();
 $qrScriptVersion = @filemtime(__DIR__ . '/assets/qrcode.js') ?: time();
 $csrfToken = auth_generate_csrf();
-$basePath = remoteaccesor_base_path();
+$basePath = remoteaccessor_base_path();
 $identityVerificationTimer = gmdate('i:s', $isVerified ? $identityVerificationRemaining : $identityVerificationTimeout);
 ?>
 <!DOCTYPE html>
@@ -595,14 +595,14 @@ $identityVerificationTimer = gmdate('i:s', $isVerified ? $identityVerificationRe
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="author" content="tomekf1846" />
-    <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.ico'), ENT_QUOTES) ?>">
-    <link rel="icon" type="image/png" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.png'), ENT_QUOTES) ?>">
-    <title>RemoteAccesor – mój profil</title>
-    <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_asset('styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
-    <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_asset('profile.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $profileStylesVersion) ?>">
-    <script defer src="<?= htmlspecialchars(remoteaccesor_asset('app.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $appScriptsVersion) ?>"></script>
-    <script defer src="<?= htmlspecialchars(remoteaccesor_asset('qrcode.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $qrScriptVersion) ?>"></script>
-    <script defer src="<?= htmlspecialchars(remoteaccesor_asset('profile.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $profileScriptVersion) ?>"></script>
+    <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(remoteaccessor_asset('img/logo.ico'), ENT_QUOTES) ?>">
+    <link rel="icon" type="image/png" href="<?= htmlspecialchars(remoteaccessor_asset('img/logo.png'), ENT_QUOTES) ?>">
+    <title>RemoteAccessor – mój profil</title>
+    <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccessor_asset('styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
+    <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccessor_asset('profile.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $profileStylesVersion) ?>">
+    <script defer src="<?= htmlspecialchars(remoteaccessor_asset('app.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $appScriptsVersion) ?>"></script>
+    <script defer src="<?= htmlspecialchars(remoteaccessor_asset('qrcode.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $qrScriptVersion) ?>"></script>
+    <script defer src="<?= htmlspecialchars(remoteaccessor_asset('profile.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $profileScriptVersion) ?>"></script>
 </head>
 <body class="layout layout--profile<?= $isPanelApp ? ' layout--panel-app' : ' layout--browser' ?>"
     data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>"
@@ -618,15 +618,15 @@ $identityVerificationTimer = gmdate('i:s', $isVerified ? $identityVerificationRe
     data-panel-client="<?= $isPanelApp ? 'app' : 'browser' ?>"
     <?= $panelTokenPreview ? 'data-panel-token-prefix="' . htmlspecialchars($panelTokenPreview, ENT_QUOTES) . '"' : '' ?>
 >
-<?php remoteaccesor_render_block_notice(); ?>
+<?php remoteaccessor_render_block_notice(); ?>
 <header class="topbar">
     <div class="topbar__brand">
-        <a href="<?= htmlspecialchars(remoteaccesor_url('index.php'), ENT_QUOTES) ?>" class="topbar__brand-link">
+        <a href="<?= htmlspecialchars(remoteaccessor_url('index.php'), ENT_QUOTES) ?>" class="topbar__brand-link">
             <div class="topbar__logo topbar__logo--image">
-                <img src="<?= htmlspecialchars(remoteaccesor_asset('img/logo.png'), ENT_QUOTES) ?>" alt="RemoteAccesor" loading="lazy" />
+                <img src="<?= htmlspecialchars(remoteaccessor_asset('img/logo.png'), ENT_QUOTES) ?>" alt="RemoteAccessor" loading="lazy" />
             </div>
             <div>
-                <h1>RemoteAccesor</h1>
+                <h1>RemoteAccessor</h1>
                 <p>Panel profilu użytkownika</p>
             </div>
         </a>
@@ -645,17 +645,17 @@ $identityVerificationTimer = gmdate('i:s', $isVerified ? $identityVerificationRe
             </button>
             <div class="topbar__dropdown" data-account-menu>
                 <?php if (!empty($currentUser['is_admin'])): ?>
-                    <a href="<?= htmlspecialchars(remoteaccesor_url('Admin/index.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Panel Admina</a>
+                    <a href="<?= htmlspecialchars(remoteaccessor_url('Admin/index.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Panel Admina</a>
                 <?php endif; ?>
                 <?php if ($profileUserUrl !== null): ?>
                     <a href="<?= htmlspecialchars($profileUserUrl, ENT_QUOTES) ?>" class="topbar__dropdown-item">Mój Profil</a>
                 <?php endif; ?>
-                <a href="<?= htmlspecialchars(remoteaccesor_url('Profile/profile.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Zarządzanie Profilem</a>
-                <a href="<?= htmlspecialchars(remoteaccesor_url('Profile/profile.php#security'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Zabezpieczenia</a>
-                <a href="<?= htmlspecialchars(remoteaccesor_url('Profile/profile.php#computers'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Dodawanie Komputera</a>
-                <a href="<?= htmlspecialchars(remoteaccesor_url('Profile/profile.php#logincode'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Kod logowania</a>
+                <a href="<?= htmlspecialchars(remoteaccessor_url('Profile/profile.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Zarządzanie Profilem</a>
+                <a href="<?= htmlspecialchars(remoteaccessor_url('Profile/profile.php#security'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Zabezpieczenia</a>
+                <a href="<?= htmlspecialchars(remoteaccessor_url('Profile/profile.php#computers'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Dodawanie Komputera</a>
+                <a href="<?= htmlspecialchars(remoteaccessor_url('Profile/profile.php#logincode'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Kod logowania</a>
                 <?php if (!$isPanelApp): ?>
-                    <a href="<?= htmlspecialchars(remoteaccesor_url('logout.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Wyloguj się</a>
+                    <a href="<?= htmlspecialchars(remoteaccessor_url('logout.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Wyloguj się</a>
                 <?php endif; ?>
             </div>
         </div>
@@ -685,7 +685,7 @@ $identityVerificationTimer = gmdate('i:s', $isVerified ? $identityVerificationRe
         </div>
         <nav class="profile-nav">
             <?php if (!empty($currentUser['is_admin'])): ?>
-                <a href="<?= htmlspecialchars(remoteaccesor_url('Admin/index.php'), ENT_QUOTES) ?>">Panel admina</a>
+                <a href="<?= htmlspecialchars(remoteaccessor_url('Admin/index.php'), ENT_QUOTES) ?>">Panel admina</a>
             <?php endif; ?>
             <button type="button" data-profile-nav="profile" class="<?= $section === 'profile' ? 'is-active' : '' ?>">Zarządzanie profilem</button>
             <button type="button" data-profile-nav="security" class="<?= $section === 'security' ? 'is-active' : '' ?>">Zabezpieczenia</button>
@@ -1127,7 +1127,7 @@ $identityVerificationTimer = gmdate('i:s', $isVerified ? $identityVerificationRe
                     <input type="hidden" name="section" value="computers" />
                     <input type="text" name="token" placeholder="Token komputera" autocomplete="off" />
                     <button type="submit" name="form_action" value="add_computer" class="profile-button profile-button--primary">Dodaj komputer</button>
-                    <p class="profile-inline-hint">Token znajdziesz w aplikacji agenta RemoteAccesor.</p>
+                    <p class="profile-inline-hint">Token znajdziesz w aplikacji agenta RemoteAccessor.</p>
                 </form>
             </section>
             <section id="logincode" data-profile-section="logincode" class="profile-section<?= $section === 'logincode' ? ' is-active' : '' ?>">
@@ -1170,7 +1170,7 @@ $identityVerificationTimer = gmdate('i:s', $isVerified ? $identityVerificationRe
                     <header>
                         <div>
                             <h2>Informacje o panelu</h2>
-                            <p class="section-description">Status połączenia aplikacji panelu z serwerem RemoteAccesor.</p>
+                            <p class="section-description">Status połączenia aplikacji panelu z serwerem RemoteAccessor.</p>
                         </div>
                     </header>
                     <div class="panel-info">
@@ -1212,7 +1212,7 @@ $identityVerificationTimer = gmdate('i:s', $isVerified ? $identityVerificationRe
                                 <div class="panel-info__actions">
                                     <button type="button" class="profile-button profile-button--ghost" data-panel-token-preview-button<?= $panelTokenPreview ? '' : ' disabled' ?>>Pokaż pierwsze 8 znaków</button>
                                     <button type="button" class="profile-button profile-button--danger" data-panel-token-revoke>Wyloguj się z panelu</button>
-                                    <a class="profile-button profile-button--ghost" href="<?= htmlspecialchars(remoteaccesor_url('logout.php'), ENT_QUOTES) ?>">Wyloguj się z konta</a>
+                                    <a class="profile-button profile-button--ghost" href="<?= htmlspecialchars(remoteaccessor_url('logout.php'), ENT_QUOTES) ?>">Wyloguj się z konta</a>
                                 </div>
                             </article>
                         </div>
@@ -1388,7 +1388,7 @@ $identityVerificationTimer = gmdate('i:s', $isVerified ? $identityVerificationRe
 <?php endif; ?>
 
 <footer class="footer">
-    <small>&copy; <?= date('Y') ?> RemoteAccesor. Wszelkie prawa zastrzeżone.</small>
+    <small>&copy; <?= date('Y') ?> RemoteAccessor. Wszelkie prawa zastrzeżone.</small>
 </footer>
 </body>
 </html>

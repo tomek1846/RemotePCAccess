@@ -9,7 +9,7 @@ require_once __DIR__ . '/lib/auth.php';
 auth_start_session();
 $notice = auth_take_block_notice();
 if (!$notice) {
-    header('Location: ' . remoteaccesor_url('login.php'));
+    header('Location: ' . remoteaccessor_url('login.php'));
     exit;
 }
 
@@ -23,10 +23,10 @@ $reason = $notice['blocked_reason'] ?? null;
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="author" content="tomekf1846">
-    <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.ico'), ENT_QUOTES) ?>">
-    <link rel="icon" type="image/png" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.png'), ENT_QUOTES) ?>">
+    <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(remoteaccessor_asset('img/logo.ico'), ENT_QUOTES) ?>">
+    <link rel="icon" type="image/png" href="<?= htmlspecialchars(remoteaccessor_asset('img/logo.png'), ENT_QUOTES) ?>">
     <title>Konto zablokowane</title>
-    <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_asset('styles.css'), ENT_QUOTES) ?>">
+    <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccessor_asset('styles.css'), ENT_QUOTES) ?>">
 </head>
 <body class="blocked-layout">
     <main class="blocked">
@@ -58,7 +58,7 @@ $reason = $notice['blocked_reason'] ?? null;
                 </div>
             <?php endif; ?>
         </dl>
-        <a class="btn" href="<?= htmlspecialchars(remoteaccesor_url('login.php'), ENT_QUOTES) ?>">Powrót do logowania</a>
+        <a class="btn" href="<?= htmlspecialchars(remoteaccessor_url('login.php'), ENT_QUOTES) ?>">Powrót do logowania</a>
     </main>
 </body>
 </html>

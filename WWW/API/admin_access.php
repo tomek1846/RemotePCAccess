@@ -49,7 +49,7 @@ if ($applicationId === '' || $password === '') {
 }
 
 try {
-    $pdo = remoteaccesor_pdo();
+    $pdo = remoteaccessor_pdo();
     computer_onboarding_ensure_schema($pdo);
 
     if (!computer_onboarding_verify_password($pdo, $applicationId, $password)) {

@@ -1,17 +1,17 @@
 cmake_minimum_required(VERSION 3.20)
 
 if(NOT WIN32)
-    message(FATAL_ERROR "RemoteAccesor custom actions can only be built on Windows.")
+    message(FATAL_ERROR "RemoteAccessor custom actions can only be built on Windows.")
 endif()
 
-project(RemoteAccesorCustomActions LANGUAGES CXX)
+project(RemoteAccessorCustomActions LANGUAGES CXX)
 
-add_library(RemoteAccesor.CustomActions SHARED CustomActions.cpp)
+add_library(RemoteAccessor.CustomActions SHARED CustomActions.cpp)
 
-target_compile_features(RemoteAccesor.CustomActions PRIVATE cxx_std_17)
+target_compile_features(RemoteAccessor.CustomActions PRIVATE cxx_std_17)
 
 target_compile_definitions(
-    RemoteAccesor.CustomActions
+    RemoteAccessor.CustomActions
     PRIVATE
         WIN32
         _WINDOWS
@@ -23,7 +23,7 @@ target_compile_definitions(
 )
 
 target_link_libraries(
-    RemoteAccesor.CustomActions
+    RemoteAccessor.CustomActions
     PRIVATE
         Winhttp
         Msi
@@ -32,21 +32,21 @@ target_link_libraries(
 )
 
 set_target_properties(
-    RemoteAccesor.CustomActions
+    RemoteAccessor.CustomActions
     PROPERTIES
-        OUTPUT_NAME "RemoteAccesor.CustomActions"
+        OUTPUT_NAME "RemoteAccessor.CustomActions"
 )
 
 if(MSVC)
-    target_compile_options(RemoteAccesor.CustomActions PRIVATE /permissive- /W3)
-    set_property(TARGET RemoteAccesor.CustomActions PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
+    target_compile_options(RemoteAccessor.CustomActions PRIVATE /permissive- /W3)
+    set_property(TARGET RemoteAccessor.CustomActions PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
 endif()
 
 if(DEFINED REMOTEACCESOR_OUTPUT_DIR)
     set(output_dir "${REMOTEACCESOR_OUTPUT_DIR}")
     foreach(config IN ITEMS Debug Release RelWithDebInfo MinSizeRel)
         set_target_properties(
-            RemoteAccesor.CustomActions
+            RemoteAccessor.CustomActions
             PROPERTIES
                 RUNTIME_OUTPUT_DIRECTORY_${config} "${output_dir}"
                 LIBRARY_OUTPUT_DIRECTORY_${config} "${output_dir}"
@@ -54,7 +54,7 @@ if(DEFINED REMOTEACCESOR_OUTPUT_DIR)
         )
     endforeach()
     set_target_properties(
-        RemoteAccesor.CustomActions
+        RemoteAccessor.CustomActions
         PROPERTIES
             RUNTIME_OUTPUT_DIRECTORY "${output_dir}"
             LIBRARY_OUTPUT_DIRECTORY "${output_dir}"

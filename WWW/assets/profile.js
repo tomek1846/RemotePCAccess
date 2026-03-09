@@ -1259,7 +1259,7 @@
                     }
                 }
                 const lines = [
-                    'Kody zapasowe 2FA - RemoteAccesor',
+                    'Kody zapasowe 2FA - RemoteAccessor',
                     generatedLabel ? `Wygenerowano: ${generatedLabel}` : 'Wygenerowano: --',
                     '',
                     ...recoveryCodes,

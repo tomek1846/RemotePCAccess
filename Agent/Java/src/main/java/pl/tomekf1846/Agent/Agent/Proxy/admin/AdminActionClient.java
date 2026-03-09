@@ -13,7 +13,7 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * Performs privileged admin actions against the RemoteAccesor API using the
+ * Performs privileged admin actions against the RemoteAccessor API using the
  * device's emergency password. The responses are mapped to UI-friendly
  * {@link ActionResult} objects.
  */

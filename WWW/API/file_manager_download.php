@@ -28,7 +28,7 @@ if ($applicationId === '' || $actionId <= 0) {
 }
 
 try {
-    $pdo = remoteaccesor_pdo();
+    $pdo = remoteaccessor_pdo();
 } catch (Throwable $exception) {
     respond_with_json(503, [
         'success' => false,

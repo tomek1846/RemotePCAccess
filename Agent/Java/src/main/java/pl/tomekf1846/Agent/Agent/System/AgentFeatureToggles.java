@@ -14,16 +14,16 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * Reads agent feature toggles from the Windows registry. Each toggle is stored as a DWORD (1 = enabled, 0 = disabled)
- * under {@code HKEY_CURRENT_USER\Software\RemoteAccesor\Agent}. When the registry is unavailable (non-Windows
+ * under {@code HKEY_CURRENT_USER\Software\RemoteAccessor\Agent}. When the registry is unavailable (non-Windows
  * systems or missing keys), all flags default to enabled to preserve the historical behaviour of the agent.
  * <p>
  * Values can be overridden for troubleshooting by using system properties in the form
- * {@code remoteaccesor.agent.flag.<ValueName>} where {@code <ValueName>} matches the registry value. Setting the
+ * {@code remoteaccessor.agent.flag.<ValueName>} where {@code <ValueName>} matches the registry value. Setting the
  * property to {@code 0}, {@code false}, {@code off} or {@code no} disables the feature, any other value enables it.
  */
 public final class AgentFeatureToggles {
 
-    private static final String REGISTRY_PATH = "Software\\RemoteAccesor\\Agent";
+    private static final String REGISTRY_PATH = "Software\\RemoteAccessor\\Agent";
     private static final long CACHE_TTL_MILLIS = TimeUnit.SECONDS.toMillis(20);
 
     private static volatile Map<Flag, Boolean> cachedValues = Map.of();
@@ -94,7 +94,7 @@ public final class AgentFeatureToggles {
     }
 
     private static Boolean readSystemOverride(Flag flag) {
-        String property = System.getProperty("remoteaccesor.agent.flag." + flag.registryValue());
+        String property = System.getProperty("remoteaccessor.agent.flag." + flag.registryValue());
         if (property != null) {
             return parseBoolean(property);
         }

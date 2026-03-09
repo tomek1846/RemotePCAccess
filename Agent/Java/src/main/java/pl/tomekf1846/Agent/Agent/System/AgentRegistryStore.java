@@ -22,7 +22,7 @@ public final class AgentRegistryStore {
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final TypeReference<HashMap<String, String>> TYPE = new TypeReference<>() { };
 
-    private static final String BASE_REGISTRY_KEY = "Software\\RemoteAccesor";
+    private static final String BASE_REGISTRY_KEY = "Software\\RemoteAccessor";
     private static final String AGENT_REGISTRY_KEY = BASE_REGISTRY_KEY + "\\Agent";
     private static final String VALUE_APPLICATION_ID = "ApplicationId";
     private static final String VALUE_TOKEN = "Token";

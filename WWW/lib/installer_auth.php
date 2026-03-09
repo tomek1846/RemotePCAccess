@@ -106,12 +106,12 @@ function installer_generate_two_factor_challenge(array $account): string
     $payload = $accountId . ':' . $expires . ':' . $nonce;
     $mac = hash_hmac('sha3-256', $payload, auth_secret_key());
 
-    return remoteaccesor_base64url_encode($payload . ':' . $mac);
+    return remoteaccessor_base64url_encode($payload . ':' . $mac);
 }
 
 function installer_validate_two_factor_challenge(string $token): int
 {
-    $decoded = remoteaccesor_base64url_decode($token);
+    $decoded = remoteaccessor_base64url_decode($token);
     if ($decoded === false || $decoded === '') {
         throw new AuthException('Token weryfikacyjny jest nieprawidłowy.');
     }

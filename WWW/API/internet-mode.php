@@ -19,7 +19,7 @@ if ($applicationId === '') {
 }
 
 try {
-    $pdo = remoteaccesor_pdo();
+    $pdo = remoteaccessor_pdo();
     $config = block_template_get_device_mode($pdo, $applicationId);
 } catch (Throwable $exception) {
     http_response_code(503);

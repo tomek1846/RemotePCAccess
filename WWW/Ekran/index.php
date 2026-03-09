@@ -8,14 +8,14 @@ require_once __DIR__ . '/../lib/computers.php';
 
 $applicationId = isset($_GET['application_id']) ? trim((string) $_GET['application_id']) : '';
 if ($applicationId === '') {
-    remoteaccesor_render_error(
+    remoteaccessor_render_error(
         'Niepoprawne żądanie',
         'Brakuje parametru identyfikującego komputer (application_id).',
         400,
         null,
         null,
         null,
-        remoteaccesor_url('index.php')
+        remoteaccessor_url('index.php')
     );
 }
 
@@ -25,30 +25,30 @@ $accessibleAgents = $currentUser['agents'] ?? [];
 if (!$isAdmin) {
     $allowedSet = array_flip(array_map('strval', $accessibleAgents));
     if (!isset($allowedSet[$applicationId])) {
-        remoteaccesor_render_error(
+        remoteaccessor_render_error(
             'Brak uprawnień',
             'Nie masz dostępu do tego komputera.',
             403,
             null,
             null,
             null,
-            remoteaccesor_url()
+            remoteaccessor_url()
         );
     }
 }
 
 try {
-    $pdo = remoteaccesor_pdo();
+    $pdo = remoteaccessor_pdo();
     $computer = fetch_computer($pdo, $applicationId);
 } catch (Throwable $exception) {
-    remoteaccesor_render_error(
+    remoteaccessor_render_error(
         'Błąd bazy danych',
         'Nie udało się pobrać informacji o komputerze.',
         500,
         $exception,
         null,
         null,
-        remoteaccesor_url('computer.php') . '?application_id=' . urlencode($applicationId)
+        remoteaccessor_url('computer.php') . '?application_id=' . urlencode($applicationId)
     );
 }
 
@@ -118,7 +118,7 @@ if ($initialAgentState === 'offline') {
     }
 }
 
-$initialOfflineReasonLabel = remoteaccesor_format_offline_reason($initialAgentOfflineReason);
+$initialOfflineReasonLabel = remoteaccessor_format_offline_reason($initialAgentOfflineReason);
 
 $initialOfflineHeartbeatText = $initialAgentLastHeartbeatLabel ?? 'Brak danych';
 $initialOfflineHeartbeatClass = 'screen-player__offline-meta-value';
@@ -134,7 +134,7 @@ $overlayStatusAttributes = $overlayShowsWaiting ? ' aria-hidden="false"' : ' hid
 $spinnerAttributes = $overlayShowsWaiting ? ' aria-hidden="false"' : ' hidden aria-hidden="true"';
 $offlineBannerAttributes = $initialAgentState === 'offline' ? ' aria-hidden="false"' : ' hidden aria-hidden="true"';
 
-$apiMonitorsUrl = remoteaccesor_url('API/get_monitors.php') . '?application_id=' . urlencode($applicationId);
+$apiMonitorsUrl = remoteaccessor_url('API/get_monitors.php') . '?application_id=' . urlencode($applicationId);
 
 $generatedAt = new DateTimeImmutable('now');
 $isEmbed = isset($_GET['view']) && strtolower((string) $_GET['view']) === 'embed';
@@ -143,11 +143,11 @@ $pageTitle = $isEmbed
     ? 'Podgląd ekranu – ' . $displayName
     : $displayName . ' – Podgląd ekranów';
 
-$logoUrl = remoteaccesor_asset('img/logo.png');
-$viewerStylesUrl = remoteaccesor_url('Ekran/styles.css') . '?v=' . urlencode((string) $stylesVersion);
-$viewerScriptUrl = remoteaccesor_url('Ekran/viewer.js') . '?v=' . urlencode((string) $scriptsVersion);
-$hlsScriptUrl = remoteaccesor_asset('hls.min.js') . '?v=' . urlencode((string) $hlsScriptVersion);
-$assetBase = remoteaccesor_asset('styles.css') . '?v=' . urlencode((string) $baseStylesVersion);
+$logoUrl = remoteaccessor_asset('img/logo.png');
+$viewerStylesUrl = remoteaccessor_url('Ekran/styles.css') . '?v=' . urlencode((string) $stylesVersion);
+$viewerScriptUrl = remoteaccessor_url('Ekran/viewer.js') . '?v=' . urlencode((string) $scriptsVersion);
+$hlsScriptUrl = remoteaccessor_asset('hls.min.js') . '?v=' . urlencode((string) $hlsScriptVersion);
+$assetBase = remoteaccessor_asset('styles.css') . '?v=' . urlencode((string) $baseStylesVersion);
 
 ?><!DOCTYPE html>
 <html lang="pl">
@@ -155,9 +155,9 @@ $assetBase = remoteaccesor_asset('styles.css') . '?v=' . urlencode((string) $bas
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title><?= htmlspecialchars($pageTitle) ?></title>
-    <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.ico'), ENT_QUOTES) ?>">
-    <link rel="icon" type="image/png" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.png'), ENT_QUOTES) ?>">
-    <link rel="shortcut icon" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.ico'), ENT_QUOTES) ?>">
+    <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(remoteaccessor_asset('img/logo.ico'), ENT_QUOTES) ?>">
+    <link rel="icon" type="image/png" href="<?= htmlspecialchars(remoteaccessor_asset('img/logo.png'), ENT_QUOTES) ?>">
+    <link rel="shortcut icon" href="<?= htmlspecialchars(remoteaccessor_asset('img/logo.ico'), ENT_QUOTES) ?>">
     <link rel="stylesheet" href="<?= htmlspecialchars($assetBase, ENT_QUOTES) ?>">
     <link rel="stylesheet" href="<?= htmlspecialchars($viewerStylesUrl, ENT_QUOTES) ?>">
     <script src="<?= htmlspecialchars($hlsScriptUrl, ENT_QUOTES) ?>" defer></script>
@@ -234,7 +234,7 @@ $assetBase = remoteaccesor_asset('styles.css') . '?v=' . urlencode((string) $bas
 <header class="topbar topbar--screen">
     <div class="topbar__brand">
         <div class="topbar__logo topbar__logo--image">
-            <img src="<?= htmlspecialchars($logoUrl, ENT_QUOTES) ?>" alt="RemoteAccesor" loading="lazy" />
+            <img src="<?= htmlspecialchars($logoUrl, ENT_QUOTES) ?>" alt="RemoteAccessor" loading="lazy" />
         </div>
         <div>
             <h1><?= htmlspecialchars($displayName) ?></h1>
@@ -250,13 +250,13 @@ $assetBase = remoteaccesor_asset('styles.css') . '?v=' . urlencode((string) $bas
     <nav class="topbar__actions">
         <a
             class="btn btn--ghost"
-            href="<?= htmlspecialchars(remoteaccesor_url('computer.php') . '?application_id=' . urlencode($applicationId), ENT_QUOTES) ?>"
+            href="<?= htmlspecialchars(remoteaccessor_url('computer.php') . '?application_id=' . urlencode($applicationId), ENT_QUOTES) ?>"
         >
             ← Powrót do komputera
         </a>
         <a
             class="btn btn--primary"
-            href="<?= htmlspecialchars(remoteaccesor_url('Ekran/history.php') . '?application_id=' . urlencode($applicationId), ENT_QUOTES) ?>"
+            href="<?= htmlspecialchars(remoteaccessor_url('Ekran/history.php') . '?application_id=' . urlencode($applicationId), ENT_QUOTES) ?>"
         >
             Historia nagrań
         </a>
@@ -364,7 +364,7 @@ $assetBase = remoteaccesor_asset('styles.css') . '?v=' . urlencode((string) $bas
         </section>
     <?php endif; ?>
 </main>
-<footer class="screen-footer">© 2025 RemoteAccesor. Wszelkie prawa zastrzeżone.</footer>
+<footer class="screen-footer">© 2025 RemoteAccessor. Wszelkie prawa zastrzeżone.</footer>
 </body>
 <?php endif; ?>
 </html>

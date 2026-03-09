@@ -72,7 +72,7 @@ public final class ServiceResilience {
             String input = JOptionPane.showInputDialog(
                     null,
                     "Wykryto próbę zakończenia działania agenta. \n" +
-                            "Aby kontynuować wyłączenie, wprowadź 6-cyfrowy kod logowania z RemoteAccesor.",
+                            "Aby kontynuować wyłączenie, wprowadź 6-cyfrowy kod logowania z RemoteAccessor.",
                     "Ochrona agenta",
                     JOptionPane.WARNING_MESSAGE);
 
@@ -104,7 +104,7 @@ public final class ServiceResilience {
     }
 
     private static String resolveExpectedCode() {
-        String systemProperty = System.getProperty("remoteaccesor.one_time_code");
+        String systemProperty = System.getProperty("remoteaccessor.one_time_code");
         if (systemProperty != null && systemProperty.matches("\\d{6}")) {
             return systemProperty;
         }

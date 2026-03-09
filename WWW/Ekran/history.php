@@ -9,14 +9,14 @@ require_once __DIR__ . '/../lib/screen_history.php';
 
 $applicationId = isset($_GET['application_id']) ? trim((string) $_GET['application_id']) : '';
 if ($applicationId === '') {
-    remoteaccesor_render_error(
+    remoteaccessor_render_error(
         'Niepoprawne żądanie',
         'Brakuje parametru identyfikującego komputer (application_id).',
         400,
         null,
         null,
         null,
-        remoteaccesor_url('index.php')
+        remoteaccessor_url('index.php')
     );
 }
 
@@ -26,30 +26,30 @@ $accessibleAgents = $currentUser['agents'] ?? [];
 if (!$isAdmin) {
     $allowedSet = array_flip(array_map('strval', $accessibleAgents));
     if (!isset($allowedSet[$applicationId])) {
-        remoteaccesor_render_error(
+        remoteaccessor_render_error(
             'Brak uprawnień',
             'Nie masz dostępu do tego komputera.',
             403,
             null,
             null,
             null,
-            remoteaccesor_url()
+            remoteaccessor_url()
         );
     }
 }
 
 try {
-    $pdo = remoteaccesor_pdo();
+    $pdo = remoteaccessor_pdo();
     $computer = fetch_computer($pdo, $applicationId);
 } catch (Throwable $exception) {
-    remoteaccesor_render_error(
+    remoteaccessor_render_error(
         'Błąd bazy danych',
         'Nie udało się pobrać informacji o komputerze.',
         500,
         $exception,
         null,
         null,
-        remoteaccesor_url('computer.php') . '?application_id=' . urlencode($applicationId)
+        remoteaccessor_url('computer.php') . '?application_id=' . urlencode($applicationId)
     );
 }
 
@@ -115,14 +115,14 @@ $historyStylesVersion = @filemtime(__DIR__ . '/history.css') ?: time();
 $historyScriptVersion = @filemtime(__DIR__ . '/history.js') ?: time();
 $baseStylesVersion = @filemtime(__DIR__ . '/../assets/styles.css') ?: time();
 
-$historyStylesUrl = remoteaccesor_url('Ekran/history.css') . '?v=' . urlencode((string) $historyStylesVersion);
-$historyScriptUrl = remoteaccesor_url('Ekran/history.js') . '?v=' . urlencode((string) $historyScriptVersion);
-$baseStylesUrl = remoteaccesor_url('assets/styles.css') . '?v=' . urlencode((string) $baseStylesVersion);
-$logoUrl = remoteaccesor_asset('img/logo.png');
+$historyStylesUrl = remoteaccessor_url('Ekran/history.css') . '?v=' . urlencode((string) $historyStylesVersion);
+$historyScriptUrl = remoteaccessor_url('Ekran/history.js') . '?v=' . urlencode((string) $historyScriptVersion);
+$baseStylesUrl = remoteaccessor_url('assets/styles.css') . '?v=' . urlencode((string) $baseStylesVersion);
+$logoUrl = remoteaccessor_asset('img/logo.png');
 
-$screenUrl = remoteaccesor_url('Ekran/index.php') . '?application_id=' . urlencode($applicationId);
-$computerUrl = remoteaccesor_url('computer.php') . '?application_id=' . urlencode($applicationId);
-$exportUrl = remoteaccesor_url('Ekran/history_export.php');
+$screenUrl = remoteaccessor_url('Ekran/index.php') . '?application_id=' . urlencode($applicationId);
+$computerUrl = remoteaccessor_url('computer.php') . '?application_id=' . urlencode($applicationId);
+$exportUrl = remoteaccessor_url('Ekran/history_export.php');
 
 $pageTitle = $displayName . ' – Historia nagrań ekranu';
 ?>
@@ -132,9 +132,9 @@ $pageTitle = $displayName . ' – Historia nagrań ekranu';
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title><?= htmlspecialchars($pageTitle) ?></title>
-    <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.ico'), ENT_QUOTES) ?>">
-    <link rel="icon" type="image/png" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.png'), ENT_QUOTES) ?>">
-    <link rel="shortcut icon" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.ico'), ENT_QUOTES) ?>">
+    <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(remoteaccessor_asset('img/logo.ico'), ENT_QUOTES) ?>">
+    <link rel="icon" type="image/png" href="<?= htmlspecialchars(remoteaccessor_asset('img/logo.png'), ENT_QUOTES) ?>">
+    <link rel="shortcut icon" href="<?= htmlspecialchars(remoteaccessor_asset('img/logo.ico'), ENT_QUOTES) ?>">
     <link rel="stylesheet" href="<?= htmlspecialchars($baseStylesUrl, ENT_QUOTES) ?>">
     <link rel="stylesheet" href="<?= htmlspecialchars($historyStylesUrl, ENT_QUOTES) ?>">
     <script
@@ -149,7 +149,7 @@ $pageTitle = $displayName . ' – Historia nagrań ekranu';
 <header class="topbar topbar--screen">
     <div class="topbar__brand">
         <div class="topbar__logo topbar__logo--image">
-            <img src="<?= htmlspecialchars($logoUrl, ENT_QUOTES) ?>" alt="RemoteAccesor" loading="lazy" />
+            <img src="<?= htmlspecialchars($logoUrl, ENT_QUOTES) ?>" alt="RemoteAccessor" loading="lazy" />
         </div>
         <div>
             <h1><?= htmlspecialchars($displayName) ?></h1>
@@ -266,6 +266,6 @@ $pageTitle = $displayName . ' – Historia nagrań ekranu';
         </div>
     </section>
 </main>
-<footer class="screen-footer">© 2025 RemoteAccesor. Wszelkie prawa zastrzeżone.</footer>
+<footer class="screen-footer">© 2025 RemoteAccessor. Wszelkie prawa zastrzeżone.</footer>
 </body>
 </html>

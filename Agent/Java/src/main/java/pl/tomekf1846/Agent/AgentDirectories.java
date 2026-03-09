@@ -13,8 +13,8 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.util.Objects;
 
 public final class AgentDirectories {
-    private static final String WINDOWS_BASE = "RemoteAccesor";
-    private static final String UNIX_BASE = ".remoteaccesor";
+    private static final String WINDOWS_BASE = "RemoteAccessor";
+    private static final String UNIX_BASE = ".remoteaccessor";
     private static final String LIBRARIES_DIR = "Libraries";
     private static final String LOGS_DIR = "Logs";
     private static final String CRASH_REPORTS_DIR = "Crash-Reports";

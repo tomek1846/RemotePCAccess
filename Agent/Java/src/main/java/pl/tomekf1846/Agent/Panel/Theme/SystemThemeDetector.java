@@ -19,9 +19,9 @@ public final class SystemThemeDetector {
     }
 
     public static SystemTheme detectTheme() {
-        String override = System.getProperty("remoteaccesor.panel.theme");
+        String override = System.getProperty("remoteaccessor.panel.theme");
         if (override == null || override.isBlank()) {
-            override = System.getProperty("remoteaccesor.panel.theme");
+            override = System.getProperty("remoteaccessor.panel.theme");
         }
         if (override != null && !override.isBlank()) {
             return parseOverride(override);
