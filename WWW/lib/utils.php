@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-function remoteaccesor_is_https(): bool
+function remoteaccessor_is_https(): bool
 {
     if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
         return true;
@@ -18,9 +18,9 @@ function remoteaccesor_is_https(): bool
     return (string) ($_SERVER['SERVER_PORT'] ?? '') === '443';
 }
 
-function remoteaccesor_request_origin(): string
+function remoteaccessor_request_origin(): string
 {
-    $scheme = remoteaccesor_is_https() ? 'https' : 'http';
+    $scheme = remoteaccessor_is_https() ? 'https' : 'http';
     $host = $_SERVER['HTTP_HOST'] ?? '';
     if ($host === '') {
         $host = 'localhost';
@@ -29,7 +29,7 @@ function remoteaccesor_request_origin(): string
     return $scheme . '://' . $host;
 }
 
-function remoteaccesor_relying_party_id(): string
+function remoteaccessor_relying_party_id(): string
 {
     $configured = getenv('REMOTEACCESOR_RP_ID');
     if (is_string($configured) && $configured !== '') {
@@ -48,12 +48,12 @@ function remoteaccesor_relying_party_id(): string
     return $host !== '' ? $host : 'localhost';
 }
 
-function remoteaccesor_base64url_encode(string $value): string
+function remoteaccessor_base64url_encode(string $value): string
 {
     return rtrim(strtr(base64_encode($value), '+/', '-_'), '=');
 }
 
-function remoteaccesor_base64url_decode(string $value): string|false
+function remoteaccessor_base64url_decode(string $value): string|false
 {
     $normalized = strtr($value, '-_', '+/');
     $remainder = strlen($normalized) % 4;
@@ -64,7 +64,7 @@ function remoteaccesor_base64url_decode(string $value): string|false
     return base64_decode($normalized, true);
 }
 
-function remoteaccesor_base_path(): string
+function remoteaccessor_base_path(): string
 {
     static $resolved = null;
     if ($resolved !== null) {
@@ -125,14 +125,14 @@ function remoteaccesor_base_path(): string
     return $resolved;
 }
 
-function remoteaccesor_absolute_url(string $path = ''): string
+function remoteaccessor_absolute_url(string $path = ''): string
 {
     $raw = is_string($path) ? trim($path) : '';
     if ($raw !== '' && preg_match('~^[a-z][a-z0-9+.-]*://~i', $raw)) {
         return $raw;
     }
 
-    $candidate = remoteaccesor_url($path);
+    $candidate = remoteaccessor_url($path);
     if ($candidate !== '' && preg_match('~^[a-z][a-z0-9+.-]*://~i', $candidate)) {
         return $candidate;
     }
@@ -171,9 +171,9 @@ function remoteaccesor_absolute_url(string $path = ''): string
     return $scheme . '://' . $host . $candidate;
 }
 
-function remoteaccesor_url(string $path = ''): string
+function remoteaccessor_url(string $path = ''): string
 {
-    $base = remoteaccesor_base_path();
+    $base = remoteaccessor_base_path();
     $base = $base === '/' ? '' : rtrim($base, '/');
 
     $trimmed = ltrim($path, '/');
@@ -184,15 +184,15 @@ function remoteaccesor_url(string $path = ''): string
     return ($base === '' ? '/' : $base . '/') . $trimmed;
 }
 
-function remoteaccesor_asset(string $path): string
+function remoteaccessor_asset(string $path): string
 {
     $normalized = ltrim($path, '/');
     $normalized = $normalized === '' ? '' : $normalized;
 
-    return remoteaccesor_url('assets/' . $normalized);
+    return remoteaccessor_url('assets/' . $normalized);
 }
 
-function remoteaccesor_app_version(): string
+function remoteaccessor_app_version(): string
 {
     static $version = null;
     if ($version !== null) {
@@ -385,7 +385,7 @@ function determine_status(array $computer, int $thresholdSeconds = 7): array
     ];
 }
 
-function remoteaccesor_format_offline_reason(?string $reason): string
+function remoteaccessor_format_offline_reason(?string $reason): string
 {
     $normalized = strtolower((string) ($reason ?? ''));
 
@@ -515,7 +515,7 @@ function approximate_location_from_ip(?string $ip): ?array
         'http' => [
             'timeout' => 3,
             'method' => 'GET',
-            'header' => "User-Agent: RemoteAccesor-Dashboard/1.0\r\nAccept: application/json\r\n",
+            'header' => "User-Agent: RemoteAccessor-Dashboard/1.0\r\nAccept: application/json\r\n",
         ],
     ]);
 
@@ -705,8 +705,8 @@ function normalize_incoming_gps_location($location, ?string $fallbackTimestamp =
     });
 }
 
-if (!function_exists('remoteaccesor_is_list')) {
-    function remoteaccesor_is_list(array $array): bool
+if (!function_exists('remoteaccessor_is_list')) {
+    function remoteaccessor_is_list(array $array): bool
     {
         if (function_exists('array_is_list')) {
             return array_is_list($array);
@@ -732,7 +732,7 @@ function flatten_metadata_array(array $data, string $prefix = ''): array
         $label = trim($prefix . ' ' . str_replace(['_', '-'], ' ', $keyLabel));
 
         if (is_array($value)) {
-            if (!remoteaccesor_is_list($value)) {
+            if (!remoteaccessor_is_list($value)) {
                 $items += flatten_metadata_array($value, $label);
                 continue;
             }
@@ -762,7 +762,7 @@ function flatten_metadata_array(array $data, string $prefix = ''): array
     return $items;
 }
 
-function remoteaccesor_render_error(
+function remoteaccessor_render_error(
     string $title,
     string $message,
     int $statusCode = 500,
@@ -775,7 +775,7 @@ function remoteaccesor_render_error(
     $resolvedTitle = trim($title) !== '' ? $title : 'Wystąpił błąd';
     $resolvedMessage = trim($message) !== '' ? $message : 'Wystąpił nieoczekiwany problem. Spróbuj ponownie później.';
     $resolvedDetails = $details ?? ($exception ? $exception->getMessage() : null);
-    $homeUrl = $homeUrlOverride ?: 'https://remoteaccesor.tomekf1846.pl/';
+    $homeUrl = $homeUrlOverride ?: 'https://remoteaccessor.tomekf1846.pl/';
 
     $errorCode = $code;
     $errorTitle = $resolvedTitle;

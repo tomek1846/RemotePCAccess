@@ -12,14 +12,14 @@ require_once __DIR__ . '/lib/auth.php';
 
 $applicationId = isset($_GET['application_id']) ? trim((string) $_GET['application_id']) : '';
 if ($applicationId === '') {
-    remoteaccesor_render_error(
+    remoteaccessor_render_error(
         'Niepoprawne żądanie',
         'Brakuje parametru identyfikującego komputer (application_id).',
         400,
         null,
         null,
         null,
-        remoteaccesor_url('index.php')
+        remoteaccessor_url('index.php')
     );
 }
 
@@ -28,29 +28,29 @@ $accessibleAgents = $currentUser['agents'] ?? [];
 if (!$isAdmin) {
     $allowedSet = array_flip(array_map('strval', $accessibleAgents));
     if (!isset($allowedSet[$applicationId])) {
-        remoteaccesor_render_error(
+        remoteaccessor_render_error(
             'Brak uprawnień',
             'Nie masz dostępu do tego komputera.',
             403,
             null,
             null,
             null,
-            remoteaccesor_url()
+            remoteaccessor_url()
         );
     }
 }
 
 try {
-    $pdo = remoteaccesor_pdo();
+    $pdo = remoteaccessor_pdo();
 } catch (Throwable $exception) {
-    remoteaccesor_render_error(
+    remoteaccessor_render_error(
         'Błąd bazy danych',
         'Nie udało się połączyć z bazą danych.',
         500,
         $exception,
         null,
         null,
-        remoteaccesor_url()
+        remoteaccessor_url()
     );
 }
 
@@ -58,7 +58,7 @@ computer_onboarding_ensure_schema($pdo);
 
 $isAlreadyConfigured = computer_onboarding_is_configured($pdo, $applicationId);
 if ($isAlreadyConfigured) {
-    header('Location: ' . remoteaccesor_url('computer.php') . '?application_id=' . urlencode($applicationId));
+    header('Location: ' . remoteaccessor_url('computer.php') . '?application_id=' . urlencode($applicationId));
     exit;
 }
 
@@ -72,7 +72,7 @@ $computerName = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (computer_onboarding_is_configured($pdo, $applicationId)) {
-        header('Location: ' . remoteaccesor_url('computer.php') . '?application_id=' . urlencode($applicationId));
+        header('Location: ' . remoteaccessor_url('computer.php') . '?application_id=' . urlencode($applicationId));
         exit;
     }
 
@@ -172,7 +172,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
 
-            header('Location: ' . remoteaccesor_url('computer.php') . '?application_id=' . urlencode($applicationId));
+            header('Location: ' . remoteaccessor_url('computer.php') . '?application_id=' . urlencode($applicationId));
             exit;
         } catch (Throwable $exception) {
             $errors[] = 'Nie udało się zapisać konfiguracji: ' . $exception->getMessage();
@@ -180,21 +180,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$logoUrl = remoteaccesor_asset('img/logo.png');
-$background = remoteaccesor_asset('img/background.webp');
-$copyright = '© ' . date('Y') . ' RemoteAccesor. Wszelkie prawa zastrzeżone.';
+$logoUrl = remoteaccessor_asset('img/logo.png');
+$background = remoteaccessor_asset('img/background.webp');
+$copyright = '© ' . date('Y') . ' RemoteAccessor. Wszelkie prawa zastrzeżone.';
 $setupTitle = 'Konfiguracja komputera';
-$appUrl = remoteaccesor_url('index.php');
+$appUrl = remoteaccessor_url('index.php');
 ?>
 <!DOCTYPE html>
 <html lang="pl">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="author" content="RemoteAccesor">
+    <meta name="author" content="RemoteAccessor">
     <link rel="icon" type="image/png" href="<?= htmlspecialchars($logoUrl, ENT_QUOTES) ?>">
-    <title><?= htmlspecialchars($setupTitle) ?> – RemoteAccesor</title>
-    <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_asset('styles.css'), ENT_QUOTES) ?>">
+    <title><?= htmlspecialchars($setupTitle) ?> – RemoteAccessor</title>
+    <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccessor_asset('styles.css'), ENT_QUOTES) ?>">
     <style>
         :root {
             --setup-primary: #0ea5e9;
@@ -407,9 +407,9 @@ $appUrl = remoteaccesor_url('index.php');
 <main class="setup-shell" aria-labelledby="setup-title">
     <header class="setup-topbar">
         <div class="setup-topbar__brand">
-            <img src="<?= htmlspecialchars($logoUrl, ENT_QUOTES) ?>" alt="RemoteAccesor" loading="lazy">
+            <img src="<?= htmlspecialchars($logoUrl, ENT_QUOTES) ?>" alt="RemoteAccessor" loading="lazy">
             <div class="setup-topbar__title">
-                <strong>RemoteAccesor</strong>
+                <strong>RemoteAccessor</strong>
                 <span>bezpieczna konfiguracja komputera</span>
             </div>
         </div>
@@ -421,7 +421,7 @@ $appUrl = remoteaccesor_url('index.php');
         <div class="setup-hero__card">
             <div class="setup-hero__glow" aria-hidden="true"></div>
             <div class="setup-hero__content">
-                <h1 id="setup-title">Dziękujemy za użycie RemoteAccesor</h1>
+                <h1 id="setup-title">Dziękujemy za użycie RemoteAccessor</h1>
                 <p>W kilku krokach opisz komputer i ustaw hasło awaryjne. Dane zapiszemy w panelu, aby odblokować dostęp administratora, tryb pracy oraz wyróżnić urządzenie ikoną.</p>
                 <div class="setup-pill" aria-hidden="true">
                     <span>Cel</span> Jednorazowa konfiguracja wizytówki komputera

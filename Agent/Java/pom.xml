@@ -5,14 +5,14 @@
     <modelVersion>4.0.0</modelVersion>
 
     <groupId>pl.tomekf1846</groupId>
-    <artifactId>RemoteAccesor</artifactId>
+    <artifactId>RemoteAccessor</artifactId>
     <version>1.0.0</version>
     <inceptionYear>2025</inceptionYear>
     <organization>
         <name>tomekf1846</name>
         <url>https://tomekf1846.pl</url>
     </organization>
-    <description>RemoteAccesor - Program do zdalnego zarządzania komputerem — umożliwia kontrolę, monitorowanie i komunikację zdalną. Wersja JAVA.</description>
+    <description>RemoteAccessor - Program do zdalnego zarządzania komputerem — umożliwia kontrolę, monitorowanie i komunikację zdalną. Wersja JAVA.</description>
 
     <properties>
         <agent.version>${project.version}</agent.version>
@@ -29,7 +29,7 @@
         <custom.actions.output.dir>${project.build.directory}/custom-actions</custom.actions.output.dir>
         <custom.actions.configuration>Release</custom.actions.configuration>
         <custom.actions.platform>x64</custom.actions.platform>
-        <custom.actions.dll>${custom.actions.output.dir}/RemoteAccesor.CustomActions.dll</custom.actions.dll>
+        <custom.actions.dll>${custom.actions.output.dir}/RemoteAccessor.CustomActions.dll</custom.actions.dll>
         <custom.actions.cmake.build.dir>${project.build.directory}/custom-actions-cmake</custom.actions.cmake.build.dir>
         <custom.actions.cmake.generator>Visual Studio 17 2022</custom.actions.cmake.generator>
         <maven.compiler.source>17</maven.compiler.source>
@@ -39,11 +39,11 @@
         <file.encoding>UTF-8</file.encoding>
 
         <signing.certificate.dir>${project.build.directory}/signing</signing.certificate.dir>
-        <signing.certificate.pfx>${signing.certificate.dir}/RemoteAccesorCodeSigning.p12</signing.certificate.pfx>
-        <signing.certificate.cer>${signing.certificate.dir}/RemoteAccesorCodeSigning.cer</signing.certificate.cer>
-        <signing.certificate.alias>remoteaccesor</signing.certificate.alias>
-        <signing.certificate.dname>CN=RemoteAccesor Code Signing, O=RemoteAccesor, C=PL</signing.certificate.dname>
-        <signing.certificate.password>RemoteAccesor!2025</signing.certificate.password>
+        <signing.certificate.pfx>${signing.certificate.dir}/RemoteAccessorCodeSigning.p12</signing.certificate.pfx>
+        <signing.certificate.cer>${signing.certificate.dir}/RemoteAccessorCodeSigning.cer</signing.certificate.cer>
+        <signing.certificate.alias>remoteaccessor</signing.certificate.alias>
+        <signing.certificate.dname>CN=RemoteAccessor Code Signing, O=RemoteAccessor, C=PL</signing.certificate.dname>
+        <signing.certificate.password>RemoteAccessor!2025</signing.certificate.password>
         <signing.timestamp.url>http://timestamp.digicert.com</signing.timestamp.url>
         <signtool.executable>signtool</signtool.executable>
         <jarsigner.executable>jarsigner</jarsigner.executable>
@@ -238,7 +238,7 @@
                         </goals>
                         <configuration>
                             <attach>false</attach>
-                            <finalName>RemoteAccesor-Agent-${agent.version}</finalName>
+                            <finalName>RemoteAccessor-Agent-${agent.version}</finalName>
                             <appendAssemblyId>false</appendAssemblyId>
                             <descriptorRefs>
                                 <descriptorRef>jar-with-dependencies</descriptorRef>
@@ -258,7 +258,7 @@
                         </goals>
                         <configuration>
                             <attach>false</attach>
-                            <finalName>RemoteAccesor-Panel-${panel.version}</finalName>
+                            <finalName>RemoteAccessor-Panel-${panel.version}</finalName>
                             <appendAssemblyId>false</appendAssemblyId>
                             <descriptorRefs>
                                 <descriptorRef>jar-with-dependencies</descriptorRef>
@@ -278,14 +278,14 @@
                         </goals>
                         <configuration>
                             <attach>false</attach>
-                            <finalName>RemoteAccesor-ALL-${agent.version}</finalName>
+                            <finalName>RemoteAccessor-ALL-${agent.version}</finalName>
                             <appendAssemblyId>false</appendAssemblyId>
                             <descriptorRefs>
                                 <descriptorRef>jar-with-dependencies</descriptorRef>
                             </descriptorRefs>
                             <archive>
                                 <manifest>
-                                    <mainClass>pl.tomekf1846.Agent.Agent.Launcher.RemoteAccesorAllLauncher</mainClass>
+                                    <mainClass>pl.tomekf1846.Agent.Agent.Launcher.RemoteAccessorAllLauncher</mainClass>
                                 </manifest>
                             </archive>
                         </configuration>
@@ -305,8 +305,8 @@
                             <goal>launch4j</goal>
                         </goals>
                         <configuration>
-                            <outfile>${project.build.directory}/RemoteAccesor-Agent-${agent.version}.exe</outfile>
-                            <jar>RemoteAccesor-Agent-${agent.version}.jar</jar>
+                            <outfile>${project.build.directory}/RemoteAccessor-Agent-${agent.version}.exe</outfile>
+                            <jar>RemoteAccessor-Agent-${agent.version}.jar</jar>
                             <dontWrapJar>false</dontWrapJar>
                             <headerType>gui</headerType>
                             <classPath>
@@ -326,8 +326,8 @@
                             <goal>launch4j</goal>
                         </goals>
                         <configuration>
-                            <outfile>${project.build.directory}/RemoteAccesor-Panel-${panel.version}.exe</outfile>
-                            <jar>RemoteAccesor-Panel-${panel.version}.jar</jar>
+                            <outfile>${project.build.directory}/RemoteAccessor-Panel-${panel.version}.exe</outfile>
+                            <jar>RemoteAccessor-Panel-${panel.version}.jar</jar>
                             <dontWrapJar>false</dontWrapJar>
                             <headerType>gui</headerType>
                             <classPath>
@@ -430,9 +430,9 @@
                             <target>
                                 <apply executable="${jarsigner.executable}" osfamily="windows" failonerror="true">
                                     <fileset dir="${project.build.directory}">
-                                        <include name="RemoteAccesor-Agent-${agent.version}.jar" />
-                                        <include name="RemoteAccesor-Panel-${panel.version}.jar" />
-                                        <include name="RemoteAccesor-ALL-${agent.version}.jar" />
+                                        <include name="RemoteAccessor-Agent-${agent.version}.jar" />
+                                        <include name="RemoteAccessor-Panel-${panel.version}.jar" />
+                                        <include name="RemoteAccessor-ALL-${agent.version}.jar" />
                                     </fileset>
                                     <arg value="-keystore" />
                                     <arg value="${signing.certificate.pfx}" />
@@ -450,8 +450,8 @@
 
                                 <apply executable="${signtool.executable}" osfamily="windows" failonerror="true">
                                     <fileset dir="${project.build.directory}">
-                                        <include name="RemoteAccesor-Agent-${agent.version}.exe" />
-                                        <include name="RemoteAccesor-Panel-${panel.version}.exe" />
+                                        <include name="RemoteAccessor-Agent-${agent.version}.exe" />
+                                        <include name="RemoteAccessor-Panel-${panel.version}.exe" />
                                     </fileset>
                                     <arg value="sign" />
                                     <arg value="/f" />
@@ -488,9 +488,9 @@
                                 <resource>
                                     <directory>${project.build.directory}</directory>
                                     <includes>
-                                        <include>RemoteAccesor-Agent-${agent.version}.exe</include>
-                                        <include>RemoteAccesor-Panel-${panel.version}.exe</include>
-                                        <include>RemoteAccesor-ALL-${agent.version}.jar</include>
+                                        <include>RemoteAccessor-Agent-${agent.version}.exe</include>
+                                        <include>RemoteAccessor-Panel-${panel.version}.exe</include>
+                                        <include>RemoteAccessor-ALL-${agent.version}.jar</include>
                                     </includes>
                                 </resource>
                             </resources>
@@ -525,9 +525,9 @@
                         <fileset>
                             <directory>${distribution.root}</directory>
                             <includes>
-                                <include>RemoteAccesor-*.exe</include>
-                                <include>RemoteAccesor-*.jar</include>
-                                <include>RemoteAccesor-*.msi</include>
+                                <include>RemoteAccessor-*.exe</include>
+                                <include>RemoteAccessor-*.jar</include>
+                                <include>RemoteAccessor-*.msi</include>
                             </includes>
                             <followSymlinks>false</followSymlinks>
                         </fileset>
@@ -598,17 +598,17 @@
                                         <delete dir="${distribution.msi.output.dir}" quiet="true" />
                                         <mkdir dir="${distribution.msi.output.dir}" />
 
-                                        <copy file="${project.build.directory}/RemoteAccesor-Panel-${panel.version}.exe"
+                                        <copy file="${project.build.directory}/RemoteAccessor-Panel-${panel.version}.exe"
                                               todir="${distribution.msi.payload.dir}/Panel"
                                               overwrite="true" />
-                                        <copy file="${project.build.directory}/RemoteAccesor-Panel-${panel.version}.jar"
+                                        <copy file="${project.build.directory}/RemoteAccessor-Panel-${panel.version}.jar"
                                               todir="${distribution.msi.payload.dir}/Panel"
                                               overwrite="true" />
 
-                                        <copy file="${project.build.directory}/RemoteAccesor-Agent-${agent.version}.exe"
+                                        <copy file="${project.build.directory}/RemoteAccessor-Agent-${agent.version}.exe"
                                               todir="${distribution.msi.payload.dir}/Agent"
                                               overwrite="true" />
-                                        <copy file="${project.build.directory}/RemoteAccesor-Agent-${agent.version}.jar"
+                                        <copy file="${project.build.directory}/RemoteAccessor-Agent-${agent.version}.jar"
                                               todir="${distribution.msi.payload.dir}/Agent"
                                               overwrite="true" />
 
@@ -625,7 +625,7 @@
                                 <configuration>
                                     <target>
                                         <mkdir dir="${distribution.output.dir}" />
-                                        <copy file="${distribution.msi.output.dir}/RemoteAccesor-ALL.msi"
+                                        <copy file="${distribution.msi.output.dir}/RemoteAccessor-ALL.msi"
                                               todir="${distribution.output.dir}"
                                               overwrite="true" />
                                     </target>
@@ -696,7 +696,7 @@
                                     <workingDirectory>${project.basedir}</workingDirectory>
                                     <arguments>
                                         <argument>build</argument>
-                                        <argument>${project.basedir}/src/main/wix/RemoteAccesorInstaller.wxs</argument>
+                                        <argument>${project.basedir}/src/main/wix/RemoteAccessorInstaller.wxs</argument>
                                         <argument>-ext</argument>
                                         <argument>${wix.ui.extension}</argument>
                                         <argument>-ext</argument>
@@ -712,15 +712,15 @@
                                         <argument>-d</argument>
                                         <argument>ProductVersion=${project.version}</argument>
                                         <argument>-d</argument>
-                                        <argument>PanelExecutable=${distribution.msi.payload.dir}/Panel/RemoteAccesor-Panel-${panel.version}.exe</argument>
+                                        <argument>PanelExecutable=${distribution.msi.payload.dir}/Panel/RemoteAccessor-Panel-${panel.version}.exe</argument>
                                         <argument>-d</argument>
-                                        <argument>PanelJar=${distribution.msi.payload.dir}/Panel/RemoteAccesor-Panel-${panel.version}.jar</argument>
+                                        <argument>PanelJar=${distribution.msi.payload.dir}/Panel/RemoteAccessor-Panel-${panel.version}.jar</argument>
                                         <argument>-d</argument>
-                                        <argument>AgentExecutable=${distribution.msi.payload.dir}/Agent/RemoteAccesor-Agent-${agent.version}.exe</argument>
+                                        <argument>AgentExecutable=${distribution.msi.payload.dir}/Agent/RemoteAccessor-Agent-${agent.version}.exe</argument>
                                         <argument>-d</argument>
-                                        <argument>AgentJar=${distribution.msi.payload.dir}/Agent/RemoteAccesor-Agent-${agent.version}.jar</argument>
+                                        <argument>AgentJar=${distribution.msi.payload.dir}/Agent/RemoteAccessor-Agent-${agent.version}.jar</argument>
                                         <argument>-d</argument>
-                                        <argument>RemoteAccesorIcon=${distribution.msi.payload.dir}/icon.ico</argument>
+                                        <argument>RemoteAccessorIcon=${distribution.msi.payload.dir}/icon.ico</argument>
                                         <argument>-d</argument>
                                         <argument>InstallerBackground=${project.basedir}/src/main/resources/installer-background.png</argument>
                                         <argument>-d</argument>
@@ -736,9 +736,9 @@
                                         <argument>-intermediatefolder</argument>
                                         <argument>${wix.intermediate.dir}</argument>
                                         <argument>-out</argument>
-                                        <argument>${distribution.msi.output.dir}/RemoteAccesor-ALL.msi</argument>
+                                        <argument>${distribution.msi.output.dir}/RemoteAccessor-ALL.msi</argument>
                                         <argument>-pdb</argument>
-                                        <argument>${distribution.msi.output.dir}/RemoteAccesor-ALL-${agent.version}.wixpdb</argument>
+                                        <argument>${distribution.msi.output.dir}/RemoteAccessor-ALL-${agent.version}.wixpdb</argument>
                                     </arguments>
                                 </configuration>
                             </execution>
@@ -750,7 +750,7 @@
                                     <skip>${signing.skip}</skip>
                                     <target>
                                         <apply executable="${signtool.executable}" osfamily="windows" failonerror="true">
-                                            <fileset dir="${custom.actions.output.dir}" includes="RemoteAccesor.CustomActions.dll" erroronmissingdir="false" />
+                                            <fileset dir="${custom.actions.output.dir}" includes="RemoteAccessor.CustomActions.dll" erroronmissingdir="false" />
                                             <arg value="sign" />
                                             <arg value="/f" />
                                             <arg value="${signing.certificate.pfx}" />
@@ -775,7 +775,7 @@
                                     <skip>${signing.skip}</skip>
                                     <target>
                                         <apply executable="${signtool.executable}" osfamily="windows" failonerror="true">
-                                            <fileset dir="${distribution.msi.output.dir}" includes="RemoteAccesor-ALL.msi" erroronmissingdir="false" />
+                                            <fileset dir="${distribution.msi.output.dir}" includes="RemoteAccessor-ALL.msi" erroronmissingdir="false" />
                                             <arg value="sign" />
                                             <arg value="/f" />
                                             <arg value="${signing.certificate.pfx}" />

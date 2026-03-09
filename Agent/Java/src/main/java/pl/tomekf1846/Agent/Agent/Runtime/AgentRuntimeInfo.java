@@ -58,7 +58,7 @@ public final class AgentRuntimeInfo {
         if (!AgentFeatureToggles.isEnabled(AgentFeatureToggles.Flag.SCREEN_STREAMING)) {
             return false;
         }
-        String systemProperty = System.getProperty("remoteaccesor.media.streaming.enabled");
+        String systemProperty = System.getProperty("remoteaccessor.media.streaming.enabled");
         if (systemProperty != null) {
             return parseBooleanFlag(systemProperty);
         }

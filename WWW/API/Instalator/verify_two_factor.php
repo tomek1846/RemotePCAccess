@@ -19,7 +19,7 @@ if ($challenge === '' || $code === '') {
 }
 
 try {
-    $pdo = remoteaccesor_pdo();
+    $pdo = remoteaccessor_pdo();
 } catch (Throwable $exception) {
     installer_api_error(500, 'Nie udało się połączyć z bazą danych: ' . $exception->getMessage(), 'database_error');
 }
@@ -67,6 +67,6 @@ installer_api_response(200, [
     ],
     'method' => $method,
 ], [
-    'X-RemoteAccesor-App-Login' => $token,
-    'X-RemoteAccesor-Display' => installer_resolve_username($account),
+    'X-RemoteAccessor-App-Login' => $token,
+    'X-RemoteAccessor-Display' => installer_resolve_username($account),
 ]);

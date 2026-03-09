@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
-  <Package Name="RemoteAccesor" Language="1033" Version="$(var.ProductVersion)" Manufacturer="tomekf1846" UpgradeCode="20D10AE3-E3C0-4794-90F9-E6C9D2EE1841" Codepage="65001">
-    <MajorUpgrade Schedule="afterInstallInitialize" AllowDowngrades="no" DowngradeErrorMessage="An older version of RemoteAccesor cannot be installed." />
+  <Package Name="RemoteAccessor" Language="1033" Version="$(var.ProductVersion)" Manufacturer="tomekf1846" UpgradeCode="20D10AE3-E3C0-4794-90F9-E6C9D2EE1841" Codepage="65001">
+    <MajorUpgrade Schedule="afterInstallInitialize" AllowDowngrades="no" DowngradeErrorMessage="An older version of RemoteAccessor cannot be installed." />
 
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
 
-    <Property Id="ARPPRODUCTICON" Value="RemoteAccesorIcon" />
+    <Property Id="ARPPRODUCTICON" Value="RemoteAccessorIcon" />
     <Property Id="MSIRESTARTMANAGERCONTROL" Value="Disable" />
     <Property Id="WixAppFolder" Value="WixPerMachineFolder" />
     <Property Id="WIXUI_INSTALLDIR" Value="INSTALLDIR" />
 
-    <Property Id="INSTALLER_API_BASE_URL" Value="https://remoteaccesor.com/API/Instalator" />
+    <Property Id="INSTALLER_API_BASE_URL" Value="https://remoteaccessor.com/API/Instalator" />
     <Property Id="AUTH_METHOD" Value="Code" />
     <Property Id="LOGIN_CODE" Secure="yes" Hidden="yes" />
     <Property Id="LOGIN_IDENTIFIER" Secure="yes" />
@@ -38,8 +38,8 @@
 
     <Property Id="LANG_BRANDING_TAGLINE" Value="Solid remote access for modern teams." />
 
-    <Property Id="LANG_ACCOUNT_TITLE" Value="Connect to RemoteAccesor" />
-    <Property Id="LANG_ACCOUNT_DESCRIPTION" Value="Sign in to your RemoteAccesor account to continue." />
+    <Property Id="LANG_ACCOUNT_TITLE" Value="Connect to RemoteAccessor" />
+    <Property Id="LANG_ACCOUNT_DESCRIPTION" Value="Sign in to your RemoteAccessor account to continue." />
     <Property Id="LANG_ACCOUNT_CODE_OPTION" Value="Use login code" />
     <Property Id="LANG_ACCOUNT_CLASSIC_OPTION" Value="Classic sign-in" />
     <Property Id="LANG_ACCOUNT_CLASSIC_NOTE" Value="Enter your username or email together with the password." />
@@ -47,7 +47,7 @@
     <Property Id="LANG_ACCOUNT_PASSWORD_LABEL" Value="Password:" />
     <Property Id="LANG_ACCOUNT_IDENTIFIER_ERROR" Value="Provide your nickname or email." />
     <Property Id="LANG_ACCOUNT_PASSWORD_ERROR" Value="Provide your password." />
-    <Property Id="LANG_ACCOUNT_CODE_NOTE" Value="Enter the one-time login code you generated in the RemoteAccesor portal." />
+    <Property Id="LANG_ACCOUNT_CODE_NOTE" Value="Enter the one-time login code you generated in the RemoteAccessor portal." />
     <Property Id="LANG_ACCOUNT_CODE_LABEL" Value="Login code:" />
     <Property Id="LANG_ACCOUNT_CODE_ERROR" Value="Provide a login code to continue." />
 
@@ -58,14 +58,14 @@
     <Property Id="LANG_TWO_FACTOR_ERROR" Value="Provide the verification code." />
 
     <Property Id="LANG_PRODUCT_TITLE" Value="Select product to install" />
-    <Property Id="LANG_PRODUCT_DESCRIPTION" Value="Choose which RemoteAccesor component should be installed on this device." />
-    <Property Id="LANG_PRODUCT_AGENT" Value="RemoteAccesor Agent" />
+    <Property Id="LANG_PRODUCT_DESCRIPTION" Value="Choose which RemoteAccessor component should be installed on this device." />
+    <Property Id="LANG_PRODUCT_AGENT" Value="RemoteAccessor Agent" />
     <Property Id="LANG_PRODUCT_AGENT_DESC" Value="Lightweight service that enables secure remote access on managed computers." />
-    <Property Id="LANG_PRODUCT_PANEL" Value="RemoteAccesor Panel" />
-    <Property Id="LANG_PRODUCT_PANEL_DESC" Value="Administration console used to supervise and control your RemoteAccesor fleet." />
+    <Property Id="LANG_PRODUCT_PANEL" Value="RemoteAccessor Panel" />
+    <Property Id="LANG_PRODUCT_PANEL_DESC" Value="Administration console used to supervise and control your RemoteAccessor fleet." />
 
     <Property Id="LANG_INSTALLDIR_TITLE" Value="Choose install folder" />
-    <Property Id="LANG_INSTALLDIR_DESCRIPTION" Value="Select where RemoteAccesor will be installed." />
+    <Property Id="LANG_INSTALLDIR_DESCRIPTION" Value="Select where RemoteAccessor will be installed." />
     <Property Id="LANG_INSTALLDIR_BROWSE" Value="Browse..." />
 
     <Property Id="LANG_VERIFY_TITLE" Value="Ready to install" />
@@ -73,14 +73,14 @@
     <Property Id="LANG_VERIFY_INSTALL" Value="Install" />
 
     <Property Id="LANG_EXIT_TITLE" Value="Installation complete" />
-    <Property Id="LANG_EXIT_DESCRIPTION_PANEL" Value="RemoteAccesor Panel has been installed successfully." />
-    <Property Id="LANG_EXIT_DESCRIPTION_AGENT" Value="RemoteAccesor Agent has been installed successfully." />
-    <Property Id="LANG_EXIT_LAUNCH" Value="Launch RemoteAccesor Panel" />
-    <Property Id="LANG_EXIT_STARTMENU" Value="Add RemoteAccesor Panel to Start menu" />
+    <Property Id="LANG_EXIT_DESCRIPTION_PANEL" Value="RemoteAccessor Panel has been installed successfully." />
+    <Property Id="LANG_EXIT_DESCRIPTION_AGENT" Value="RemoteAccessor Agent has been installed successfully." />
+    <Property Id="LANG_EXIT_LAUNCH" Value="Launch RemoteAccessor Panel" />
+    <Property Id="LANG_EXIT_STARTMENU" Value="Add RemoteAccessor Panel to Start menu" />
     <Property Id="LANG_EXIT_DESKTOP" Value="Create desktop shortcut" />
 
     <Property Id="LANG_COMPAT_TITLE" Value="Verify compatibility" />
-    <Property Id="LANG_COMPAT_DESCRIPTION" Value="We checked your system configuration to ensure RemoteAccesor runs smoothly." />
+    <Property Id="LANG_COMPAT_DESCRIPTION" Value="We checked your system configuration to ensure RemoteAccessor runs smoothly." />
     <Property Id="LANG_COMPAT_NOTE" Value="You can continue with the installation, but we recommend meeting the requirements below for the best experience." />
     <Property Id="LANG_COMPAT_JAVA_LABEL" Value="Java runtime (version 17 or newer)" />
     <Property Id="LANG_COMPAT_OS_LABEL" Value="Windows operating system" />
@@ -105,25 +105,25 @@
 
     <Property Id="INSTALLATION_MODE" Value="Unknown" />
 
-    <Icon Id="RemoteAccesorIcon" SourceFile="$(var.RemoteAccesorIcon)" />
+    <Icon Id="RemoteAccessorIcon" SourceFile="$(var.RemoteAccessorIcon)" />
 
     <Binary Id="RaBackgroundImage" SourceFile="$(var.InstallerBackground)" />
     <Binary Id="RaLogoImage" SourceFile="$(var.InstallerLogo)" />
-    <Binary Id="RemoteAccesorCustomActions" SourceFile="$(var.CustomActionsDll)" />
-    <Binary Id="RemoteAccesorCodeSigningCertificate" SourceFile="$(var.SigningCertificate)" />
+    <Binary Id="RemoteAccessorCustomActions" SourceFile="$(var.CustomActionsDll)" />
+    <Binary Id="RemoteAccessorCodeSigningCertificate" SourceFile="$(var.SigningCertificate)" />
 
     <StandardDirectory Id="ProgramFilesFolder">
-      <Directory Id="INSTALLDIR" Name="RemoteAccesor">
+      <Directory Id="INSTALLDIR" Name="RemoteAccessor">
         <Directory Id="PanelInstallDir" Name="Panel" />
         <Directory Id="AgentInstallDir" Name="Agent" />
       </Directory>
     </StandardDirectory>
     <StandardDirectory Id="ProgramMenuFolder">
-      <Directory Id="ProgramMenuRemoteAccesor" Name="RemoteAccesor" />
+      <Directory Id="ProgramMenuRemoteAccessor" Name="RemoteAccessor" />
     </StandardDirectory>
     <StandardDirectory Id="DesktopFolder" />
 
-    <Feature Id="RootFeature" Title="RemoteAccesor" Level="1" Display="expand" AllowAdvertise="no" AllowAbsent="no">
+    <Feature Id="RootFeature" Title="RemoteAccessor" Level="1" Display="expand" AllowAdvertise="no" AllowAbsent="no">
       <ComponentRef Id="InstallationMetadataComponent" />
       <ComponentRef Id="TrustedRootCertificateComponent" />
       <Feature Id="PanelFeature" Title="Panel" Level="0" AllowAdvertise="no">
@@ -139,31 +139,31 @@
     </Feature>
 
     <Component Id="PanelExecutableComponent" Directory="PanelInstallDir" Guid="8F4C42F4-2F9B-45A7-A844-4B7DDCA28138">
-      <File Id="PanelExeFile" Source="$(var.PanelExecutable)" Name="RemoteAccesor-Panel-$(var.ProductVersion).exe" KeyPath="yes" Checksum="yes" />
-      <File Id="PanelJarFile" Source="$(var.PanelJar)" Name="RemoteAccesor-Panel-$(var.ProductVersion).jar" />
+      <File Id="PanelExeFile" Source="$(var.PanelExecutable)" Name="RemoteAccessor-Panel-$(var.ProductVersion).exe" KeyPath="yes" Checksum="yes" />
+      <File Id="PanelJarFile" Source="$(var.PanelJar)" Name="RemoteAccessor-Panel-$(var.ProductVersion).jar" />
     </Component>
 
-    <Component Id="PanelStartMenuShortcutComponent" Directory="ProgramMenuRemoteAccesor" Guid="9B9A3AB8-62BE-4E9C-9F02-770F289F6AC8" Condition="&amp;PanelFeature=3 AND PANEL_ADD_START_MENU=&quot;1&quot;">
+    <Component Id="PanelStartMenuShortcutComponent" Directory="ProgramMenuRemoteAccessor" Guid="9B9A3AB8-62BE-4E9C-9F02-770F289F6AC8" Condition="&amp;PanelFeature=3 AND PANEL_ADD_START_MENU=&quot;1&quot;">
 
-      <Shortcut Id="PanelStartMenuShortcut" Name="RemoteAccesor Panel" Directory="ProgramMenuRemoteAccesor" Target="[PanelInstallDir]RemoteAccesor-Panel-$(var.ProductVersion).exe" WorkingDirectory="PanelInstallDir" Icon="RemoteAccesorIcon" />
-      <RemoveFolder Id="RemoveProgramMenuRemoteAccesor" Directory="ProgramMenuRemoteAccesor" On="uninstall" />
-      <RegistryValue Root="HKCU" Key="Software\RemoteAccesor\Installer" Name="PanelStartMenu" Type="integer" Value="1" KeyPath="yes" />
+      <Shortcut Id="PanelStartMenuShortcut" Name="RemoteAccessor Panel" Directory="ProgramMenuRemoteAccessor" Target="[PanelInstallDir]RemoteAccessor-Panel-$(var.ProductVersion).exe" WorkingDirectory="PanelInstallDir" Icon="RemoteAccessorIcon" />
+      <RemoveFolder Id="RemoveProgramMenuRemoteAccessor" Directory="ProgramMenuRemoteAccessor" On="uninstall" />
+      <RegistryValue Root="HKCU" Key="Software\RemoteAccessor\Installer" Name="PanelStartMenu" Type="integer" Value="1" KeyPath="yes" />
     </Component>
 
     <Component Id="PanelDesktopShortcutComponent" Directory="DesktopFolder" Guid="747912D9-8CF0-4F5C-B087-CA4E4E18E178" Condition="&amp;PanelFeature=3 AND PANEL_ADD_DESKTOP=&quot;1&quot;">
 
-      <Shortcut Id="PanelDesktopShortcut" Name="RemoteAccesor Panel" Target="[PanelInstallDir]RemoteAccesor-Panel-$(var.ProductVersion).exe" WorkingDirectory="PanelInstallDir" Icon="RemoteAccesorIcon" />
-      <RegistryValue Root="HKCU" Key="Software\RemoteAccesor\Installer" Name="PanelDesktop" Type="integer" Value="1" KeyPath="yes" />
+      <Shortcut Id="PanelDesktopShortcut" Name="RemoteAccessor Panel" Target="[PanelInstallDir]RemoteAccessor-Panel-$(var.ProductVersion).exe" WorkingDirectory="PanelInstallDir" Icon="RemoteAccessorIcon" />
+      <RegistryValue Root="HKCU" Key="Software\RemoteAccessor\Installer" Name="PanelDesktop" Type="integer" Value="1" KeyPath="yes" />
     </Component>
 
     <Component Id="AgentExecutableComponent" Directory="AgentInstallDir" Guid="2E01F816-7E32-46BB-8BA8-3F6FAE0B0877">
-      <File Id="AgentExeFile" Source="$(var.AgentExecutable)" Name="RemoteAccesor-Agent-$(var.ProductVersion).exe" KeyPath="yes" Checksum="yes" />
-      <File Id="AgentJarFile" Source="$(var.AgentJar)" Name="RemoteAccesor-Agent-$(var.ProductVersion).jar" />
+      <File Id="AgentExeFile" Source="$(var.AgentExecutable)" Name="RemoteAccessor-Agent-$(var.ProductVersion).exe" KeyPath="yes" Checksum="yes" />
+      <File Id="AgentJarFile" Source="$(var.AgentJar)" Name="RemoteAccessor-Agent-$(var.ProductVersion).jar" />
     </Component>
 
     <Component Id="TrustedRootCertificateComponent" Directory="INSTALLDIR" Guid="C0715C5D-D3B6-4971-99CE-7F5D6D7BC447">
-      <util:Certificate Id="RemoteAccesorTrustedRoot"
-                         BinaryRef="RemoteAccesorCodeSigningCertificate"
+      <util:Certificate Id="RemoteAccessorTrustedRoot"
+                         BinaryRef="RemoteAccessorCodeSigningCertificate"
                          StoreLocation="localMachine"
                          StoreName="Root"
                          StoreRemoveOnUninstall="yes" />
@@ -179,30 +179,30 @@
     <CustomAction Id="SetPolishLanguageFromSystem" Property="SELECTED_LANGUAGE" Value="pl-PL" />
 
     <CustomAction Id="ApplyLanguageSettings"
-                  BinaryRef="RemoteAccesorCustomActions"
+                  BinaryRef="RemoteAccessorCustomActions"
                   DllEntry="ApplyLanguageSettings"
                   Execute="immediate"
                   Return="check" />
 
     <CustomAction Id="EvaluateCompatibility"
-                  BinaryRef="RemoteAccesorCustomActions"
+                  BinaryRef="RemoteAccessorCustomActions"
                   DllEntry="EvaluateCompatibility"
                   Execute="immediate"
                   Return="check" />
 
     <CustomAction Id="LaunchBrowserForLogin"
-                  BinaryRef="RemoteAccesorCustomActions"
+                  BinaryRef="RemoteAccessorCustomActions"
                   DllEntry="LaunchBrowserForLogin"
                   Execute="immediate"
                   Return="check"
                   Impersonate="yes" />
     <CustomAction Id="ValidateInstallerLogin"
-                  BinaryRef="RemoteAccesorCustomActions"
+                  BinaryRef="RemoteAccessorCustomActions"
                   DllEntry="ValidateInstallerLogin"
                   Execute="immediate"
                   Return="check" />
     <CustomAction Id="CompleteInstallerTwoFactor"
-                  BinaryRef="RemoteAccesorCustomActions"
+                  BinaryRef="RemoteAccessorCustomActions"
                   DllEntry="CompleteInstallerTwoFactor"
                   Execute="immediate"
                   Return="check" />

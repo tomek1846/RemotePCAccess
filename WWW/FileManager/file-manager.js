@@ -239,9 +239,9 @@
         }, 100);
     };
 
-    const VIEWER_STORAGE_PREFIX = 'remoteaccesor:file-viewer:';
-    const EVENT_CURSOR_STORAGE_PREFIX = 'remoteaccesor:file-events:';
-    const WINDOW_TRANSFER_STORAGE_KEY = 'remoteaccesorViewerPayload';
+    const VIEWER_STORAGE_PREFIX = 'remoteaccessor:file-viewer:';
+    const EVENT_CURSOR_STORAGE_PREFIX = 'remoteaccessor:file-events:';
+    const WINDOW_TRANSFER_STORAGE_KEY = 'remoteaccessorViewerPayload';
 
     const createViewerToken = () => {
         if (window.crypto && window.crypto.getRandomValues) {
@@ -841,7 +841,7 @@
                 if (!localStorage) {
                     return false;
                 }
-                const testKey = 'remoteaccesor:file-manager:test';
+                const testKey = 'remoteaccessor:file-manager:test';
                 localStorage.setItem(testKey, '1');
                 localStorage.removeItem(testKey);
                 return true;
@@ -850,7 +850,7 @@
             }
         })();
 
-        const makeStorageKey = (name) => `remoteaccesor:file-manager:${name}:${appId || ''}`;
+        const makeStorageKey = (name) => `remoteaccessor:file-manager:${name}:${appId || ''}`;
         const lastPathKey = makeStorageKey('last-path');
         const logVisibilityKey = makeStorageKey('log-visible');
 

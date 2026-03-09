@@ -8,14 +8,14 @@ require_once __DIR__ . '/../lib/utils.php';
 
 $applicationId = isset($_GET['application_id']) ? trim((string) $_GET['application_id']) : '';
 if ($applicationId === '') {
-    remoteaccesor_render_error(
+    remoteaccessor_render_error(
         'Niepoprawne żądanie',
         'Brakuje parametru identyfikującego komputer (application_id).',
         400,
         null,
         null,
         null,
-        remoteaccesor_url('index.php')
+        remoteaccessor_url('index.php')
     );
 }
 
@@ -25,14 +25,14 @@ $accessibleAgents = $currentUser['agents'] ?? [];
 if (!$isAdmin) {
     $allowedSet = array_flip(array_map('strval', $accessibleAgents));
     if (!isset($allowedSet[$applicationId])) {
-        remoteaccesor_render_error(
+        remoteaccessor_render_error(
             'Brak uprawnień',
             'Nie masz dostępu do menedżera plików dla tego komputera.',
             403,
             null,
             null,
             null,
-            remoteaccesor_url()
+            remoteaccessor_url()
         );
     }
 }
@@ -41,17 +41,17 @@ $pdo = null;
 $computer = null;
 
 try {
-    $pdo = remoteaccesor_pdo();
+    $pdo = remoteaccessor_pdo();
     $computer = fetch_computer($pdo, $applicationId);
 } catch (Throwable $exception) {
-    remoteaccesor_render_error(
+    remoteaccessor_render_error(
         'Błąd bazy danych',
         'Nie udało się pobrać informacji o komputerze.',
         500,
         $exception,
         null,
         null,
-        remoteaccesor_url('computer.php') . '?application_id=' . urlencode($applicationId)
+        remoteaccessor_url('computer.php') . '?application_id=' . urlencode($applicationId)
     );
 }
 
@@ -138,14 +138,14 @@ $stylesVersion = @filemtime(__DIR__ . '/../assets/styles.css') ?: time();
 $pageStylesVersion = @filemtime(__DIR__ . '/styles.css') ?: time();
 $scriptsVersion = @filemtime(__DIR__ . '/file-manager.js') ?: time();
 $appScriptsVersion = @filemtime(__DIR__ . '/../assets/app.js') ?: time();
-$basePath = remoteaccesor_base_path();
+$basePath = remoteaccessor_base_path();
 
 $pollInterval = 1200;
 $applicationIdQuery = urlencode($applicationId);
-$backUrl = remoteaccesor_url('computer.php') . '?application_id=' . $applicationIdQuery;
-$apiUrl = remoteaccesor_url('API/file_manager.php');
-$downloadUrl = remoteaccesor_url('API/file_manager_download.php');
-$adminRequestUrl = remoteaccesor_url('API/request_admin_privileges.php');
+$backUrl = remoteaccessor_url('computer.php') . '?application_id=' . $applicationIdQuery;
+$apiUrl = remoteaccessor_url('API/file_manager.php');
+$downloadUrl = remoteaccessor_url('API/file_manager_download.php');
+$adminRequestUrl = remoteaccessor_url('API/request_admin_privileges.php');
 $initialAdminState = $agentIsAdmin === null ? 'unknown' : ($agentIsAdmin ? 'true' : 'false');
 $now = new DateTimeImmutable('now');
 $adminRequestDisabled = $isLockdown || !$canRequestAdmin;
@@ -180,13 +180,13 @@ $permissionsJson = htmlspecialchars(json_encode($permissionPayload, JSON_THROW_O
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="author" content="tomekf1846" />
-    <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.ico'), ENT_QUOTES) ?>">
-    <link rel="icon" type="image/png" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.png'), ENT_QUOTES) ?>">
-    <title><?= htmlspecialchars($displayName) ?> – Menedżer plików – RemoteAccesor</title>
-    <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_asset('styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
-    <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_url('FileManager/styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $pageStylesVersion) ?>">
-    <script defer src="<?= htmlspecialchars(remoteaccesor_asset('app.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $appScriptsVersion) ?>"></script>
-    <script defer src="<?= htmlspecialchars(remoteaccesor_url('FileManager/file-manager.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $scriptsVersion) ?>"
+    <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(remoteaccessor_asset('img/logo.ico'), ENT_QUOTES) ?>">
+    <link rel="icon" type="image/png" href="<?= htmlspecialchars(remoteaccessor_asset('img/logo.png'), ENT_QUOTES) ?>">
+    <title><?= htmlspecialchars($displayName) ?> – Menedżer plików – RemoteAccessor</title>
+    <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccessor_asset('styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
+    <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccessor_url('FileManager/styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $pageStylesVersion) ?>">
+    <script defer src="<?= htmlspecialchars(remoteaccessor_asset('app.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $appScriptsVersion) ?>"></script>
+    <script defer src="<?= htmlspecialchars(remoteaccessor_url('FileManager/file-manager.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $scriptsVersion) ?>"
         data-poll-interval="<?= (int) $pollInterval ?>"></script>
 </head>
 <body class="layout layout--file-manager<?= $isPanelApp ? ' layout--panel-app' : '' ?>"
@@ -202,11 +202,11 @@ $permissionsJson = htmlspecialchars(json_encode($permissionPayload, JSON_THROW_O
       data-permissions="<?= $permissionsJson ?>"
       data-can-request-admin="<?= ($canRequestAdmin && !$isLockdown) ? 'true' : 'false' ?>"
       data-panel-client="<?= $isPanelApp ? 'app' : 'browser' ?>">
-<?php remoteaccesor_render_block_notice(); ?>
+<?php remoteaccessor_render_block_notice(); ?>
 <header class="topbar">
     <div class="topbar__brand">
         <div class="topbar__logo topbar__logo--image">
-            <img src="<?= htmlspecialchars(remoteaccesor_asset('img/logo.png'), ENT_QUOTES) ?>" alt="RemoteAccesor" loading="lazy" />
+            <img src="<?= htmlspecialchars(remoteaccessor_asset('img/logo.png'), ENT_QUOTES) ?>" alt="RemoteAccessor" loading="lazy" />
         </div>
         <div>
             <h1><?= htmlspecialchars($displayName) ?></h1>
@@ -315,7 +315,7 @@ $permissionsJson = htmlspecialchars(json_encode($permissionPayload, JSON_THROW_O
     </div>
 </main>
 <footer class="footer">
-    <small>&copy; <?= date('Y') ?> RemoteAccesor. Wszelkie prawa zastrzeżone.</small>
+    <small>&copy; <?= date('Y') ?> RemoteAccessor. Wszelkie prawa zastrzeżone.</small>
 </footer>
 </body>
 </html>

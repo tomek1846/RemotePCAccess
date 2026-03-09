@@ -125,7 +125,7 @@ public final class AdminPanelWindow {
             "api.tomekf1846.pl",
             "tomekf1846.com.pl",
             "tomekf1846.pl",
-            "remoteaccesor.tomekf1846.pl"
+            "remoteaccessor.tomekf1846.pl"
     );
     private static final int WINDOW_CORNER_RADIUS = 30;
     private static final String PREF_WIDTH = "window.width";
@@ -280,7 +280,7 @@ public final class AdminPanelWindow {
             JFrame.setDefaultLookAndFeelDecorated(true);
 
             frame = new JFrame();
-            frame.setTitle("RemoteAccesor");
+            frame.setTitle("RemoteAccessor");
             if (systemDecorationsEnabled) {
                 frame.setUndecorated(false);
             } else {
@@ -460,7 +460,7 @@ public final class AdminPanelWindow {
             if (frame != null) {
                 JOptionPane.showMessageDialog(frame,
                         "Nie udało się uruchomić panelu administracyjnego:\n" + e.getMessage(),
-                        "RemoteAccesor",
+                        "RemoteAccessor",
                         JOptionPane.ERROR_MESSAGE);
                 frame.dispose();
             }
@@ -558,7 +558,7 @@ public final class AdminPanelWindow {
         headerLogoLabel.setBorder(createEmptyBorder(0, 4, 0, 4));
         branding.add(headerLogoLabel);
 
-        brandingLabel = new JLabel("RemoteAccesor");
+        brandingLabel = new JLabel("RemoteAccessor");
         brandingLabel.setFont(new Font("Segoe UI", Font.PLAIN, 13));
         brandingLabel.setForeground(themePalette.titleBarText);
         brandingLabel.setBorder(createEmptyBorder(0, 2, 0, 0));
@@ -608,7 +608,7 @@ public final class AdminPanelWindow {
         offlineTitle.setFont(new Font("Segoe UI Semibold", Font.PLAIN, 20));
         offlineTitle.setAlignmentX(java.awt.Component.CENTER_ALIGNMENT);
 
-        offlineSubtitle = new JLabel("RemoteAccesor spróbuje automatycznie wznowić połączenie.", SwingConstants.CENTER);
+        offlineSubtitle = new JLabel("RemoteAccessor spróbuje automatycznie wznowić połączenie.", SwingConstants.CENTER);
         offlineSubtitle.setFont(new Font("Segoe UI", Font.PLAIN, 15));
         offlineSubtitle.setAlignmentX(java.awt.Component.CENTER_ALIGNMENT);
 
@@ -683,7 +683,7 @@ public final class AdminPanelWindow {
                 "<html>",
                 "  <head>",
                 "    <meta charset=\"utf-8\"/>",
-                "    <title>RemoteAccesor</title>",
+                "    <title>RemoteAccessor</title>",
                 "    <style>",
                 "      body {",
                 "        background: linear-gradient(180deg, #0f1526, #070a12);",
@@ -746,7 +746,7 @@ public final class AdminPanelWindow {
                 "    <div class=\"card\">",
                 "      <h1>Brak dostępu do internetu</h1>",
                 "      <p>Wygląda na to, że połączenie zostało przerwane. " +
-                        "RemoteAccesor spróbuje wznowić sesję automatycznie, gdy tylko sieć będzie dostępna." +
+                        "RemoteAccessor spróbuje wznowić sesję automatycznie, gdy tylko sieć będzie dostępna." +
                         "</p>",
                 "      <div class=\"card-actions\">",
                 "        <button type=\"button\" id=\"retry\">Spróbuj ponownie</button>",
@@ -947,7 +947,7 @@ public final class AdminPanelWindow {
         connection.setReadTimeout(4500);
         connection.setUseCaches(false);
         connection.setRequestMethod(method);
-        connection.setRequestProperty("User-Agent", "RemoteAccesor-Agent/1.0");
+        connection.setRequestProperty("User-Agent", "RemoteAccessor-Agent/1.0");
         applyPanelHeaders(connection, method);
         return connection;
     }
@@ -1159,7 +1159,7 @@ public final class AdminPanelWindow {
             return false;
         }
         String normalized = location.trim();
-        if (normalized.regionMatches(true, 0, "remoteaccesor:", 0, "remoteaccesor:".length())) {
+        if (normalized.regionMatches(true, 0, "remoteaccessor:", 0, "remoteaccessor:".length())) {
             handleInternalCommand(normalized);
             return true;
         }
@@ -1187,7 +1187,7 @@ public final class AdminPanelWindow {
             return;
         }
         String lowered = command.toLowerCase(Locale.ROOT);
-        if (lowered.startsWith("remoteaccesor://logout")) {
+        if (lowered.startsWith("remoteaccessor://logout")) {
             PanelRegistryStore.clearPanelToken();
             synchronized (this) {
                 panelToken = null;
@@ -1195,7 +1195,7 @@ public final class AdminPanelWindow {
             }
             SwingUtilities.invokeLater(() -> JOptionPane.showMessageDialog(frame,
                     "Token panelu został usunięty. Zaloguj się ponownie, aby kontynuować.",
-                    "RemoteAccesor",
+                    "RemoteAccessor",
                     JOptionPane.INFORMATION_MESSAGE));
             SwingUtilities.invokeLater(() -> {
                 if (cefBrowser != null) {
@@ -1923,7 +1923,7 @@ public final class AdminPanelWindow {
                     if (!headers.isEmpty()) {
                         for (Map.Entry<String, String> entry : headers.entrySet()) {
                             String key = entry.getKey();
-                            if (key != null && key.equalsIgnoreCase("X-RemoteAccesor-Panel-Token")) {
+                            if (key != null && key.equalsIgnoreCase("X-RemoteAccessor-Panel-Token")) {
                                 AdminPanelWindow.this.handlePanelTokenDiscovered(entry.getValue());
                             }
                         }

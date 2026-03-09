@@ -11,7 +11,7 @@ require_once __DIR__ . '/lib/computer_categories.php';
 require_once __DIR__ . '/lib/dashboard_preferences.php';
 require_once __DIR__ . '/lib/utils.php';
 
-$errorBackUrl = remoteaccesor_url();
+$errorBackUrl = remoteaccessor_url();
 $isAdmin = !empty($currentUser['is_admin']);
 $isPanelApp = panel_client_is_app();
 $accessibleAgents = $currentUser['agents'] ?? [];
@@ -22,10 +22,10 @@ if ($profileUserIdentifier === '' && isset($currentUser['id'])) {
     $profileUserIdentifier = (string) $currentUser['id'];
 }
 $profileUserUrl = $profileUserIdentifier !== ''
-    ? remoteaccesor_url('Profile/user.php') . '?userid=' . rawurlencode($profileUserIdentifier)
+    ? remoteaccessor_url('Profile/user.php') . '?userid=' . rawurlencode($profileUserIdentifier)
     : null;
 try {
-    $pdo = remoteaccesor_pdo();
+    $pdo = remoteaccessor_pdo();
     $computers = fetch_computers($pdo);
     if (!$isAdmin) {
         $allowedSet = array_flip(array_map('strval', $accessibleAgents));
@@ -126,8 +126,8 @@ try {
     }
     unset($group);
 
-    if (!function_exists('remoteaccesor_group_body_id')) {
-        function remoteaccesor_group_body_id(string $key): string
+    if (!function_exists('remoteaccessor_group_body_id')) {
+        function remoteaccessor_group_body_id(string $key): string
         {
             $normalized = preg_replace('/[^a-z0-9_-]+/i', '-', strtolower($key));
             $normalized = $normalized !== null ? trim($normalized, '-') : '';
@@ -139,7 +139,7 @@ try {
         }
     }
 } catch (Throwable $exception) {
-    remoteaccesor_render_error(
+    remoteaccessor_render_error(
         'Błąd bazy danych',
         'Nie udało się pobrać listy komputerów. Spróbuj ponownie później.',
         500,
@@ -154,7 +154,7 @@ $now = new DateTimeImmutable('now');
 $stylesVersion = @filemtime(__DIR__ . '/assets/styles.css') ?: time();
 $scriptsVersion = @filemtime(__DIR__ . '/assets/app.js') ?: time();
 $hlsVersion = @filemtime(__DIR__ . '/assets/hls.min.js') ?: time();
-$basePath = remoteaccesor_base_path();
+$basePath = remoteaccessor_base_path();
 ?>
 <!DOCTYPE html>
 <html lang="pl">
@@ -162,22 +162,22 @@ $basePath = remoteaccesor_base_path();
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="author" content="tomekf1846" />
-    <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.ico'), ENT_QUOTES) ?>">
-    <link rel="icon" type="image/png" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.png'), ENT_QUOTES) ?>">
-    <title>RemoteAccesor – panel główny</title>
-    <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_asset('styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
-    <script defer src="<?= htmlspecialchars(remoteaccesor_asset('hls.min.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $hlsVersion) ?>"></script>
-    <script defer src="<?= htmlspecialchars(remoteaccesor_asset('app.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $scriptsVersion) ?>"></script>
+    <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(remoteaccessor_asset('img/logo.ico'), ENT_QUOTES) ?>">
+    <link rel="icon" type="image/png" href="<?= htmlspecialchars(remoteaccessor_asset('img/logo.png'), ENT_QUOTES) ?>">
+    <title>RemoteAccessor – panel główny</title>
+    <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccessor_asset('styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
+    <script defer src="<?= htmlspecialchars(remoteaccessor_asset('hls.min.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $hlsVersion) ?>"></script>
+    <script defer src="<?= htmlspecialchars(remoteaccessor_asset('app.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $scriptsVersion) ?>"></script>
 </head>
 <body class="layout<?= $viewMode === 'preview' ? ' layout--preview' : '' ?><?= $isPanelApp ? ' layout--panel-app' : ' layout--browser' ?>" data-view-mode="<?= htmlspecialchars($viewMode, ENT_QUOTES) ?>" data-view-preference-url="API/dashboard_view.php" data-refresh-url="API/inventory.php" data-csrf="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>" data-add-token-url="API/auth/add_token.php" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>" data-panel-client="<?= $isPanelApp ? 'app' : 'browser' ?>">
-<?php remoteaccesor_render_block_notice(); ?>
+<?php remoteaccessor_render_block_notice(); ?>
 <header class="topbar">
     <div class="topbar__brand">
         <div class="topbar__logo topbar__logo--image">
-            <img src="<?= htmlspecialchars(remoteaccesor_asset('img/logo.png'), ENT_QUOTES) ?>" alt="RemoteAccesor" loading="lazy" />
+            <img src="<?= htmlspecialchars(remoteaccessor_asset('img/logo.png'), ENT_QUOTES) ?>" alt="RemoteAccessor" loading="lazy" />
         </div>
         <div>
-            <h1>RemoteAccesor</h1>
+            <h1>RemoteAccessor</h1>
             <p>Strona Główna</p>
         </div>
     </div>
@@ -195,17 +195,17 @@ $basePath = remoteaccesor_base_path();
             </button>
             <div class="topbar__dropdown" data-account-menu>
                 <?php if ($isAdmin): ?>
-                    <a href="<?= htmlspecialchars(remoteaccesor_url('Admin/index.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Panel Admina</a>
+                    <a href="<?= htmlspecialchars(remoteaccessor_url('Admin/index.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Panel Admina</a>
                 <?php endif; ?>
                 <?php if ($profileUserUrl !== null): ?>
                     <a href="<?= htmlspecialchars($profileUserUrl, ENT_QUOTES) ?>" class="topbar__dropdown-item">Mój Profil</a>
                 <?php endif; ?>
-                <a href="<?= htmlspecialchars(remoteaccesor_url('Profile/profile.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Zarządzanie Profilem</a>
-                <a href="<?= htmlspecialchars(remoteaccesor_url('Profile/profile.php#security'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Zabezpieczenia</a>
-                <a href="<?= htmlspecialchars(remoteaccesor_url('Profile/profile.php#computers'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Dodawanie Komputera</a>
-                <a href="<?= htmlspecialchars(remoteaccesor_url('Profile/profile.php#logincode'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Kod logowania</a>
+                <a href="<?= htmlspecialchars(remoteaccessor_url('Profile/profile.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Zarządzanie Profilem</a>
+                <a href="<?= htmlspecialchars(remoteaccessor_url('Profile/profile.php#security'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Zabezpieczenia</a>
+                <a href="<?= htmlspecialchars(remoteaccessor_url('Profile/profile.php#computers'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Dodawanie Komputera</a>
+                <a href="<?= htmlspecialchars(remoteaccessor_url('Profile/profile.php#logincode'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Kod logowania</a>
                 <?php if (!$isPanelApp): ?>
-                    <a href="<?= htmlspecialchars(remoteaccesor_url('logout.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Wyloguj się</a>
+                    <a href="<?= htmlspecialchars(remoteaccessor_url('logout.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Wyloguj się</a>
                 <?php endif; ?>
             </div>
         </div>
@@ -260,14 +260,14 @@ $basePath = remoteaccesor_base_path();
                         <?php endif; ?>
                     </p>
                     <div class="empty-state__actions">
-                        <a class="btn btn--ghost" href="https://remoteaccesor.tomekf1846.pl/Download" target="_blank" rel="noopener">Pobierz agenta</a>
+                        <a class="btn btn--ghost" href="https://remoteaccessor.tomekf1846.pl/Download" target="_blank" rel="noopener">Pobierz agenta</a>
                         <button type="button" class="btn btn--primary" data-token-modal-open>Dodaj komputer</button>
                     </div>
                 </div>
             <?php endif; ?>
             <?php foreach ($computerGroups as $group): ?>
                 <?php
-                $groupBodyId = remoteaccesor_group_body_id((string) ($group['key'] ?? ''));
+                $groupBodyId = remoteaccessor_group_body_id((string) ($group['key'] ?? ''));
                 $groupClasses = 'computer-group' . ($group['expanded'] ? '' : ' computer-group--collapsed');
                 ?>
                 <section class="<?= htmlspecialchars($groupClasses, ENT_QUOTES) ?>" data-group data-group-key="<?= htmlspecialchars($group['key'], ENT_QUOTES) ?>" data-group-name="<?= htmlspecialchars($group['name'], ENT_QUOTES) ?>" data-group-expanded="<?= $group['expanded'] ? 'true' : 'false' ?>" data-group-sort="<?= (int) ($group['sort_order'] ?? 0) ?>"<?= $group['id'] !== null ? ' data-group-id="' . (int) $group['id'] . '"' : '' ?>>
@@ -476,7 +476,7 @@ $basePath = remoteaccesor_base_path();
     </div>
 </div>
 <footer class="footer">
-    <small>&copy; <?= date('Y') ?> RemoteAccesor. Wszelkie prawa zastrzeżone.</small>
+    <small>&copy; <?= date('Y') ?> RemoteAccessor. Wszelkie prawa zastrzeżone.</small>
 </footer>
 </body>
 </html>

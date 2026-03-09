@@ -7,7 +7,7 @@ require_once __DIR__ . '/../lib/logs.php';
 require_once __DIR__ . '/../lib/computers.php';
 require_once __DIR__ . '/../lib/utils.php';
 
-$categories = remoteaccesor_log_categories();
+$categories = remoteaccessor_log_categories();
 $categoryLabels = [
     'ERROR' => 'Błędy',
     'WARNING' => 'Ostrzeżenia',
@@ -17,14 +17,14 @@ $categoryLabels = [
 
 $applicationId = isset($_GET['application_id']) ? trim((string) $_GET['application_id']) : '';
 if ($applicationId === '') {
-    remoteaccesor_render_error(
+    remoteaccessor_render_error(
         'Niepoprawne żądanie',
         'Brakuje parametru identyfikującego komputer (application_id).',
         400,
         null,
         null,
         null,
-        remoteaccesor_url('index.php')
+        remoteaccessor_url('index.php')
     );
 }
 
@@ -50,7 +50,7 @@ $selectedCategories = [];
 if ($categoryFilterRaw) {
     $source = is_array($categoryFilterRaw) ? $categoryFilterRaw : explode(',', (string) $categoryFilterRaw);
     foreach ($source as $entry) {
-        $normalized = remoteaccesor_normalize_log_category(is_string($entry) ? $entry : (string) $entry);
+        $normalized = remoteaccessor_normalize_log_category(is_string($entry) ? $entry : (string) $entry);
         if ($normalized) {
             $selectedCategories[$normalized] = true;
         }
@@ -79,7 +79,7 @@ $logsData = [
 $computer = null;
 
 try {
-    $pdo = remoteaccesor_pdo();
+    $pdo = remoteaccessor_pdo();
     $filters = [
         'limit' => $limitOption,
         'sort' => $sortOption,
@@ -95,20 +95,20 @@ try {
         $filters['categories'] = array_keys($selectedCategories);
     }
 
-    $logsData = remoteaccesor_fetch_logs($pdo, $filters, true);
+    $logsData = remoteaccessor_fetch_logs($pdo, $filters, true);
 
     if ($applicationId !== '') {
         $computer = fetch_computer($pdo, $applicationId);
     }
 } catch (Throwable $e) {
-    remoteaccesor_render_error(
+    remoteaccessor_render_error(
         'Błąd bazy danych',
         'Nie udało się pobrać dzienników zdarzeń.',
         500,
         $e,
         null,
         null,
-        remoteaccesor_url('computer.php') . '?application_id=' . urlencode($applicationId)
+        remoteaccessor_url('computer.php') . '?application_id=' . urlencode($applicationId)
     );
 }
 
@@ -136,13 +136,13 @@ $stylesVersion = @filemtime(__DIR__ . '/../assets/styles.css') ?: time();
 $pageStylesVersion = @filemtime(__DIR__ . '/styles.css') ?: time();
 $appScriptsVersion = @filemtime(__DIR__ . '/../assets/app.js') ?: time();
 $pageScriptsVersion = @filemtime(__DIR__ . '/logerrors.js') ?: time();
-$basePath = remoteaccesor_base_path();
+$basePath = remoteaccessor_base_path();
 $applicationIdQuery = urlencode($applicationId);
-$logsEndpoint = remoteaccesor_url('API/logs.php');
-$backUrl = $applicationId !== '' ? remoteaccesor_url('computer.php') . '?application_id=' . $applicationIdQuery : null;
+$logsEndpoint = remoteaccessor_url('API/logs.php');
+$backUrl = $applicationId !== '' ? remoteaccessor_url('computer.php') . '?application_id=' . $applicationIdQuery : null;
 $autoRefreshInterval = 10; /* seconds */
 
-$displayName = 'Logi i błędy – RemoteAccesor';
+$displayName = 'Logi i błędy – RemoteAccessor';
 $systemIdLabel = 'ID: ' . $applicationId;
 $systemAliasLabel = null;
 $statusSummary = null;
@@ -165,7 +165,7 @@ if ($computer) {
 $baseName = is_array($computer) ? ($computer['computer_name'] ?? $computer['hostname'] ?? 'Komputer') : 'Komputer';
 $custom = is_array($computer) ? ($computer['custom_display_name'] ?? null) : null;
 $topbarTitle = $custom ? $custom . ' (' . $baseName . ')' : $baseName;
-$displayName = $topbarTitle . ' – Logi i błędy – RemoteAccesor';
+$displayName = $topbarTitle . ' – Logi i błędy – RemoteAccessor';
 if ($custom) {
     $systemAliasLabel = 'Nazwa systemowa: ' . $baseName;
 }
@@ -336,20 +336,20 @@ $initialStateJson = json_encode(
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="author" content="tomekf1846" />
-    <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.ico'), ENT_QUOTES) ?>">
-    <link rel="icon" type="image/png" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.png'), ENT_QUOTES) ?>">
+    <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(remoteaccessor_asset('img/logo.ico'), ENT_QUOTES) ?>">
+    <link rel="icon" type="image/png" href="<?= htmlspecialchars(remoteaccessor_asset('img/logo.png'), ENT_QUOTES) ?>">
     <title><?= h($displayName) ?></title>
-    <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_asset('styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
-    <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_url('LogErrors/styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $pageStylesVersion) ?>">
-    <script defer src="<?= htmlspecialchars(remoteaccesor_asset('app.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $appScriptsVersion) ?>"></script>
-    <script defer src="<?= htmlspecialchars(remoteaccesor_url('LogErrors/logerrors.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $pageScriptsVersion) ?>" data-auto-refresh="<?= (int) $autoRefreshInterval ?>"></script>
+    <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccessor_asset('styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
+    <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccessor_url('LogErrors/styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $pageStylesVersion) ?>">
+    <script defer src="<?= htmlspecialchars(remoteaccessor_asset('app.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $appScriptsVersion) ?>"></script>
+    <script defer src="<?= htmlspecialchars(remoteaccessor_url('LogErrors/logerrors.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $pageScriptsVersion) ?>" data-auto-refresh="<?= (int) $autoRefreshInterval ?>"></script>
 </head>
 <body class="layout layout--logs<?= $isPanelApp ? ' layout--panel-app' : '' ?>" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>" data-api-endpoint="<?= htmlspecialchars($logsEndpoint, ENT_QUOTES) ?>" data-application-id="<?= h($applicationId) ?>" data-action-id="<?= h($actionId !== null ? (string) $actionId : '') ?>" data-panel-client="<?= $isPanelApp ? 'app' : 'browser' ?>">
-<?php remoteaccesor_render_block_notice(); ?>
+<?php remoteaccessor_render_block_notice(); ?>
 <header class="topbar">
     <div class="topbar__brand">
         <div class="topbar__logo topbar__logo--image">
-            <img src="<?= htmlspecialchars(remoteaccesor_asset('img/logo.png'), ENT_QUOTES) ?>" alt="RemoteAccesor" loading="lazy" />
+            <img src="<?= htmlspecialchars(remoteaccessor_asset('img/logo.png'), ENT_QUOTES) ?>" alt="RemoteAccessor" loading="lazy" />
         </div>
         <div>
             <h1><?= h($topbarTitle) ?></h1>
@@ -441,7 +441,7 @@ $initialStateJson = json_encode(
 </main>
 
 <footer class="footer">
-    <small>&copy; <?= date('Y') ?> RemoteAccesor. Wszelkie prawa zastrzeżone.</small>
+    <small>&copy; <?= date('Y') ?> RemoteAccessor. Wszelkie prawa zastrzeżone.</small>
 </footer>
 
 <script type="application/json" id="logs-bootstrap"><?= $initialStateJson ?></script>

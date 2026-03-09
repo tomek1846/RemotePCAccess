@@ -30,7 +30,7 @@ if ($applicationId === '') {
 }
 
 try {
-    $pdo = remoteaccesor_pdo();
+    $pdo = remoteaccessor_pdo();
     $computer = fetch_computer($pdo, $applicationId);
 } catch (Throwable $exception) {
     http_response_code(500);
@@ -127,9 +127,9 @@ foreach ($statusData as $entry) {
     }
 }
 
-$segmentsRoot = realpath(__DIR__ . '/../RemoteAccesor/StreamSegments');
+$segmentsRoot = realpath(__DIR__ . '/../RemoteAccessor/StreamSegments');
 if ($segmentsRoot === false) {
-    $segmentsRoot = __DIR__ . '/../RemoteAccesor/StreamSegments';
+    $segmentsRoot = __DIR__ . '/../RemoteAccessor/StreamSegments';
 }
 
 $playlistById = [];
@@ -145,7 +145,7 @@ if (is_dir($segmentsRoot)) {
             continue;
         }
         $monitorId = (int) $matches[1];
-        $relative = '/RemoteAccesor/StreamSegments/monitor-' . $monitorId . '/playlist.m3u8';
+        $relative = '/RemoteAccessor/StreamSegments/monitor-' . $monitorId . '/playlist.m3u8';
         $playlistById[$monitorId] = $relative;
         if ($monitorId > $maxPlaylistId) {
             $maxPlaylistId = $monitorId;
@@ -224,18 +224,18 @@ if ($lastHeartbeat instanceof DateTimeImmutable) {
     $lastHeartbeatLabel = format_datetime($lastHeartbeat, $timezone);
 }
 
-$config = remoteaccesor_stream_load_configuration($applicationId);
-$allowedResolutions = remoteaccesor_stream_allowed_resolutions();
-$allowedFps = remoteaccesor_stream_allowed_fps();
-$allowedLatencies = remoteaccesor_stream_latency_options();
-$currentResolutionKey = remoteaccesor_stream_detect_resolution_key($config);
-$monitorConfigurations = remoteaccesor_stream_configuration_monitor_map($config);
+$config = remoteaccessor_stream_load_configuration($applicationId);
+$allowedResolutions = remoteaccessor_stream_allowed_resolutions();
+$allowedFps = remoteaccessor_stream_allowed_fps();
+$allowedLatencies = remoteaccessor_stream_latency_options();
+$currentResolutionKey = remoteaccessor_stream_detect_resolution_key($config);
+$monitorConfigurations = remoteaccessor_stream_configuration_monitor_map($config);
 
 $currentUser = auth_current_user();
 $userPreferences = [];
 if ($currentUser && isset($currentUser['id'])) {
     try {
-        $userPreferences = remoteaccesor_stream_fetch_user_preferences(
+        $userPreferences = remoteaccessor_stream_fetch_user_preferences(
             $pdo,
             (int) $currentUser['id'],
             $applicationId

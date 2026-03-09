@@ -12,12 +12,12 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * Reads feature toggles for the admin panel UI from the Windows registry. Values live under
- * {@code HKEY_CURRENT_USER\Software\RemoteAccesor\Panel} and default to enabled when missing. Toggles are cached for a
+ * {@code HKEY_CURRENT_USER\Software\RemoteAccessor\Panel} and default to enabled when missing. Toggles are cached for a
  * short amount of time to avoid hammering the registry.
  */
 public final class PanelFeatureToggles {
 
-    private static final String REGISTRY_PATH = "Software\\RemoteAccesor\\Panel";
+    private static final String REGISTRY_PATH = "Software\\RemoteAccessor\\Panel";
     private static final long CACHE_TTL_MILLIS = TimeUnit.SECONDS.toMillis(20);
 
     private static volatile Map<Flag, Boolean> cachedValues = Map.of();
@@ -82,7 +82,7 @@ public final class PanelFeatureToggles {
     }
 
     private static Boolean readSystemOverride(Flag flag) {
-        String property = System.getProperty("remoteaccesor.panel.flag." + flag.registryValue());
+        String property = System.getProperty("remoteaccessor.panel.flag." + flag.registryValue());
         if (property != null) {
             return parseBoolean(property);
         }

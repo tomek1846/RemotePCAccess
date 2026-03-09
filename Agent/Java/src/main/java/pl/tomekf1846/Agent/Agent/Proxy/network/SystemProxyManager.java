@@ -55,7 +55,7 @@ public final class SystemProxyManager implements AutoCloseable {
         applyProxySettings(proxyServer);
         importWinHttpSettings();
         applied = true;
-        AgentLogger.log(LogCategory.INFO, "Włączono systemowy serwer proxy RemoteAccesor na porcie " + port);
+        AgentLogger.log(LogCategory.INFO, "Włączono systemowy serwer proxy RemoteAccessor na porcie " + port);
     }
 
     @Override

@@ -62,7 +62,7 @@ public final class CrashReportHandler {
 
         try (BufferedWriter writer = Files.newBufferedWriter(report, StandardCharsets.UTF_8,
                 StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
-            writer.write("---- RemoteAccesor Crash Report ----");
+            writer.write("---- RemoteAccessor Crash Report ----");
             writer.newLine();
             writer.write("Time: " + timestamp);
             writer.newLine();

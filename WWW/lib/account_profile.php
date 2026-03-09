@@ -169,7 +169,7 @@ function account_profile_avatar_url(array $account, bool $cacheBust = true): ?st
 
     $queryString = $query ? ('?' . http_build_query($query)) : '';
 
-    return remoteaccesor_url('Profile/avatar.php' . $queryString);
+    return remoteaccessor_url('Profile/avatar.php' . $queryString);
 }
 
 function account_profile_banner_url(array $account, bool $cacheBust = true): ?string
@@ -198,7 +198,7 @@ function account_profile_banner_url(array $account, bool $cacheBust = true): ?st
 
     $queryString = $query ? ('?' . http_build_query($query)) : '';
 
-    return remoteaccesor_url('Profile/banner.php' . $queryString);
+    return remoteaccessor_url('Profile/banner.php' . $queryString);
 }
 
 function account_profile_normalize_monitors($monitors): array

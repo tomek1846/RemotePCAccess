@@ -425,7 +425,7 @@
                 renderMonitors();
                 updateEmptyState();
             } catch (error) {
-                console.warn('[RemoteAccesor] Nie udało się pobrać listy monitorów dla', monitorsUrl, error);
+                console.warn('[RemoteAccessor] Nie udało się pobrać listy monitorów dla', monitorsUrl, error);
                 if (emptyEl) {
                     emptyEl.textContent = 'Nie udało się pobrać danych monitora.';
                     emptyEl.hidden = false;

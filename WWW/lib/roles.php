@@ -582,7 +582,7 @@ function roles_ensure_default_roles(PDO $pdo): void
         ],
         'owner' => [
             'display_name' => 'Właściciel',
-            'description' => 'Rola właściciela systemu RemoteAccesor.',
+            'description' => 'Rola właściciela systemu RemoteAccessor.',
             'is_default' => false,
             'display_in_profile' => true,
         ],

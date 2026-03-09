@@ -767,7 +767,7 @@
                 try {
                     state.hls.destroy();
                 } catch (error) {
-                    console.warn('[RemoteAccesor] Nie udało się zniszczyć instancji HLS:', error);
+                    console.warn('[RemoteAccessor] Nie udało się zniszczyć instancji HLS:', error);
                 }
                 state.hls = null;
             }
@@ -787,7 +787,7 @@
                 try {
                     player.hls.destroy();
                 } catch (error) {
-                    console.warn('[RemoteAccesor] Nie udało się zniszczyć mozaikowego odtwarzacza HLS:', error);
+                    console.warn('[RemoteAccessor] Nie udało się zniszczyć mozaikowego odtwarzacza HLS:', error);
                 }
                 player.hls = null;
             }
@@ -995,7 +995,7 @@
                 hls.loadSource(absolute);
                 hls.attachMedia(video);
                 attachHlsListeners(hls, () => {
-                    console.warn('[RemoteAccesor] Krytyczny błąd HLS – ponowne przeładowanie źródła.');
+                    console.warn('[RemoteAccessor] Krytyczny błąd HLS – ponowne przeładowanie źródła.');
                     window.setTimeout(() => selectMonitor(state.selectedId), 250);
                 });
                 configureHlsLatency(hls, latencyMs);
@@ -1103,7 +1103,7 @@
                 hls.loadSource(absolute);
                 hls.attachMedia(videoEl);
                 attachHlsListeners(hls, () => {
-                    console.warn('[RemoteAccesor] Krytyczny błąd HLS w trybie mozaiki – odświeżanie kafelka.');
+                    console.warn('[RemoteAccessor] Krytyczny błąd HLS w trybie mozaiki – odświeżanie kafelka.');
                     window.setTimeout(() => setMultiPlayerSource(player, source), 250);
                 });
                 configureHlsLatency(hls, latencyMs);
@@ -1397,7 +1397,7 @@
                     applyLatencyPreferenceToCurrentMonitor();
                 }
             } catch (error) {
-                console.warn('[RemoteAccesor] Nie udało się zapisać ustawień strumienia:', error);
+                console.warn('[RemoteAccessor] Nie udało się zapisać ustawień strumienia:', error);
             } finally {
                 if (resolutionSelect) {
                     resolutionSelect.disabled = false;
@@ -1703,7 +1703,7 @@
 
                     selectMonitor(state.selectedId);
                 } catch (error) {
-                    console.warn('[RemoteAccesor] Nie udało się pobrać listy monitorów:', error);
+                    console.warn('[RemoteAccessor] Nie udało się pobrać listy monitorów:', error);
                 } finally {
                     refreshPromise = null;
                     if (pendingRefresh) {
@@ -1754,7 +1754,7 @@
                 try {
                     request.call(stage);
                 } catch (error) {
-                    console.warn('[RemoteAccesor] Nie udało się przełączyć w tryb pełnoekranowy:', error);
+                    console.warn('[RemoteAccessor] Nie udało się przełączyć w tryb pełnoekranowy:', error);
                 }
             }
         };
@@ -1770,7 +1770,7 @@
                 try {
                     exit.call(document);
                 } catch (error) {
-                    console.warn('[RemoteAccesor] Nie udało się wyjść z trybu pełnoekranowego:', error);
+                    console.warn('[RemoteAccessor] Nie udało się wyjść z trybu pełnoekranowego:', error);
                 }
             }
         };

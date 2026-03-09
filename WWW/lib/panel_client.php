@@ -2,8 +2,8 @@
 
 declare(strict_types=1);
 
-const PANEL_CLIENT_CONTEXT_KEY = 'remoteaccesor_panel_context';
-const PANEL_CLIENT_SESSION_KEY = 'remoteaccesor_panel_session';
+const PANEL_CLIENT_CONTEXT_KEY = 'remoteaccessor_panel_context';
+const PANEL_CLIENT_SESSION_KEY = 'remoteaccessor_panel_session';
 
 function panel_client_context(): array
 {

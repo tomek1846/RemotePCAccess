@@ -133,17 +133,17 @@ $errors = $_SESSION['admin_roles_errors'] ?? [];
 unset($_SESSION['admin_roles_alerts'], $_SESSION['admin_roles_errors']);
 
 try {
-    $pdo = remoteaccesor_pdo();
+    $pdo = remoteaccessor_pdo();
     roles_ensure_schema($pdo);
 } catch (Throwable $exception) {
-    remoteaccesor_render_error(
+    remoteaccessor_render_error(
         'Błąd bazy danych',
         'Nie udało się nawiązać połączenia z bazą danych ról.',
         500,
         $exception,
         null,
         null,
-        remoteaccesor_url('Admin/roles.php')
+        remoteaccessor_url('Admin/roles.php')
     );
 }
 
@@ -152,7 +152,7 @@ $csrfToken = auth_generate_csrf();
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = isset($_POST['action']) ? trim((string) $_POST['action']) : '';
     $token = isset($_POST['csrf']) ? (string) $_POST['csrf'] : '';
-    $redirectUrl = remoteaccesor_url('Admin/roles.php');
+    $redirectUrl = remoteaccessor_url('Admin/roles.php');
 
     try {
         if (!auth_validate_csrf($token)) {

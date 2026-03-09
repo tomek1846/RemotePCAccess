@@ -9,7 +9,7 @@ header('Content-Type: application/json; charset=utf-8');
 $method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
 
 try {
-    $pdo = remoteaccesor_pdo();
+    $pdo = remoteaccessor_pdo();
 } catch (Throwable $e) {
     http_response_code(500);
     echo json_encode([
@@ -53,7 +53,7 @@ function handle_log_post(PDO $pdo): void
     $applicationId = isset($payload['application_id']) ? trim((string) $payload['application_id']) : '';
     $token = isset($payload['token']) ? trim((string) $payload['token']) : '';
     $categoryInput = $payload['category'] ?? ($payload['level'] ?? null);
-    $category = remoteaccesor_normalize_log_category(is_string($categoryInput) ? $categoryInput : null);
+    $category = remoteaccessor_normalize_log_category(is_string($categoryInput) ? $categoryInput : null);
     $message = isset($payload['message']) ? trim((string) $payload['message']) : '';
     $timestamp = $payload['timestamp'] ?? ($payload['log_timestamp'] ?? null);
     $lastHeartbeatInput = $payload['last_heartbeat_at'] ?? ($payload['lastHeartbeatAt'] ?? null);
@@ -89,7 +89,7 @@ function handle_log_post(PDO $pdo): void
     $context = $payload;
     unset($context['token'], $context['category'], $context['level'], $context['message'], $context['timestamp'], $context['log_timestamp'], $context['last_heartbeat_at'], $context['lastHeartbeatAt']);
 
-    $log = remoteaccesor_store_agent_log($pdo, [
+    $log = remoteaccessor_store_agent_log($pdo, [
         'agent_id' => (int) $agent['id'],
         'application_id' => $applicationId,
         'category' => $category,
@@ -150,7 +150,7 @@ function handle_log_get(PDO $pdo): void
     }
 
 
-    $result = remoteaccesor_fetch_logs($pdo, $filters, true);
+    $result = remoteaccessor_fetch_logs($pdo, $filters, true);
 
     $applied = $result['filters'];
     $categories = array_keys($applied['categories'] ?? []);

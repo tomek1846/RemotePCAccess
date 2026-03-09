@@ -34,7 +34,7 @@ if ($csrf === '' || !auth_validate_csrf($csrf)) {
 }
 
 try {
-    $pdo = remoteaccesor_pdo();
+    $pdo = remoteaccessor_pdo();
     account_profile_ensure_schema($pdo);
 
     $accountId = (int) $currentUser['id'];

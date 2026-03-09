@@ -8,7 +8,7 @@ require_once __DIR__ . '/../lib/utils.php';
 require_once __DIR__ . '/../lib/agent_updates.php';
 require_once __DIR__ . '/../lib/downloads.php';
 
-$pdo = remoteaccesor_pdo();
+$pdo = remoteaccessor_pdo();
 download_records_ensure_schema($pdo);
 
 $builds = download_catalog_scan();
@@ -23,7 +23,7 @@ $stylesVersion = @filemtime(__DIR__ . '/../assets/styles.css') ?: time();
 $downloadStylesVersion = @filemtime(__DIR__ . '/../assets/download.css') ?: time();
 $scriptsVersion = @filemtime(__DIR__ . '/../assets/app.js') ?: time();
 $downloadScriptsVersion = @filemtime(__DIR__ . '/../assets/download.js') ?: time();
-$basePath = remoteaccesor_base_path();
+$basePath = remoteaccessor_base_path();
 $csrfToken = auth_generate_csrf();
 $isPanelApp = panel_client_is_app();
 
@@ -32,7 +32,7 @@ if ($profileUserIdentifier === '' && isset($currentUser['id'])) {
     $profileUserIdentifier = (string) $currentUser['id'];
 }
 $profileUserUrl = $profileUserIdentifier !== ''
-    ? remoteaccesor_url('Profile/user.php') . '?userid=' . rawurlencode($profileUserIdentifier)
+    ? remoteaccessor_url('Profile/user.php') . '?userid=' . rawurlencode($profileUserIdentifier)
     : null;
 $isAdmin = !empty($currentUser['is_admin']);
 
@@ -58,23 +58,23 @@ function download_format_bytes(int $bytes): string
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="author" content="tomekf1846" />
-    <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.ico'), ENT_QUOTES) ?>">
-    <link rel="icon" type="image/png" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.png'), ENT_QUOTES) ?>">
-    <title>RemoteAccesor – Centrum pobierania</title>
-    <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_asset('styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
-    <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_asset('download.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $downloadStylesVersion) ?>">
-    <script defer src="<?= htmlspecialchars(remoteaccesor_asset('app.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $scriptsVersion) ?>"></script>
-    <script defer src="<?= htmlspecialchars(remoteaccesor_asset('download.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $downloadScriptsVersion) ?>"></script>
+    <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(remoteaccessor_asset('img/logo.ico'), ENT_QUOTES) ?>">
+    <link rel="icon" type="image/png" href="<?= htmlspecialchars(remoteaccessor_asset('img/logo.png'), ENT_QUOTES) ?>">
+    <title>RemoteAccessor – Centrum pobierania</title>
+    <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccessor_asset('styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
+    <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccessor_asset('download.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $downloadStylesVersion) ?>">
+    <script defer src="<?= htmlspecialchars(remoteaccessor_asset('app.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $scriptsVersion) ?>"></script>
+    <script defer src="<?= htmlspecialchars(remoteaccessor_asset('download.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $downloadScriptsVersion) ?>"></script>
 </head>
 <body class="layout<?= $isPanelApp ? ' layout--panel-app' : ' layout--browser' ?>" data-base-url="<?= htmlspecialchars($basePath, ENT_QUOTES) ?>" data-panel-client="<?= $isPanelApp ? 'app' : 'browser' ?>">
-<?php remoteaccesor_render_block_notice(); ?>
+<?php remoteaccessor_render_block_notice(); ?>
 <header class="topbar">
     <div class="topbar__brand">
         <div class="topbar__logo topbar__logo--image">
-            <img src="<?= htmlspecialchars(remoteaccesor_asset('img/logo.png'), ENT_QUOTES) ?>" alt="RemoteAccesor" loading="lazy" />
+            <img src="<?= htmlspecialchars(remoteaccessor_asset('img/logo.png'), ENT_QUOTES) ?>" alt="RemoteAccessor" loading="lazy" />
         </div>
         <div>
-            <h1>RemoteAccesor</h1>
+            <h1>RemoteAccessor</h1>
             <p>Centrum pobierania</p>
         </div>
     </div>
@@ -92,12 +92,12 @@ function download_format_bytes(int $bytes): string
             </button>
             <div class="topbar__dropdown" data-account-menu>
                 <?php if ($isAdmin): ?>
-                    <a href="<?= htmlspecialchars(remoteaccesor_url('Admin/index.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Panel Admina</a>
+                    <a href="<?= htmlspecialchars(remoteaccessor_url('Admin/index.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Panel Admina</a>
                 <?php endif; ?>
                 <?php if ($profileUserUrl !== null): ?>
                     <a href="<?= htmlspecialchars($profileUserUrl, ENT_QUOTES) ?>" class="topbar__dropdown-item">Twój profil</a>
                 <?php endif; ?>
-                <a href="<?= htmlspecialchars(remoteaccesor_url('logout.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Wyloguj się</a>
+                <a href="<?= htmlspecialchars(remoteaccessor_url('logout.php'), ENT_QUOTES) ?>" class="topbar__dropdown-item">Wyloguj się</a>
             </div>
         </div>
     </div>
@@ -148,7 +148,7 @@ function download_format_bytes(int $bytes): string
             <p class="muted">Zalogowanie jest wymagane – pobrane pliki są znakowane Twoimi danymi.</p>
         </div>
         <div class="panel__content">
-            <form class="download-form" method="post" action="<?= htmlspecialchars(remoteaccesor_url('Download/download.php'), ENT_QUOTES) ?>" data-download-form>
+            <form class="download-form" method="post" action="<?= htmlspecialchars(remoteaccessor_url('Download/download.php'), ENT_QUOTES) ?>" data-download-form>
                 <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>">
                 <input type="hidden" name="build_id" value="" data-build-id>
                 <div class="download-form__grid">

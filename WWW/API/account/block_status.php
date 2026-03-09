@@ -37,7 +37,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
 }
 
 try {
-    $pdo = remoteaccesor_pdo();
+    $pdo = remoteaccessor_pdo();
 } catch (Throwable $exception) {
     http_response_code(500);
     try {
@@ -69,10 +69,10 @@ try {
     if ($blocked) {
         $notice = auth_block_notice_payload($account, $pdo);
         auth_set_block_notice($notice);
-        remoteaccesor_set_block_notice($notice);
+        remoteaccessor_set_block_notice($notice);
     } else {
         auth_set_block_notice(null);
-        remoteaccesor_set_block_notice(null);
+        remoteaccessor_set_block_notice(null);
     }
 
     http_response_code(200);

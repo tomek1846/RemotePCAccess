@@ -73,11 +73,11 @@
   </component>
   <component name="PropertiesComponent">{
   &quot;keyToString&quot;: {
-    &quot;Konfiguracja uruchomienia Mavena.RemoteAccesor [clean].executor&quot;: &quot;Run&quot;,
-    &quot;Konfiguracja uruchomienia Mavena.RemoteAccesor [package].executor&quot;: &quot;Run&quot;,
-    &quot;Konfiguracja uruchomienia Mavena.RemoteAccesor [verify].executor&quot;: &quot;Run&quot;,
-    &quot;Maven.RemoteAccesor [clean].executor&quot;: &quot;Run&quot;,
-    &quot;Maven.RemoteAccesor [package].executor&quot;: &quot;Run&quot;,
+    &quot;Konfiguracja uruchomienia Mavena.RemoteAccessor [clean].executor&quot;: &quot;Run&quot;,
+    &quot;Konfiguracja uruchomienia Mavena.RemoteAccessor [package].executor&quot;: &quot;Run&quot;,
+    &quot;Konfiguracja uruchomienia Mavena.RemoteAccessor [verify].executor&quot;: &quot;Run&quot;,
+    &quot;Maven.RemoteAccessor [clean].executor&quot;: &quot;Run&quot;,
+    &quot;Maven.RemoteAccessor [package].executor&quot;: &quot;Run&quot;,
     &quot;ModuleVcsDetector.initialDetectionPerformed&quot;: &quot;true&quot;,
     &quot;RunOnceActivity.RadMigrateCodeStyle&quot;: &quot;true&quot;,
     &quot;RunOnceActivity.ShowReadmeOnStart&quot;: &quot;true&quot;,
@@ -92,7 +92,7 @@
     &quot;git-widget-placeholder&quot;: &quot;main&quot;,
     &quot;junie.onboarding.icon.badge.shown&quot;: &quot;true&quot;,
     &quot;kotlin-language-version-configured&quot;: &quot;true&quot;,
-    &quot;last_opened_file_path&quot;: &quot;D:/RemoteAccesor/Agent/Java&quot;,
+    &quot;last_opened_file_path&quot;: &quot;D:/RemoteAccessor/Agent/Java&quot;,
     &quot;node.js.detected.package.eslint&quot;: &quot;true&quot;,
     &quot;node.js.detected.package.tslint&quot;: &quot;true&quot;,
     &quot;node.js.selected.package.eslint&quot;: &quot;(autodetect)&quot;,

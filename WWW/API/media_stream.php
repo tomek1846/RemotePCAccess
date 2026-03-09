@@ -14,7 +14,7 @@ if (!defined('STREAM_STORAGE_BASE')) {
 }
 
 if (!defined('LEGACY_STREAM_BASE')) {
-    define('LEGACY_STREAM_BASE', __DIR__ . '/../RemoteAccesor/StreamSegments');
+    define('LEGACY_STREAM_BASE', __DIR__ . '/../RemoteAccessor/StreamSegments');
 }
 
 if (!defined('CONFIG_FILE_NAME')) {
@@ -37,17 +37,17 @@ function respond_json(array $payload, int $status = 200): void
 
 function sanitize_application_id(string $applicationId): string
 {
-    return remoteaccesor_stream_sanitize_application_id($applicationId);
+    return remoteaccessor_stream_sanitize_application_id($applicationId);
 }
 
 function storage_dir(string $applicationId): string
 {
-    return remoteaccesor_stream_storage_dir($applicationId);
+    return remoteaccessor_stream_storage_dir($applicationId);
 }
 
 function ensure_storage_dir(string $applicationId): string
 {
-    return remoteaccesor_stream_ensure_storage_dir($applicationId);
+    return remoteaccessor_stream_ensure_storage_dir($applicationId);
 }
 
 function normalize_monitor_id(string $monitorId): string
@@ -157,32 +157,32 @@ function synchronize_legacy_stream(string $applicationId, string $monitorId, arr
 
 function configuration_defaults(): array
 {
-    return remoteaccesor_stream_configuration_defaults();
+    return remoteaccessor_stream_configuration_defaults();
 }
 
 function allowed_resolutions(): array
 {
-    return remoteaccesor_stream_allowed_resolutions();
+    return remoteaccessor_stream_allowed_resolutions();
 }
 
 function allowed_fps(): array
 {
-    return remoteaccesor_stream_allowed_fps();
+    return remoteaccessor_stream_allowed_fps();
 }
 
 function allowed_latencies(): array
 {
-    return remoteaccesor_stream_latency_options();
+    return remoteaccessor_stream_latency_options();
 }
 
 function load_configuration(string $applicationId): array
 {
-    return remoteaccesor_stream_load_configuration($applicationId);
+    return remoteaccessor_stream_load_configuration($applicationId);
 }
 
 function save_configuration(string $applicationId, array $config): void
 {
-    remoteaccesor_stream_save_configuration($applicationId, $config);
+    remoteaccessor_stream_save_configuration($applicationId, $config);
 }
 
 function validate_agent(PDO $pdo, string $applicationId, string $token): ?array
@@ -213,7 +213,7 @@ function read_manifest(string $monitorDir): array
         $decoded = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
         return is_array($decoded) ? $decoded : [];
     } catch (Throwable $exception) {
-        error_log('RemoteAccesor: read_manifest failed: ' . $exception->getMessage());
+        error_log('RemoteAccessor: read_manifest failed: ' . $exception->getMessage());
         return [];
     }
 }
@@ -339,7 +339,7 @@ function handle_set_preferences(PDO $pdo, ?array $user, string $applicationId, a
         return;
     }
 
-    $allowedLatenciesMap = remoteaccesor_stream_allowed_latencies();
+    $allowedLatenciesMap = remoteaccessor_stream_allowed_latencies();
     if (!array_key_exists($latencyInput, $allowedLatenciesMap)) {
         respond_json([
             'success' => false,
@@ -372,7 +372,7 @@ function handle_set_preferences(PDO $pdo, ?array $user, string $applicationId, a
 
     if ($user && isset($user['id'])) {
         try {
-            remoteaccesor_stream_save_user_preference($pdo, (int) $user['id'], $applicationId, $monitorId, [
+            remoteaccessor_stream_save_user_preference($pdo, (int) $user['id'], $applicationId, $monitorId, [
                 'resolution' => $resolutionInput,
                 'width' => (int) $resolution['width'],
                 'height' => (int) $resolution['height'],
@@ -381,11 +381,11 @@ function handle_set_preferences(PDO $pdo, ?array $user, string $applicationId, a
                 'latency_ms' => $latencyInput,
             ]);
         } catch (Throwable $exception) {
-            error_log('RemoteAccesor: failed to persist stream preference: ' . $exception->getMessage());
+            error_log('RemoteAccessor: failed to persist stream preference: ' . $exception->getMessage());
         }
     }
 
-    $monitorConfiguration = remoteaccesor_stream_configuration_monitor_map($config)[(string) $monitorId] ?? null;
+    $monitorConfiguration = remoteaccessor_stream_configuration_monitor_map($config)[(string) $monitorId] ?? null;
 
     respond_json([
         'success' => true,
@@ -483,7 +483,7 @@ function handle_push_segment(PDO $pdo, string $applicationId, string $token, str
     try {
         synchronize_legacy_stream($applicationId, $monitorId, $manifest);
     } catch (Throwable $exception) {
-        error_log('RemoteAccesor: synchronize_legacy_stream failed: ' . $exception->getMessage());
+        error_log('RemoteAccessor: synchronize_legacy_stream failed: ' . $exception->getMessage());
     }
 
     respond_json(['success' => true]);
@@ -651,7 +651,7 @@ $applicationId = (string) ($query['application_id'] ?? $body['application_id'] ?
 $token = (string) ($query['token'] ?? $body['token'] ?? '');
 $monitorId = (string) ($query['monitor'] ?? $body['monitor'] ?? '');
 
-$pdo = remoteaccesor_pdo();
+$pdo = remoteaccessor_pdo();
 $currentUser = null;
 try {
     $currentUser = auth_current_user();

@@ -74,7 +74,7 @@ public final class FilteringProxyServer implements AutoCloseable {
         server = buildProxyServer();
         InetAddress bindAddress = resolveBindAddress();
         server.start(port, bindAddress, bindAddress);
-        AgentLogger.log(LogCategory.INFO, "Uruchomiono serwer proxy RemoteAccesor na porcie " + port);
+        AgentLogger.log(LogCategory.INFO, "Uruchomiono serwer proxy RemoteAccessor na porcie " + port);
     }
 
     private BrowserUpProxyServer buildProxyServer() {
@@ -387,7 +387,7 @@ public final class FilteringProxyServer implements AutoCloseable {
             response.headers().setInt(HttpHeaderNames.CONTENT_LENGTH, 0);
             response.headers().set(HttpHeaderNames.CONNECTION, HttpHeaderValues.CLOSE);
             response.headers().set(HttpHeaderNames.PROXY_CONNECTION, HttpHeaderValues.CLOSE);
-            response.headers().set("X-RemoteAccesor-Blocked", "1");
+            response.headers().set("X-RemoteAccessor-Blocked", "1");
             return response;
         }
         private String valueOrFallback(String value, String fallback) {

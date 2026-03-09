@@ -55,7 +55,7 @@ $updateFormValues = [
 $updateFormErrors = [];
 
 try {
-    $pdo = remoteaccesor_pdo();
+    $pdo = remoteaccessor_pdo();
     $computers = fetch_computers($pdo);
 } catch (Throwable $exception) {
     if ($wantsJson) {
@@ -66,14 +66,14 @@ try {
         ], 500);
     }
 
-    remoteaccesor_render_error(
+    remoteaccessor_render_error(
         'Błąd bazy danych',
         'Nie udało się pobrać listy komputerów.',
         500,
         $exception,
         null,
         null,
-        remoteaccesor_url('Admin/agents.php')
+        remoteaccessor_url('Admin/agents.php')
     );
 }
 
@@ -417,14 +417,14 @@ if (!$wantsJson && $pdo) {
     try {
         $computers = fetch_computers($pdo);
     } catch (Throwable $exception) {
-        remoteaccesor_render_error(
+        remoteaccessor_render_error(
                 'Błąd bazy danych',
                 'Nie udało się odświeżyć listy komputerów.',
                 500,
                 $exception,
                 null,
                 null,
-            remoteaccesor_url('Admin/agents.php')
+            remoteaccessor_url('Admin/agents.php')
         );
     }
 }
@@ -593,7 +593,7 @@ admin_page_start(
                             }
                             $releaseLabel = $releasedAt instanceof DateTimeImmutable ? format_datetime($releasedAt) : 'brak danych';
                             $downloadUrl = !empty($update['archive_path'])
-                                ? remoteaccesor_url('Admin/download_update.php') . '?id=' . urlencode((string) $update['id'])
+                                ? remoteaccessor_url('Admin/download_update.php') . '?id=' . urlencode((string) $update['id'])
                                 : null;
                             ?>
                             <tr class="admin-update-row<?= $isCurrent ? ' is-current' : '' ?><?= $isRecommended ? ' is-recommended' : '' ?>">

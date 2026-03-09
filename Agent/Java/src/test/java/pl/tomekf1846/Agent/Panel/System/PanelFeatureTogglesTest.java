@@ -10,7 +10,7 @@ class PanelFeatureTogglesTest {
 
     @AfterEach
     void tearDown() {
-        System.clearProperty("remoteaccesor.panel.flag.IdentityHeaders");
+        System.clearProperty("remoteaccessor.panel.flag.IdentityHeaders");
         PanelFeatureToggles.resetForTests();
     }
 
@@ -25,7 +25,7 @@ class PanelFeatureTogglesTest {
 
     @Test
     void systemPropertyOverrideDisablesFlag() {
-        System.setProperty("remoteaccesor.panel.flag.IdentityHeaders", "0");
+        System.setProperty("remoteaccessor.panel.flag.IdentityHeaders", "0");
         PanelFeatureToggles.resetForTests();
         assertFalse(PanelFeatureToggles.isEnabled(PanelFeatureToggles.Flag.IDENTITY_HEADERS));
     }

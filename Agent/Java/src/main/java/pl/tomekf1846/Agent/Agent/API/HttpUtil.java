@@ -18,7 +18,7 @@ public final class HttpUtil {
     private static volatile HttpClient client = createClient();
 
     private static final X509TrustManager TRUST_ALL_MANAGER = new TrustAllManager();
-    private static final boolean HTTP_DEBUG_LOGS = Boolean.getBoolean("remoteaccesor.http.debug");
+    private static final boolean HTTP_DEBUG_LOGS = Boolean.getBoolean("remoteaccessor.http.debug");
 
     private static HttpClient createClient() {
         return configureInsecure(HttpClient.newBuilder())
@@ -87,7 +87,7 @@ public final class HttpUtil {
     public static String get(String url) throws Exception {
         System.out.println("[HTTP] GET " + url);
         HttpRequest req = HttpRequest.newBuilder(URI.create(url))
-                .header("User-Agent", "RemoteAccesorJava/1.0")
+                .header("User-Agent", "RemoteAccessorJava/1.0")
                 .GET()
                 .build();
         HttpResponse<String> response = sendWithRetry(req, HttpResponse.BodyHandlers.ofString());
@@ -101,7 +101,7 @@ public final class HttpUtil {
     public static byte[] getBytes(String url) throws Exception {
         System.out.println("[HTTP] GET (bytes) " + url);
         HttpRequest req = HttpRequest.newBuilder(URI.create(url))
-                .header("User-Agent", "RemoteAccesorJava/1.0")
+                .header("User-Agent", "RemoteAccessorJava/1.0")
                 .GET()
                 .build();
         HttpResponse<byte[]> response = sendWithRetry(req, HttpResponse.BodyHandlers.ofByteArray());
@@ -115,7 +115,7 @@ public final class HttpUtil {
     public static String postJson(String url, String json) throws Exception {
         System.out.println("[HTTP] POST " + url + " payload=" + json);
         HttpRequest req = HttpRequest.newBuilder(URI.create(url))
-                .header("User-Agent", "RemoteAccesorJava/1.0")
+                .header("User-Agent", "RemoteAccessorJava/1.0")
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(json))
                 .build();

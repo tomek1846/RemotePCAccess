@@ -22,28 +22,28 @@ if (is_array($rawIds)) {
 $applicationIds = array_values(array_unique(array_filter($applicationIds, static fn($value) => $value !== '')));
 
 if (!$applicationIds) {
-    remoteaccesor_render_error(
+    remoteaccessor_render_error(
         'Brak komputerów',
         'Nie wskazano żadnych komputerów do podglądu.',
         400,
         null,
         null,
         null,
-        remoteaccesor_url('index.php')
+        remoteaccessor_url('index.php')
     );
 }
 
 try {
-    $pdo = remoteaccesor_pdo();
+    $pdo = remoteaccessor_pdo();
 } catch (Throwable $exception) {
-    remoteaccesor_render_error(
+    remoteaccessor_render_error(
         'Błąd połączenia',
         'Nie udało się połączyć z bazą danych.',
         500,
         $exception,
         null,
         null,
-        remoteaccesor_url('index.php')
+        remoteaccessor_url('index.php')
     );
 }
 
@@ -82,7 +82,7 @@ foreach ($applicationIds as $applicationId) {
     $displayName = $customName ? $customName . ' (' . $baseName . ')' : $baseName;
     $systemName = $customName ? $baseName : '';
 
-    $monitorsUrl = remoteaccesor_url('API/get_monitors.php') . '?application_id=' . rawurlencode($applicationId);
+    $monitorsUrl = remoteaccessor_url('API/get_monitors.php') . '?application_id=' . rawurlencode($applicationId);
 
     $sources[] = [
         'application_id' => $applicationId,
@@ -94,14 +94,14 @@ foreach ($applicationIds as $applicationId) {
 }
 
 if (!$sources) {
-    remoteaccesor_render_error(
+    remoteaccessor_render_error(
         'Brak dostępu',
         'Nie masz uprawnień do wyświetlenia wskazanych komputerów.',
         403,
         null,
         null,
         null,
-        remoteaccesor_url('index.php')
+        remoteaccessor_url('index.php')
     );
 }
 
@@ -111,12 +111,12 @@ $baseStylesVersion = @filemtime(__DIR__ . '/../assets/styles.css') ?: time();
 $hlsScriptVersion = @filemtime(__DIR__ . '/../assets/hls.min.js') ?: time();
 
 $pageTitle = 'Mozaika ekranów – ' . count($sources) . ' komputer' . (count($sources) === 1 ? '' : 'ów');
-$logoUrl = remoteaccesor_asset('img/logo.png');
-$viewerStylesUrl = remoteaccesor_url('Ekran/styles.css') . '?v=' . urlencode((string) $stylesVersion);
-$baseStylesUrl = remoteaccesor_asset('styles.css') . '?v=' . urlencode((string) $baseStylesVersion);
-$multiScriptUrl = remoteaccesor_url('Ekran/multi.js') . '?v=' . urlencode((string) $scriptVersion);
-$hlsScriptUrl = remoteaccesor_asset('hls.min.js') . '?v=' . urlencode((string) $hlsScriptVersion);
-$panelUrl = remoteaccesor_url('index.php');
+$logoUrl = remoteaccessor_asset('img/logo.png');
+$viewerStylesUrl = remoteaccessor_url('Ekran/styles.css') . '?v=' . urlencode((string) $stylesVersion);
+$baseStylesUrl = remoteaccessor_asset('styles.css') . '?v=' . urlencode((string) $baseStylesVersion);
+$multiScriptUrl = remoteaccessor_url('Ekran/multi.js') . '?v=' . urlencode((string) $scriptVersion);
+$hlsScriptUrl = remoteaccessor_asset('hls.min.js') . '?v=' . urlencode((string) $hlsScriptVersion);
+$panelUrl = remoteaccessor_url('index.php');
 
 ?>
 <!DOCTYPE html>
@@ -125,9 +125,9 @@ $panelUrl = remoteaccesor_url('index.php');
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title><?= htmlspecialchars($pageTitle) ?></title>
-    <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.ico'), ENT_QUOTES) ?>">
-    <link rel="icon" type="image/png" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.png'), ENT_QUOTES) ?>">
-    <link rel="shortcut icon" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.ico'), ENT_QUOTES) ?>">
+    <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(remoteaccessor_asset('img/logo.ico'), ENT_QUOTES) ?>">
+    <link rel="icon" type="image/png" href="<?= htmlspecialchars(remoteaccessor_asset('img/logo.png'), ENT_QUOTES) ?>">
+    <link rel="shortcut icon" href="<?= htmlspecialchars(remoteaccessor_asset('img/logo.ico'), ENT_QUOTES) ?>">
     <link rel="stylesheet" href="<?= htmlspecialchars($baseStylesUrl, ENT_QUOTES) ?>">
     <link rel="stylesheet" href="<?= htmlspecialchars($viewerStylesUrl, ENT_QUOTES) ?>">
     <script src="<?= htmlspecialchars($hlsScriptUrl, ENT_QUOTES) ?>" defer></script>
@@ -141,7 +141,7 @@ $panelUrl = remoteaccesor_url('index.php');
 <header class="topbar topbar--screen">
     <div class="topbar__brand">
         <div class="topbar__logo topbar__logo--image">
-            <img src="<?= htmlspecialchars($logoUrl, ENT_QUOTES) ?>" alt="RemoteAccesor" loading="lazy" />
+            <img src="<?= htmlspecialchars($logoUrl, ENT_QUOTES) ?>" alt="RemoteAccessor" loading="lazy" />
         </div>
         <div>
             <h1>Mozaika ekranów</h1>

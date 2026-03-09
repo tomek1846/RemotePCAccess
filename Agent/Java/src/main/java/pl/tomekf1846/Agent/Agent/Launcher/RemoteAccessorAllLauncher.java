@@ -17,8 +17,8 @@ import java.awt.Dimension;
 import java.awt.GridLayout;
 import java.awt.Image;
 
-public final class RemoteAccesorAllLauncher {
-    private RemoteAccesorAllLauncher() {
+public final class RemoteAccessorAllLauncher {
+    private RemoteAccessorAllLauncher() {
     }
 
     public static void main(String[] args) {
@@ -29,7 +29,7 @@ public final class RemoteAccesorAllLauncher {
     }
 
     private static void showChooserWindow() {
-        JFrame frame = new JFrame("RemoteAccesor Starter");
+        JFrame frame = new JFrame("RemoteAccessor Starter");
         frame.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
         frame.setLayout(new BorderLayout(12, 12));
         frame.getRootPane().setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
@@ -92,11 +92,11 @@ public final class RemoteAccesorAllLauncher {
                 SwingUtilities.invokeLater(() -> javax.swing.JOptionPane.showMessageDialog(
                         null,
                         "Nie udało się uruchomić panelu: " + exception.getMessage(),
-                        "RemoteAccesor",
+                        "RemoteAccessor",
                         javax.swing.JOptionPane.ERROR_MESSAGE
                 ));
             }
-        }, "remoteaccesor-panel");
+        }, "remoteaccessor-panel");
         thread.setDaemon(false);
         thread.start();
     }

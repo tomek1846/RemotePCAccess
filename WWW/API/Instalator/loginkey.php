@@ -17,7 +17,7 @@ if ($id === '') {
 }
 
 try {
-    $pdo = remoteaccesor_pdo();
+    $pdo = remoteaccessor_pdo();
 } catch (Throwable $exception) {
     installer_api_error(500, 'Nie udało się połączyć z bazą danych: ' . $exception->getMessage(), 'database_error');
 }
@@ -59,7 +59,7 @@ installer_api_response(200, [
     ],
     'has_two_factor' => $hasTwoFactor,
 ], [
-    'X-RemoteAccesor-App-Login' => $token,
-    'X-RemoteAccesor-TwoFactor' => $hasTwoFactor ? '1' : '0',
-    'X-RemoteAccesor-Display' => $display,
+    'X-RemoteAccessor-App-Login' => $token,
+    'X-RemoteAccessor-TwoFactor' => $hasTwoFactor ? '1' : '0',
+    'X-RemoteAccessor-Display' => $display,
 ]);

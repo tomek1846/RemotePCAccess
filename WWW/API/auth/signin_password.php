@@ -44,7 +44,7 @@ if ($identifier === '' || $password === '') {
 }
 
 try {
-    $pdo = remoteaccesor_pdo();
+    $pdo = remoteaccessor_pdo();
     $result = auth_login_with_password($pdo, $identifier, $password);
 
     echo json_encode([

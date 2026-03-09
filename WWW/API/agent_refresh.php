@@ -65,7 +65,7 @@ if (!isset($kindMap[$kind])) {
 }
 
 try {
-    $pdo = remoteaccesor_pdo();
+    $pdo = remoteaccessor_pdo();
     queue_remote_action(
         $pdo,
         $applicationId,

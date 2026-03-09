@@ -48,7 +48,7 @@ if ($applicationId === '') {
 }
 
 try {
-    $pdo = remoteaccesor_pdo();
+    $pdo = remoteaccessor_pdo();
 } catch (Throwable $exception) {
     http_response_code(500);
     echo json_encode([
@@ -149,7 +149,7 @@ if ($agentToken === '') {
     return;
 }
 
-$downloadUrl = remoteaccesor_url('API/download_update.php')
+$downloadUrl = remoteaccessor_url('API/download_update.php')
     . '?application_id=' . rawurlencode($applicationId)
     . '&token=' . rawurlencode($agentToken)
     . '&update_id=' . rawurlencode((string) $targetId);

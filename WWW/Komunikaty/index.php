@@ -33,18 +33,18 @@ $agentId = null;
 
 if ($applicationId !== '') {
     try {
-        $pdo = remoteaccesor_pdo();
+        $pdo = remoteaccessor_pdo();
         $computer = fetch_computer($pdo, $applicationId);
         $agentId = resolve_agent_id($pdo, $applicationId);
     } catch (Throwable $e) {
-        remoteaccesor_render_error(
+        remoteaccessor_render_error(
             'Błąd bazy danych',
             'Nie udało się pobrać informacji o komputerze.',
             500,
             $e,
             null,
             null,
-            remoteaccesor_url('computer.php') . '?application_id=' . urlencode($applicationId)
+            remoteaccessor_url('computer.php') . '?application_id=' . urlencode($applicationId)
         );
     }
 }
@@ -70,7 +70,7 @@ $isPanelApp = panel_client_is_app();
 $viewerQuery = $applicationId !== ''
     ? http_build_query(['application_id' => $applicationId], '', '&', PHP_QUERY_RFC3986)
     : '';
-$fullViewUrl = remoteaccesor_url('Ekran/index.php');
+$fullViewUrl = remoteaccessor_url('Ekran/index.php');
 if ($viewerQuery !== '') {
     $fullViewUrl .= '?' . $viewerQuery;
 }
@@ -80,7 +80,7 @@ if ($applicationId !== '') {
         'application_id' => $applicationId,
         'view' => 'embed',
     ], '', '&', PHP_QUERY_RFC3986);
-    $embedViewUrl = remoteaccesor_url('Ekran/index.php') . '?' . $embedQuery;
+    $embedViewUrl = remoteaccessor_url('Ekran/index.php') . '?' . $embedQuery;
 }
 $isStreamEmbeddable = $applicationId !== '' && $streamAvailable;
 
@@ -103,7 +103,7 @@ $agentLastHeartbeat = $statusSummary['last_heartbeat'] ?? null;
 $agentLastHeartbeatLabel = $agentLastHeartbeat instanceof DateTimeImmutable
     ? format_datetime($agentLastHeartbeat, $agentTimezone)
     : null;
-$agentOfflineReasonLabel = remoteaccesor_format_offline_reason($agentOfflineReason);
+$agentOfflineReasonLabel = remoteaccessor_format_offline_reason($agentOfflineReason);
 $agentOfflineHeartbeatMessage = $agentLastHeartbeatLabel
     ? 'Ostatni heartbeat: ' . $agentLastHeartbeatLabel . '.'
     : 'Brak danych o ostatnim heartbeat.';
@@ -324,7 +324,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($imageUrl !== ''
                 && !str_starts_with($imageUrl, 'data:')
                 && !preg_match('~^[a-z][a-z0-9+\.-]*://~i', $imageUrl)) {
-                $imageUrl = remoteaccesor_absolute_url($imageUrl);
+                $imageUrl = remoteaccessor_absolute_url($imageUrl);
                 $formState['image_url'] = $imageUrl;
             }
             $messageCount = isset($_POST['message_count']) ? (int) $_POST['message_count'] : 1;
@@ -906,13 +906,13 @@ $lastHeartbeat = $heartbeat instanceof DateTimeImmutable ? format_datetime($hear
 $stylesVersion = @filemtime(__DIR__ . '/../assets/styles.css') ?: time();
 $localStylesVersion = @filemtime(__DIR__ . '/styles.css') ?: time();
 $screenStylesVersion = @filemtime(__DIR__ . '/../Ekran/styles.css') ?: time();
-$basePath = remoteaccesor_base_path();
-$backUrl = remoteaccesor_url('computer.php') . '?application_id=' . urlencode($applicationId);
+$basePath = remoteaccessor_base_path();
+$backUrl = remoteaccessor_url('computer.php') . '?application_id=' . urlencode($applicationId);
 $scriptVersion = @filemtime(__DIR__ . '/app.js') ?: time();
 $appScriptsVersion = @filemtime(__DIR__ . '/../assets/app.js') ?: time();
 $screenScriptsVersion = @filemtime(__DIR__ . '/../Ekran/viewer.js') ?: time();
 $now = new DateTimeImmutable('now');
-$logoUrl = remoteaccesor_asset('img/logo.png');
+$logoUrl = remoteaccessor_asset('img/logo.png');
 
 $initialState = $formState;
 $initialState['closable'] = (bool) ($formState['closable'] ?? true);
@@ -943,12 +943,12 @@ $activeMonitorLabel = $monitorLabelsById[$formState['screen_target']] ?? $defaul
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="author" content="tomekf1846">
-    <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.ico'), ENT_QUOTES) ?>">
-    <link rel="icon" type="image/png" href="<?= htmlspecialchars(remoteaccesor_asset('img/logo.png'), ENT_QUOTES) ?>">
+    <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars(remoteaccessor_asset('img/logo.ico'), ENT_QUOTES) ?>">
+    <link rel="icon" type="image/png" href="<?= htmlspecialchars(remoteaccessor_asset('img/logo.png'), ENT_QUOTES) ?>">
     <title>Panel komunikatów – <?= htmlspecialchars($displayName) ?></title>
-    <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_asset('styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
-    <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_url('Komunikaty/styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $localStylesVersion) ?>">
-    <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccesor_url('Ekran/styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $screenStylesVersion) ?>">
+    <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccessor_asset('styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $stylesVersion) ?>">
+    <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccessor_url('Komunikaty/styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $localStylesVersion) ?>">
+    <link rel="stylesheet" href="<?= htmlspecialchars(remoteaccessor_url('Ekran/styles.css'), ENT_QUOTES) ?>?v=<?= urlencode((string) $screenStylesVersion) ?>">
 </head>
 <body
     class="layout layout--notifications<?= $isPanelApp ? ' layout--panel-app' : '' ?>"
@@ -957,11 +957,11 @@ $activeMonitorLabel = $monitorLabelsById[$formState['screen_target']] ?? $defaul
     data-agent-offline="<?= $statusState === 'offline' ? 'true' : 'false' ?>"
     data-panel-client="<?= $isPanelApp ? 'app' : 'browser' ?>"
 >
-<?php remoteaccesor_render_block_notice(); ?>
+<?php remoteaccessor_render_block_notice(); ?>
 <header class="topbar">
     <div class="topbar__brand">
         <div class="topbar__logo topbar__logo--image" aria-hidden="true">
-            <img src="<?= htmlspecialchars($logoUrl, ENT_QUOTES) ?>" alt="RemoteAccesor" loading="lazy">
+            <img src="<?= htmlspecialchars($logoUrl, ENT_QUOTES) ?>" alt="RemoteAccessor" loading="lazy">
         </div>
         <div>
             <h1><?= htmlspecialchars($topbarPrimaryLine) ?></h1>
@@ -1003,7 +1003,7 @@ $activeMonitorLabel = $monitorLabelsById[$formState['screen_target']] ?? $defaul
                 <h2>Wybierz komputer</h2>
                 <p>Uruchom panel komunikatów z poziomu szczegółów wybranego urządzenia.</p>
             </header>
-            <a class="btn btn--primary" href="<?= htmlspecialchars(remoteaccesor_url('index.php'), ENT_QUOTES) ?>">Przejdź do listy komputerów</a>
+            <a class="btn btn--primary" href="<?= htmlspecialchars(remoteaccessor_url('index.php'), ENT_QUOTES) ?>">Przejdź do listy komputerów</a>
         </section>
     <?php else: ?>
         <form method="post" enctype="multipart/form-data" class="notification-form" data-message-form>
@@ -1731,10 +1731,10 @@ $activeMonitorLabel = $monitorLabelsById[$formState['screen_target']] ?? $defaul
     <?php endif; ?>
 </main>
 <footer class="footer">
-    <small>&copy; <?= date('Y') ?> RemoteAccesor. Wszelkie prawa zastrzeżone.</small>
+    <small>&copy; <?= date('Y') ?> RemoteAccessor. Wszelkie prawa zastrzeżone.</small>
 </footer>
-<script defer src="<?= htmlspecialchars(remoteaccesor_asset('app.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $appScriptsVersion) ?>"></script>
-<script defer src="<?= htmlspecialchars(remoteaccesor_url('Ekran/viewer.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $screenScriptsVersion) ?>"></script>
+<script defer src="<?= htmlspecialchars(remoteaccessor_asset('app.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $appScriptsVersion) ?>"></script>
+<script defer src="<?= htmlspecialchars(remoteaccessor_url('Ekran/viewer.js'), ENT_QUOTES) ?>?v=<?= urlencode((string) $screenScriptsVersion) ?>"></script>
 <script defer src="app.js?v=<?= urlencode((string) $scriptVersion) ?>"></script>
 </body>
 </html>

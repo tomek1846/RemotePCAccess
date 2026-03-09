@@ -240,8 +240,8 @@ function admin_users_start_passkey_registration(PDO $pdo, array $account): array
     }
 
     [$rpId, $rpName, $origin] = auth_webauthn_context();
-    $challenge = remoteaccesor_webauthn_generate_challenge();
-    $userHandle = remoteaccesor_webauthn_generate_challenge(32);
+    $challenge = remoteaccessor_webauthn_generate_challenge();
+    $userHandle = remoteaccessor_webauthn_generate_challenge(32);
     $excludeCredentials = auth_fetch_webauthn_credentials($pdo, $accountId);
 
     $_SESSION['webauthn_challenge'] = $challenge;
@@ -251,7 +251,7 @@ function admin_users_start_passkey_registration(PDO $pdo, array $account): array
     $_SESSION['webauthn_expected_user_id'] = $userId;
     $_SESSION[ADMIN_PASSKEY_ACCOUNT_SESSION] = $accountId;
 
-    return remoteaccesor_webauthn_registration_options(
+    return remoteaccessor_webauthn_registration_options(
         $rpId,
         $rpName,
         $challenge,
@@ -298,7 +298,7 @@ function admin_users_finish_passkey_registration(PDO $pdo, array $account, array
     auth_store_webauthn_credential($pdo, $accountId, $result, $name);
 
     return [
-        'id' => remoteaccesor_base64url_encode($result->credentialId),
+        'id' => remoteaccessor_base64url_encode($result->credentialId),
         'name' => $name,
         'counter' => $result->signatureCounter,
     ];

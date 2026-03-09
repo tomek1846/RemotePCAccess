@@ -32,14 +32,14 @@ function screen_history_cache_directory(string $applicationId): string
 
 function screen_history_archive_root(): string
 {
-    $default = __DIR__ . '/../RemoteAccesor/StreamArchive';
+    $default = __DIR__ . '/../RemoteAccessor/StreamArchive';
     $resolved = realpath($default);
     return $resolved !== false ? $resolved : $default;
 }
 
 function screen_history_segments_root(): string
 {
-    $default = __DIR__ . '/../RemoteAccesor/StreamSegments';
+    $default = __DIR__ . '/../RemoteAccessor/StreamSegments';
     $resolved = realpath($default);
     return $resolved !== false ? $resolved : $default;
 }

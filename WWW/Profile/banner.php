@@ -6,7 +6,7 @@ require_once __DIR__ . '/../bootstrap.php';
 require_once __DIR__ . '/../auth_guard.php';
 require_once __DIR__ . '/../lib/account_profile.php';
 
-$pdo = remoteaccesor_pdo();
+$pdo = remoteaccessor_pdo();
 account_profile_ensure_schema($pdo);
 
 $requestedId = isset($_GET['account_id']) ? (int) $_GET['account_id'] : (int) $currentUser['id'];

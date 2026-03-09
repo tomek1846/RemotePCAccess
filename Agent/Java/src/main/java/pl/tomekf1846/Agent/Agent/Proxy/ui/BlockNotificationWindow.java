@@ -48,7 +48,7 @@ import java.util.concurrent.atomic.AtomicReference;
 /**
  * Displays a desktop dialog when the proxy blocks a web request. The browser
  * connection is interrupted and users are informed locally with a clearly
- * formatted window that mirrors the RemoteAccesor brand.
+ * formatted window that mirrors the RemoteAccessor brand.
  */
 public final class BlockNotificationWindow {
     public record ActionResult(boolean success, String message) { }

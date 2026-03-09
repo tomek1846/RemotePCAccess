@@ -166,7 +166,7 @@ function panel_info_store(PDO $pdo, int $accountId, string $token, array $contex
     ]);
 
     error_log(sprintf(
-        '[RemoteAccesor][Panel] Zaktualizowano dane panelu: account=%d token_prefix=%s panel=%s client=%s public_ip=%s local_ip=%s',
+        '[RemoteAccessor][Panel] Zaktualizowano dane panelu: account=%d token_prefix=%s panel=%s client=%s public_ip=%s local_ip=%s',
         $accountId,
         $tokenPreview,
         $panelVersion,
@@ -244,6 +244,6 @@ function panel_info_clear_by_token(PDO $pdo, string $token): void
     $stmt = $pdo->prepare('DELETE FROM panel_client_info WHERE token_hash = :hash');
     $stmt->execute([':hash' => $hash]);
 
-    error_log(sprintf('[RemoteAccesor][Panel] Wyczyszczono dane panelu dla tokenu o prefiksie %s', substr($token, 0, 8)));
+    error_log(sprintf('[RemoteAccessor][Panel] Wyczyszczono dane panelu dla tokenu o prefiksie %s', substr($token, 0, 8)));
 }
 

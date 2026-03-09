@@ -4,25 +4,25 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/panel_client.php';
 
-function remoteaccesor_set_block_notice(?array $notice): void
+function remoteaccessor_set_block_notice(?array $notice): void
 {
-    $GLOBALS['remoteaccesor_block_notice'] = $notice;
+    $GLOBALS['remoteaccessor_block_notice'] = $notice;
 }
 
-function remoteaccesor_get_block_notice(): ?array
+function remoteaccessor_get_block_notice(): ?array
 {
-    $notice = $GLOBALS['remoteaccesor_block_notice'] ?? null;
+    $notice = $GLOBALS['remoteaccessor_block_notice'] ?? null;
 
     return is_array($notice) ? $notice : null;
 }
 
-function remoteaccesor_render_block_notice(?array $notice = null): void
+function remoteaccessor_render_block_notice(?array $notice = null): void
 {
-    $notice = $notice ?? remoteaccesor_get_block_notice();
+    $notice = $notice ?? remoteaccessor_get_block_notice();
     $notice = is_array($notice) ? $notice : null;
 
-    $logoutUrl = function_exists('remoteaccesor_url') ? remoteaccesor_url('logout.php') : '/logout.php';
-    $statusUrl = function_exists('remoteaccesor_url') ? remoteaccesor_url('API/account/block_status.php') : '/API/account/block_status.php';
+    $logoutUrl = function_exists('remoteaccessor_url') ? remoteaccessor_url('logout.php') : '/logout.php';
+    $statusUrl = function_exists('remoteaccessor_url') ? remoteaccessor_url('API/account/block_status.php') : '/API/account/block_status.php';
 
     $noticeAttributeJson = '{}';
     $noticeScriptJson = 'null';
@@ -137,7 +137,7 @@ function remoteaccesor_render_block_notice(?array $notice = null): void
             const elementNode = typeof Node !== 'undefined' ? Node.ELEMENT_NODE : 1;
             const ensureArray = (value) => (Array.isArray(value) ? value : []);
 
-            let manager = window.remoteaccesorBanOverlayManager;
+            let manager = window.remoteaccessorBanOverlayManager;
             if (!manager) {
                 manager = {
                     overlay: null,
@@ -476,9 +476,9 @@ function remoteaccesor_render_block_notice(?array $notice = null): void
                     manager.populateOverlay(data);
                 }
                 manager.addGlobalGuards();
-                window.remoteaccesorBanNotice = data;
+                window.remoteaccessorBanNotice = data;
                 try {
-                    document.dispatchEvent(new CustomEvent('remoteaccesor:ban-active', { detail: data }));
+                    document.dispatchEvent(new CustomEvent('remoteaccessor:ban-active', { detail: data }));
                 } catch (error) {
                     /* Ignore event errors. */
                 }
@@ -486,9 +486,9 @@ function remoteaccesor_render_block_notice(?array $notice = null): void
             };
 
             manager.handleUnblocked = function () {
-                window.remoteaccesorBanNotice = null;
+                window.remoteaccessorBanNotice = null;
                 try {
-                    document.dispatchEvent(new CustomEvent('remoteaccesor:ban-cleared'));
+                    document.dispatchEvent(new CustomEvent('remoteaccessor:ban-cleared'));
                 } catch (error) {
                     /* Ignore event errors. */
                 }
@@ -636,7 +636,7 @@ function remoteaccesor_render_block_notice(?array $notice = null): void
                 manager.startPolling();
             };
 
-            window.remoteaccesorBanOverlayManager = manager;
+            window.remoteaccessorBanOverlayManager = manager;
 
             if (manager.ensureTimer === undefined) {
                 manager.ensureTimer = null;

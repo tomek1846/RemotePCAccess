@@ -16,82 +16,82 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 
 $token = (string) ($_POST['csrf'] ?? '');
 if (!auth_validate_csrf($token)) {
-    remoteaccesor_render_error(
+    remoteaccessor_render_error(
         'Nieprawidłowe żądanie',
         'Weryfikacja CSRF nie powiodła się. Odśwież stronę i spróbuj ponownie.',
         400,
         null,
         null,
         null,
-        remoteaccesor_url('Download/index.php')
+        remoteaccessor_url('Download/index.php')
     );
 }
 
-$pdo = remoteaccesor_pdo();
+$pdo = remoteaccessor_pdo();
 $builds = download_catalog_scan();
 $buildId = trim((string) ($_POST['build_id'] ?? ''));
 $requestedComponent = trim((string) ($_POST['component'] ?? 'agent'));
 $requestedInstaller = strtolower(trim((string) ($_POST['installer_type'] ?? '')));
 
 if ($buildId === '') {
-    remoteaccesor_render_error(
+    remoteaccessor_render_error(
         'Brak pliku',
         'Wybierz plik do pobrania.',
         400,
         null,
         null,
         null,
-        remoteaccesor_url('Download/index.php')
+        remoteaccessor_url('Download/index.php')
     );
 }
 
 $entry = download_catalog_find_by_id($builds, $buildId);
 if (!$entry) {
-    remoteaccesor_render_error(
+    remoteaccessor_render_error(
         'Plik niedostępny',
         'Wybrany instalator nie istnieje lub został usunięty.',
         404,
         null,
         null,
         null,
-        remoteaccesor_url('Download/index.php')
+        remoteaccessor_url('Download/index.php')
     );
 }
 
 if ($requestedComponent !== '' && $entry['component'] !== $requestedComponent) {
-    remoteaccesor_render_error(
+    remoteaccessor_render_error(
         'Niezgodny rodzaj instalatora',
         'Wybrany plik nie pasuje do wskazanego typu instalacji.',
         400,
         null,
         null,
         null,
-        remoteaccesor_url('Download/index.php')
+        remoteaccessor_url('Download/index.php')
     );
 }
 
 if ($requestedInstaller !== '' && strtolower((string) $entry['installer_type']) !== $requestedInstaller) {
-    remoteaccesor_render_error(
+    remoteaccessor_render_error(
         'Niezgodny format',
         'Wybrany plik nie pasuje do wskazanego formatu.',
         400,
         null,
         null,
         null,
-        remoteaccesor_url('Download/index.php')
+        remoteaccessor_url('Download/index.php')
     );
 }
 
 $absolutePath = download_assets_directory() . '/' . $entry['relative_path'];
 if (!is_file($absolutePath)) {
-    remoteaccesor_render_error(
+    remoteaccessor_render_error(
         'Plik niedostępny',
         'Wybrany instalator został usunięty z zasobów.',
         404,
         null,
         null,
         null,
-        remoteaccesor_url('Download/index.php')
+        remoteaccessor_url('Download/index.php')
     );
 }
 

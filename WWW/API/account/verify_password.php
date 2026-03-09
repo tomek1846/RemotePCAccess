@@ -46,7 +46,7 @@ if ($password === '') {
 }
 
 try {
-    $pdo = remoteaccesor_pdo();
+    $pdo = remoteaccessor_pdo();
     account_profile_ensure_schema($pdo);
 
     $accountId = (int) $currentUser['id'];

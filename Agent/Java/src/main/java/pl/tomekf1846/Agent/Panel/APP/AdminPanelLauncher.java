@@ -19,11 +19,11 @@ public final class AdminPanelLauncher {
     }
 
     private static String resolvePanelUrl() {
-        String override = System.getProperty("remoteaccesor.panel.url");
+        String override = System.getProperty("remoteaccessor.panel.url");
         if (override != null && !override.isBlank()) {
             return override;
         }
 
-        return System.getProperty("remoteaccesor.panel.url", PanelConfig.DEFAULT_PANEL_URL);
+        return System.getProperty("remoteaccessor.panel.url", PanelConfig.DEFAULT_PANEL_URL);
     }
 }

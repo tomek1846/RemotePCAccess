@@ -166,7 +166,7 @@ function notifications_store_uploaded_image(?int $accountId, array $file): ?arra
     $dataUri = 'data:' . $info['mime'] . ';base64,' . base64_encode($data);
 
     return [
-        'url' => remoteaccesor_absolute_url($relative),
+        'url' => remoteaccessor_absolute_url($relative),
         'data_uri' => $dataUri,
         'mime' => $info['mime'],
         'size' => strlen($data),
@@ -193,7 +193,7 @@ function notifications_fetch_remote_image(string $url): ?array
             CURLOPT_MAXREDIRS => 5,
             CURLOPT_TIMEOUT => 15,
             CURLOPT_CONNECTTIMEOUT => 8,
-            CURLOPT_USERAGENT => 'RemoteAccesorPanel/1.0',
+            CURLOPT_USERAGENT => 'RemoteAccessorPanel/1.0',
             CURLOPT_SSL_VERIFYPEER => true,
             CURLOPT_SSL_VERIFYHOST => 2,
         ]);
@@ -215,7 +215,7 @@ function notifications_fetch_remote_image(string $url): ?array
                 'follow_location' => 1,
                 'max_redirects' => 5,
                 'timeout' => 15,
-                'user_agent' => 'RemoteAccesorPanel/1.0',
+                'user_agent' => 'RemoteAccessorPanel/1.0',
             ],
         ]);
         $binary = @file_get_contents($trimmed, false, $context);

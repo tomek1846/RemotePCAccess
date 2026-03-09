@@ -48,7 +48,7 @@ if ($credentialId <= 0) {
 $passwordInput = isset($payload['password']) ? trim((string) $payload['password']) : '';
 
 try {
-    $pdo = remoteaccesor_pdo();
+    $pdo = remoteaccessor_pdo();
     account_profile_ensure_schema($pdo);
     $account = account_profile_fetch_account($pdo, (int) $currentUser['id']);
     if ($account === null) {
